@@ -34,6 +34,12 @@ Answers to kickoff's questions, in the order given, each with Dan's reason in hi
   "maybe some machine learning or intro code decks for data science as well." Which decks go in
   is still to be settled.
 
+## Design (grilling)
+
+| # | Question | Answer | Dan's words |
+|---|---|---|---|
+| 1 | Deck files: one format or two? | **Asked again** (2026-11-30). Dan picked the recommended "two formats" (an Anki-style table for vocab, Markdown blocks for long sides) but questioned it. Reply: the table form is Anki's text format, which import and export need anyway, so the real question is whether tables are also a format decks are written in. | "why are you suggesting 2 formats? i would think 1 format would be better and easier to maintain?" |
+
 ## Added during kickoff
 
 - **Phone apps** (2026-11-30): an Android app to load decks onto the phone and practise, with room
