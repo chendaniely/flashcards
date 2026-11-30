@@ -39,7 +39,7 @@ Answers to kickoff's questions, in the order given, each with Dan's reason in hi
 | # | Question | Answer | Dan's words |
 |---|---|---|---|
 | 1 | Deck files: one format or two? | **Two formats, both imported and exported** (2026-11-30, the second time asked): an Anki-style table (one card per line) and Markdown blocks (one card per block, multi-line sides). Tables carry spreadsheet and Excel data. First time asked, Dan picked two formats but questioned it; the reply said the table form is Anki's text format, needed for import and export either way, and the question was asked again with one Markdown block format recommended. | First time: "why are you suggesting 2 formats? i would think 1 format would be better and easier to maintain?" Second time: "actually we can support 2 formats the table format is useful for excel or spreadsheet data imports. we should be able to impor tand export both types of formats." |
-| 1a | Added from answer 1: a photo of a vocabulary sheet becomes a table, which is then imported. | open (design question 2) | "for chinese, i can see taking a picture of a vocabulary sheet to convert to a table, which then gets imported into this system." |
+| 2 | Added from answer 1: a photo of a vocabulary sheet becomes a table, which is then imported. How? | **A prompt on the guide page** (2026-11-30): you give the photo and a ready-made prompt to an AI chat, which returns a table in the deck format, and you import it. Nothing in the app calls an AI or holds a key. | Raised it: "for chinese, i can see taking a picture of a vocabulary sheet to convert to a table, which then gets imported into this system." Chose "A prompt on the guide (Recommended)". |
 
 ## Added during kickoff
 
