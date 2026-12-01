@@ -103,6 +103,12 @@ function scanRows(text: string, startLine: number, separator: string): { cells: 
   return { cells, lines };
 }
 
+/** Whether a line is a header line this format reads as a setting: `#name:value`, a known name in any case. */
+export function isHeaderLine(line: string): boolean {
+  const match = HEADER.exec(line.replace(PADDING, ''));
+  return match !== null && KNOWN_HEADERS.has(match[1].trim().toLowerCase());
+}
+
 /** The first of tab, pipe, comma and semicolon a line holds; tab when it holds none. */
 function guessSeparator(line: string): string {
   return ['\t', '|', ',', ';'].find((char) => line.includes(char)) ?? '\t';

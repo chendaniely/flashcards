@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deckFromRows, newTableLayout, readRows, readTable } from './table';
+import { deckFromRows, isHeaderLine, newTableLayout, readRows, readTable } from './table';
 import { validateDeck } from './validate';
 
 const HSK = [
@@ -164,6 +164,11 @@ describe('readRows and deckFromRows: the one table reader for spreadsheets and A
     expect(result).toMatchObject({ ok: true, deck: { settings: { deck: 'sheet', sides: ['Front', 'Back'], key: ['Front'] } } });
     const named = deckFromRows({ deck: 'X' }, [['Hanzi', 'English'], [], ['你好', 'hello']], 'x.xlsx');
     expect(named).toMatchObject({ ok: true, deck: { settings: { deck: 'X', sides: ['Hanzi', 'English'] } }, lines: { cards: [3] } });
+  });
+
+  it('isHeaderLine: a #name:value line with a name this format reads, in any case; not a Markdown heading', () => {
+    for (const line of ['#columns:A|B', '#Deck: HSK 1', '#tags column:3', '#separator:Comma,,']) expect(isHeaderLine(line)).toBe(true);
+    for (const line of ['## Note: your deck', '### Sheet 1: vocabulary', '#notetype:Basic', 'columns:A|B', '---']) expect(isHeaderLine(line)).toBe(false);
   });
 
   it('newTableLayout picks the separator from the file name', () => {

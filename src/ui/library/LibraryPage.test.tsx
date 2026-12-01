@@ -209,6 +209,13 @@ describe('fencedDeck', () => {
     expect(fencedDeck('```\n```')).toBe('');
   });
 
+  it('standards I1: reads the block below a --- rule or a heading with a colon, as AI answers often put them', () => {
+    expect(fencedDeck('Sure, here is your deck.\n\n---\n\n```text\na|b\n```')).toBe('a|b');
+    expect(fencedDeck('---\n```text\na|b\n```\n---\nAsk for more.')).toBe('a|b');
+    expect(fencedDeck('## Note: your deck\n\n```text\na|b\n```')).toBe('a|b');
+    expect(fencedDeck('### Sheet 1: vocabulary\n```\na|b\n```')).toBe('a|b');
+  });
+
   it('reads nothing from text with no code block, two of them, an unclosed one, or a deck holding one', () => {
     for (const text of [
       'a|b\n',
@@ -261,6 +268,19 @@ describe('Paste a deck', () => {
       expect(stored?.deck.settings.sides).toEqual(['English', 'Hanzi', 'Pinyin', 'Audio']);
       expect(stored?.deck.settings.deck).toBe('Sheet 1');
       expect(stored?.deck.cards).toHaveLength(2);
+    });
+
+    it('standards I1: "Sure, here you go." and a --- rule above a simple deck', async () => {
+      render(<App />);
+      const box = await screen.findByRole('form', { name: 'Paste a deck' });
+      await userEvent.click(box.querySelector('textarea') as HTMLTextAreaElement);
+      await userEvent.paste('Sure, here you go.\n\n---\n\n```text\nEnglish|Hanzi\ntea|茶\nhello|你好\n```\n');
+      expect(within(box).getByRole('status').textContent).toBe('The deck is read from the code block in the pasted text, leaving out anything around it.');
+      await userEvent.click(screen.getByRole('button', { name: 'Study this deck' }));
+      await waitFor(() => expect(window.location.hash).toContain('study'));
+      const stored = (await listDecks()).find((loaded) => loaded.repo === null);
+      expect(stored?.deck.settings.sides).toEqual(['English', 'Hanzi']);
+      expect(stored?.deck.cards.map((card) => card.values.Hanzi)).toEqual(['茶', '你好']);
     });
 
     it('the same answer with no code block is refused, saying to paste only the deck', async () => {

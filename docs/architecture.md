@@ -128,6 +128,7 @@ export function cardKey(deck: Deck, card: Card): string;               // the ke
 // One table reader (council Y1): spreadsheets and Anki text build decks from cells through these.
 export function readRows(text: string, separator: string): { cells: string[][]; lines: number[] };
 export function deckFromRows(headerLines: Record<string, string>, rows: string[][], fileName: string): ReadResult;
+export function isHeaderLine(line: string): boolean;                   // a `#name:value` line the table format reads as a setting (Paste uses it to tell a deck from an answer's heading)
 // Blocks: a value line that would read as a declared side name plus colon, or as `---`, is written with a
 // leading backslash and unescaped on read (council R6, Y2). writeDeck never emits text that reads back differently.
 ```

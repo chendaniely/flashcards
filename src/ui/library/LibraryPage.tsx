@@ -1,7 +1,7 @@
 // The Library: this app's own decks, decks pasted on this device, then each deck repo added here,
 // with its decks, their flagged cards, and the files that were skipped (and why).
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { nameFromFile, parseDeck, validateDeck } from '../../format';
+import { isHeaderLine, nameFromFile, parseDeck, validateDeck } from '../../format';
 import { APP_REPO, type RepoRef } from '../../github';
 import { localDeckUrl } from '../../render';
 import { getDeck, listRepos, putDeck, removeDeck, saveRepos, type LoadedDeck } from '../../store';
@@ -30,8 +30,8 @@ export function parseRepoInput(text: string): (Pick<RepoRef, 'owner' | 'repo'> &
 /**
  * The deck in an AI chat's answer: when the text holds exactly one code block fenced by backticks
  * (with or without a language), wherever it sits among the answer's sentences, the text inside it
- * (goal F1). null when it holds none, more than one, or one left open, and when a deck starts
- * before the block (front matter's `---`, or a `#name:` header line): that block is a card's code.
+ * (goal F1). null when it holds none, more than one, or one left open, and when the text's first
+ * line starts a deck (front matter, or a header line such as #columns:): that block is a card's code.
  */
 export function fencedDeck(text: string): string | null {
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
@@ -52,7 +52,12 @@ export function fencedDeck(text: string): string | null {
   }
   if (open || blocks.length !== 1) return null;
   const [{ start, end }] = blocks;
-  if (lines.slice(0, start).some((line) => /^---\s*$/.test(line) || /^#[^:\s][^:]*:/.test(line))) return null;
+  // A deck starts on the text's first line: front matter (a --- line, closed by another before the
+  // block), or a table header line. A --- rule or a "## Note:" heading above an answer's block isn't one.
+  const first = lines.findIndex((line) => line.trim() !== '');
+  const rule = (line: string) => /^---\s*$/.test(line);
+  const frontMatter = rule(lines[first]) && lines.slice(first + 1, start).some(rule);
+  if (first < start && (frontMatter || isHeaderLine(lines[first]))) return null;
   return lines.slice(start + 1, end).join('\n');
 }
 

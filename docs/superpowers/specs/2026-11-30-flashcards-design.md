@@ -116,8 +116,9 @@ import. A file with no `#` lines whose first row names the sides also reads as a
 the file. Its first row must name at least two sides: one naming one (a `LICENSE.txt`, or a
 sentence above a pasted deck) is refused at that line, saying to paste only the deck, and a refresh
 lists it as skipped with that reason. Pasted text holding exactly one code block, as an AI chat's
-answer with a sentence around it does, is read from inside that block, and the page says so; text
-that starts a deck before the block is read whole (phase 1 end council, goal F1).
+answer with a sentence, a `---` rule or a heading around it does, is read from inside that block,
+and the page says so; text whose first line starts a deck (front matter, or a header line) is read
+whole (phase 1 end council, goal F1).
 
 ```text
 #separator:Pipe
