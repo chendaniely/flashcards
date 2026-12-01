@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 17: Practice sessions, open.
+**Now:** Task 18: The app shell: routes, header, notices, shared data, Settings and About, open.
 
 ***
 
@@ -7092,9 +7092,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 - Consumes: Task 7: `studySides`, `cardKey` (the `src/format` barrel); Task 14: `LoadedDeck`; Task 16: the study types.
 - Produces: `buildPractice(decks: LoadedDeck[], opts: PracticeOptions, rand: () => number): StudyItem[]` (flagged decks included: Practice needs no keys, council G1); `requeueAgain(queue: StudyItem[], index: number): StudyItem[]` (a copy of `queue[index]` at `index + 4`, or at the end); `decksMissingSide(decks: LoadedDeck[], side: string): LoadedDeck[]`; the `src/study` barrel. Pure: nothing here reads or writes the store.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** S08 and S09 with a seeded random source, so starts and shuffles repeat exactly; a flagged deck whose cards share a key, told apart by index.
+- [x] **Step 1: Write the failing test.** S08 and S09 with a seeded random source, so starts and shuffles repeat exactly; a flagged deck whose cards share a key, told apart by index.
 
   Create `src/study/practice.test.ts`:
 
@@ -7199,9 +7199,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/study/practice.test.ts`. Expected: FAIL, `Failed to resolve import "./practice"`. The kickoff run printed: `Error: Failed to resolve import "./practice" from "src/study/practice.test.ts". Does the file exist?`
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/study/practice.test.ts`. Expected: FAIL, `Failed to resolve import "./practice"`. The kickoff run printed: `Error: Failed to resolve import "./practice" from "src/study/practice.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** A card offers only the sides in play that have a value; a card with none is left out.
+- [x] **Step 3: Write the code.** A card offers only the sides in play that have a value; a card with none is left out.
 
   Create `src/study/practice.ts`:
 
@@ -7263,9 +7263,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   export { checkTyped, typeable } from './typing';
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [x] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
-- [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
+- [x] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -7290,7 +7290,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 18: The app shell: routes, header, notices, shared data, Settings and About, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S08, S09 set to "Phase 1, Task 17" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [x] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 18: The app shell: routes, header, notices, shared data, Settings and About, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S08, S09 set to "Phase 1, Task 17" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 17: Practice sessions

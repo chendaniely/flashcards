@@ -234,6 +234,7 @@ export type StartSide = { kind: 'random' } | { kind: 'first' } | { kind: 'side';
 export interface PracticeOptions { start: StartSide; hidden: string[]; order: 'shuffle' | 'deck' }
 export function buildPractice(decks: LoadedDeck[], opts: PracticeOptions, rand: () => number): StudyItem[];
 export function requeueAgain(queue: StudyItem[], index: number): StudyItem[];   // re-inserts at index + 4
+export function decksMissingSide(decks: LoadedDeck[], side: string): LoadedDeck[]; // ticked decks with no side of this name
 export function pinyinFromNumbers(input: string): string;                       // "cha2" → "chá"
 export type Suggestion = 'again' | 'hard' | 'good';
 export type Grade = 'again' | 'hard' | 'good' | 'easy';                         // in src/study/types.ts; Phase 2 uses it
