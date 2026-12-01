@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 4: The deck model, its settings and its checks, open.
+**Now:** Task 5: Read the table format, the one table reader, open.
 
 ***
 
@@ -1573,19 +1573,21 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 
 **Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./validate" from "src/format/errors.test.ts". Does the file exist?`), then `make test` (33 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
+**Built differently:** `Issue` also carries `flag?: true` (ledger ruling after the build, S05 and S57): `validateDeck` sets it on an empty key, a repeated key and two directions that share a prompt and first revealed side, and on nothing else, so `parseDeck` routes by it; the listing's issues were unmarked. `cardKey` returns `""` when any key side is empty, as the check does. Commits c710268.
+
 **Files:**
 - Create: `src/format/types.ts`, `src/format/settings.ts`, `src/format/validate.ts`
 - Test: `src/format/errors.test.ts`
 
 **Interfaces:**
 - Consumes: nothing from earlier tasks.
-- Produces: the types in `src/format/types.ts`, as `docs/architecture.md` gives them (`DeckSettings.key: string[]`), plus: `Issue { line: number; message: string; card?: number; setting?: SettingName }` (`card` is the 0-based card index, `setting` names the setting a deck-level issue is about, `line` is 0 for a deck in memory); `type SettingName = 'deck' | 'sides' | 'key' | 'directions' | 'tags'`; `ParseResult`'s ok branch carries `flagged: Issue[]`; `interface SourceLines { cards: number[]; settings: Partial<Record<SettingName, number>> }`; `type ReadResult = { ok: true; deck: Deck; warnings: Issue[]; lines: SourceLines } | { ok: false; errors: Issue[] }`.
+- Produces: the types in `src/format/types.ts`, as `docs/architecture.md` gives them (`DeckSettings.key: string[]`), plus: `Issue { line: number; message: string; card?: number; setting?: SettingName; flag?: true }` (`card` is the 0-based card index, `setting` names the setting a deck-level issue is about, `flag` marks an issue that flags the deck instead of refusing it, `line` is 0 for a deck in memory); `type SettingName = 'deck' | 'sides' | 'key' | 'directions' | 'tags'`; `ParseResult`'s ok branch carries `flagged: Issue[]`; `interface SourceLines { cards: number[]; settings: Partial<Record<SettingName, number>> }`; `type ReadResult = { ok: true; deck: Deck; warnings: Issue[]; lines: SourceLines } | { ok: false; errors: Issue[] }`.
   In `validate.ts`: `validateDeck(deck: Deck): Issue[]` (the one side-name rule, council Y3), `studySides(deck: Deck): string[]`, `cardKey(deck: Deck, card: Card): string` (the key sides' values joined with " · "; "" when all are empty). In `settings.ts`: `nameFromFile`, `extensionOf`, `normalValue(value: string): string` (trimmed, line breaks as \n), `studiedSides`, `defaultDirections`, `parseKey(input: string | string[]): string[]`, `KEY_JOINER = ' · '`, `formatDirection`, `parseDirection`, `parseDirections(input: string | string[]): { directions: Direction[] } | { bad: string }`, `sameDirections`, `hasDefaultDirections`, `separatorFromHeader`, `separatorName`, `SIDE_NAME_FORBIDDEN`, `SIDE_NAME_FORBIDDEN_START`.
   The messages are exact, and later phases assert them: `The deck has no name.`; `Side ${i} has no name.`; `The side ${side} appears twice.`; `The side name "${side}" can't hold : > , ; | or a tab or line break, or start with #, " or \.`; `The side name "${side}" holds the deck's separator.`; `The key ${k} is not a side.`; `The key ${k} is the tags side; a key must be a studied side.`; `The tags side ${tags} is not a side.`; `The direction ${label} names ${side}, which is not a side.`; `Two directions start ${prompt}>${first}; a prompt side and the first side it reveals may lead only one direction.`; `Card ${n} has an empty key (${keySides.join(', ')}).`; `Card ${n} repeats the key "${key}" of card ${m}.`
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** Decks built in memory, so the checks are tested without a parser: composite keys telling homographs apart (council G1), directions told apart by prompt and first revealed side (G9), and the one side-name rule with a blank deck name and a key that is the tags side (Y3).
+- [x] **Step 1: Write the failing test.** Decks built in memory, so the checks are tested without a parser: composite keys telling homographs apart (council G1), directions told apart by prompt and first revealed side (G9), and the one side-name rule with a blank deck name and a key that is the tags side (Y3).
 
   Create `src/format/errors.test.ts`:
 
@@ -1715,9 +1717,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/format/errors.test.ts`. Expected: FAIL, `Failed to resolve import "./validate"`. The kickoff run printed: `Error: Failed to resolve import "./validate" from "src/format/errors.test.ts". Does the file exist?`
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/format/errors.test.ts`. Expected: FAIL, `Failed to resolve import "./validate"`. The kickoff run printed: `Error: Failed to resolve import "./validate" from "src/format/errors.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** The model, the settings helpers both formats share, and the checks. A deck-level problem carries `setting` (it will stop the deck being read); an empty or repeated key carries `card` (it only flags the card, Task 7).
+- [x] **Step 3: Write the code.** The model, the settings helpers both formats share, and the checks. A deck-level problem carries `setting` (it will stop the deck being read); an empty or repeated key carries `card` (it only flags the card, Task 7).
 
   Create `src/format/types.ts`:
 
@@ -2013,9 +2015,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   }
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [x] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
-- [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
+- [x] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -2040,7 +2042,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 5: Read the table format, the one table reader, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S05, S57, S64 set to "Phase 1, Task 4" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [x] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 5: Read the table format, the one table reader, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S05, S57, S64 set to "Phase 1, Task 4" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 4: The deck model, its settings and its checks
@@ -2983,11 +2985,11 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 
 **Interfaces:**
 - Consumes: Tasks 4–6: `readTable`, `readBlocks`, `validateDeck`, `extensionOf`.
-- Produces: `readDeck(text: string, fileName: string): ReadResult` (by extension, no checks); `checkRead(read: ReadResult): ParseResult` (a deck-level problem makes it ok: false, with errors sorted by line; an empty or repeated key goes into `flagged`, and the deck is still read; both prefixed `Line N: `, N from the card's first line or the setting's line, or 1); `parseDeck(text: string, fileName: string): ParseResult` = `checkRead(readDeck(…))`; `formatOf(fileName: string): DeckFormat | null`; `DECK_EXTENSIONS: Record<string, DeckFormat>`; the `src/format` barrel (`src/format/index.ts`), which later modules import from.
+- Produces: `readDeck(text: string, fileName: string): ReadResult` (by extension, no checks); `checkRead(read: ReadResult): ParseResult` (an issue without `flag` is a refusal: it makes the result ok: false, with errors sorted by line; an issue with `flag` (an empty or repeated key, two directions with one start) goes into `flagged`, and the deck is still read; both prefixed `Line N: `, N from the card's first line or the setting's line, or 1); `parseDeck(text: string, fileName: string): ParseResult` = `checkRead(readDeck(…))`; `formatOf(fileName: string): DeckFormat | null`; `DECK_EXTENSIONS: Record<string, DeckFormat>`; the `src/format` barrel (`src/format/index.ts`), which later modules import from.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** S05 (no side names in either format; an empty and a duplicate key flagged on their cards' lines while the deck still reads, council G1), S57 at the directions line, and S15: every example in `docs/deck-format.md` parses as the doc says, its cards, key, sides and flags included (G11).
+- [ ] **Step 1: Write the failing test.** S05 (no side names in either format; an empty and a duplicate key flagged on their cards' lines while the deck still reads, council G1), S57 (two directions with one start flagged at the directions line, the deck still read), and S15: every example in `docs/deck-format.md` parses as the doc says, its cards, key, sides and flags included (G11).
 
   In `src/format/errors.test.ts`, replace:
 
@@ -3024,24 +3026,27 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
       if (result.ok) {
         expect(result.deck.cards).toHaveLength(4);
         expect(result.flagged).toEqual([
-          { line: 4, card: 1, message: 'Line 4: Card 2 has an empty key (Hanzi).' },
-          { line: 6, card: 3, message: 'Line 6: Card 4 repeats the key "你好" of card 1.' },
+          { line: 4, card: 1, flag: true, message: 'Line 4: Card 2 has an empty key (Hanzi).' },
+          { line: 6, card: 3, flag: true, message: 'Line 6: Card 4 repeats the key "你好" of card 1.' },
         ]);
       }
     });
 
-    it('S57: two directions with the same start are an error at the directions line', () => {
+    it('S57: two directions with the same start flag the deck at the directions line, and it is still read', () => {
       const text = '---\nsides: [Hanzi, English, Pinyin]\ndirections:\n  - Hanzi>English\n  - Hanzi>English,Pinyin\n---\nHanzi: 茶\n\nEnglish: tea\n\nPinyin: chá\n';
-      expect(parseDeck(text, 'hsk.md')).toEqual({
-        ok: false,
-        errors: [
+      const result = parseDeck(text, 'hsk.md');
+      expect(result).toMatchObject({ ok: true });
+      if (result.ok) {
+        expect(result.deck.cards).toHaveLength(1);
+        expect(result.flagged).toEqual([
           {
             line: 3,
             setting: 'directions',
+            flag: true,
             message: 'Line 3: Two directions start Hanzi>English; a prompt side and the first side it reveals may lead only one direction.',
           },
-        ],
-      });
+        ]);
+      }
     });
 
     it('S05: a file whose extension holds no deck is refused by name', () => {
@@ -3150,8 +3155,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   }
 
   /**
-   * Runs validateDeck on a read deck and puts each problem on its line: a deck-level problem makes
-   * the result ok: false; an empty or repeated key flags its card, and the deck is still read.
+   * Runs validateDeck on a read deck and puts each problem on its line: an issue without `flag`
+   * makes the result ok: false; an issue with `flag` (an empty or repeated key, two directions with
+   * one start) is listed in `flagged`, and the deck is still read.
    */
   export function checkRead(read: ReadResult): ParseResult {
     if (!read.ok) return read;
@@ -3160,9 +3166,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
         issue.card !== undefined ? (read.lines.cards[issue.card] ?? 0) : (issue.setting && read.lines.settings[issue.setting]) || 1;
       return { ...issue, line, message: line > 0 ? `Line ${line}: ${issue.message}` : issue.message };
     });
-    const errors = placed.filter((issue) => issue.card === undefined).sort((a, b) => a.line - b.line);
+    const errors = placed.filter((issue) => !issue.flag).sort((a, b) => a.line - b.line);
     if (errors.length > 0) return { ok: false, errors };
-    return { ok: true, deck: read.deck, warnings: read.warnings, flagged: placed.filter((issue) => issue.card !== undefined) };
+    return { ok: true, deck: read.deck, warnings: read.warnings, flagged: placed.filter((issue) => issue.flag) };
   }
 
   /** Reads a deck file of either format, then checks it (checkRead). */
@@ -3192,10 +3198,10 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   feat(format): 🤖 parse either deck format and check it, with lines
 
   readDeck picks the format by extension; checkRead runs validateDeck and
-  puts each problem on its line. A deck-level problem, such as two
-  directions starting from the same pair (S57), stops the deck; an empty or
-  duplicate key only flags its card (S05, council G1), so Practice can still
-  study the deck. parseDeck is the two together. Every example in
+  puts each problem on its line. A deck-level problem stops the
+  deck; an issue marked flag (an empty or duplicate key, S05, council G1, or
+  two directions starting from the same pair, S57) only flags it, so Practice
+  can still study the deck. parseDeck is the two together. Every example in
   docs/deck-format.md now parses as the doc says, cards, key and sides
   included (S15). The src/format barrel exports what other modules use.
 
@@ -10361,7 +10367,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
     return (
       <ul>
         {decks.map((loaded) => {
-          const flagged = validateDeck(loaded.deck).filter((issue) => issue.card !== undefined);
+          const flagged = validateDeck(loaded.deck).filter((issue) => issue.flag);
           return (
             <li key={loaded.id}>
               <a href={href(`/study?deck=${encodeURIComponent(loaded.id)}`)}>{loaded.deck.settings.deck}</a>
