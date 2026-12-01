@@ -21,7 +21,7 @@ flowchart LR
     PRO["src/progress: review log<br/>(Phase 2)"]:::planned
     CON["src/convert: CSV, xlsx, Anki text,<br/>.apkg via sql.js WASM (Phase 3–4)"]:::planned
     GH["src/github: the only network code<br/>(Phase 1 public reads, built;<br/>Phase 2 token and commits)"]
-    ST[("src/store: IndexedDB<br/>decks, media, unsaved reviews<br/>(Phase 1–2)")]:::planned
+    ST[("src/store: IndexedDB<br/>decks, media, unsaved reviews<br/>(Phase 1; unsaved reviews Phase 2)")]
     SW["service worker: offline shell<br/>(Phase 1)"]:::planned
   end
 
@@ -184,6 +184,7 @@ export interface LoadedDeck {
   path: string;
   url: string;                  // base for relative URLs
   sha: string | null;
+  media?: Record<string, string>; // relative media the repo holds: repo path → blob sha, from the last refresh
   deck: Deck;
   fetchedAt: string;            // ISO 8601
 }
@@ -192,15 +193,25 @@ export function getDeck(id: string): Promise<LoadedDeck | undefined>;
 export function listDecks(): Promise<LoadedDeck[]>;
 export function removeDeck(id: string): Promise<void>;
 // Media is keyed by where it came from, not by URL alone (council S3): `${owner}/${repo}@${branch}:${path}#${blobSha}`,
-// or `local:${deckId}:${path}` for imported decks. Only allowlisted types are stored, checked by content (S5).
+// or `local:${deckId}:${path}` for imported decks; each part is percent-encoded. Only allowlisted types are stored,
+// checked by content (S5): one list, MEDIA_TYPES, and sniffMediaType reads a file's type from its bytes.
 export function mediaKey(repo: RepoRef | null, path: string, sha: string | null, deckId?: string): string;
+export const MEDIA_TYPES: readonly ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/svg+xml', 'audio/mpeg', 'audio/mp4', 'audio/ogg', 'audio/wav'];
+export function sniffMediaType(bytes: Uint8Array): (typeof MEDIA_TYPES)[number] | null;
+export class MediaTypeError extends Error {}            // putMedia throws it for anything off the list
 export function putMedia(key: string, blob: Blob): Promise<void>;
 export function getMedia(key: string): Promise<Blob | undefined>;
+export function hasMedia(key: string): Promise<boolean>;
 export function listRepos(): Promise<RepoRef[]>;
 export function saveRepos(repos: RepoRef[]): Promise<void>;
 export interface Settings { newPerDay: number; retention: number; autoplay: boolean; allowOnlineVoices: boolean; theme: 'system' | 'light' | 'dark'; autoSave: boolean }
 export function getSettings(): Promise<Settings>;
 export function saveSettings(s: Settings): Promise<void>;
+export const DEFAULT_SETTINGS: Settings;
+// A newer version in another tab ('blocking': this tab closes its connection), a blocked open, or a refused one ('failed'); council R4.
+export type DbTrouble = 'blocking' | 'blocked' | 'failed';
+export function onDbTrouble(listener: (trouble: DbTrouble) => void): () => void;
+export function askPersistentStorage(): Promise<boolean>;  // council R22
 // Phase 2
 export function addUnsaved(deckId: string, e: LogEvent): Promise<void>;
 export function listUnsaved(deckId: string): Promise<LogEvent[]>;

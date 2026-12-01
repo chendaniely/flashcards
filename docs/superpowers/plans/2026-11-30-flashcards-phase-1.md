@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 14: Keep decks, media and settings on the device, open.
+**Now:** Task 15: SideValue: draw any side by its kind, with the deck's media from the device, open.
 
 ***
 
@@ -5734,9 +5734,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   Media (council S3, S5): `mediaKey(repo: RepoRef | null, path: string, sha: string | null, deckId?: string): string` (`${owner}/${repo}@${branch}:${path}#${sha}`, no `#…` when the SHA isn't known; `local:${deckId}:${path}`); `MEDIA_TYPES` (`['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/svg+xml', 'audio/mpeg', 'audio/mp4', 'audio/ogg', 'audio/wav'] as const`); `sniffMediaType(bytes: Uint8Array): string | null` (by content only); `class MediaTypeError extends Error`; `putMedia(key: string, blob: Blob): Promise<void>` (stores the sniffed type; throws MediaTypeError for anything off the list); `getMedia(key)`, `hasMedia(key)`.
   In `src/store/db.ts`: `DB_NAME = 'flashcards'`, `DB_VERSION = 1`, `interface FlashcardsDB extends DBSchema` (stores `decks` keyed by `id`, `media` keyed by `url`, the key path holding the media key, `meta` with the keys `'settings'` and `'repos'`), `openDb()` whose upgrade creates each version's stores under `if (oldVersion < N)` (Phase 2 appends `if (oldVersion < 2)`), `type DbTrouble = 'blocking' | 'blocked' | 'failed'` and `onDbTrouble(listener): () => void` (on `blocking`, a newer version in another tab, this tab closes its connection so the upgrade goes through; council R4), `resetDb()` for tests. `askPersistentStorage(): Promise<boolean>` in `src/store/persist.ts` (council R22).
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** fake-indexeddb behind every test (in `src/test/setup.ts`); each store test starts from `resetDb()`. The media key and allowlist (council S3, S5); a newer version opened elsewhere (`DB_VERSION + 1`, so the test holds in later phases) and a refused open (R4); the request for persistent storage (R22).
+- [x] **Step 1: Write the failing test.** fake-indexeddb behind every test (in `src/test/setup.ts`); each store test starts from `resetDb()`. The media key and allowlist (council S3, S5); a newer version opened elsewhere (`DB_VERSION + 1`, so the test holds in later phases) and a refused open (R4); the request for persistent storage (R22).
 
   Create `src/store/store.test.ts`:
 
@@ -5912,9 +5912,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/store/store.test.ts`. Expected: FAIL, `Failed to resolve import "."` (no `src/store/index.ts` yet). The kickoff run printed: `Error: Failed to resolve import "." from "src/store/store.test.ts". Does the file exist?`
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/store/store.test.ts`. Expected: FAIL, `Failed to resolve import "."` (no `src/store/index.ts` yet). The kickoff run printed: `Error: Failed to resolve import "." from "src/store/store.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** idb over IndexedDB. Media are stored as bytes and their sniffed type, not as a Blob or the type a file claims. `indexedDB.open` throwing (storage switched off) counts as a failed open, and a failed open isn't cached, so the next call tries again.
+- [x] **Step 3: Write the code.** idb over IndexedDB. Media are stored as bytes and their sniffed type, not as a Blob or the type a file claims. `indexedDB.open` throwing (storage switched off) counts as a failed open, and a failed open isn't cached, so the next call tries again.
 
   Run:
 
@@ -6231,9 +6231,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   export { DEFAULT_SETTINGS, getSettings, listRepos, saveRepos, saveSettings } from './settings';
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [x] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
-- [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
+- [x] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -6259,7 +6259,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 15: SideValue: draw any side by its kind, with the deck's media from the device, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S12 set to "Phase 1, Task 14" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [x] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 15: SideValue: draw any side by its kind, with the deck's media from the device, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S12 set to "Phase 1, Task 14" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 14: Keep decks, media and settings on the device
@@ -6285,6 +6285,8 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   ```
 
   Then the ledger line, `Task 14: complete (commits <base7>..<close7>, review clean)` (or `, <K> parked`), and the push. The task is closed once CI is green on the closing commit or a later one; a red run reopens it (`docs(plan): 🤖 reopen Task 14: CI red`).
+
+**Built differently:** the BOM regex in `media.ts` is the `\uFEFF` escape, not a literal character (ESLint's `no-irregular-whitespace`). After review, `mediaKey` percent-encodes its parts (slashes in a path kept), so a missing branch, or a `#` or `@` in a path, can't make two files share a key; the `ftyp` check takes only the audio brands (`M4A `, `M4B `, `M4P `, `F4A `, `F4B `), so an MP4 video is refused; `sniffMediaType` returns `MediaType`, the type of `MEDIA_TYPES`' members; the R22 test unstubs in `afterEach`. Commits def3ba7, 750a25c.
 
 ***
 
