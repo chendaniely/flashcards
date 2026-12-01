@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Phase end, step 1: The final whole-branch review.
+**Now:** Phase end, step 2: The rest of the ledger copied into the plan.
 
 ***
 
@@ -11566,7 +11566,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 
 Read `plan-driven-development/references/phase-end.md` before the first box. Each box ends with its commit, `docs(plan): 🤖 phase end step K: <what it did>`, which ticks it and sets **Now** to the next box; its trailer is `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-1.md Phase end`.
 
-- [ ] **1. The final whole-branch review:** Matt Pocock's two-axis review (`mattpocock-skills:code-review`) from `git merge-base main HEAD`; then superpowers' one fix dispatch and one scoped re-review, with a ruling on whatever is left. Each fix is its own commit.
+- [x] **1. The final whole-branch review:** Matt Pocock's two-axis review (`mattpocock-skills:code-review`) from `git merge-base main HEAD`; then superpowers' one fix dispatch and one scoped re-review, with a ruling on whatever is left. Each fix is its own commit.
 - [ ] **2. The rest of the ledger copied into the plan:** whatever `.superpowers/sdd/2026-11-30-flashcards-phase-1/progress.md` holds that no closing commit carries, under its task.
 - [ ] **3. The phase-end council:** four read-only reviewers (goal fit and scenarios, reliability, security, simplicity) on the whole branch; their reports committed first in `docs/superpowers/plans/2026-11-30-flashcards-phase-1-end-council.md`; each claim checked against the code, then each finding given a severity and a decision. The security reviewer re-checks every task's tier (Tasks 1, 3, 9, 10, 12, 13, 15 and 25 are Tier 1).
 - [ ] **4. The phase-end list worked through:** each row fixed in its own commit at its tier, or moved to the spec's Later with a reason. Missing docs written now. In `docs/architecture.md`, parts Phase 1 finished drawn solid (`src/format`, `src/render` and the service worker are already; `PAGES` and its edge once the deploy has run) and the partly built ones (`src/ui`, `src/study`, `src/github`, `src/store`) relabelled with what Phase 1 built.
@@ -11575,6 +11575,8 @@ Read `plan-driven-development/references/phase-end.md` before the first box. Eac
 - [ ] **7. A dated `CHANGELOG.md` entry** for Phase 1 (the study app live, both formats, the Library, offline install, the Guide's four recipes), and the spec's status line set to `PR open (#N)`, its number filled in once step 8 opens the PR. README's status line says the app is live.
 - [ ] **8. The PR:** superpowers:finishing-a-development-branch, its PR option; title `chore(repo): 🤖 merge Phase 1: Study app live`; the body summarises each task, the council's findings and what became of them, and links the retro; it lists every file the leak check couldn't scan (`git log --format= --numstat origin/main..HEAD | awk '$1 == "-" { print "not scanned, check by eye: " $3 }'`; Phase 1 commits no binary: the icons are drawn at build time, so the list should be empty; any file on it is a stop for Dan); its last line is `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-1.md Phase end`. The title and body are scanned (`leakcheck.py --message`, `gitleaks stdin`) before `gh pr create`, as phase-end.md gives it. Fully vibed: once CI is green and steps 1–7 are done, the agent merges it with `gh pr merge <N> --merge --match-head-commit <the scanned SHA>`, the subject scanned first; never `--admin`, `--delete-branch`, squash or rebase.
 - [ ] **9. After the merge:** the `pages` job deploys `main`; the live URL serves the new build (S16): `curl -fsS https://chendaniely.github.io/flashcards/` shows the Content Security Policy `<meta>` first in `<head>` and the same `assets/index-*.js` name as the merge commit's CI build, and the page loads in a browser. If the `pages` job fails because Pages isn't set to "GitHub Actions" as its source, that is a repo setting, Dan's (AGENTS.md, Stops), from kickoff's settings checklist. **[Dan] S13, on his phones:** open the live URL on an Android phone and an iPhone, install it (Chrome's install prompt; Safari's Share → Add to Home Screen), open it from the home screen, turn on airplane mode and study a recipe deck; the result recorded on the phase's Q&A page (`docs/superpowers/plans/2026-11-30-flashcards-phase-1-qa.md`) and S13's status set from it.
+
+> **Step 1 done** (2026-12-01): Standards and Spec axes on the most capable model (0 Critical; 5 Important new, plus Task 15's in-flight dedupe rated up); one fix dispatch d41ed84..152b2c9 (11 commits, each item test-first; the S12 offline test 10/10 then 20/20); one scoped re-review: all fixed, none regressed. Ruling on the rest: the re-review's F1–F3 (Minor) and the fix report's notes (some render tests call the real api.github.com, Important; a store that opens but missed the start-up sync; the hard-coded "30 seconds") join the phase-end list; the forward rewrites (Phase 2 Task 2's client.ts, LoadedDeck.flagged, Phase 4's globIgnores, Phase 6's base paths) go to step 5.
 
 ## Phase-end list
 
