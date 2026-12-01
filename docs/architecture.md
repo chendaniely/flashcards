@@ -78,7 +78,7 @@ export interface Direction { prompt: string; reveal: string[] }
 export interface DeckSettings {
   deck: string;                 // display name; defaults to the file name without extension
   sides: string[];              // ordered side names (table: #columns; blocks: sides)
-  key: string;                  // defaults to sides[0]
+  key: string[];                // one or more side names (`#key:Hanzi,Pinyin`); defaults to [sides[0]]
   tts?: string;                 // BCP 47 tag, e.g. "zh-CN"
   directions: Direction[];      // defaults to [{ prompt: sides[0], reveal: sides.slice(1) }]
   tags?: string;                // the side holding each card's space-separated tags; never studied
@@ -95,7 +95,12 @@ export function parseDeck(text: string, fileName: string): ParseResult;
 export function writeDeck(deck: Deck, format?: DeckFormat): string;   // stable: write(read(write(d))) === write(d)
 export function validateDeck(deck: Deck): Issue[];                     // empty or duplicate keys; unknown sides in directions; two directions with one prompt
 export function studySides(deck: Deck): string[];                      // settings.sides without the tags side
-export function cardKey(deck: Deck, card: Card): string;               // card.values[deck.settings.key]
+export function cardKey(deck: Deck, card: Card): string;               // the key sides' values joined with " · "
+// One table reader (council Y1): spreadsheets and Anki text build decks from cells through these.
+export function readRows(text: string, separator: string): { cells: string[][]; lines: number[] };
+export function deckFromRows(headerLines: Record<string, string>, rows: string[][], fileName: string): ReadResult;
+// Blocks: a value line that would read as a declared side name plus colon, or as `---`, is written with a
+// leading backslash and unescaped on read (council R6, Y2). writeDeck never emits text that reads back differently.
 ```
 
 ### `src/render` (Phase 1)
@@ -103,7 +108,7 @@ export function cardKey(deck: Deck, card: Card): string;               // card.v
 ```ts
 export type ValueKind = 'tts' | 'sound' | 'smiles' | 'hanzi' | 'markdown';
 export function classifyValue(value: string): ValueKind;
-export function resolveUrl(url: string, deckUrl: string): string;      // relative URLs against the deck file's URL
+export function resolveUrl(url: string, deckUrl: string): string;      // resolve first, then only https: (or the app's own origin for bundled decks); else ''
 export function renderMarkdown(md: string, deckUrl: string): string;   // KaTeX (trust: false), highlight.js, then DOMPurify
 export function speak(text: string, lang: string, allowOnline: boolean): 'spoken' | 'no-voice' | 'unsupported'; // on-device voices only unless allowOnline
 // React: <SideValue value={string} deck={LoadedDeck} /> draws any value by its kind
@@ -152,8 +157,11 @@ export function putDeck(d: LoadedDeck): Promise<void>;
 export function getDeck(id: string): Promise<LoadedDeck | undefined>;
 export function listDecks(): Promise<LoadedDeck[]>;
 export function removeDeck(id: string): Promise<void>;
-export function putMedia(url: string, blob: Blob): Promise<void>;
-export function getMedia(url: string): Promise<Blob | undefined>;
+// Media is keyed by where it came from, not by URL alone (council S3): `${owner}/${repo}@${branch}:${path}#${blobSha}`,
+// or `local:${deckId}:${path}` for imported decks. Only allowlisted types are stored, checked by content (S5).
+export function mediaKey(repo: RepoRef | null, path: string, sha: string | null, deckId?: string): string;
+export function putMedia(key: string, blob: Blob): Promise<void>;
+export function getMedia(key: string): Promise<Blob | undefined>;
 export function listRepos(): Promise<RepoRef[]>;
 export function saveRepos(repos: RepoRef[]): Promise<void>;
 export interface Settings { newPerDay: number; retention: number; autoplay: boolean; allowOnlineVoices: boolean; theme: 'system' | 'light' | 'dark'; autoSave: boolean }
@@ -190,14 +198,15 @@ export type LogEvent =
   | { time: string; key: string; event: 'review'; direction: string; grade: Grade; typed?: string }
   | { time: string; key: string; event: 'rename'; newKey: string }
   | { time: string; key: '';    event: 'rename-side'; from: string; to: string };
-// A direction's history is tied to (card key, prompt side): reveal lists may change freely.
+// A direction's history is tied to (card key, prompt side, first revealed side): later reveals may change freely
+// (council G9, revising builder-check B2). Replay keeps an old→new alias after a rename (council R9).
 export function logPath(deckPath: string): string;                     // "a/b.txt" → "a/b.reviews.tsv"
 export function logIsMine(deck: LoadedDeck): Promise<boolean>;         // signed in, can write, and not this app's own repo
 export function parseLog(text: string): LogEvent[];
 export function writeLog(events: LogEvent[]): string;
 export function mergeLogs(a: LogEvent[], b: LogEvent[]): LogEvent[];   // union, duplicates dropped, by time
-export function directionId(d: Direction): string;                     // the prompt side: "English"
-export function replay(events: LogEvent[], now: Date, retention: number): Map<string, ScheduleState>; // key `${cardKey}␟${promptSide}`
+export function directionId(d: Direction): string;                     // prompt and first revealed side: "English>Hanzi"
+export function replay(events: LogEvent[], now: Date, retention: number): Map<string, ScheduleState>; // key `${cardKey}␟${directionId}`
 export function saveProgress(deck: LoadedDeck): Promise<'saved' | 'nothing' | 'local-only'>;
 // Each deck's events for Review and reminders, from the device only (works offline and signed out):
 // the cached committed log, if one exists, merged with unsaved events; otherwise the unsaved events.
