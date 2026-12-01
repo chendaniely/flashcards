@@ -152,7 +152,7 @@ export function whenVoicesReady(then: () => void): void; // at once when voices 
 ```ts
 export interface RepoRef { owner: string; repo: string; branch?: string; folder?: string }
 export interface RepoFile { path: string; sha: string; size: number }  // size is Infinity when the tree does not say
-export class RateLimitError extends Error { resetAt: Date }
+export class RateLimitError extends Error { resetAt: Date }              // its message gives resetAt in local time
 export class NotFoundError extends Error {}
 export class StatusError extends Error { status: number }             // any other refusal: its status and path, never a header or body
 export class RequestTimeoutError extends Error {}                      // nothing from GitHub for REQUEST_TIMEOUT_MS
@@ -167,7 +167,8 @@ export const MAX_FILE_BYTES: number;                                   // 10_000
 export const APP_REPO: RepoRef;                                        // chendaniely/flashcards, decks/
 // Every request goes through request(): it refuses, before sending, a path with another host, a // start,
 // a backslash, a . or .. segment, or any control character or space; sends no cookies and no referrer;
-// maps 404 to NotFoundError, a rate-limit 403/429 to RateLimitError, anything else to StatusError.
+// maps 404 to NotFoundError, a rate-limit 403/429 to RateLimitError (no requests left: at the reset time,
+// or within the hour when GitHub gives none; or a retry-after), anything else to StatusError.
 export function request(path: string, init?: RequestInit): Promise<Response>;
 export function requestJson<T>(path: string, init?: RequestInit): Promise<T>;   // a body that isn't JSON: a fixed sentence, never a quote
 export function defaultBranch(ref: RepoRef): Promise<string>;          // asked once per repo per session

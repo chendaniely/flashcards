@@ -11,6 +11,8 @@ export const API_ORIGIN = 'https://api.github.com';
 export const REQUEST_TIMEOUT_MS = 30_000;
 
 const REFUSED = `Refused a request outside ${API_ORIGIN}.`;
+/** GitHub's rate-limit window: a limit with no reset time resets within this. */
+const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
 
 /** True when a path would leave the API's own paths: a // start, a backslash, or a . or .. segment. */
 function unsafePath(path: string): boolean {
@@ -36,7 +38,7 @@ function unsafePath(path: string): boolean {
  * Sends one request to GitHub's API. `path` starts with "/" and may carry a query; anything that
  * could leave the API's paths is refused before it is sent. No cookies, no referrer, and at most
  * REQUEST_TIMEOUT_MS for the headers. Errors: a 404 is NotFoundError; a 403 or 429 for the rate
- * limit is RateLimitError; a timeout is RequestTimeoutError; any other failure is StatusError,
+ * limit (no requests left, or a retry-after) is RateLimitError; a timeout is RequestTimeoutError; any other failure is StatusError,
  * naming the status and the path, never a header or the response body.
  */
 export async function request(path: string, init: RequestInit = {}): Promise<Response> {
@@ -100,6 +102,8 @@ async function exchange<T>(
     const retryAfter = Number(response.headers.get('retry-after'));
     if (remaining === '0' && reset > 0) throw new RateLimitError(new Date(reset * 1000));
     if (retryAfter > 0) throw new RateLimitError(new Date(Date.now() + retryAfter * 1000));
+    // No requests left and no reset time: GitHub's window is an hour, so that is the latest it resets.
+    if (remaining === '0') throw new RateLimitError(new Date(Date.now() + RATE_LIMIT_WINDOW_MS));
   }
   throw new StatusError(response.status, url.pathname);
 }

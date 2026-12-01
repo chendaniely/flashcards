@@ -217,6 +217,21 @@ describe('request', () => {
     expect((error as RateLimitError).resetAt.toISOString()).toBe('2025-12-01T00:00:00.000Z');
   });
 
+  it('T13: a 403 with no requests left and no reset time is the hourly limit, reset at the latest in an hour', async () => {
+    vi.useFakeTimers({ now: new Date('2026-11-30T12:00:00Z'), toFake: ['Date'] });
+    const fake = github();
+    fake.answer('/repos/learner/spent', { status: 403, body: { message: 'API rate limit exceeded' }, headers: { 'x-ratelimit-remaining': '0' } });
+    const error = await defaultBranch({ owner: 'learner', repo: 'spent' }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(RateLimitError);
+    expect((error as RateLimitError).resetAt.toISOString()).toBe('2026-11-30T13:00:00.000Z');
+  });
+
+  it("T13: the limit's own message gives the reset time in local time, as the Library's does", () => {
+    const resetAt = new Date('2026-11-30T18:30:00Z');
+    const local = resetAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    expect(new RateLimitError(resetAt).message).toBe(`GitHub's hourly request limit is used up; it resets at ${local}.`);
+  });
+
   it('maps a 429 with retry-after to RateLimitError', async () => {
     vi.useFakeTimers({ now: new Date('2026-11-30T12:00:00Z'), toFake: ['Date'] });
     const fake = github();

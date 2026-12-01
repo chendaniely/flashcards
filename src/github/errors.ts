@@ -5,7 +5,8 @@ export class RateLimitError extends Error {
   readonly resetAt: Date;
 
   constructor(resetAt: Date) {
-    super(`GitHub's hourly request limit is used up; it resets at ${resetAt.toISOString()}.`);
+    // The reset time in the device's own time, as the Library says it.
+    super(`GitHub's hourly request limit is used up; it resets at ${resetAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`);
     this.name = 'RateLimitError';
     this.resetAt = resetAt;
   }

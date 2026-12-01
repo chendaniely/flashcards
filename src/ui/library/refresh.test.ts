@@ -373,8 +373,9 @@ describe('helpers', () => {
   });
 
   it('says what went wrong in a sentence', () => {
-    const message = errorMessage(new RateLimitError(new Date('2026-11-30T18:30:00Z')));
-    expect(message).toMatch(/^GitHub's hourly limit for this device \(60 requests without sign-in\) is used up\. It resets at /);
+    const resetAt = new Date('2026-11-30T18:30:00Z');
+    const local = resetAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); // T13: local time
+    expect(errorMessage(new RateLimitError(resetAt))).toBe(`GitHub's hourly limit for this device (60 requests without sign-in) is used up. It resets at ${local}.`);
     expect(errorMessage(new TypeError('Failed to fetch'))).toBe("Couldn't reach GitHub. Decks already on this device still work offline.");
     expect(errorMessage(new RequestTimeoutError())).toBe('GitHub sent nothing for 30 seconds. Check the connection, then try again.');
     expect(errorMessage(new Error('GitHub answered 500 for /x.'))).toBe('GitHub answered 500 for /x.');
