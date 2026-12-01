@@ -1,10 +1,89 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { DB_NAME, DB_VERSION, getSettings, openDb, resetDb } from '../store';
 import { App } from './App';
+import { notify } from './notices';
+import { parseRoute } from './router';
+
+beforeEach(async () => {
+  notify(null);
+  await resetDb();
+  window.location.hash = '';
+  delete document.documentElement.dataset.theme;
+});
+
+async function go(hash: string) {
+  await act(async () => {
+    window.location.hash = hash;
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  });
+}
 
 describe('App', () => {
-  it('shows the app name as the page heading', () => {
+  it('shows the app name as the page heading, and a nav of the pages', () => {
     render(<App />);
     expect(screen.getByRole('heading', { level: 1, name: 'Flashcards' })).toBeTruthy();
+    const nav = screen.getByRole('navigation', { name: 'Pages' });
+    expect([...nav.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toContain('#/about');
+  });
+
+  it('shows the page the hash route names, and marks it in the nav', async () => {
+    render(<App />);
+    await go('#/about');
+    expect(screen.getByRole('heading', { level: 2, name: 'About' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'About' }).getAttribute('aria-current')).toBe('page');
+  });
+
+  it('S59: "Allow online voices" is off at first, and saved on this device when turned on', async () => {
+    render(<App />);
+    await go('#/settings');
+    const box = (await screen.findByRole('checkbox', { name: /Allow online voices/ })) as HTMLInputElement;
+    await waitFor(() => expect(box.checked).toBe(false));
+    await userEvent.click(box);
+    await waitFor(async () => expect((await getSettings()).allowOnlineVoices).toBe(true));
+  });
+
+  it('applies the theme setting to the page', async () => {
+    render(<App />);
+    await go('#/settings');
+    await userEvent.click(await screen.findByRole('radio', { name: 'Dark' }));
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    await userEvent.click(screen.getByRole('radio', { name: 'Same as this device' }));
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+  });
+});
+
+describe('notices that need a reload', () => {
+  it('R18: a part of the app gone after an update offers a reload, and nothing reloads on its own', async () => {
+    render(<App />);
+    const event = new Event('vite:preloadError', { cancelable: true });
+    await act(async () => {
+      window.dispatchEvent(event);
+    });
+    expect(event.defaultPrevented).toBe(true);
+    expect(screen.getByRole('alert').textContent).toContain('The app was updated while this page was open. Reload to finish loading it.');
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
+  });
+
+  it('R4: a newer version in another tab gets the database, and this tab is told to reload', async () => {
+    render(<App />);
+    await openDb();
+    const newer = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open(DB_NAME, DB_VERSION + 1);
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('A newer version of the app is open in another tab.'));
+    newer.close();
+  });
+});
+
+describe('parseRoute', () => {
+  it('reads the path and query after the #, defaulting to /study', () => {
+    expect(parseRoute('')).toEqual({ path: '/study', params: new URLSearchParams() });
+    const route = parseRoute('#/study?deck=learner%2Fdecks%40main%3Ahsk1.txt');
+    expect(route.path).toBe('/study');
+    expect(route.params.get('deck')).toBe('learner/decks@main:hsk1.txt');
   });
 });

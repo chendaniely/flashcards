@@ -1,0 +1,18 @@
+// Every page and its hash route. The header's nav lists the pages with nav: true, in this order;
+// an unknown route shows the first page.
+import type { ComponentType } from 'react';
+import { AboutPage } from './about/AboutPage';
+import { SettingsPage } from './settings/SettingsPage';
+
+export interface Page {
+  path: string;
+  label: string;
+  nav: boolean;
+  /** A component, or a lazy one (`lazy(() => import(…))`): App renders it inside Suspense. */
+  Component: ComponentType;
+}
+
+export const PAGES: Page[] = [
+  { path: '/settings', label: 'Settings', nav: true, Component: SettingsPage },
+  { path: '/about', label: 'About', nav: true, Component: AboutPage },
+];
