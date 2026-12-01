@@ -87,7 +87,7 @@ export interface DeckSettings {
 export interface Card { values: Record<string, string>; tags: string[] }
 export interface TableLayout { separator: string; html: boolean; headerLines: boolean }
 export interface Deck { format: DeckFormat; settings: DeckSettings; cards: Card[]; table?: TableLayout }
-export type SettingName = 'deck' | 'sides' | 'key' | 'directions' | 'tags';
+export type SettingName = 'deck' | 'sides' | 'key' | 'directions' | 'tags' | 'tts';
 export interface Issue {
   line: number;           // 1-based in the file; 0 for a deck in memory
   message: string;

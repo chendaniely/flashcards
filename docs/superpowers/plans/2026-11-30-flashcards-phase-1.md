@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 8: Write both formats, in one standard layout, and prove it reads back, open.
+**Now:** Task 9: Classify values and resolve their URLs, open.
 
 ***
 
@@ -3257,6 +3257,8 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 
 **Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`TypeError: writeDeck is not a function`), then `make test` (81 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
+**Built differently:** the brief's full replacement of `table.test.ts` was stale and would have deleted earlier tests (Y1 separator, S64, short row, explicit and bad separators); the file is kept and only the `newTableLayout` test is added. The `architecture.md` anchor was split differently; the actual text was edited and tidied in the fix d58a1aa. The fix also adds `roundtrip.test.ts` cases for `readsBack`'s settings, card-and-side and card-count branches, names the setting that differs (`SettingName` gains `'tts'`), builds `DEFAULT_LAYOUT` from `newTableLayout`, and asks `hasDefaultDirections` once in `writeTable`.
+
 **Files:**
 - Modify: `src/format/table.ts` (`writeTable`, `newTableLayout`), `src/format/blocks.ts` (`writeBlocks`, with escapes), `src/format/deck.ts` (`writeDeck`, `readsBack`), `src/format/index.ts`, `src/format/table.test.ts`
 - Modify: `docs/architecture.md` (src/format built)
@@ -3266,9 +3268,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 - Consumes: Tasks 4–7: `readDeck`, `parseDeck`, `formatDirection`, `hasDefaultDirections`, `normalValue`, `separatorName`, `cardKey`.
 - Produces: `writeDeck(deck: Deck, format?: DeckFormat): string` (stable: `writeDeck(parse(writeDeck(d))) === writeDeck(d)`; values written trimmed); `writeTable(deck: Deck): string`; `writeBlocks(deck: Deck): string` (a value line that would read as a side's start or the card's end, after any leading backslashes, gains one backslash; `key` written as one name or a flow list); `readsBack(deck: Deck, format?: DeckFormat): Issue[]` (writes, reads back, and names the first card and side that differ, `[]` when the same: the check every writer path in Phases 3 and 5 runs before saving, council R6); `newTableLayout(fileName: string): TableLayout` (tab for .tsv, comma for .csv, else pipe; header lines on). A table cell is quoted when it holds the separator, a double quote or a line break, or is a first cell starting with `#`.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** S03's property on decks of both formats, tricky values, a plain CSV, a deck written in the other format, a hand-written deck tidied once; a block value holding `---`, a side-like line and an already-escaped line (council R6, Y2); a key of two sides; S58's `#tags column:N`; and readsBack catching a value that can't read back (a fence left open).
+- [x] **Step 1: Write the failing test.** S03's property on decks of both formats, tricky values, a plain CSV, a deck written in the other format, a hand-written deck tidied once; a block value holding `---`, a side-like line and an already-escaped line (council R6, Y2); a key of two sides; S58's `#tags column:N`; and readsBack catching a value that can't read back (a fence left open).
 
   Create `src/format/roundtrip.test.ts`:
 
@@ -3432,9 +3434,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   });
   ````
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/format/roundtrip.test.ts`. Expected: FAIL, `TypeError: writeDeck is not a function` (one per test). The kickoff run printed: `TypeError: writeDeck is not a function`
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/format/roundtrip.test.ts`. Expected: FAIL, `TypeError: writeDeck is not a function` (one per test). The kickoff run printed: `TypeError: writeDeck is not a function`
 
-- [ ] **Step 3: Write the code.** The writers, appended to each reader's file, and `writeDeck` and `readsBack` beside `parseDeck`.
+- [x] **Step 3: Write the code.** The writers, appended to each reader's file, and `writeDeck` and `readsBack` beside `parseDeck`.
 
   In `src/format/table.ts`, replace:
 
@@ -3858,9 +3860,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
       FMT["src/format: read and write decks<br/>(Phase 1, built)"]
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [x] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
-- [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
+- [x] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -3886,7 +3888,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 9: Classify values and resolve their URLs, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S03, S58 set to "Phase 1, Task 8" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [x] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 9: Classify values and resolve their URLs, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S03, S58 set to "Phase 1, Task 8" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 8: Write both formats, in one standard layout, and prove it reads back
