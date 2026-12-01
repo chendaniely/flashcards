@@ -9,8 +9,8 @@ import { useAppData } from '../AppData';
 import { href, navigate } from '../router';
 import { builtinDecks, isBuiltin } from './builtin';
 import { covers } from './location';
-import { errorMessage } from './messages';
 import { forgetRepo, refreshRepo, type RefreshReport } from './refresh';
+import { runRefresh, stopRefresh, useRefreshStatus } from './refreshes';
 
 const repoKey = (ref: RepoRef) => `${ref.owner}/${ref.repo}@${ref.branch ?? ''}:${ref.folder ?? ''}`;
 const repoLabel = (ref: RepoRef) => `${ref.owner}/${ref.repo}${ref.branch ? ` @ ${ref.branch}` : ''}${ref.folder ? ` · ${ref.folder}/` : ''}`;
@@ -219,8 +219,6 @@ function PasteDeck({ onSaved }: { onSaved(deck: LoadedDeck): Promise<void> }) {
   );
 }
 
-type Status = { busy: true } | { busy: false; report?: RefreshReport; error?: string };
-
 export function LibraryPage() {
   const { decks, reloadDecks } = useAppData();
   const [repos, setReposState] = useState<RepoRef[] | null>(null);
@@ -231,7 +229,7 @@ export function LibraryPage() {
     reposNow.current = next;
     setReposState(next);
   };
-  const [status, setStatus] = useState<Record<string, Status>>({});
+  const status = useRefreshStatus();
   const [input, setInput] = useState({ repo: '', branch: '', folder: '' });
   const [formError, setFormError] = useState('');
   const builtin = builtinDecks();
@@ -251,36 +249,16 @@ export function LibraryPage() {
     };
   }, []);
 
-  /** The refresh under way for each entry, so Remove can stop it and wait for it (council reliability 5). */
-  const refreshing = useRef(new Map<string, { controller: AbortController; done: Promise<void> }>());
-
   /** Refreshes an entry; `first` (Add's save of the list) runs inside it, so Remove can stop that too. */
-  const refresh = async (ref: RepoRef, first?: () => Promise<void>) => {
-    const key = repoKey(ref);
-    const controller = new AbortController();
-    const done = (async () => {
-      setStatus((current) => ({ ...current, [key]: { busy: true } }));
-      try {
+  const refresh = (ref: RepoRef, first?: () => Promise<void>) =>
+    runRefresh(
+      repoKey(ref),
+      async (signal) => {
         await first?.();
-        const report = await refreshRepo(ref, controller.signal);
-        setStatus((current) => ({ ...current, [key]: { busy: false, report } }));
-      } catch (error) {
-        if (controller.signal.aborted) {
-          // Removed while refreshing: Remove reloads the decks, and there is nothing to say.
-          setStatus((current) => Object.fromEntries(Object.entries(current).filter(([known]) => known !== key)));
-          return;
-        }
-        setStatus((current) => ({ ...current, [key]: { busy: false, error: errorMessage(error) } }));
-      }
-      await reloadDecks();
-    })();
-    refreshing.current.set(key, { controller, done });
-    try {
-      await done;
-    } finally {
-      if (refreshing.current.get(key)?.done === done) refreshing.current.delete(key);
-    }
-  };
+        return refreshRepo(ref, signal);
+      },
+      reloadDecks,
+    );
 
   const add = async (event: FormEvent) => {
     event.preventDefault();
@@ -318,11 +296,7 @@ export function LibraryPage() {
     // A refresh of this entry stops before its next write, and Remove waits for it, so no deck it
     // reads comes back once the entry is forgotten. The entries spared are those listed after the
     // wait: one added meanwhile keeps its decks, and one removed meanwhile isn't saved back.
-    const running = refreshing.current.get(repoKey(ref));
-    if (running) {
-      running.controller.abort();
-      await running.done.catch(() => undefined);
-    }
+    await stopRefresh(repoKey(ref));
     await forgetRepo(ref, reposNow.current);
     await reloadDecks();
   };

@@ -8,8 +8,10 @@ import { App } from '../App';
 import { PHOTO_PROMPT } from '../guide/photoPrompt';
 import { fencedDeck, parseRepoInput } from './LibraryPage';
 import { refreshRepo } from './refresh';
+import { forgetRefreshes } from './refreshes';
 
 beforeEach(async () => {
+  forgetRefreshes(); // refreshes outlive a page, so they would outlive a test too
   await resetDb();
   window.location.hash = '#/library';
 });
@@ -108,6 +110,28 @@ describe('Remove', () => {
     await waitFor(async () => expect(await listRepos()).toEqual([]));
     await settle();
     expect(await listDecks()).toEqual([]);
+  });
+
+  it('I2: left and come back to mid-refresh, the entry shows busy, Refresh starts no second one, and Remove stops it', async () => {
+    const { fake, release } = heldGitHub([{ repo: 'away', files: ['a', 'b', 'c'] }], '/away/contents/b.txt');
+    render(<App />);
+    await addRepo('away');
+    await waitFor(async () => expect(await getDeck('learner/away@main:a.txt')).toBeTruthy());
+    const go = (hash: string) =>
+      act(async () => {
+        window.location.hash = hash;
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+      });
+    await go('#/about');
+    await go('#/library');
+    const repo = await screen.findByRole('article', { name: 'learner/away decks' });
+    expect((within(repo).getByRole('button', { name: 'Refreshing…' }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(within(repo).getByRole('button', { name: 'Remove' }));
+    release();
+    await waitFor(() => expect(screen.queryByRole('article', { name: 'learner/away decks' })).toBeNull());
+    await settle();
+    expect(await listDecks()).toEqual([]);
+    expect(fake.requests.filter((request) => request.includes('/contents/b.txt'))).toHaveLength(1);
   });
 
   it('I1: while a Remove waits for its refresh, a repo added is kept and another removed stays removed', async () => {
