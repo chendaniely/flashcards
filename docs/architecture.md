@@ -123,7 +123,7 @@ export function deckFromRows(headerLines: Record<string, string>, rows: string[]
 export type ValueKind = 'tts' | 'sound' | 'smiles' | 'hanzi' | 'markdown';
 export function classifyValue(value: string): ValueKind;
 export function resolveUrl(url: string, deckUrl: string): string;      // resolve first, then only https: (or the app's own origin for bundled decks); else ''
-export function renderMarkdown(md: string, deckUrl: string): string;   // KaTeX (trust: false), highlight.js, then DOMPurify
+export function renderMarkdown(md: string, deckUrl: string, holdMedia?: (url: string) => { key: string; path: string } | null): string; // marked + highlight.js, then DOMPurify to a DOM (no style, URLs resolved, ids prefixed), then KaTeX (trust: false, maxSize 10) into text nodes
 export function speak(text: string, lang: string, allowOnline: boolean): 'spoken' | 'no-voice' | 'unsupported'; // on-device voices only unless allowOnline
 // React: <SideValue value={string} deck={LoadedDeck} /> draws any value by its kind
 ```

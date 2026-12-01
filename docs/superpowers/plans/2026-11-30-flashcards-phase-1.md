@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 10: Render Markdown and code, clean it, then put the formulas in, open.
+**Now:** Task 11: Speech: on-device voices unless online ones are allowed, open.
 
 ***
 
@@ -4149,6 +4149,12 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 
 **Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./markdown" from "src/render/markdown.test.ts". Does the file exist?`), then `make test` (115 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
+**Built differently:** the brief's post-sanitise string replacement became text-node insertion into a sanitised DOM fragment (DOMPurify with `RETURN_DOM_FRAGMENT`), with an app-made `span.math` around each formula and placeholders in attributes turned into TeX text; `overflow` is also a forbidden attribute and `mpadded` a forbidden tag; the forged-placeholder test fixes the nonce. Fix 75926e6, after the reviews and an automated security check.
+
+**Ruling:** Co-Authored-By names the committing model.
+
+**Ruling:** at the Tier 1 re-review cap, N1 and N5 (a formula placed under non-ordinary parents; TeX into `alt` outside DOMPurify's checks) and N2 (`renderMarkdown` fetching images itself) go to the phase-end list as Important, to be fixed before the phase PR: nothing deploys before the merge and no token exists until Phase 2. If confirmed exploitable on a real browser, Critical to Dan.
+
 **Files:**
 - Create: `src/render/markdown.ts`
 - Modify: `package.json`, `package-lock.json` (marked 18.2.1, marked-highlight 2.2.4, DOMPurify 3.4.18, KaTeX 0.19.1, highlight.js 11.12.0)
@@ -4158,9 +4164,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 - Consumes: Task 9: `resolveUrl`.
 - Produces: `renderMarkdown(md: string, deckUrl: string, holdMedia?: (url: string) => { key: string; path: string } | null): string`: marked (GFM, line breaks) with fenced code through highlight.js (bash, javascript, json, plaintext, python, r, sql, typescript, yaml), then DOMPurify with no `style` attribute, `SANITIZE_NAMED_PROPS` (ids and names prefixed `user-content-`), and forms, frames, embeds, styles, dialogs, image maps and SVG references removed; a hook passes every URL attribute through `resolveUrl`, adds `referrerpolicy="no-referrer"` to media and `target="_blank" rel="noopener noreferrer"` to links, and holds back the media `holdMedia` names (no `src`; `data-media-key` and `data-media-path` instead, for Task 15). Then each `$…$` and `$$…$$` goes in as KaTeX output (trust off, `maxSize: 10`) in place of a placeholder word carrying a random nonce. Importing the module calls `DOMPurify(window)`, so it needs a DOM (import `src/render/classify` from node-environment code instead).
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** S07's hostile deck (a script, an `onerror`, `javascript:` links in any case, KaTeX's `\href` and `\url`, iframes, forms, styles, SVG scripts and handlers), and the council's cases: style attributes, SVG and image-map links, dialogs, filter images and other URL attributes (S2), ids and names (S24), a formula too large (S12), and a forged formula placeholder. Then what must still render: formulas with their own styles, prices that aren't formulas (Review Focus 5), highlighted code, a relative image.
+- [x] **Step 1: Write the failing test.** S07's hostile deck (a script, an `onerror`, `javascript:` links in any case, KaTeX's `\href` and `\url`, iframes, forms, styles, SVG scripts and handlers), and the council's cases: style attributes, SVG and image-map links, dialogs, filter images and other URL attributes (S2), ids and names (S24), a formula too large (S12), and a forged formula placeholder. Then what must still render: formulas with their own styles, prices that aren't formulas (Review Focus 5), highlighted code, a relative image.
 
   Create `src/render/sanitize.test.ts`:
 
@@ -4316,9 +4322,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   });
   ````
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS="src/render/sanitize.test.ts src/render/markdown.test.ts"`. Expected: FAIL, `Failed to resolve import "./markdown"`. The kickoff run printed: `Error: Failed to resolve import "./markdown" from "src/render/markdown.test.ts". Does the file exist?`
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS="src/render/sanitize.test.ts src/render/markdown.test.ts"`. Expected: FAIL, `Failed to resolve import "./markdown"`. The kickoff run printed: `Error: Failed to resolve import "./markdown" from "src/render/markdown.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** Deck HTML can't carry a style attribute (a deck could otherwise lay a fake sign-in prompt over the app, council S2), but KaTeX's output needs them: so the maths is rendered aside while marked runs, each formula's place kept by a placeholder word the cleaning leaves alone, and KaTeX's output goes in after DOMPurify. The placeholder carries a random nonce per render, so deck text can't name one. A small marked extension handles `$`/`$$` (marked-katex-extension 5.1.13 caps KaTeX below 0.19).
+- [x] **Step 3: Write the code.** Deck HTML can't carry a style attribute (a deck could otherwise lay a fake sign-in prompt over the app, council S2), but KaTeX's output needs them: so the maths is rendered aside while marked runs, each formula's place kept by a placeholder word the cleaning leaves alone, and KaTeX's output goes in after DOMPurify. The placeholder carries a random nonce per render, so deck text can't name one. A small marked extension handles `$`/`$$` (marked-katex-extension 5.1.13 caps KaTeX below 0.19).
 
   Run:
 
@@ -4480,9 +4486,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   }
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [x] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
-- [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
+- [x] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -4507,7 +4513,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist on the sanitising: injection (every path from deck text to HTML goes through `purify.sanitize`; KaTeX's output is the only HTML inserted after it, from `trust: false` with `maxSize`; the placeholder can't be forged without the nonce), failing closed (an unresolvable URL is removed, not kept), network exposure (`referrerpolicy` on media, `noopener noreferrer` on links), secrets and logging (not applicable: no token or log here, and why). Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 11: Speech: on-device voices unless online ones are allowed, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S06, S07 set to "Phase 1, Task 10" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [x] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist on the sanitising: injection (every path from deck text to HTML goes through `purify.sanitize`; KaTeX's output is the only HTML inserted after it, from `trust: false` with `maxSize`; the placeholder can't be forged without the nonce), failing closed (an unresolvable URL is removed, not kept), network exposure (`referrerpolicy` on media, `noopener noreferrer` on links), secrets and logging (not applicable: no token or log here, and why). Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 11: Speech: on-device voices unless online ones are allowed, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S06, S07 set to "Phase 1, Task 10" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 10: Render Markdown and code, clean it, then put the formulas in
@@ -7890,8 +7896,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   .done h2 { margin: 0; }
 
   /* Values */
-  /* Stops deck content painting outside its card: clips negative \kern/\raisebox and MathML/SVG overflow. */
-  .value, .math { min-width: 0; contain: paint; overflow: hidden; }
+  /* Stops deck content painting outside its card: clips negative \kern/\raisebox and MathML/SVG overflow. overflow-clip-margin keeps focus rings; .math must be a box for contain to apply. */
+  .value, .math { min-width: 0; contain: paint; overflow: clip; overflow-clip-margin: 4px; }
+  span.math { display: inline-block; max-width: 100%; vertical-align: baseline; }
   .value .md > :first-child { margin-top: 0; }
   .value .md > :last-child { margin-bottom: 0; }
   .value img { max-width: 100%; height: auto; }
@@ -7939,6 +7946,8 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   .notice { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; background: var(--card); border: 1.5px solid var(--again); border-radius: 10px; padding: 10px 14px; }
   .media-missing { outline: 1px dashed var(--line); min-width: 2em; min-height: 1em; }
   ```
+
+- [ ] **Step 3b: A browser test that containment clips deck overlays (carried from Task 10's review).** CSS containment on `.value` and `.math` is the only real defence against deck SVG and MathML painting over the app, and jsdom has no layout, so prove it in Chromium. Create `e2e/containment.spec.ts`: load a bundled test deck whose one card's prompt holds `<svg width="10" height="10">` (an SVG with `overflow="visible"`, a `transform="translate(-2000 -2000)"` rect 4000 wide, and a `<filter>`), an `<math><mpadded voffset="5em">` banner, and `$\kern{-1000em}\rule{9999em}{9999em}$`; then assert, at three points across the header, that `document.elementFromPoint(x, y)` is inside `header` (not the deck's SVG or MathML), and that `getComputedStyle(value).contain` includes `paint`. Fix the listing's CSS, not the test, if it fails.
 
 - [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
@@ -11504,3 +11513,8 @@ Read `plan-driven-development/references/phase-end.md` before the first box. Eac
 
 | Source task | Severity | File | Status |
 |---|---|---|---|
+| Task 10 N1 | Important, must fix before the phase PR | src/render/markdown.ts | open: replace a placeholder only under an ordinary HTML element or MathML mi/mo/mn/ms/mtext, else TeX as text |
+| Task 10 N5 | Important, must fix before the phase PR | src/render/markdown.ts | open: do the alt replacement in uponSanitizeAttribute |
+| Task 10 N2 | Important | src/render/markdown.ts | open: render into a `<template>` box so nothing is fetched before the page shows it |
+| Task 10 spec Minor | Minor | src/render/markdown.ts | open: `[x](#anchor)` becomes an external link to the deck file |
+| Task 10 spec Minor | Minor | src/render/markdown.test.ts | open: holdMedia has no test of its own |
