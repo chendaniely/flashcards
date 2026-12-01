@@ -2,7 +2,7 @@ name: ci
 # Made from plan-driven-development's template. Runs on every push and PR; on main it also deploys
 # the built app to GitHub Pages (the pages job), and so does a run by hand from the Actions tab on
 # main. The docs are read on GitHub, so the template's Quarto site job is replaced by the app's
-# build job (AGENTS.md, Docs and security).
+# build job.
 on:
   push:
   pull_request:

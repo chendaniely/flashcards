@@ -73,8 +73,8 @@ Seven steps, any model or harness, with subagents or inline. Record the task's b
 1. **Build** test-first: a commit after each green step (*Commits*), pushed under the standing OK.
 2. **Mechanical checks**, before any reviewer: `make check`. It must cover the suite; the
    suite again under `TZ=UTC` and any other setting where CI differs; lint; the leak scan; and
-   the build and browser tests once Phase 1 adds them. Read what it runs: anything it leaves out runs by its own target
-   (`make test-utc`), never by hand.
+   the build and browser tests. Read what it runs: anything it leaves out runs by its own target
+   (`make test-dst`), never by hand.
 3. **Backward review** after every build, whatever the build found or fixed: the tier's review
    (*Reviews*), given the task, its scenario rows and the spec. Each finding: file and line, why,
    the fix, a severity, a decision (fix now, the phase-end list, or Dan). Grep the docs for each

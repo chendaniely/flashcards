@@ -9,6 +9,8 @@ LEAKCHECK := uv run --quiet --script scripts/leakcheck.py
 # No npm package runs an install script through make (council S8): a compromised dependency could
 # otherwise read the secrets a shell exports. Nothing this project uses needs one.
 export npm_config_ignore_scripts := true
+# npx never offers to download a package that is not installed; it fails instead.
+export npm_config_yes := false
 .DEFAULT_GOAL := help
 .PHONY: help hooks check test test-utc test-dst lint leaks dev build e2e
 
