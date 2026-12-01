@@ -1,6 +1,6 @@
 # flashcards: design spec
 
-**Status:** spec approved 2026-11-30 · Phase 1 in progress on `phase-1` · Phase 2 planned ·
+**Status:** spec approved 2026-11-30 · Phase 1 PR open (#1) · Phase 2 planned ·
 Phase 3 planned · Phase 4 planned · Phase 5 planned · Phase 6 planned
 
 Every decision below is Dan's unless it says "agent's call". Each one links to the kickoff Q&A

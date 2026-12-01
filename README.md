@@ -11,8 +11,8 @@ for long sides.
 Everything runs in your browser: there is no server and no account. The app installs on Android
 and iOS and studies offline.
 
-**Status:** Phase 1, the study app, is being built on the `phase-1` branch. When it merges, the app
-is live at <https://chendaniely.github.io/flashcards/>.
+**Status:** Phase 1, the study app, is live at <https://chendaniely.github.io/flashcards/>. Phase 2
+(sign-in, private repos and spaced repetition) is next.
 
 ## Phase 1: the study app
 
