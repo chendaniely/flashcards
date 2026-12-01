@@ -89,18 +89,28 @@ describe('S06: SideValue draws each kind of value', () => {
     await waitFor(() => expect(synth.speak).toHaveBeenCalledTimes(1));
   });
 
-  it("[sound:]: the deck's own sound waits for the device's copy, never loading from its URL", () => {
+  // The deck's own media comes through the API: these two use the fake GitHub, and wait for it, so
+  // no request reaches api.github.com or runs on into the next test (council security F8).
+  it("[sound:]: the deck's own sound waits for the device's copy, never loading from its URL", async () => {
+    const fake = new FakeGitHub({ repos: [{ owner: 'learner', repo: 'decks', branch: 'main', files: [{ path: 'hsk1/audio/nihao.mp3', bytes: Buffer.from([0x49, 0x44, 0x33, 4, 0, 0]) }] }] });
+    vi.stubGlobal('fetch', fake.fetch);
     const { container } = render(<SideValue value="[sound:audio/nihao.mp3]" deck={loaded} />);
     const audio = container.querySelector('audio');
     expect(audio?.getAttribute('src')).toBeNull();
     expect(audio?.dataset.mediaPath).toBe('hsk1/audio/nihao.mp3');
+    await waitFor(() => expect(audio?.getAttribute('src')).toBe('blob:https://app/1'));
+    expect(fake.requests).toEqual(['/repos/learner/decks/contents/hsk1/audio/nihao.mp3?ref=main']);
   });
 
-  it("an image at a full address loads from it; the deck's own image is held back", () => {
+  it("an image at a full address loads from it; the deck's own image is held back", async () => {
+    const fake = new FakeGitHub({ repos: [{ owner: 'learner', repo: 'decks', branch: 'main', files: [{ path: 'hsk1/media/cat.png', bytes: Buffer.from(PNG) }] }] });
+    vi.stubGlobal('fetch', fake.fetch);
     render(<SideValue value="![a cat](https://example.org/cat.png) ![a dog](media/cat.png)" deck={loaded} />);
     expect(screen.getByRole('img', { name: 'a cat' }).getAttribute('src')).toBe('https://example.org/cat.png');
     expect(screen.getByRole('img', { name: 'a dog' }).getAttribute('src')).toBeNull();
     expect(screen.getByRole('img', { name: 'a dog' }).dataset.mediaKey).toBe('learner/decks@main:hsk1/media/cat.png#catsha');
+    await waitFor(() => expect(screen.getByRole('img', { name: 'a dog' }).getAttribute('src')).toBe('blob:https://app/1'));
+    expect(fake.requests).toEqual(['/repos/learner/decks/contents/hsk1/media/cat.png?ref=main']);
   });
 
   it('smiles: a drawn structure, or a message when it is not SMILES', async () => {
