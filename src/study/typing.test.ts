@@ -20,6 +20,12 @@ describe('pinyinFromNumbers', () => {
     ['LAO3SHI1', 'LǍOSHĪ'],
     ['H2O', 'H2O'],
     ['tea', 'tea'],
+    ['ma0', 'ma'],
+    ['LV4', 'LǛ'],
+    ['Lu:4', 'Lǜ'],
+    ['word:cha2', 'word:chá'],
+    ['hao3', 'hǎo'],
+    ['xie4', 'xiè'],
   ])('%s → %s', (input, output) => {
     expect(pinyinFromNumbers(input)).toBe(output);
   });

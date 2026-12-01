@@ -3,7 +3,7 @@
 const MARKS: Record<string, string> = { a: 'āáǎà', e: 'ēéěè', i: 'īíǐì', o: 'ōóǒò', u: 'ūúǔù', ü: 'ǖǘǚǜ' };
 
 /**
- * Marks one syllable with tone 1 to 4 (5 or none is neutral). The mark goes on a or e if there is
+ * Marks one syllable with tone 1 to 4 (0, 5 or none is neutral). The mark goes on a or e if there is
  * one, on the o of "ou", and otherwise on the last vowel.
  */
 function markSyllable(syllable: string, tone: number): string {
@@ -27,7 +27,7 @@ function markSyllable(syllable: string, tone: number): string {
 
 /** "cha2" → "chá", "Zhong1guo2" → "Zhōngguó", "lv4" and "lu:4" → "lǜ", "xie4xie5" → "xièxie". */
 export function pinyinFromNumbers(input: string): string {
-  return input.replace(/([a-zA-ZüÜ:]+)([1-5])/g, (whole, letters: string, digit: string) => {
+  return input.replace(/((?:[a-zA-ZüÜ]|(?<=[uU]):)+)([0-5])/g, (whole, letters: string, digit: string) => {
     const syllable = letters.replace(/u:/g, 'ü').replace(/U:/g, 'Ü').replace(/([lnLN])v/g, '$1ü').replace(/([lnLN])V/g, '$1Ü');
     if (!/[aeiouü]/i.test(syllable)) return whole;
     return markSyllable(syllable, Number(digit));
