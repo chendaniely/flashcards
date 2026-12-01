@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 5: Read the table format, the one table reader, open.
+**Now:** Task 6: Read the block format, with its backslash escapes, open.
 
 ***
 
@@ -2077,6 +2077,8 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 
 **Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./table" from "src/format/table.test.ts". Does the file exist?`), then `make test` (44 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
+**Built differently:** the byte-order-mark regex in `readTable` is written as an escape (`/^\uFEFF/`), not a literal U+FEFF, because ESLint's `no-irregular-whitespace` refuses the literal; same behaviour. Commit f1695c4.
+
 **Files:**
 - Create: `src/format/table.ts` (`readTable`, `readRows`, `deckFromRows`; Task 8 adds the writer)
 - Test: `src/format/table.test.ts`
@@ -2086,9 +2088,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 - Produces: `readTable(input: string, fileName: string): ReadResult`: the deck before `validateDeck`, with each card's first line and the line of each setting. A leading U+FEFF and CRLF are accepted; `table.separator` is the separator character itself; values are trimmed; the tags column fills `card.tags` and never `card.values`.
   The one table reader (council Y1), for Phase 3's spreadsheets and Anki text too: `readRows(text: string, separator: string): { cells: string[][]; lines: number[] }` (quoted cells across lines, cells trimmed, blank and all-empty rows skipped, `lines[i]` the 1-based line row i starts on; `#` has no special meaning) and `deckFromRows(headerLines: Record<string, string>, rows: string[][], fileName: string): ReadResult` (header names lower-case without `#`; with no `columns`, the first non-empty row names the sides whatever other headers there are; lines are 1-based indexes into `rows`). readTable alone adds the spreadsheet tolerances: a `.csv` whose first row holds `;` and no `,` uses `;`, and `#` lines lose trailing `,`, `;` and tabs.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** S01's quoted cell (a pipe, a doubled quote and a line break), S04's plain CSV (with the byte-order mark and CRLF a spreadsheet writes: Review Focus 1), a semicolon CSV with padded `#` lines and an empty row (Y1), S58's tags column, a key of two sides, and the shared reader's two halves.
+- [x] **Step 1: Write the failing test.** S01's quoted cell (a pipe, a doubled quote and a line break), S04's plain CSV (with the byte-order mark and CRLF a spreadsheet writes: Review Focus 1), a semicolon CSV with padded `#` lines and an empty row (Y1), S58's tags column, a key of two sides, and the shared reader's two halves.
 
   Create `src/format/table.test.ts`:
 
@@ -2230,9 +2232,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/format/table.test.ts`. Expected: FAIL, `Failed to resolve import "./table"`. The kickoff run printed: `Error: Failed to resolve import "./table" from "src/format/table.test.ts". Does the file exist?`
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/format/table.test.ts`. Expected: FAIL, `Failed to resolve import "./table"`. The kickoff run printed: `Error: Failed to resolve import "./table" from "src/format/table.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** A character scanner for the rows (a quoted cell may span lines), after the header lines; `buildDeck` turns header values and cells into a deck, for readTable and deckFromRows alike.
+- [x] **Step 3: Write the code.** A character scanner for the rows (a quoted cell may span lines), after the header lines; `buildDeck` turns header values and cells into a deck, for readTable and deckFromRows alike.
 
   Create `src/format/table.ts`:
 
@@ -2514,9 +2516,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   }
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [x] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
-- [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
+- [x] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -2542,7 +2544,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 6: Read the block format, with its backslash escapes, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S01, S04, S58, S64 set to "Phase 1, Task 5" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [x] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 6: Read the block format, with its backslash escapes, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S01, S04, S58, S64 set to "Phase 1, Task 5" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 5: Read the table format, the one table reader
