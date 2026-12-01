@@ -46,11 +46,11 @@ export function resolveUrl(url: string, deckUrl: string): string {
   }
   if (resolved.protocol === 'https:') return resolved.href;
   const app = globalThis.location?.origin;
-  return app && base.origin === app && resolved.origin === app ? resolved.href : '';
+  return app && resolved.protocol === 'http:' && base.origin === app && resolved.origin === app ? resolved.href : '';
 }
 
-const MARKDOWN_IMAGE = /!\[[^\]]*\]\(\s*(?:<([^>]+)>|([^)\s]+))(?:\s+"[^"]*")?\s*\)/g;
-const HTML_SRC = /<(?:img|audio|source|video)\b[^>]*?\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
+const MARKDOWN_IMAGE = /!\[[^[\]\n]*\]\(\s*(?:<([^<>\n]+)>|([^()\s<][^()\s]*))(?:\s+"[^"\n]*")?\s*\)/g;
+const HTML_SRC = /<(?:img|audio|source|video)\b[^<>]*?\bsrc\s*=\s*(?:"([^"<>]*)"|'([^'<>]*)'|([^\s<>]+))/gi;
 
 /** The image and audio URLs a value names, as written (unresolved), each once, in order. */
 export function mediaRefs(value: string): string[] {

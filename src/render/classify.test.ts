@@ -60,6 +60,15 @@ describe('resolveUrl', () => {
   it("resolves a built-in deck's relative path against the site", () => {
     const site = `${window.location.origin}/flashcards/decks/ml/ml-concepts.md`;
     expect(resolveUrl('media/sigmoid.svg', site)).toBe(`${window.location.origin}/flashcards/decks/ml/media/sigmoid.svg`);
+    // Only the app's own http(s) origin: not another host, not a blob: URL.
+    expect(resolveUrl('http://evil.example/x.png', site)).toBe('');
+    expect(resolveUrl('\\\\evil.example/x.png', site)).toBe('');
+    expect(resolveUrl(`blob:${window.location.origin}/x`, site)).toBe('');
+  });
+
+  it('fails closed when the deck URL does not parse', () => {
+    expect(resolveUrl('media/x.png', 'not a url')).toBe('');
+    expect(resolveUrl('https://example.org/x.png', 'not a url')).toBe('');
   });
 });
 
@@ -72,5 +81,11 @@ describe('mediaRefs', () => {
     ]);
     expect(mediaRefs('<img alt="x" src="media/x.png"><audio src=\'a.mp3\'></audio>')).toEqual(['media/x.png', 'a.mp3']);
     expect(mediaRefs('plain text')).toEqual([]);
+  });
+
+  it('stays fast on a value built to make a regex backtrack', () => {
+    const start = performance.now();
+    for (const unit of ['![', '![](<', '![](a', '<img ']) mediaRefs(unit.repeat(2_000_000 / unit.length));
+    expect(performance.now() - start).toBeLessThan(2000);
   });
 });
