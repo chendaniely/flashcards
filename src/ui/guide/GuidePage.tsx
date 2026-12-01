@@ -16,7 +16,7 @@ export const RECIPES: Recipe[] = [
   {
     path: 'decks/chinese/hsk1-first-words.txt',
     title: 'Chinese vocabulary: HSK 1',
-    what: 'A table deck: English, Hanzi, Pinyin, a spoken tts: side and an example sentence. Its key is Hanzi and Pinyin together, so 行 xíng and 行 háng are two cards, and three directions study it from the characters, the English or the sound. Try typing the Pinyin with tone numbers: cha2 becomes chá.',
+    what: 'A table deck: English, Hanzi, Pinyin, a spoken tts: side and an example sentence. Its key is Hanzi and Pinyin together, so 行 xíng and 行 háng are two cards. In Study settings, start each card from the Hanzi, the English or the Audio; its three directions are for Review, which comes later. Try typing the Pinyin with tone numbers: cha2 becomes chá.',
   },
   {
     path: 'decks/chemistry/named-reactions.md',

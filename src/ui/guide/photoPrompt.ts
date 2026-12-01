@@ -16,7 +16,7 @@ Then one line per word on the sheet, in the sheet's order:
 - English: a short English meaning.
 - Hanzi: the word in simplified Chinese characters, as printed.
 - Pinyin: the pinyin with tone marks (nǐ hǎo), not tone numbers, with the syllables of one word written together.
-- Audio: tts: followed by the Hanzi, for example tts:你好
+- Audio: tts: followed by the Hanzi, for example tts:你好. For a character with more than one reading, write a short common phrase that gives this line's reading instead, for example tts:一行字 for 行 háng, since a voice reads 行 alone as xíng.
 
 Rules: no | inside a cell. A word the sheet gives twice with different readings (行 xíng, 行 háng) is two lines; the same word with the same reading is one. Leave out anything that isn't a word to learn (page numbers, headings). If a character is hard to read, give your best guess and add (?) to its English.
 
