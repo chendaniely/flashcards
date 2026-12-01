@@ -1,7 +1,7 @@
 // The block format: YAML front matter, then cards of "Side: value" lines, each card ended by a
 // line of --- (docs/deck-format.md, "The block format").
-import { parse as parseYaml, YAMLParseError } from 'yaml';
-import { defaultDirections, nameFromFile, parseDirections, parseKey } from './settings';
+import { Document, parse as parseYaml, YAMLParseError } from 'yaml';
+import { defaultDirections, formatDirection, hasDefaultDirections, nameFromFile, normalValue, parseDirections, parseKey } from './settings';
 import type { Card, Deck, Issue, ReadResult, SettingName } from './types';
 
 const KNOWN_SETTINGS = new Set(['deck', 'sides', 'key', 'tts', 'directions', 'tags']);
@@ -180,4 +180,53 @@ export function readBlocks(input: string, fileName: string): ReadResult {
     cards,
   };
   return { ok: true, deck, warnings, lines: { cards: cardLines, settings: settingLines } };
+}
+
+/** A multi-line value as written: each line that would start a side or end the card gains a backslash. */
+function escapeValue(value: string, sideStart: RegExp): string {
+  let fence: string | null = null;
+  return value
+    .split('\n')
+    .map((line) => {
+      const written = fence === null && escapable(line, sideStart) ? `\\${line}` : line;
+      fence = fenceAfter(line, fence);
+      return written;
+    })
+    .join('\n');
+}
+
+/**
+ * Writes a deck in the block format, in the one standard layout: front matter (deck, sides, key,
+ * then tts, tags and directions when set), then each card's non-empty sides in side order, a
+ * blank line between sides, and a blank line and --- after each card. A value line that would read
+ * as a side's start or a card's end is written with a leading backslash.
+ */
+export function writeBlocks(deck: Deck): string {
+  const { settings } = deck;
+  const front: Record<string, unknown> = {
+    deck: settings.deck,
+    sides: settings.sides,
+    key: settings.key.length === 1 ? settings.key[0] : settings.key,
+  };
+  if (settings.tts !== undefined) front.tts = settings.tts;
+  if (settings.tags !== undefined) front.tags = settings.tags;
+  if (!hasDefaultDirections(deck)) front.directions = settings.directions.map(formatDirection);
+  const doc = new Document(front);
+  for (const name of ['sides', 'key']) {
+    const node = doc.get(name, true) as { flow?: boolean } | undefined;
+    if (node && typeof node === 'object' && 'items' in node) node.flow = true;
+  }
+
+  const sideStart = sideStartPattern(settings.sides);
+  const out: string[] = ['---', doc.toString({ lineWidth: 0, flowCollectionPadding: false }).trimEnd(), '---'];
+  for (const card of deck.cards) {
+    const parts: string[] = [];
+    for (const name of settings.sides) {
+      const value = normalValue(name === settings.tags ? card.tags.join(' ') : (card.values[name] ?? ''));
+      if (!value) continue;
+      parts.push(value.includes('\n') ? `${name}:\n${escapeValue(value, sideStart)}` : `${name}: ${value}`);
+    }
+    out.push(parts.join('\n\n'), '', '---');
+  }
+  return out.join('\n') + '\n';
 }

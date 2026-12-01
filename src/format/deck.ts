@@ -1,10 +1,11 @@
-// The entry points every other module uses: readDeck and parseDeck read either format, and
-// parseDeck also checks it.
-import { readBlocks } from './blocks';
-import { extensionOf } from './settings';
-import { readTable } from './table';
-import type { DeckFormat, Issue, ParseResult, ReadResult } from './types';
-import { validateDeck } from './validate';
+// The entry points every other module uses: readDeck and parseDeck read either format (parseDeck
+// also checks it), writeDeck writes one in the standard layout, and readsBack proves a deck
+// survives being written.
+import { readBlocks, writeBlocks } from './blocks';
+import { extensionOf, normalValue } from './settings';
+import { readTable, writeTable } from './table';
+import type { Deck, DeckFormat, Issue, ParseResult, ReadResult } from './types';
+import { cardKey, validateDeck } from './validate';
 
 /** The file extensions that can hold a deck, and the format each one is read as. */
 export const DECK_EXTENSIONS: Record<string, DeckFormat> = {
@@ -51,4 +52,50 @@ export function checkRead(read: ReadResult): ParseResult {
 /** Reads a deck file of either format, then checks it (checkRead). */
 export function parseDeck(text: string, fileName: string): ParseResult {
   return checkRead(readDeck(text, fileName));
+}
+
+/**
+ * Writes a deck in its own format, or in `format` when given. Stable: writing a deck read from the
+ * writer's own output gives the same text again; values are written trimmed.
+ */
+export function writeDeck(deck: Deck, format: DeckFormat = deck.format): string {
+  return format === 'table' ? writeTable(deck) : writeBlocks(deck);
+}
+
+/**
+ * Writes the deck, reads it back, and names what came back different: [] when it reads back as
+ * the same deck (values compared trimmed). Every path that saves a deck calls this first.
+ */
+export function readsBack(deck: Deck, format: DeckFormat = deck.format): Issue[] {
+  const fileName = `${deck.settings.deck || 'deck'}${format === 'table' ? '.txt' : '.md'}`;
+  const read = readDeck(writeDeck(deck, format), fileName);
+  if (!read.ok) return read.errors.map((error) => ({ line: 0, message: `The deck doesn't read back: ${error.message}` }));
+  const back = read.deck;
+  const { settings } = deck;
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  if (
+    back.settings.deck !== settings.deck.trim() ||
+    !same(back.settings.sides, settings.sides) ||
+    !same(back.settings.key, settings.key) ||
+    back.settings.tts !== settings.tts ||
+    back.settings.tags !== settings.tags ||
+    !same(back.settings.directions, settings.directions)
+  ) {
+    return [{ line: 0, setting: 'sides', message: "The deck's settings don't read back the same." }];
+  }
+  for (const [index, card] of deck.cards.entries()) {
+    const other = back.cards[index] ?? { values: {}, tags: [] };
+    for (const side of settings.sides) {
+      const want = side === settings.tags ? card.tags.join(' ') : normalValue(card.values[side] ?? '');
+      const got = side === settings.tags ? other.tags.join(' ') : (other.values[side] ?? '');
+      if (want !== got) {
+        const key = cardKey(deck, card);
+        return [{ line: 0, card: index, message: `Card ${index + 1}${key ? ` (${key})` : ''}: its ${side} side doesn't read back the same.` }];
+      }
+    }
+  }
+  if (back.cards.length !== deck.cards.length) {
+    return [{ line: 0, message: `The deck reads back with ${back.cards.length} cards, not ${deck.cards.length}.` }];
+  }
+  return [];
 }

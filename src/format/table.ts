@@ -1,8 +1,19 @@
 // The table format: one card per line, Anki's text-import headers plus the app's own
 // (docs/deck-format.md, "The table format"). One reader for every table: deck files, CSV and TSV
 // from spreadsheets, and (through readRows and deckFromRows) the rows of .xlsx and Anki text.
-import { defaultDirections, extensionOf, nameFromFile, parseDirections, parseKey, separatorFromHeader } from './settings';
-import type { Card, Deck, Issue, ReadResult, SettingName } from './types';
+import {
+  defaultDirections,
+  extensionOf,
+  formatDirection,
+  hasDefaultDirections,
+  nameFromFile,
+  normalValue,
+  parseDirections,
+  parseKey,
+  separatorFromHeader,
+  separatorName,
+} from './settings';
+import type { Card, Deck, Issue, ReadResult, SettingName, TableLayout } from './types';
 
 /** The headers this app reads; any other #name: line is reported and left out on save. */
 const KNOWN_HEADERS = new Set(['separator', 'html', 'deck', 'columns', 'tags column', 'key', 'tts', 'directions']);
@@ -275,4 +286,61 @@ export function readTable(input: string, fileName: string): ReadResult {
   const read = scanRows(lines.slice(bodyStart).join('\n'), bodyStart + 1, separator);
   if ('error' in read) return { ok: false, errors: [read.error] };
   return buildDeck({ values, lines: headerLineNumbers, present: sawHeader, firstRowNamesSides: !sawHeader }, read.cells, read.lines, fileName, separator, warnings);
+}
+
+/** The layout a new table deck gets from its file name: tabs for .tsv, commas for .csv, else pipes. */
+export function newTableLayout(fileName: string): TableLayout {
+  const ext = extensionOf(fileName);
+  return { separator: ext === '.tsv' ? '\t' : ext === '.csv' ? ',' : '|', html: false, headerLines: true };
+}
+
+const DEFAULT_LAYOUT: TableLayout = { separator: '|', html: false, headerLines: true };
+
+/** One cell, double-quoted when it holds the separator, a quote or a line break. */
+function writeCell(value: string, separator: string, firstInRow: boolean): string {
+  const needsQuotes =
+    value.includes(separator) || value.includes('"') || value.includes('\n') || (firstInRow && value.startsWith('#'));
+  return needsQuotes ? `"${value.replaceAll('"', '""')}"` : value;
+}
+
+function writeRow(cells: string[], separator: string): string {
+  return cells.map((cell, index) => writeCell(cell, separator, index === 0)).join(separator);
+}
+
+/**
+ * Writes a deck in the table format, in the one standard layout: Anki's headers, then the app's,
+ * then one card per line. A deck read without header lines is written without them, unless a
+ * setting other than the name needs one.
+ */
+export function writeTable(deck: Deck): string {
+  const layout = deck.table ?? DEFAULT_LAYOUT;
+  const { settings } = deck;
+  const { separator } = layout;
+  const studied = settings.sides.filter((side) => side !== settings.tags);
+  const needsHeaders =
+    layout.headerLines ||
+    layout.html ||
+    settings.key.join(',') !== (studied[0] ?? '') ||
+    settings.tts !== undefined ||
+    settings.tags !== undefined ||
+    !hasDefaultDirections(deck);
+
+  const out: string[] = [];
+  if (needsHeaders) {
+    out.push(`#separator:${separatorName(separator)}`);
+    out.push(`#html:${layout.html ? 'true' : 'false'}`);
+    out.push(`#deck:${settings.deck}`);
+    out.push(`#columns:${settings.sides.join(separator)}`);
+    if (settings.tags !== undefined) out.push(`#tags column:${settings.sides.indexOf(settings.tags) + 1}`);
+    out.push(`#key:${settings.key.join(',')}`);
+    if (settings.tts !== undefined) out.push(`#tts:${settings.tts}`);
+    if (!hasDefaultDirections(deck)) out.push(`#directions:${settings.directions.map(formatDirection).join('; ')}`);
+  } else {
+    out.push(writeRow(settings.sides, separator));
+  }
+  for (const card of deck.cards) {
+    const cells = settings.sides.map((side) => normalValue(side === settings.tags ? card.tags.join(' ') : (card.values[side] ?? '')));
+    out.push(writeRow(cells, separator));
+  }
+  return out.join('\n') + '\n';
 }

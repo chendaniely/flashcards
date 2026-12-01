@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deckFromRows, readRows, readTable } from './table';
+import { deckFromRows, newTableLayout, readRows, readTable } from './table';
 import { validateDeck } from './validate';
 
 const HSK = [
@@ -164,5 +164,11 @@ describe('readRows and deckFromRows: the one table reader for spreadsheets and A
     expect(result).toMatchObject({ ok: true, deck: { settings: { deck: 'sheet', sides: ['Front', 'Back'], key: ['Front'] } } });
     const named = deckFromRows({ deck: 'X' }, [['Hanzi', 'English'], [], ['你好', 'hello']], 'x.xlsx');
     expect(named).toMatchObject({ ok: true, deck: { settings: { deck: 'X', sides: ['Hanzi', 'English'] } }, lines: { cards: [3] } });
+  });
+
+  it('newTableLayout picks the separator from the file name', () => {
+    expect(newTableLayout('a.tsv').separator).toBe('\t');
+    expect(newTableLayout('a.csv').separator).toBe(',');
+    expect(newTableLayout('a.txt')).toEqual({ separator: '|', html: false, headerLines: true });
   });
 });
