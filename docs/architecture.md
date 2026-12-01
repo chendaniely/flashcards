@@ -1,8 +1,7 @@
 # flashcards: architecture
 
 Every diagram for the project lives here; other docs link to this page. Built parts are drawn
-solid; planned parts are dashed and labelled with the phase that brings them. Parts built so far are
-solid; the rest is planned, so dashed. The spec is
+solid; planned parts are dashed and labelled with the phase that brings them. The spec is
 [`docs/superpowers/specs/2026-11-30-flashcards-design.md`](superpowers/specs/2026-11-30-flashcards-design.md).
 
 ## Overview

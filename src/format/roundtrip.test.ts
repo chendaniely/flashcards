@@ -148,6 +148,20 @@ describe('S03: any deck written, then read back', () => {
     ]);
   });
 
+  it('readsBack names the setting that differs, the card and side that differ, and a changed card count', () => {
+    const table = '#columns:A|B\none|two\n';
+    const badTts = parse(table, 'a.txt');
+    badTts.settings.tts = 'zh\nCN';
+    expect(readsBack(badTts)).toEqual([{ line: 0, setting: 'tts', message: "The deck's tts setting doesn't read back the same." }]);
+    const badTags = parse('#columns:A|B|T\n#tags column:3\none|two|x y\n', 'a.txt');
+    badTags.cards[0].tags = ['a', 'b ', 'c'];
+    expect(readsBack(badTags)).toEqual([{ line: 0, card: 0, message: "Card 1 (one): its T side doesn't read back the same." }]);
+    const withEmpty = parse(table, 'a.txt');
+    withEmpty.cards.push({ values: { A: '', B: '' }, tags: [] });
+    expect(readsBack(withEmpty)).toEqual([{ line: 0, message: 'The deck reads back with 1 cards, not 2.' }]);
+    expect(readsBack(withEmpty, 'blocks')).toEqual([{ line: 0, message: 'The deck reads back with 1 cards, not 2.' }]);
+  });
+
   it("a hand-written deck may be tidied once; the writer's own output never changes", () => {
     const messy = '#columns:A|B\n\n\n  one  |  two  \n#deck:not a header here|x\n';
     const first = writeDeck(parse(messy, 'messy.txt'));

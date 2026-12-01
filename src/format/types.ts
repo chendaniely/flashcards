@@ -47,7 +47,7 @@ export interface Deck {
 }
 
 /** The settings a deck-level issue is about, so a parser can point at the line that holds it. */
-export type SettingName = 'deck' | 'sides' | 'key' | 'directions' | 'tags';
+export type SettingName = 'deck' | 'sides' | 'key' | 'directions' | 'tags' | 'tts';
 
 /**
  * A problem found in a deck. `line` is 1-based in the file, or 0 when the deck has no file

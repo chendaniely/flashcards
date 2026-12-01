@@ -294,7 +294,7 @@ export function newTableLayout(fileName: string): TableLayout {
   return { separator: ext === '.tsv' ? '\t' : ext === '.csv' ? ',' : '|', html: false, headerLines: true };
 }
 
-const DEFAULT_LAYOUT: TableLayout = { separator: '|', html: false, headerLines: true };
+const DEFAULT_LAYOUT: TableLayout = newTableLayout('');
 
 /** One cell, double-quoted when it holds the separator, a quote or a line break. */
 function writeCell(value: string, separator: string, firstInRow: boolean): string {
@@ -316,6 +316,7 @@ export function writeTable(deck: Deck): string {
   const layout = deck.table ?? DEFAULT_LAYOUT;
   const { settings } = deck;
   const { separator } = layout;
+  const standardDirections = hasDefaultDirections(deck);
   const studied = settings.sides.filter((side) => side !== settings.tags);
   const needsHeaders =
     layout.headerLines ||
@@ -323,7 +324,7 @@ export function writeTable(deck: Deck): string {
     settings.key.join(',') !== (studied[0] ?? '') ||
     settings.tts !== undefined ||
     settings.tags !== undefined ||
-    !hasDefaultDirections(deck);
+    !standardDirections;
 
   const out: string[] = [];
   if (needsHeaders) {
@@ -334,7 +335,7 @@ export function writeTable(deck: Deck): string {
     if (settings.tags !== undefined) out.push(`#tags column:${settings.sides.indexOf(settings.tags) + 1}`);
     out.push(`#key:${settings.key.join(',')}`);
     if (settings.tts !== undefined) out.push(`#tts:${settings.tts}`);
-    if (!hasDefaultDirections(deck)) out.push(`#directions:${settings.directions.map(formatDirection).join('; ')}`);
+    if (!standardDirections) out.push(`#directions:${settings.directions.map(formatDirection).join('; ')}`);
   } else {
     out.push(writeRow(settings.sides, separator));
   }

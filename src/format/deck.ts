@@ -4,7 +4,7 @@
 import { readBlocks, writeBlocks } from './blocks';
 import { extensionOf, normalValue } from './settings';
 import { readTable, writeTable } from './table';
-import type { Deck, DeckFormat, Issue, ParseResult, ReadResult } from './types';
+import type { Deck, DeckFormat, Issue, ParseResult, ReadResult, SettingName } from './types';
 import { cardKey, validateDeck } from './validate';
 
 /** The file extensions that can hold a deck, and the format each one is read as. */
@@ -73,16 +73,17 @@ export function readsBack(deck: Deck, format: DeckFormat = deck.format): Issue[]
   const back = read.deck;
   const { settings } = deck;
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-  if (
-    back.settings.deck !== settings.deck.trim() ||
-    !same(back.settings.sides, settings.sides) ||
-    !same(back.settings.key, settings.key) ||
-    back.settings.tts !== settings.tts ||
-    back.settings.tags !== settings.tags ||
-    !same(back.settings.directions, settings.directions)
-  ) {
-    return [{ line: 0, setting: 'sides', message: "The deck's settings don't read back the same." }];
-  }
+  const differs: SettingName | undefined = (
+    [
+      ['deck', back.settings.deck === settings.deck.trim()],
+      ['sides', same(back.settings.sides, settings.sides)],
+      ['key', same(back.settings.key, settings.key)],
+      ['tts', back.settings.tts === settings.tts],
+      ['tags', back.settings.tags === settings.tags],
+      ['directions', same(back.settings.directions, settings.directions)],
+    ] as [SettingName, boolean][]
+  ).find(([, ok]) => !ok)?.[0];
+  if (differs) return [{ line: 0, setting: differs, message: `The deck's ${differs} setting doesn't read back the same.` }];
   for (const [index, card] of deck.cards.entries()) {
     const other = back.cards[index] ?? { values: {}, tags: [] };
     for (const side of settings.sides) {
