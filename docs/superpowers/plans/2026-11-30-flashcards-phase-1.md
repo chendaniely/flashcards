@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 21: Recipe decks: the data wrangling Rosetta and ML concepts, open.
+**Now:** Task 22: Refresh a repo's decks into the device, and bundle this repo's decks, open.
 
 ***
 
@@ -9208,9 +9208,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 - Consumes: Task 7: `parseDeck`; KaTeX from Task 10.
 - Produces: **Data wrangling Rosetta**: 9 tasks on the palmerpenguins `penguins` table (and `islands` for the join), each in pandas, dplyr and SQL as highlighted code, four directions (any language can be the prompt); **Machine learning concepts**: 14 formulas as `$$…$$` with what each means, two directions. Both CC BY 4.0, under Task 20's `decks/LICENSE.md`.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** Each card has all three languages as fenced code in the right language; every ML formula, display and inline, renders with KaTeX's `throwOnError: true`.
+- [x] **Step 1: Write the failing test.** Each card has all three languages as fenced code in the right language; every ML formula, display and inline, renders with KaTeX's `throwOnError: true`.
 
   In `src/recipes.test.ts`, replace:
 
@@ -9267,9 +9267,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   describe('decks/README.md and decks/LICENSE.md'
   ````
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/recipes.test.ts`. Expected: FAIL, `ENOENT: no such file or directory, open 'decks/data-science/wrangling-rosetta.md'`. The kickoff run printed: `Error: ENOENT: no such file or directory, open 'decks/data-science/wrangling-rosetta.md'`
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/recipes.test.ts`. Expected: FAIL, `ENOENT: no such file or directory, open 'decks/data-science/wrangling-rosetta.md'`. The kickoff run printed: `Error: ENOENT: no such file or directory, open 'decks/data-science/wrangling-rosetta.md'`
 
-- [ ] **Step 3: Write the code.** **The Rosetta was run, not only read:** each task's pandas (2.x), dplyr (1.2.1) and SQLite (3.54) code was run on a ten-row `penguins` sample with missing values, and the three outputs compared after formatting numbers alike: all nine give the same rows and columns. Two details make them agree: `ORDER BY body_mass_g DESC NULLS LAST` (pandas and dplyr put missing values last; PostgreSQL would put NULLs first without it), and `/ 1000.0` (SQL integer division). **The ML formulas** are the standard ones (sigmoid and its derivative, softmax, ReLU, MSE, binary cross-entropy, the gradient step, OLS's normal equation, ridge, Bayes, precision and recall, F1, entropy in bits, the z-score, cosine similarity).
+- [x] **Step 3: Write the code.** **The Rosetta was run, not only read:** each task's pandas (2.x), dplyr (1.2.1) and SQLite (3.54) code was run on a ten-row `penguins` sample with missing values, and the three outputs compared after formatting numbers alike: all nine give the same rows and columns. Two details make them agree: `ORDER BY body_mass_g DESC NULLS LAST` (pandas and dplyr put missing values last; PostgreSQL would put NULLs first without it), and `/ 1000.0` (SQL integer division). **The ML formulas** are the standard ones (sigmoid and its derivative, softmax, ReLU, MSE, binary cross-entropy, the gradient step, OLS's normal equation, ridge, Bayes, precision and recall, F1, entropy in bits, the z-score, cosine similarity).
 
   Create `decks/data-science/wrangling-rosetta.md`:
 
@@ -9668,9 +9668,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   ---
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [x] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
-- [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
+- [x] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -9692,7 +9692,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. The Spec axis reruns the Rosetta check if it doubts a card: the three versions of each task must give the same rows and columns on data with missing values. The plan writer's check scripts are described in the task's run line. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 22: Refresh a repo's decks into the device, and bundle this repo's decks, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S14, S06 set to "Phase 1, Task 21" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [x] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. The Spec axis reruns the Rosetta check if it doubts a card: the three versions of each task must give the same rows and columns on data with missing values. The plan writer's check scripts are described in the task's run line. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 22: Refresh a repo's decks into the device, and bundle this repo's decks, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S14, S06 set to "Phase 1, Task 21" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 21: Recipe decks: the data wrangling Rosetta and ML concepts
@@ -9718,6 +9718,12 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   ```
 
   Then the ledger line, `Task 21: complete (commits <base7>..<close7>, review clean)` (or `, <K> parked`), and the push. The task is closed once CI is green on the closing commit or a later one; a red run reopens it (`docs(plan): 🤖 reopen Task 21: CI red`).
+
+**Built differently:** content fixes after a run of every Rosetta card on the real 344-row penguins data in pandas, dplyr and SQLite, and a KaTeX check of every formula. The pandas sort card passes `kind="stable"`, because `sort_values` is unstable by default and 262 of 344 rows landed differently from dplyr and SQLite; a test pins it. The README names the loaders, all eight columns, the SQL dialect and where the languages part on missing keys. The entropy card says trees can split on entropy, with Gini the usual default; the ridge card notes the intercept and standardising; six formula sides no longer name their term. Fix f189040.
+
+**Ruling:** Co-Authored-By names the committing model.
+
+**Ruling:** formula sides don't name their term, so a formula prompt doesn't give the answer away.
 
 ***
 
