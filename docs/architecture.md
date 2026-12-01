@@ -17,7 +17,7 @@ flowchart LR
     UI["src/ui: React screens<br/>(Phase 1: shell, Settings, About, Study,<br/>Library, Guide)"]
     FMT["src/format: read and write decks<br/>(Phase 1, built)"]
     REN["src/render: cleaned Markdown, KaTeX,<br/>code, SMILES, Hanzi grid, speech<br/>(Phase 1, built)"]
-    STU["src/study: practice, FSRS review,<br/>typed answers (Phase 1–2)"]:::planned
+    STU["src/study: practice and typed answers<br/>(Phase 1, built); FSRS review (Phase 2)"]
     PRO["src/progress: review log<br/>(Phase 2)"]:::planned
     CON["src/convert: CSV, xlsx, Anki text,<br/>.apkg via sql.js WASM (Phase 3–4)"]:::planned
     GH["src/github: the only network code<br/>(Phase 1 public reads, built;<br/>Phase 2 token and commits)"]
@@ -30,16 +30,18 @@ flowchart LR
   MEDIA["any https host<br/>images and audio by URL"]
 
   PAGES -. "app files" .-> SW
-  MEDIA -. "images, once shown" .-> SW
-  SW -. "new version waits; the banner's Reload applies it (app-owned)" .-> UI
-  UI -.-> FMT & REN & STU & CON
+  MEDIA -- "images, once shown" --> SW
+  SW -- "new version waits; the banner's Reload applies it (app-owned)" --> UI
+  UI --> FMT & REN & STU
+  UI -.-> CON
   STU -.-> PRO
   UI --> ST
   UI --> GH
   APPJS["decks/ folder, bundled into<br/>the app's JavaScript at build"] -- "syncBuiltinDecks: no network" --> UI
   GH -- "list, read (Phase 1); commit<br/>(Phase 2, token only here)" --> API
-  REN -- "img and audio tags" --> MEDIA
-  REN -- "a deck's own media, first show (readBytes)" --> GH
+  REN -- "img (a full https address)" --> SW
+  REN -- "audio (online only)" --> MEDIA
+  REN -- "a deck's own media, first show (readBytes),<br/>one fetch per file while it's on the way" --> GH
   REN -- "keeps and reads media" --> ST
 ```
 
@@ -113,8 +115,13 @@ export type ReadResult =
   | { ok: true; deck: Deck; warnings: Issue[]; lines: SourceLines }
   | { ok: false; errors: Issue[] };
 
-export function parseDeck(text: string, fileName: string): ParseResult;
+export function parseDeck(text: string, fileName: string): ParseResult;   // checkRead(readDeck(text, fileName))
+export function readDeck(text: string, fileName: string): ReadResult;    // either format, by extension, without the checks
+export function checkRead(read: ReadResult): ParseResult;               // validateDeck, each issue on its line ("Line N: …"); flag issues to `flagged`, the rest refuse
 export function writeDeck(deck: Deck, format?: DeckFormat): string;   // stable: write(read(write(d))) === write(d)
+export function readsBack(deck: Deck, format?: DeckFormat): Issue[];   // writes, reads back, names what differs; [] when the same. Every path that saves a deck calls it first
+export function newTableLayout(fileName: string): TableLayout;          // tabs for .tsv, commas for .csv, else pipes; header lines on
+export function formatDirection(direction: Direction): string;         // "Hanzi>English,Pinyin"
 export function validateDeck(deck: Deck): Issue[];                     // empty or duplicate keys; unknown sides in directions; two directions with the same prompt and first revealed side
 export function studySides(deck: Deck): string[];                      // settings.sides without the tags side
 export function cardKey(deck: Deck, card: Card): string;               // the key sides' values joined with " · "
@@ -194,11 +201,15 @@ export interface LoadedDeck {
   path: string;
   url: string;                  // base for relative URLs
   sha: string | null;
-  media?: Record<string, string>; // relative media the repo holds: repo path → blob sha, from the last refresh
+  media?: Record<string, string>; // the deck's own media (relative, or a raw link in its branch): repo path → blob sha, from the last refresh
   deck: Deck;
   flagged?: Issue[];            // parseDeck's flags when read, each "Line N: …", for the Library; absent: the Library re-checks, without lines
   fetchedAt: string;            // ISO 8601
 }
+// db.ts: one IndexedDB database; each version's stores are created under `if (oldVersion < N)`, so Phase 2 adds version 2 below version 1
+export const DB_NAME: string;                                         // 'flashcards'
+export const DB_VERSION: number;                                      // 1 (Phase 2: 2)
+export function openDb(): Promise<IDBPDatabase<FlashcardsDB>>;        // opened once and shared; a refused open is reported as 'failed', and the next call tries again
 export function putDeck(d: LoadedDeck): Promise<void>;
 export function getDeck(id: string): Promise<LoadedDeck | undefined>;
 export function listDecks(): Promise<LoadedDeck[]>;
@@ -262,7 +273,8 @@ export function isBuiltin(deck: LoadedDeck): boolean;
 export function syncBuiltinDecks(): Promise<void>;                       // into the store, only what changed; never touches the network
 // LibraryPage.tsx: #/library, in this order: an add form (Repo, Branch, Folder), this app's own decks/, "Paste a deck", "On this device", then one article per added repo
 export function parseRepoInput(text: string): { owner: string; repo: string; branch?: string; folder?: string } | null;  // owner/repo, or a github.com address with /tree/<branch>/<folder>; refuses ".", "..", empty segments and backslashes anywhere (S17)
-export function LibraryPage(): JSX.Element;   // Add refuses this app's own repo (F4) and a typed branch or folder with ".", ".." or a backslash; Paste a deck stores `local:<file name>` on this device only (G6) and asks before replacing a deck of that name; a flag shows on its deck: "Review leaves the card out", or "leaves out the clashing directions" when it has no card (G12, S57); skipped files and the refresh report live in page state, not the store
+export function unwrapFence(text: string): string;   // the text inside one ``` fence (with or without a language) that wraps all of it, else the text as it is
+export function LibraryPage(): JSX.Element;   // Add refuses this app's own repo (F4) and a typed branch or folder with ".", ".." or a backslash; Paste a deck unwraps a fenced answer (S63; the box then shows the deck), stores `local:<file name>` on this device only (G6) and asks before replacing a deck of that name; a flag shows on its deck, in the repo lists and "On this device", with its line ("Line N: …", from LoadedDeck.flagged): "Review leaves the card out", or "leaves out the clashing directions" when it has no card (G12, S05, S57); skipped files and the refresh report live in page state, not the store
 // messages.ts
 export function errorMessage(error: unknown): string;                    // a sentence for RateLimitError (local time), NotFoundError, a network TypeError, else error.message
 ```
@@ -287,15 +299,20 @@ export function buildReview(decks: LoadedDeck[], logs: Map<string, LogEvent[]>, 
 
 ### `src/ui` (Phase 1: shell, Settings, About, Study, Library, Guide)
 
-Start-up (`src/main.tsx`): `syncBuiltinDecks()` first, so every page sees the bundled decks (a failure is swallowed and the app starts anyway); then `<App />` renders; then `askPersistentStorage()`, not awaited, asks the browser to keep the storage (council R22).
+Start-up (`src/main.tsx`): `syncBuiltinDecks()` first, so every page sees the bundled decks (a failure is swallowed and the app starts anyway; with storage refused, AppData falls back to the bundled decks); then `<App />` renders; then `askPersistentStorage()`, not awaited, asks the browser to keep the storage (council R22). Alongside, `watchAppUpdates(registerSW)` registers the service worker.
 
 ```ts
 // router.ts: hash routes, #/path?query
 export function parseRoute(hash: string): Route;   // default /study
 export function useRoute(): Route;  export function href(path: string): string;  export function navigate(path: string): void;
 // notices.ts: banners that offer a reload (council R4, R18)
-export type Notice = 'update-ready' | 'close-other-tabs' | 'storage-failed' | 'stale-app';
+export type Notice = 'update-ready' | 'close-other-tabs' | 'storage-failed' | 'stale-app' | 'app-update';  // 'update-ready': a newer database in another tab; 'app-update': a new app version waiting in the service worker
+export const NOTICE_TEXT: Record<Notice, string>;
 export function notify(notice: Notice | null): void;  export function useNotice(): Notice | null;  export function watchForTrouble(): () => void;
+export function announceAppUpdate(apply: () => void): void;   // shows 'app-update'; its Reload runs `apply`
+export function reloadForNotice(notice: Notice): void;        // the banner's Reload: apply a waiting app update, else reload the page
+// appUpdate.ts: the service worker's updates (ruling F2): nothing reloads by itself
+export function watchAppUpdates(register: typeof registerSW): void;   // a waiting version shows 'app-update'; the pressing tab reloads when the new worker takes control (at once if none is left waiting); every other tab shows 'stale-app'
 // AppData.tsx: the decks and settings every page shares
 export function useAppData(): { decks: LoadedDeck[]; settings: Settings; ready: boolean; reloadDecks(): Promise<void>; setSettings(s: Settings): Promise<void> };
 // guide/: the Guide at #/guide: four recipes (each Study this, which opens #/study?deck=<id>), the CC BY 4.0 note, and the photo prompt with a copy button
