@@ -64,6 +64,8 @@ Answers to kickoff's questions, in the order given, each with Dan's reason in hi
 |---|---|---|---|
 | D1 | What it is, and what it isn't | **OK with changes** (2026-11-30): `.xlsx` comes into scope (off the Later list); decks export to spreadsheet formats (CSV, TSV, `.xlsx`) as well as importing from them, not only to Anki; and a written spec of the two native formats is published, so other tools can read and write decks directly. | Picked "Bring .xlsx into scope", and: "i'd like a way to at least export out to some format that is spreadsheet compatiable. not just anki import/export. i feel like this will make creating the data much more modular. also provide the spec for the more native import/export if that is also easier to work with" |
 
+| D2 | Deck files: the two formats, sides, the key, the Anki header | **OK as written** (2026-11-30): Markdown values plus `tts:`, `[sound:]`, `smiles:` and the Hanzi grid; the table format with Anki's headers and quoted cells; `.md` blocks with front matter and a blank line between sides; shared settings (`deck`, sides, `key`, `tts`, `anki`, `tags`); CSV, TSV and `.xlsx` (cards on sheet 1, settings on sheet 2); the spec in `docs/deck-format.md`. Open risk: whether Anki's text import ignores the app's own header lines. | Chose "Nothing; it's right (Recommended)". |
+
 ## Added during kickoff
 
 - **Phone apps** (2026-11-30): an Android app to load decks onto the phone and practise, with room
