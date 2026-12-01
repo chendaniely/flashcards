@@ -124,6 +124,7 @@ export type ValueKind = 'tts' | 'sound' | 'smiles' | 'hanzi' | 'markdown';
 export function classifyValue(value: string): ValueKind;
 export function resolveUrl(url: string, deckUrl: string): string;      // resolve first, then only https: (or the app's own origin for bundled decks); else ''
 export function renderMarkdown(md: string, deckUrl: string, holdMedia?: (url: string) => { key: string; path: string } | null): string; // marked + highlight.js, then DOMPurify to a DOM (no style, URLs resolved, ids prefixed), then KaTeX (trust: false, maxSize 10) into text nodes
+export function drawSmiles(code: string, theme: 'light' | 'dark'): Promise<string>; // smiles-drawer, loaded on first use; first word only; cleaned SVG that scales with its box; rejects what isn't SMILES, or is over 400 characters or 20 ring closures
 export function speak(text: string, lang: string, allowOnline: boolean): 'spoken' | 'no-voice' | 'unsupported'; // on-device voices only unless allowOnline, and then on-device first; never a Cantonese voice for Mandarin
 // React: <SideValue value={string} deck={LoadedDeck} /> draws any value by its kind
 ```

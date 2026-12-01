@@ -56,6 +56,9 @@ drawn by KaTeX. Four kinds of value are drawn differently:
 | `smiles:CC(=O)O.OCC>>CC(=O)OCC.O` | a structure, or with `>>` a reaction, drawn from SMILES |
 | one to six Chinese characters and nothing else | each character on a 田字格 practice grid |
 
+A `smiles:` value draws only the text up to the first space: text after a space isn't drawn. A value
+longer than 400 characters, or with more than 20 rings (ring-closure digits), shows as text, with a short reason.
+
 A **URL** is a full `https://` address, or a path relative to the deck file: `media/cat.png`
 beside `animals.txt`, or `../shared/bell.mp3`. Anything that isn't `https:` once resolved
 (`http:`, `javascript:`, `data:`) is dropped.
