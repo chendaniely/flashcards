@@ -5,8 +5,11 @@ export type SpeakResult = 'spoken' | 'no-voice' | 'unsupported';
 
 const norm = (tag: string): string => tag.replace(/_/g, '-').toLowerCase();
 
-/** Cantonese voices, which would read Mandarin text wrongly. */
-const CANTONESE = new Set(['zh-hk', 'yue', 'yue-hk']);
+/** Cantonese voices, which would read Mandarin text wrongly: yue, or Chinese for Hong Kong or Macau. */
+function isCantonese(tag: string): boolean {
+  const parts = norm(tag).split('-');
+  return parts[0] === 'yue' || (parts[0] === 'zh' && (parts.includes('hk') || parts.includes('mo')));
+}
 
 /**
  * The voice to speak `lang` with: an exact language match first, then one with the same primary
@@ -16,12 +19,13 @@ const CANTONESE = new Set(['zh-hk', 'yue', 'yue-hk']);
 export function pickVoice(voices: readonly SpeechSynthesisVoice[], lang: string, allowOnline: boolean): SpeechSynthesisVoice | null {
   const want = norm(lang);
   const primary = want.split('-')[0];
-  const usable = voices.filter((voice) => allowOnline || voice.localService);
+  // On-device voices first, so allowing online voices never displaces one that is on the device.
+  const usable = voices.filter((voice) => allowOnline || voice.localService).sort((a, b) => Number(b.localService) - Number(a.localService));
   return (
     usable.find((voice) => norm(voice.lang) === want) ??
     usable.find((voice) => {
       const tag = norm(voice.lang);
-      if (primary === 'zh' && !CANTONESE.has(want) && CANTONESE.has(tag)) return false;
+      if (primary === 'zh' && !isCantonese(want) && isCantonese(tag)) return false;
       return tag.split('-')[0] === primary;
     }) ??
     null

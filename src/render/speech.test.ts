@@ -55,6 +55,30 @@ describe('pickVoice', () => {
   });
 });
 
+describe('pickVoice: Cantonese tags and local-first', () => {
+  it.each(['zh-Hant-HK', 'zh-MO', 'zh_HK', 'yue-CN'])('never reads Mandarin with %s', (tag) => {
+    expect(pickVoice([voice(tag, true)], 'zh-CN', false)).toBeNull();
+  });
+
+  it('still picks a Cantonese voice for a Cantonese request', () => {
+    expect(pickVoice([voice('zh-Hant-HK', true)], 'zh-HK', false)?.lang).toBe('zh-Hant-HK');
+  });
+
+  it('prefers an on-device voice of the same language even when online voices are allowed', () => {
+    const online = voice('zh-CN', false, 'online');
+    const local = voice('zh-CN', true, 'local');
+    expect(pickVoice([online, local], 'zh-CN', true)?.name).toBe('local');
+  });
+
+  it('speaks with the voice language and a slowed rate', () => {
+    const synth = fakeSpeech([voice('zh-TW', true)]);
+    expect(speak('你好', 'zh-CN', false)).toBe('spoken');
+    const utterance = synth.speak.mock.calls[0][0] as FakeUtterance;
+    expect(utterance.lang).toBe('zh-TW');
+    expect(utterance.rate).toBe(0.85);
+  });
+});
+
 describe('speak and loadVoices without speech synthesis', () => {
   it('says "unsupported"', () => {
     vi.stubGlobal('speechSynthesis', undefined);
