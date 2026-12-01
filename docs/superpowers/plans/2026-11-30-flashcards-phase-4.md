@@ -4,9 +4,9 @@
 
 **Goal:** `.apkg` import in both of Anki's layouts and `.apkg` export with directions, media and tags, all computed in the browser.
 
-**Architecture:** Four layers in `src/convert/`, each with its own tests: the package (`apkg-package.ts`: zip, `meta`, zstd, the media map), the collection (`apkg-collection.ts`: Anki's SQLite through sql.js, both schema 11 and schema 18), the fields (`apkg-fields.ts`: Anki HTML ⇄ side values, card templates ⇄ directions, built on Phase 3's `htmlToMarkdown` and `markdownToHtml`), and the two entry points `readApkg` and `writeApkg`. Tests build their own packages with sql.js, fflate and a test-only WebAssembly zstd encoder; a script running Anki's own code (the `anki` Python package) checks both directions against current Anki. The Import / Export page gains `.apkg` last, after the Content Security Policy allows WebAssembly.
+**Architecture:** Four layers in `src/convert/`, each with its own tests: the package (`apkg-package.ts`: zip, `meta`, zstd, the media map, size limits), the collection (`apkg-collection.ts`: Anki's SQLite through sql.js, both schema 11 and schema 18), the fields (`apkg-fields.ts`: Anki HTML ⇄ side values, card templates ⇄ directions, built on Phase 3's `src/convert/html.ts`), and the two entry points `readApkg` and `writeApkg`. Tests build their own packages with sql.js, fflate and a test-only WebAssembly zstd encoder; `make anki-check`, which Phase 3 starts, runs Anki's own code (the `anki` Python package) against both directions, at this phase's end and monthly in CI. The Import / Export page gains `.apkg` last, after the Content Security Policy allows WebAssembly; the Export page gets an Anki card type picker.
 
-**Tech Stack:** TypeScript, React, Vite, Vitest, Playwright (Phase 1); `sql.js` 1.16.0 (its inline build), `fflate` 0.8.3 (sync API only), `fzstd` 0.1.1; test-only `@hpcc-js/wasm-zstd` 1.17.0 and `@types/sql.js` 1.4.11; the `anki` 26.9.4 Python package, run by `uv` in `scripts/anki_check.py`, for the checks against Anki.
+**Tech Stack:** TypeScript, React, Vite, Vitest, Playwright (Phase 1); `sql.js` 1.16.0 (its inline build, not precached), `fflate` 0.8.3 (sync API), `fzstd` 0.1.1; test-only `@hpcc-js/wasm-zstd` 1.17.0 and `@types/sql.js` 1.4.11; the `anki` 26.9.4 Python package, run by `uv` in Phase 3's `scripts/anki_check.py`, for the checks against Anki.
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
@@ -16,63 +16,66 @@
 
 ## Global Constraints
 
-Every task's requirements include these. Quotes are the spec's words.
+Every task's requirements include these. Quotes are the spec's words; "council" points at `docs/superpowers/specs/2026-11-30-flashcards-kickoff-council.md`, *Decisions*.
 
 - **Browser only:** "All computing in the browser (D6). Anything plain JavaScript can't do uses a WebAssembly build (`sql.js` for SQLite), never a server, in every phase including Android." The Python script and the zstd encoder are test tools; nothing the app ships calls them.
 - **Import:** "From an `.apkg`: each Anki deck and note type becomes one deck file; fields become sides; card types become `directions`; HTML becomes Markdown (`\(…\)` maths becomes `$…$`); media goes into a `media/` folder beside the deck; tags are kept. A preview comes first."
 - **Both layouts:** "`.apkg` in both the older layout (`collection.anki2` or `collection.anki21`, a JSON `media` map) and the newer compressed one (`collection.anki21b`, zstd, a protobuf media map)."
 - **Export:** "`.apkg`: one note type with every side as a field, a card type per direction (front: the prompt side; back: the sides chosen), CSS for the Hanzi grid, the media and the tags. Each note's Anki ID is derived from the deck name and the key, so exporting again updates notes in Anki rather than duplicating them. The `.apkg` is written in the older layout, which current Anki imports."
-- **Known limits (D5):** "a deck from Anki duplicates once when sent back to the same collection; cloze kept as text". Anki's review history is not imported (S50 is on the Later list).
-- **No raw deck HTML:** "Values are never inserted as raw HTML: Markdown is rendered, then cleaned (D3)." Anki HTML becomes Markdown before it is stored; Markdown sent to Anki goes through `markdownToHtml`, which escapes raw HTML.
-- **One network module:** "`src/github/` is the only module that makes requests." `src/convert/` makes none; `sql.js` loads from a bundled chunk, never a CDN ("every library is bundled at a pinned version, with no runtime CDN").
+- **The card types are chosen at export** (council G4): a picker on the Export page, preselected from the deck's `directions` and used for that export only, so Review's schedule is untouched; it lists the card types Anki will get.
+- **A direction is its prompt side and its first revealed side** (council G9): two directions may not share both; revealed sides after the first can change freely. `directionId` (Phase 2) is `prompt>first revealed`.
+- **Keys may name several sides** (council G1): `DeckSettings.key` is `string[]`, and `cardKey` joins their values with " · ". An Anki import's key comes from Phase 3's `chooseAnkiKey` (council G2), the rule Anki-text import shares.
+- **One media allowlist** (council S5): PNG, JPEG, GIF, WebP, SVG, MP3, M4A, Ogg, WAV, checked by content with Phase 1's `sniffMediaType`; `putMedia` refuses anything else. An `.apkg`'s other files (`.html`, `.js`) are left out, with a warning, before the preview.
+- **Untrusted packages are bounded** (council S16): a package that unpacks to more than 512 MB is refused, a collection over 128 MB is refused, and a media file over 128 MB is left out with a warning; zip entries are checked by declared size before inflating, zstd frames while decompressing.
+- **Known limits (D5):** "a deck from Anki duplicates once when sent back to the same collection; cloze kept as text". Anki's review history is not imported (S50 is on the Later list). Exporting again replaces edits made to those notes in Anki (council R24), which the Export page says.
+- **No raw deck HTML:** "Values are never inserted as raw HTML: Markdown is rendered, then cleaned (D3)." Anki HTML becomes Markdown before it is stored; Markdown sent to Anki goes through Phase 3's `markdownToHtml`, which escapes raw HTML and keeps only `https:` and relative link targets.
+- **One network module:** "`src/github/` is the only module that makes requests." `src/convert/` makes none; `sql.js` loads from a bundled chunk, never a CDN ("every library is bundled at a pinned version, with no runtime CDN"). The chunk is left out of the service worker's precache (council Y4), so the first `.apkg` on a device needs the network once, and the app says so.
 - **The token** lives in memory only: never in a fixture, a test, a log or an error message.
-- **Keys and directions:** "Keys must be non-empty and unique within a deck, and no two directions may share a prompt side; a deck that breaks either is flagged, not studied."
 - **Tier 1** covers the Content Security Policy (Task 7).
-- **Pinned versions** (published on or before 2026-11-16): `sql.js` 1.16.0, `fflate` 0.8.3, `fzstd` 0.1.1, `@types/sql.js` 1.4.11 (dev), `@hpcc-js/wasm-zstd` 1.17.0 (dev), Python `anki` 26.9.4 (in the script's PEP 723 block). Phase 1 pins `marked` 18.2.1, Vite 8.3.8, Vitest 5.1.0; Phase 3 pins `turndown`.
-- **fflate's sync API only** (`unzipSync`, `zipSync`): its async API starts blob workers, which the policy refuses.
-- **Commands** go through `make`. `make test ARGS=<file>` runs one test file.
+- **Pinned versions** (published on or before 2026-11-16): `sql.js` 1.16.0, `fflate` 0.8.3, `fzstd` 0.1.1, `@types/sql.js` 1.4.11 (dev), `@hpcc-js/wasm-zstd` 1.17.0 (dev); Python `anki` 26.9.4 in the script's PEP 723 block (Phase 3's). Phase 1 pins `marked` 18.2.1, Vite 8.3.8, Vitest 5.1.0; Phase 3 pins `turndown` and its xlsx libraries, which resolve `fflate` to the same single 0.8.3 (council R20).
+- **fflate's sync API** (`unzipSync`, `zipSync`): an `.apkg` is read and written in one pass over bytes already in memory, so workers gain nothing; the sync `unzipSync` also takes the size filter above.
+- **Commands** go through `make`. `make test ARGS=<file>` runs one test file. Phase 4 adds no target: it extends Phase 3's `make anki-check`.
 
 ## Review Focus
 
 The five inputs most likely to bite a person that the scenario rows don't name, each pinned by a test in the task that owns the code:
 
-1. **A file that isn't the `.apkg` the app expects:** not a zip, a zip with no collection, or a package from a newer Anki (`meta` version 4). Expected: a sentence saying what's wrong and what to do, never a stack trace. Test: Task 2, `apkg-package.test.ts`, "refuses …" cases.
-2. **Media names Anki allows but URLs and Markdown don't:** spaces, parentheses, CJK, and two names that clean to the same one. Expected: every file kept under a safe name, references rewritten, no file overwriting another. Test: Task 5, `apkg-read.test.ts`, "renames media …".
+1. **A file that isn't the `.apkg` the app expects:** not a zip, a zip with no collection, a package from a newer Anki (`meta` version 4), or one that unpacks past the size limits (a zip or zstd bomb). Expected: a sentence saying what's wrong and what to do, never a stack trace or a frozen tab. Test: Task 2, `apkg-package.test.ts`, its "refuses …" and size-limit cases.
+2. **Media names Anki allows but URLs and Markdown don't:** spaces, parentheses, CJK, and two names that clean to the same one; and files that aren't media at all (`.html`, `.js`). Expected: every picture and sound kept under a safe name, references rewritten, no file overwriting another, everything else left out with a warning. Test: Task 5, `apkg-read.test.ts`, "renames media …" and "leaves out media …".
 3. **A vocabulary deck whose first field repeats** (行 xíng and 行 háng) or is empty. Expected: the deck still imports, keyed on another unique field, or on a new `Anki ID` side, with a warning; never refused. Test: Task 5, "keys a deck whose first field repeats".
 4. **Hostile HTML in someone else's Anki deck** (`<script>`, `onerror`, `javascript:` links), and raw HTML in a deck exported to Anki. Expected: imported values hold no HTML and render clean; exported fields hold the HTML escaped. Test: Task 4, `apkg-fields.test.ts`, "hostile HTML …" cases.
-5. **Exporting a deck whose media isn't on the device** (a repo deck studied before its media was cached). Expected: the `.apkg` is still made, and the page lists the missing files. Test: Task 9, `apkgExport.test.ts`, its `collectMedia` case.
+5. **Exporting a deck whose media isn't on the device** (media is fetched when a card first shows it, so a repo deck's unseen pictures aren't stored). Expected: the `.apkg` is still made, and the page lists the files it left out. Test: Task 9, `apkgExport.test.ts`, its `collectMedia` case and the export-notes case.
 
 ## Checked while planning
 
 Facts the listings rely on, checked on 2026-11-30 against Anki's source (ankitects/anki at `7ae6c3d`) and against real exports made with Anki's own code (`anki` 26.9.4):
 
 - **Layouts** (`rslib/src/import_export/package/meta.rs`): a `meta` file holds protobuf `PackageMetadata { version = 1 }`: 1 is `collection.anki2`, 2 `collection.anki21`, 3 `collection.anki21b`; with no `meta`, `collection.anki21` means 2, else 1. Version 3 zstd-compresses the collection, the media map and every media file; versions 1 and 2 compress none of them. Every export also holds a stub `collection.anki2` that says "please update" (`colpkg/export.rs`, `write_dummy_collection`), so the reader must follow `meta`, never the stub.
-- **Media** (`package/media.rs`, `proto/anki/import_export.proto`): files are stored under their index, `"0"`, `"1"`, …; the older map is JSON `{"0": "name.jpg"}`; the newer is `MediaEntries { repeated MediaEntry entries = 1 }`, `MediaEntry { string name = 1; uint32 size = 2; bytes sha1 = 3; optional uint32 legacy_zip_filename = 255 }`, the zip name being `legacy_zip_filename` when set, else the entry's index. A real map from Anki 26.9.4 is the test vector in Task 1.
+- **Media** (`package/media.rs`, `proto/anki/import_export.proto`): files are stored under their index, `"0"`, `"1"`, …; the older map is JSON `{"0": "name.jpg"}`; the newer is `MediaEntries { repeated MediaEntry entries = 1 }`, `MediaEntry { string name = 1; uint32 size = 2; bytes sha1 = 3; optional uint32 legacy_zip_filename = 255 }`, the zip name being `legacy_zip_filename` when set, else the entry's index. A real map from Anki 26.9.4 is the test vector in Task 1. Anki's encoder streams, so its frames carry no content size: a size limit has to count while decompressing.
 - **Schema 11** (`rslib/src/storage/schema11.sql`): tables `col`, `notes`, `cards`, `revlog`, `graves`; `col.models`, `col.decks`, `col.dconf` and `col.conf` are JSON; fields are joined by `\x1f`; tags are space-separated with a space at each end. The JSON keys Anki requires are those without `#[serde(default)]` in `notetype/schema11.rs`, `decks/schema11.rs` and `deckconfig/schema11.rs`.
 - **Schema 18** (`storage/upgrades/schema14_upgrade.sql`, `schema15_upgrade.sql`): note types, fields, templates and decks move to tables; `notetypes.config` is protobuf `Notetype.Config` (`kind = 1`, 1 for cloze; `sort_field_idx = 2`; `css = 3`), `templates.config` is `Template.Config` (`q_format = 1`, `a_format = 2`); deck names use `\x1f` between levels where schema 11 uses `::`. The `col` JSON columns are empty. A real newer export holds every note type in the collection, used or not.
 - **The `unicase` collation:** schema 18 declares `name text NOT NULL COLLATE unicase` on `notetypes`, `fields`, `templates`, `decks`, `deck_config` and `tags`. sql.js can't register a collation, and with it unregistered `SELECT * FROM fields` fails with "no query solution". Rewriting `sqlite_master` with `PRAGMA writable_schema` to drop the collation, then reopening, reads every table; a sql.js database can't create a `COLLATE unicase` column either, so fixtures create `COLLATE NOCASE` and rewrite it to `unicase` the same way. Checked with sql.js 1.16.0.
-- **Import matching** (`apkg/import/notes.rs`): an incoming note with a known GUID updates the existing note only if both use the same note type id and the incoming `mod` is newer (`UpdateCondition::IfNewer`, the default); a note type with a changed set of fields or templates is added as a copy, and its notes are skipped as "conflicting" unless the import ticks "Merge note types". Note and card ids must not be later than tomorrow (`dbcheck.rs`, `maybe_fix_invalid_ids`). Anki recomputes `sfld` and `csum` when it adds or updates a note (`notes/mod.rs`, `prepare_for_update`).
-- **A writer prototype** with the schema-11 JSON in Task 6 was imported twice by `anki` 26.9.4: 2 notes new, then 2 updated, 0 duplicated, 4 cards both times, media and tags kept. Adding a direction between the two exports made Anki skip both notes as conflicting unless "Merge note types" was ticked, which then updated them.
+- **Import matching** (`apkg/import/notes.rs`): an incoming note with a known GUID updates the existing note only if both use the same note type id and the incoming `mod` is newer (`UpdateCondition::IfNewer`, the default); a note type with a changed set of fields or templates is added as a copy, and its notes are skipped as "conflicting" unless the import ticks "Merge note types". Note and card ids must not be later than tomorrow (`dbcheck.rs`, `maybe_fix_invalid_ids`). Anki recomputes `sfld` and `csum` when it adds or updates a note (`notes/mod.rs`, `prepare_for_update`). Card type names must be unique in a note type (`idx_templates_name_ntid`); names such as `Hanzi → English` import fine.
+- **The writer, imported by Anki:** this plan's `writeApkg`, exporting the same two decks twice, was imported twice by `anki` 26.9.4: 4 notes new, then 4 updated, 0 duplicated, 7 cards both times, media and tags kept. Adding a direction between the two exports made Anki skip the notes as conflicting unless "Merge note types" was ticked, which then updated them.
 - **Speech in Anki** (`rslib/src/card_rendering/parser.rs`, `template_filters.rs`): `[anki:tts lang=zh_CN]你好[/anki:tts]` in a field is spoken; `[sound:name]` plays a media file.
-- **The listings, run:** every listing of Tasks 1 to 6, and Tasks 8 and 9's unit tests, as printed here, type-checked under `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and `verbatimModuleSyntax` with TypeScript 6.0.3, and passed on Vitest 5.1.0 with jsdom 31.0.1 (64 tests, plus 4 on Anki's own exports and the sample writer), against Phase 3's own listings of `src/convert/html.ts`, `paths.ts` and `types.ts`, and stand-ins for the other modules they consume (Phase 1's `src/format`, `src/render/classify.ts`, `src/render/markdown.ts` and `src/store`; Phase 3's `import.ts` and `exportFormats.ts`, shaped as its plan gives them); the e2e specs type-checked against `@playwright/test` 1.65.1. `make anki-formats`' and `make anki-roundtrip`'s chains passed with `anki` 26.9.4. All of it runs again, for real, at Phase 4's start.
+- **The listings, run:** every listing of Tasks 1 to 6, and Tasks 8 and 9's unit tests, as printed here, type-checked under `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and `verbatimModuleSyntax` with TypeScript 6.0.3, and passed on Vitest 5.1.0 with jsdom 31.0.1 and React 19.1.10 (77 tests, plus 4 run by `make anki-check`), against Phase 3's own listings of `src/convert/html.ts`, `paths.ts` and `types.ts`, and stand-ins for the other names they consume, shaped as their plans give them after the council (Phase 1's `src/format` with `key: string[]`, `src/render/classify.ts`, `src/render/markdown.ts`, `src/render/deckMedia.ts`, `src/store` with `mediaKey` and `sniffMediaType`; Phase 2's `directionId`; Phase 3's `anki-key.ts`, `ttsToAnki`/`ttsFromAnki`, `import.ts`, `exportFormats.ts` with `Settings`); the e2e specs type-checked against `@playwright/test` 1.65.1. `make anki-check`'s Phase 4 steps passed with `anki` 26.9.4 through a copy of Phase 3's `scripts/anki_check.py` with these commands added. All of it runs again, for real, at Phase 4's start.
 - **A jsdom pitfall:** in Vitest's jsdom environment `TextEncoder` (and so fflate's `strToU8`) returns a `Uint8Array` from another realm: `instanceof Uint8Array` is false, and `toEqual` fails against fflate's or sql.js's arrays with the same bytes. The tests compare bytes as text or plain arrays, and the code tests a blob with `typeof value === 'object'`.
-- **Libraries:** sql.js's `dist/sql-wasm-inline.js` (965 KB) embeds the WebAssembly, runs in Vitest's jsdom and node environments and in a Vite 8.3.8 build (which warns that `node:fs` and `node:crypto` are externalized; those paths never run in a browser). In Chromium, compiling it under `script-src 'self'` fails ("Compiling or instantiating WebAssembly module violates … script-src 'self'") and works with `'wasm-unsafe-eval'` added. fzstd decompresses frames with and without a content size (Anki's streaming encoder writes none). `@hpcc-js/wasm-zstd`'s `compressChunk`/`compressEnd` writes frames without a content size, as Anki does.
+- **Libraries:** sql.js's `dist/sql-wasm-inline.js` (965 KB) embeds the WebAssembly, runs in Vitest's jsdom and node environments and in a Vite 8.3.8 build (which warns that `node:fs` and `node:crypto` are externalized; those paths never run in a browser), as a chunk named `sql-wasm-inline-<hash>.js`. In Chromium, compiling it under `script-src 'self'` fails ("Compiling or instantiating WebAssembly module violates … script-src 'self'") and works with `'wasm-unsafe-eval'` added. fzstd decompresses frames with and without a content size, and its streaming `Decompress` hands out 128 KB chunks, so a limit stops a bomb early; a throw in its handler leaves `push`. `@hpcc-js/wasm-zstd`'s `compressChunk`/`compressEnd` writes frames without a content size, as Anki does. fflate 0.8.2 and 0.8.3 share their worker thresholds (160 000 and 524 288 bytes).
 
 ## Calls this plan makes
 
-Agent's calls, each a design choice the spec leaves open; a reviewer may question any of them.
+Agent's calls, each a design choice the spec and the council leave open; a reviewer may question any of them. Each is listed on the kickoff Q&A page's "Decided without Dan (planning)" (council G10).
 
 - **Which deck a note joins:** the deck of its card with the lowest `ord`; notes with no cards and note types no note uses are left out.
 - **Names and paths:** an Anki deck with one note type keeps its name (`Languages::Chinese`); with several, each deck file is named `<deck> · <note type>`. The path follows the levels: `languages/chinese.txt`, built with Phase 3's `fileBase` and `suggestedPath`; a taken path gets `-2`.
-- **The key:** the note type's sort field if every note fills it differently, else the first field that does, else a new side `Anki ID` holding each note's GUID, with a warning, so a vocabulary deck with homographs still imports.
 - **Tags:** a `Tags` side (`Tags 2` if a field already has that name), last, only when some note has tags.
 - **Format:** blocks (`.md`) when any value holds a line break, else a table (`.txt`, tab-separated).
-- **Media:** renamed to letters, digits, `.`, `_` and `-` (others become `_`), `-2` on a clash; only files a deck names go with it; a file named but missing is a warning.
-- **Card types:** two that start from the same field keep the first (no two directions may share a prompt); a front showing no field is left out; both with a warning. A back showing no other field reveals every other side.
-- **Export:** a note type `flashcards: <deck>` with a card type `From <prompt>` per direction (the back lists each revealed side under its name, hidden when empty); note type and Anki deck ids derived from the deck name; every note's `mod` the export time, which is what makes Anki update rather than skip; no card for an empty prompt; `tts:` as Anki's `[anki:tts lang=…]` tag when the deck has a `tts` language, `smiles:` as text, 1 to 6 Hanzi as grid cells the note type's CSS draws.
-- **"Directions chosen at export"** (Goals; Q&A 9a): the deck's `directions` setting is that choice ("the choice is saved as a header line in the deck file"), so the Export page adds no picker; its hint says each direction becomes a card type.
-- **sql.js's inline build**, loaded on first use as its own chunk, and `'wasm-unsafe-eval'` in the policy's `script-src` (Task 7, Tier 1).
-- **Anki's own code as a test tool:** `scripts/anki_check.py` runs the `anki` package under `uv` to export check decks and to import this app's exports. It never ships, and `make check` doesn't run it (it downloads Anki's wheel); Tasks 1 and 6 and the phase end do.
+- **Media:** renamed to letters, digits, `.`, `_` and `-` (others become `_`), `-2` on a clash; only files a deck names go with it; a file named but missing, or not on the allowlist, is a warning.
+- **Card types on import:** a front showing no field is left out with a warning; a back showing no other field reveals every other side; two card types with the same prompt and first revealed side keep the first (council G9).
+- **Card types on export:** named `<prompt> → <first revealed>` (Anki matches card types by name, so the name stays while later reveals change), each revealed side under its name on the back, hidden when empty; note type `flashcards: <deck>`, its id and the Anki deck's derived from the deck name; every note's `mod` the export time, which is what makes Anki update rather than skip; no card for an empty prompt; `tts:` as Anki's tts tag when the deck has a `tts` language, `smiles:` as text, 1 to 6 Hanzi as grid cells the note type's CSS draws.
+- **The size limits:** 128 MB a file, 512 MB a package, unpacked (council S16 left the numbers open).
+- **sql.js's inline build**, loaded on first use as its own chunk and left out of the precache, and `'wasm-unsafe-eval'` in the policy's `script-src` (Task 7, Tier 1).
+- **Anki's own code as a test tool:** Phase 3's `scripts/anki_check.py` gains `export` and `import`, and its `make anki-check` runs them (council Y6). It never ships, and `make check` doesn't run it (it downloads Anki's wheel); Tasks 1 and 6, the phase end, and a monthly CI run do (council R15). The check by eye in Anki desktop is offered to Dan after the merge and holds nothing up.
 
 ***
 
@@ -87,17 +90,15 @@ This is the spec's open item "The newer `.apkg` layout (zstd, protobuf media map
 **Files:**
 - Modify: `package.json`, `package-lock.json` (the five pins)
 - Create: `src/convert/protobuf.ts`, `src/convert/sqlite.ts`, `src/convert/sql-wasm-inline.d.ts`
-- Create: `scripts/anki_check.py` (the `export` command)
-- Modify: `Makefile` (`anki-formats`), `AGENTS.md` (*Commands*), the spec (*Open items*)
-- Test: `src/convert/protobuf.test.ts`, `src/convert/apkg-real.test.ts`
+- Modify: `scripts/anki_check.py` (Phase 3's: the `export` command), `Makefile` (Phase 3's `anki-check`: two steps), the spec (*Open items*)
+- Test: `src/convert/protobuf.test.ts`, `src/convert/sqlite.test.ts`, `src/convert/apkg-real.test.ts`
 
 **Interfaces:**
-- Consumes: Phase 1's `Makefile` (its `node_modules` target; `make test ARGS=<file>` is `npx vitest run $(ARGS)`), Vitest's jsdom environment.
+- Consumes: Phase 1's `Makefile` (its `node_modules` target; `make test ARGS=<file>` is `npx vitest run $(ARGS)`), Vitest's jsdom environment; Phase 3's `scripts/anki_check.py` (PEP 723 `anki==26.9.4`; commands as `name(args: list[str]) -> int` in `COMMANDS`, `main()` dispatching on `sys.argv[1]` and exiting 2 with the docstring on an unknown one) and its `make anki-check` recipe (`DIR=<folder>` keeps the files).
 - Produces:
   - `src/convert/protobuf.ts`: `interface ProtoField { field: number; wire: 0 | 1 | 2 | 5; value: bigint | Uint8Array }`, `class ProtoError extends Error`, `readProto(bytes: Uint8Array): ProtoField[]`, `protoHas(fields: ProtoField[], field: number): boolean`, `protoUint(fields, field): number`, `protoBytes(fields, field): Uint8Array`, `protoString(fields, field): string`, `protoMessages(fields, field): ProtoField[][]`.
-  - `src/convert/sqlite.ts`: `loadSqlJs(): Promise<SqlJsStatic>`, `openDatabase(bytes?: Uint8Array): Promise<Database>` (types from `sql.js`).
-  - `make anki-formats [DIR=<folder>]`: exports `latest.apkg` and `legacy.apkg` with Anki's own code into `DIR` (a temporary folder when unset) and runs `src/convert/apkg-real.test.ts` on them.
-  - `scripts/anki_check.py export DIR`.
+  - `src/convert/sqlite.ts`: `SQL_JS_OFFLINE: string`, `loadSqlJs(): Promise<SqlJsStatic>`, `openDatabase(bytes?: Uint8Array): Promise<Database>` (types from `sql.js`).
+  - `scripts/anki_check.py export DIR`; `make anki-check` exporting `latest.apkg` and `legacy.apkg` with Anki's own code into its folder and running `src/convert/apkg-real.test.ts` on them.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
@@ -168,7 +169,38 @@ describe('readProto', () => {
 });
 ```
 
-`src/convert/apkg-real.test.ts`, skipped unless `make anki-formats` runs it:
+`src/convert/sqlite.test.ts` (council Y4: sql.js isn't precached, so its chunk can fail to load offline):
+
+```ts
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+afterEach(() => {
+  vi.doUnmock('sql.js/dist/sql-wasm-inline.js');
+  vi.resetModules();
+});
+
+describe('loadSqlJs', () => {
+  it('opens a database', async () => {
+    const { openDatabase } = await import('./sqlite');
+    const db = await openDatabase();
+    expect(db.exec('SELECT 1 + 1')[0]?.values).toEqual([[2]]);
+    db.close();
+  });
+
+  it("says why when its chunk can't load (offline before the first use), and tries again next time", async () => {
+    vi.resetModules();
+    vi.doMock('sql.js/dist/sql-wasm-inline.js', () => {
+      throw new TypeError('Failed to fetch dynamically imported module');
+    });
+    const { loadSqlJs, SQL_JS_OFFLINE } = await import('./sqlite');
+    await expect(loadSqlJs()).rejects.toThrow(SQL_JS_OFFLINE);
+    vi.doUnmock('sql.js/dist/sql-wasm-inline.js');
+    await expect(loadSqlJs()).resolves.toHaveProperty('Database');
+  });
+});
+```
+
+`src/convert/apkg-real.test.ts`, skipped unless `make anki-check` runs it:
 
 ```ts
 import { readFileSync } from 'node:fs';
@@ -179,8 +211,8 @@ import { describe, expect, it } from 'vitest';
 import { protoMessages, protoString, protoUint, readProto } from './protobuf';
 import { openDatabase } from './sqlite';
 
-// `make anki-formats` exports latest.apkg and legacy.apkg with Anki's own code
-// (scripts/anki_check.py) and sets APKG_REAL to their folder. Every other run skips this file.
+// `make anki-check` exports latest.apkg and legacy.apkg with Anki's own code
+// (scripts/anki_check.py export) and sets APKG_REAL to their folder. Every other run skips this file.
 const dir = process.env.APKG_REAL ?? '';
 const ZSTD_MAGIC = [0x28, 0xb5, 0x2f, 0xfd];
 
@@ -237,14 +269,15 @@ describe.runIf(dir !== '')('an export from current Anki', () => {
 
 - [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/convert/protobuf.test.ts`. Expected: FAIL, `Failed to resolve import "./protobuf" from "src/convert/protobuf.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** The pins:
+- [ ] **Step 3: Write the code.** The pins, then the check that fflate stays one copy (council R20):
 
 ```bash
 npm install --save-exact sql.js@1.16.0 fflate@0.8.3 fzstd@0.1.1
 npm install --save-exact --save-dev @types/sql.js@1.4.11 @hpcc-js/wasm-zstd@1.17.0
+npm ls fflate
 ```
 
-(If Phase 3 already pins `fflate` at another version, keep Phase 3's.) `src/convert/protobuf.ts`:
+Expected from `npm ls fflate`: one `fflate@0.8.3` at the top and `fflate@0.8.3 deduped` under Phase 3's `read-excel-file` and `write-excel-file`. A second version listed is drift: pin `fflate` to the version those libraries resolve instead, and re-run Phase 3's large-spreadsheet e2e test (its worker thresholds). `src/convert/protobuf.ts`:
 
 ```ts
 // A minimal protobuf reader for the messages inside Anki packages: `meta` (PackageMetadata) and
@@ -338,18 +371,23 @@ export function protoMessages(fields: ProtoField[], field: number): ProtoField[]
 import type { Database, SqlJsStatic } from 'sql.js';
 
 // sql.js's inline build embeds its WebAssembly in the JavaScript, so the same file runs in Vitest
-// and in the browser with no .wasm asset to locate, and vite-plugin-pwa precaches it with the
-// other chunks for offline use. The dynamic import makes it its own chunk, loaded on first use.
-// Compiling it needs 'wasm-unsafe-eval' in the policy's script-src (src/csp.ts).
+// and in the browser with no .wasm asset to locate. The dynamic import makes it its own chunk,
+// loaded on first use. The service worker doesn't precache it (council Y4: about 1 MB that most
+// visits never use), so the first .apkg import on a device needs the network once. Compiling it
+// needs 'wasm-unsafe-eval' in the policy's script-src (src/csp.ts).
+export const SQL_JS_OFFLINE =
+  'Reading and writing Anki packages needs the network once, to load the database engine they use. Connect, then try again.';
+
 let loading: Promise<SqlJsStatic> | null = null;
 
 export function loadSqlJs(): Promise<SqlJsStatic> {
-  loading ??= import('sql.js/dist/sql-wasm-inline.js')
-    .then((module) => module.default())
-    .catch((error: unknown) => {
+  loading ??= import('sql.js/dist/sql-wasm-inline.js').then(
+    (module) => module.default(),
+    () => {
       loading = null; // let a later call try again
-      throw error;
-    });
+      throw new Error(SQL_JS_OFFLINE);
+    },
+  );
   return loading;
 }
 
@@ -372,22 +410,25 @@ declare module 'sql.js/dist/sql-wasm-inline.js' {
 }
 ```
 
-`scripts/anki_check.py`:
+`scripts/anki_check.py`, Phase 3's script with `export` added. Its docstring becomes:
 
 ```python
-# /// script
-# requires-python = ">=3.10"
-# dependencies = ["anki==26.9.4"]
-# ///
-"""Check flashcards' .apkg code against Anki's own code: the `anki` package is Anki's Rust core.
+"""Check flashcards' Anki files against Anki's own code: the `anki` package is Anki's Rust core.
 
+  import-text FILE...   import each Anki-text file into a fresh collection with Anki's text import,
+                        print what it made, and fail if a file adds no notes or a field holds one
+                        of the app's own header lines (#key:, #tts:, #directions:)
   export DIR            make a small collection (two decks, two note types, a picture, a sound,
                         tags, a cloze) and export it as DIR/latest.apkg (the newer layout) and
                         DIR/legacy.apkg ("Support older Anki versions")
 
-Run it through the Makefile: `make anki-formats`.
+Run it through the Makefile: `make anki-check`.
 """
+```
 
+its imports:
+
+```python
 import io
 import math
 import os
@@ -397,9 +438,12 @@ import tempfile
 import wave
 import zlib
 
-from anki.collection import Collection, ExportAnkiPackageOptions
+from anki.collection import Collection, ExportAnkiPackageOptions, ImportCsvRequest
+```
 
+these three functions after `import_text`:
 
+```python
 def red_square_png() -> bytes:
     """A 16 by 16 red PNG, so the picture is visible when checked by eye in Anki."""
 
@@ -433,7 +477,11 @@ def tone_wav() -> bytes:
     return buffer.getvalue()
 
 
-def export(out_dir: str) -> int:
+def export(args: list[str]) -> int:
+    if len(args) != 1:
+        print(__doc__, file=sys.stderr)
+        return 2
+    out_dir = args[0]
     os.makedirs(out_dir, exist_ok=True)
     col = Collection(os.path.join(tempfile.mkdtemp(), "check.anki2"))
     try:
@@ -465,38 +513,34 @@ def export(out_dir: str) -> int:
         col.close()
     print(f"exported latest.apkg and legacy.apkg to {out_dir}")
     return 0
-
-
-def main(argv: list[str]) -> int:
-    if len(argv) == 2 and argv[0] == "export":
-        return export(argv[1])
-    print(__doc__)
-    return 2
-
-
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
 ```
 
-`Makefile`: add `anki-formats` to the `.PHONY` line, and after the `leaks` target:
+and its command table:
+
+```python
+COMMANDS = {"import-text": import_text, "export": export}
+```
+
+`Makefile`, Phase 3's `anki-check` recipe with two steps and a closing line appended:
 
 ```make
-anki-formats: node_modules ## Export a check deck in both .apkg layouts with Anki's own code (into DIR, or a temporary folder) and test this app's reader on it
+anki-check: node_modules ## Check this app's Anki files with Anki's own code (the anki Python package, run by uv); DIR=<folder> keeps them
 	@dir="$(DIR)"; [ -n "$$dir" ] || dir=$$(mktemp -d); \
+	ANKI_TEXT_OUT="$$dir" $(MAKE) --no-print-directory test ARGS=src/convert/anki-sample.test.ts && \
+	uv run --quiet --script scripts/anki_check.py import-text "$$dir/flashcards-keep.txt" "$$dir/flashcards-strip.txt" && \
 	uv run --quiet --script scripts/anki_check.py export "$$dir" && \
-	APKG_REAL="$$dir" npx vitest run src/convert/apkg-real.test.ts
+	APKG_REAL="$$dir" $(MAKE) --no-print-directory test ARGS=src/convert/apkg-real.test.ts && \
+	echo "Anki's own code read and wrote every check file; they are in $$dir"
 ```
 
-`AGENTS.md`, at the end of the *Commands* paragraph, add: "Phase 4 adds `make anki-formats`, which checks the `.apkg` reader against exports from Anki's own code (the `anki` Python package, run by `uv`)."
-
-- [ ] **Step 4: Run the tests, then the check against Anki.** `make test ARGS=src/convert/protobuf.test.ts`: 7 passed. `make anki-formats`: Expected: `exported latest.apkg and legacy.apkg to <folder>`, then `Tests  2 passed (2)`. If Anki's output no longer matches (a test fails), this is the open item's finding: record it, and rewrite Tasks 2 to 6's listings to what Anki now writes before going on (*Forward*). Then record the result in the spec, replacing the open item's line "**The newer `.apkg` layout** (zstd, protobuf media map) is checked against a real export from current Anki at Phase 4's start." with:
+- [ ] **Step 4: Run the tests, then the check against Anki.** `make test ARGS=src/convert/protobuf.test.ts` (7 passed) and `make test ARGS=src/convert/sqlite.test.ts` (2 passed). `make anki-check`. Expected: Phase 3's `import-text` lines, then `exported latest.apkg and legacy.apkg to <folder>`, then `Tests  2 passed (2)`, then the closing line. If Anki's output no longer matches (a test fails), this is the open item's finding: record it, and rewrite Tasks 2 to 6's listings to what Anki now writes before going on (*Forward*). Then record the result in the spec, replacing the open item's line "**The newer `.apkg` layout** (zstd, protobuf media map) is checked against a real export from current Anki at Phase 4's start." with:
 
 ```markdown
 - **The newer `.apkg` layout** was checked on <date> against exports from Anki's own code (`anki`
-  26.9.4) by `make anki-formats`: `meta` version 3; a zstd `collection.anki21b` at schema 18, its
+  26.9.4) by `make anki-check`: `meta` version 3; a zstd `collection.anki21b` at schema 18, its
   name columns `COLLATE unicase`; a zstd protobuf media map; zstd media files; and a stub
   `collection.anki2` beside them. The older layout: `meta` version 2, `collection.anki21` at schema
-  11, a JSON media map. `make anki-formats` repeats the check whenever Anki changes.
+  11, a JSON media map. `make anki-check` repeats the check at each phase end and monthly in CI.
 ```
 
 - [ ] **Step 5: Run the checks; they pass.** `make check`.
@@ -507,13 +551,14 @@ anki-formats: node_modules ## Export a check deck in both .apkg layouts with Ank
 feat(convert): 🤖 read protobuf and check Anki's package formats with Anki's own code
 
 Adds a protobuf reader for the messages inside Anki packages, sql.js's
-inline build behind openDatabase, and scripts/anki_check.py, which exports a
-small deck in both .apkg layouts with Anki's own code (the anki package,
-26.9.4). make anki-formats runs it and checks what the reader will rely on:
-meta 3, a zstd collection.anki21b at schema 18 with unicase name columns, a
-zstd protobuf media map and zstd media files; meta 2, collection.anki21 at
-schema 11 and a JSON media map for the older layout. The spec's open item
-records the result.
+inline build behind openDatabase (a sentence when its chunk can't load,
+since it isn't precached), and an export command in scripts/anki_check.py,
+which writes a small deck in both .apkg layouts with Anki's own code (the
+anki package, 26.9.4). make anki-check now runs it and checks what the
+reader will rely on: meta 3, a zstd collection.anki21b at schema 18 with
+unicase name columns, a zstd protobuf media map and zstd media files; meta
+2, collection.anki21 at schema 11 and a JSON media map for the older layout.
+npm ls fflate shows one copy. The spec's open item records the result.
 
 The new test failed first with: Failed to resolve import "./protobuf" from
 "src/convert/protobuf.test.ts".
@@ -524,8 +569,9 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ```bash
 git add package.json package-lock.json src/convert/protobuf.ts src/convert/protobuf.test.ts \
-  src/convert/sqlite.ts src/convert/sql-wasm-inline.d.ts src/convert/apkg-real.test.ts \
-  scripts/anki_check.py Makefile AGENTS.md docs/superpowers/specs/2026-11-30-flashcards-design.md
+  src/convert/sqlite.ts src/convert/sqlite.test.ts src/convert/sql-wasm-inline.d.ts \
+  src/convert/apkg-real.test.ts scripts/anki_check.py Makefile \
+  docs/superpowers/specs/2026-11-30-flashcards-design.md
 git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
@@ -534,8 +580,8 @@ Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-
 
 - [ ] **Step 7: Review, look forward, close.**
   - **Review (Tier 2):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task, S33, S34 and the spec; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding.
-  - **Forward:** Tasks 2 to 6 consume `readProto`, `openDatabase` and the facts `make anki-formats` checked; if Step 4 found Anki writing something else, their listings are rewritten now and named under `Forward:`.
-  - **Docs:** the spec's open item (Step 4); AGENTS.md's *Commands*.
+  - **Forward:** Tasks 2 to 6 consume `readProto`, `openDatabase` and the facts `make anki-check` checked; if Step 4 found Anki writing something else, their listings are rewritten now and named under `Forward:`.
+  - **Docs:** the spec's open item (Step 4).
   - **Close:** the plan with this task's boxes ticked and **Now** set to `Task 2: Read the package layer of an .apkg, open.` Message:
 
 ```text
@@ -569,9 +615,9 @@ Listing run: at Phase 4's start (consumes code from Phases 1–3).
 - Test: `src/convert/apkg-package.test.ts`
 
 **Interfaces:**
-- Consumes: Task 1's `readProto`, `protoHas`, `protoUint`, `protoString`, `protoMessages`; fflate's `unzipSync`; fzstd's `decompress`.
+- Consumes: Task 1's `readProto`, `protoHas`, `protoUint`, `protoString`, `protoMessages`; fflate's `unzipSync` (with its `filter` option, given each entry's declared `originalSize`); fzstd's streaming `Decompress`.
 - Produces:
-  - `src/convert/apkg-package.ts`: `type ApkgLayout = 'legacy1' | 'legacy2' | 'latest'`, `interface ApkgMedia { name: string; bytes: Uint8Array }`, `interface ApkgPackage { layout: ApkgLayout; collection: Uint8Array; media: ApkgMedia[]; warnings: string[] }`, `class ApkgError extends Error`, `openPackage(bytes: Uint8Array): ApkgPackage`.
+  - `src/convert/apkg-package.ts`: `type ApkgLayout = 'legacy1' | 'legacy2' | 'latest'`, `interface ApkgMedia { name: string; bytes: Uint8Array }`, `interface ApkgPackage { layout: ApkgLayout; collection: Uint8Array; media: ApkgMedia[]; warnings: string[] }`, `interface ApkgLimits { entryBytes: number; totalBytes: number }`, `APKG_LIMITS` (128 MB, 512 MB), `class ApkgError extends Error`, `openPackage(bytes: Uint8Array, limits?: ApkgLimits): ApkgPackage`.
   - `src/convert/fixtures/apkg-builder.ts` (tests only): `type FixtureLayout`, `interface FixtureMedia { name: string; bytes: Uint8Array }`, `interface PackageOptions { meta?: number | null; stub?: boolean; mediaMap?: boolean; zipNamesFrom?: number; dropFiles?: string[] }`, `type ProtoInput`, `writeProto(fields: ProtoInput[]): Uint8Array`, `zstdCompress(data: Uint8Array): Promise<Uint8Array>`, `STUB_TEXT`, `buildPackage(collection: Uint8Array, media: FixtureMedia[], layout: FixtureLayout, options?: PackageOptions): Promise<Uint8Array>`.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
@@ -686,7 +732,7 @@ export async function buildPackage(
 }
 ```
 
-`src/convert/apkg-package.test.ts` (Review Focus 1 is its "refuses …" cases):
+`src/convert/apkg-package.test.ts` (Review Focus 1 is its "refuses …" and size-limit cases):
 
 ```ts
 import { strToU8, zipSync } from 'fflate';
@@ -775,6 +821,39 @@ describe('openPackage', () => {
     expect(() => openPackage(bytes)).toThrow('The list of media files inside this package is damaged.');
   });
 });
+
+describe('openPackage, size limits (council S16)', () => {
+  const LIMITS = { entryBytes: 1000, totalBytes: 5000 };
+  const zeros = (name: string, length: number): FixtureMedia => ({ name, bytes: new Uint8Array(length) });
+
+  it('leaves out a media file that unpacks past the entry limit, in either layout', async () => {
+    for (const layout of ['legacy2', 'latest'] as const) {
+      const media = [{ name: 'ni hao.mp3', bytes: strToU8('ID3 ni hao') }, zeros('huge.wav', 2000)];
+      const pkg = openPackage(await buildPackage(COLLECTION, media, layout), LIMITS);
+      expect(pkg.media.map((m) => m.name)).toEqual(['ni hao.mp3']);
+      expect(pkg.warnings).toEqual(['Left out the media file "huge.wav": it unpacks to more than 1000 bytes.']);
+    }
+  });
+
+  it('refuses a collection that unpacks past the entry limit, zstd frames included', async () => {
+    for (const layout of ['legacy2', 'latest'] as const) {
+      const bytes = await buildPackage(new Uint8Array(2000), [], layout);
+      expect(() => openPackage(bytes, LIMITS)).toThrow(
+        'The collection inside this package unpacks to more than 1000 bytes, more than this app reads.',
+      );
+    }
+  });
+
+  it('refuses a package that unpacks past the total limit', async () => {
+    for (const layout of ['legacy2', 'latest'] as const) {
+      const media = ['a', 'b', 'c', 'd', 'e', 'f'].map((n) => zeros(`${n}.wav`, 900));
+      const bytes = await buildPackage(COLLECTION, media, layout);
+      expect(() => openPackage(bytes, LIMITS)).toThrow(
+        'This package unpacks to more than 5000 bytes, more than this app reads in a browser.',
+      );
+    }
+  });
+});
 ```
 
 - [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/convert/apkg-package.test.ts`. Expected: FAIL, `Failed to resolve import "./apkg-package" from "src/convert/apkg-package.test.ts". Does the file exist?`
@@ -783,7 +862,7 @@ describe('openPackage', () => {
 
 ```ts
 import { unzipSync } from 'fflate';
-import { decompress } from 'fzstd';
+import { Decompress } from 'fzstd';
 import { protoHas, protoMessages, protoString, protoUint, readProto } from './protobuf';
 
 // The package layer of an .apkg, read as Anki's rslib/src/import_export/package/ reads it. `meta`
@@ -804,6 +883,16 @@ export interface ApkgPackage {
   warnings: string[];
 }
 
+// A browser holds the whole package in memory while it reads it, so a package that unpacks to
+// more than this is refused, and a single media file over the entry limit is left out (council
+// S16). Zip entries are checked by their declared size before they are inflated; zstd frames as
+// they are decompressed, since Anki's encoder writes no content size.
+export interface ApkgLimits {
+  entryBytes: number; // one file, unpacked
+  totalBytes: number; // every file, unpacked
+}
+export const APKG_LIMITS: ApkgLimits = { entryBytes: 128 * 2 ** 20, totalBytes: 512 * 2 ** 20 };
+
 export class ApkgError extends Error {
   constructor(message: string) {
     super(message);
@@ -817,36 +906,99 @@ const COLLECTION: Record<ApkgLayout, string> = {
   latest: 'collection.anki21b',
 };
 
-export function openPackage(bytes: Uint8Array): ApkgPackage {
+class OverLimit extends Error {}
+
+const size = (bytes: number): string => (bytes >= 2 ** 20 ? `${Math.round(bytes / 2 ** 20)} MB` : `${bytes} bytes`);
+
+export function openPackage(bytes: Uint8Array, limits: ApkgLimits = APKG_LIMITS): ApkgPackage {
+  const tooLarge = new Set<string>();
+  let declared = 0;
+  let overTotal = false;
   let files: Record<string, Uint8Array>;
   try {
-    files = unzipSync(bytes);
+    files = unzipSync(bytes, {
+      filter: (file) => {
+        if (file.originalSize > limits.entryBytes) {
+          tooLarge.add(file.name);
+          return false;
+        }
+        declared += file.originalSize;
+        if (declared > limits.totalBytes) overTotal = true;
+        return !overTotal;
+      },
+    });
   } catch {
     throw new ApkgError('This file is not an Anki package: it is not a zip archive.');
   }
-  const layout = detectLayout(files);
+  const totalError = () =>
+    new ApkgError(`This package unpacks to more than ${size(limits.totalBytes)}, more than this app reads in a browser.`);
+  if (overTotal) throw totalError();
+  let unpacked = declared;
+  // A zstd frame, decompressed up to `cap` bytes; null when it holds more.
+  const unzstd = (data: Uint8Array, what: string): Uint8Array | null => {
+    const chunks: Uint8Array[] = [];
+    let length = 0;
+    try {
+      new Decompress((chunk) => {
+        length += chunk.length;
+        if (length > limits.entryBytes) throw new OverLimit();
+        chunks.push(chunk);
+      }).push(data, true);
+    } catch (error) {
+      if (error instanceof OverLimit) return null;
+      throw new ApkgError(`Could not decompress ${what} inside this package.`);
+    }
+    unpacked += length - data.length; // the zip entry's own size was counted already
+    if (unpacked > limits.totalBytes) throw totalError();
+    const out = new Uint8Array(length);
+    let at = 0;
+    for (const chunk of chunks) {
+      out.set(chunk, at);
+      at += chunk.length;
+    }
+    return out;
+  };
+  const tooLargeError = (what: string) =>
+    new ApkgError(`${what} inside this package unpacks to more than ${size(limits.entryBytes)}, more than this app reads.`);
+
+  const layout = detectLayout(files, tooLarge);
   const zstd = layout === 'latest';
-  const stored = files[COLLECTION[layout]];
-  if (!stored) throw new ApkgError('This file holds no Anki collection.');
+  const name = COLLECTION[layout];
+  const stored = files[name];
+  if (!stored) throw tooLarge.has(name) ? tooLargeError('The collection') : new ApkgError('This file holds no Anki collection.');
   const collection = zstd ? unzstd(stored, 'the collection') : stored;
+  if (collection === null) throw tooLargeError('The collection');
+  if (tooLarge.has('media')) throw tooLargeError('The list of media files');
   const media: ApkgMedia[] = [];
   const warnings: string[] = [];
-  for (const { name, zipName } of mediaList(files, zstd)) {
-    if (!isPlainFileName(name)) {
-      warnings.push(`Skipped the media file "${name}": its name is not a plain file name.`);
+  const leftOut = (file: string) =>
+    warnings.push(`Left out the media file "${file}": it unpacks to more than ${size(limits.entryBytes)}.`);
+  let list: { name: string; zipName: string }[] = []; // older AnkiDroid packages have no media map
+  const rawList = files.media;
+  if (rawList !== undefined) {
+    const listBytes = zstd ? unzstd(rawList, 'the media list') : rawList;
+    if (listBytes === null) throw tooLargeError('The list of media files');
+    list = mediaList(listBytes, zstd);
+  }
+  for (const { name: file, zipName } of list) {
+    if (!isPlainFileName(file)) {
+      warnings.push(`Skipped the media file "${file}": its name is not a plain file name.`);
       continue;
     }
     const data = files[zipName];
     if (!data) {
-      warnings.push(`The package lists the media file "${name}" but does not hold it.`);
+      if (tooLarge.has(zipName)) leftOut(file);
+      else warnings.push(`The package lists the media file "${file}" but does not hold it.`);
       continue;
     }
-    media.push({ name, bytes: zstd ? unzstd(data, `the media file "${name}"`) : data });
+    const content = zstd ? unzstd(data, `the media file "${file}"`) : data;
+    if (content === null) leftOut(file);
+    else media.push({ name: file, bytes: content });
   }
   return { layout, collection, media, warnings };
 }
 
-function detectLayout(files: Record<string, Uint8Array>): ApkgLayout {
+function detectLayout(files: Record<string, Uint8Array>, tooLarge: Set<string>): ApkgLayout {
   const meta = files.meta;
   if (meta) {
     let version = 0;
@@ -862,17 +1014,15 @@ function detectLayout(files: Record<string, Uint8Array>): ApkgLayout {
       'This package was made by a newer Anki than this app reads. In Anki, export it again with "Support older Anki versions" ticked.',
     );
   }
-  if (files['collection.anki21']) return 'legacy2';
-  if (files['collection.anki2']) return 'legacy1';
+  if (files['collection.anki21'] || tooLarge.has('collection.anki21')) return 'legacy2';
+  if (files['collection.anki2'] || tooLarge.has('collection.anki2')) return 'legacy1';
   throw new ApkgError('This file holds no Anki collection.');
 }
 
-function mediaList(files: Record<string, Uint8Array>, zstd: boolean): { name: string; zipName: string }[] {
-  const raw = files.media;
-  if (!raw) return []; // older AnkiDroid packages have no media map (Anki's get_media_list_data)
+function mediaList(raw: Uint8Array, zstd: boolean): { name: string; zipName: string }[] {
   try {
     if (zstd) {
-      return protoMessages(readProto(unzstd(raw, 'the media list')), 1).map((entry, index) => ({
+      return protoMessages(readProto(raw), 1).map((entry, index) => ({
         name: protoString(entry, 1),
         zipName: String(protoHas(entry, 255) ? protoUint(entry, 255) : index),
       }));
@@ -883,17 +1033,8 @@ function mediaList(files: Record<string, Uint8Array>, zstd: boolean): { name: st
       .filter((pair): pair is [string, string] => typeof pair[1] === 'string')
       .sort((a, b) => Number(a[0]) - Number(b[0]))
       .map(([zipName, name]) => ({ name, zipName }));
-  } catch (error) {
-    if (error instanceof ApkgError) throw error;
-    throw new ApkgError('The list of media files inside this package is damaged.');
-  }
-}
-
-function unzstd(data: Uint8Array, what: string): Uint8Array {
-  try {
-    return decompress(data);
   } catch {
-    throw new ApkgError(`Could not decompress ${what} inside this package.`);
+    throw new ApkgError('The list of media files inside this package is damaged.');
   }
 }
 
@@ -903,20 +1044,22 @@ function isPlainFileName(name: string): boolean {
 }
 ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make test ARGS=src/convert/apkg-package.test.ts` (10 passed), then `make check`.
+- [ ] **Step 4: Run the checks; they pass.** `make test ARGS=src/convert/apkg-package.test.ts` (13 passed), then `make check`.
 
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
 ```text
-feat(convert): 🤖 read an .apkg's package layer in all three layouts
+feat(convert): 🤖 read an .apkg's package layer in all three layouts, within size limits
 
 openPackage follows `meta` as Anki does (legacy 1 collection.anki2, legacy 2
 collection.anki21, latest collection.anki21b), never the stub collection.anki2
 a newer export carries; unzstds the newer layout's collection, protobuf media
 map and media files; reads the older JSON media map; and turns a package
 from a newer Anki, a non-zip or a zip without a collection into a sentence
-saying what to do. A test-only builder makes the packages, zstd frames
-included, so no binary fixture is committed.
+saying what to do. Untrusted sizes are bounded (council S16): zip entries by
+their declared size before inflating, zstd frames while decompressing, 128 MB
+a file and 512 MB a package. A test-only builder makes the packages, zstd
+frames included, so no binary fixture is committed.
 
 The new test failed first with: Failed to resolve import "./apkg-package"
 from "src/convert/apkg-package.test.ts".
@@ -934,7 +1077,7 @@ git log -1 --format='%(trailers)'
 Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Task 2`.
 
 - [ ] **Step 6: Review, look forward, close.**
-  - **Review (Tier 2):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task, S33, S34 and the spec; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding.
+  - **Review (Tier 2):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task, S33, S34, the spec and council S16; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding.
   - **Forward:** Task 5 consumes `openPackage` and `ApkgError`; Tasks 3, 5 and 8 extend or use the builder.
   - **Docs:** none (an internal module).
   - **Close:** the plan with this task's boxes ticked and **Now** set to `Task 3: Read Anki's collection in both schemas, open.` Message:
@@ -1488,7 +1631,7 @@ Listing run: at Phase 4's start (consumes code from Phases 1–3). While plannin
 - Test: `src/convert/apkg-fields.test.ts`
 
 **Interfaces:**
-- Consumes: Phase 1's `Direction` (`src/format`), `classifyValue(value: string): ValueKind` (`src/render/classify.ts`, which imports nothing from the DOM), `renderMarkdown(md: string, deckUrl: string): string` (`src/render/markdown.ts`, in the test only); Phase 3's `htmlToMarkdown(html: string): string`, `markdownToHtml(md: string): string`, `decodeEntities(text: string): string` and `escapeHtml(text: string): string` (`src/convert/html.ts`: turndown and marked; `\(…\)` ⇄ `$…$`; `[sound:x]` passed through; raw HTML in Markdown escaped).
+- Consumes: Phase 1's `Direction` (`src/format`), `classifyValue(value: string): ValueKind` (`src/render/classify.ts`, which imports nothing from the DOM), `renderMarkdown(md: string, deckUrl: string): string` (`src/render/markdown.ts`, in the test only); Phase 3's `src/convert/html.ts`: `htmlToMarkdown(html: string): string`, `markdownToHtml(md: string): string` (turndown and marked; `\(…\)` ⇄ `$…$`; `[sound:x]` passed through; raw HTML escaped; only `https:` and relative link targets), `decodeEntities(text: string): string`, `escapeHtml(text: string): string`, `ttsToAnki(text: string, lang: string): string` and `ttsFromAnki(field: string): { text: string; lang: string } | null` (council Y11, G14: one tts tag writer and reader for Anki text and `.apkg`).
 - Produces, in `src/convert/apkg-fields.ts`: `stripHtml(html: string): string`, `rewriteMedia(html: string, rename: (name: string) => string | undefined): string`, `interface FieldValue { value: string; ttsLang: string | null; media: string[]; missing: string[] }`, `fieldToValue(html: string, mediaPaths: ReadonlyMap<string, string>): FieldValue`, `interface FieldContext { tts: string | undefined; mediaNames: ReadonlyMap<string, string> }`, `hanziGrid(text: string): string`, `valueToField(value: string, ctx: FieldContext): string`, `templateSides(qfmt: string, afmt: string, fields: readonly string[]): Direction | null`.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
@@ -1633,7 +1776,7 @@ describe('templateSides', () => {
 ```ts
 import type { Direction } from '../format';
 import { classifyValue } from '../render/classify';
-import { decodeEntities, escapeHtml, htmlToMarkdown, markdownToHtml } from './html';
+import { decodeEntities, escapeHtml, htmlToMarkdown, markdownToHtml, ttsFromAnki, ttsToAnki } from './html';
 
 // Between Anki's fields (HTML) and this app's side values (Markdown plus tts:, [sound:], smiles:
 // and Hanzi), and between Anki's card templates and directions. Media references are rewritten
@@ -1678,22 +1821,12 @@ export interface FieldValue {
   missing: string[]; // Anki file names the field names that the package doesn't hold
 }
 
-const TTS_TAG = /^\[anki:tts([^\]]*)\]([\s\S]*?)\[\/anki:tts\]$/;
-
 // One Anki field to one side value. `mediaPaths` maps every Anki file name in the package to its
 // path beside the deck file.
 export function fieldToValue(html: string, mediaPaths: ReadonlyMap<string, string>): FieldValue {
   const trimmed = html.trim();
-  const tts = TTS_TAG.exec(trimmed);
-  if (tts) {
-    const lang = /\blang=([^\s\]]+)/.exec(tts[1] ?? '')?.[1];
-    return {
-      value: `tts:${decodeEntities(stripHtml(tts[2] ?? '')).trim()}`,
-      ttsLang: lang ? lang.replace(/_/g, '-') : null,
-      media: [],
-      missing: [],
-    };
-  }
+  const tts = ttsFromAnki(trimmed);
+  if (tts) return { value: `tts:${tts.text}`, ttsLang: tts.lang === '' ? null : tts.lang, media: [], missing: [] };
   // smiles: and tts: values are kept as written, away from Markdown escaping.
   const plain = decodeEntities(stripHtml(trimmed)).trim();
   if (/^(smiles|tts):/.test(plain)) return { value: plain, ttsLang: null, media: [], missing: [] };
@@ -1731,11 +1864,8 @@ function decodeUri(url: string): string {
 export function valueToField(value: string, ctx: FieldContext): string {
   const trimmed = value.trim();
   switch (classifyValue(trimmed)) {
-    case 'tts': {
-      if (!ctx.tts) return escapeHtml(trimmed);
-      const lang = ctx.tts.replace(/-/g, '_');
-      return `[anki:tts lang=${lang}]${escapeHtml(trimmed.slice('tts:'.length).trim())}[/anki:tts]`;
-    }
+    case 'tts':
+      return ctx.tts ? ttsToAnki(trimmed.slice('tts:'.length), ctx.tts) : escapeHtml(trimmed);
     case 'smiles':
       return escapeHtml(trimmed); // Anki can't draw SMILES; the text survives a round trip
     case 'hanzi':
@@ -1781,12 +1911,12 @@ feat(convert): 🤖 convert between Anki fields and side values, card types and 
 
 fieldToValue turns a field's HTML into Markdown with Phase 3's htmlToMarkdown,
 pointing each img src and [sound:] at media/ by its entity-decoded Anki name
-(Anki's own media regexes), reading [anki:tts lang=…] as a tts: value and its
-language, and keeping smiles: text out of Markdown escaping; cloze markup
-stays as text. valueToField goes back: tts: as Anki's tts tag, smiles: as
-escaped text, 1 to 6 Hanzi as grid cells, Markdown through markdownToHtml,
-which escapes raw HTML. templateSides reads a card type as a direction: the
-first field on the front is the prompt.
+(Anki's own media regexes), reading Anki's tts tag with Phase 3's ttsFromAnki,
+and keeping smiles: text out of Markdown escaping; cloze markup stays as text.
+valueToField goes back: tts: through ttsToAnki, smiles: as escaped text, 1 to
+6 Hanzi as grid cells, Markdown through markdownToHtml, which escapes raw
+HTML. templateSides reads a card type as a direction: the first field on the
+front is the prompt.
 
 The new test failed first with: Failed to resolve import "./apkg-fields"
 from "src/convert/apkg-fields.test.ts".
@@ -1836,14 +1966,14 @@ Listing run: at Phase 4's start (consumes code from Phases 1–3). While plannin
 
 **Files:**
 - Create: `src/convert/apkg-read.ts`
-- Modify: `src/convert/fixtures/apkg-builder.ts` (whole packages; S33's sample)
+- Modify: `src/convert/fixtures/apkg-builder.ts` (whole packages; S33's sample; media with real signatures)
 - Modify: `src/convert/apkg-real.test.ts` (`readApkg` on Anki's own exports)
 - Modify: `docs/architecture.md` (the `src/convert` block's Phase 4 lines)
 - Test: `src/convert/apkg-read.test.ts`
 
 **Interfaces:**
-- Consumes: Phase 1's `validateDeck`, `Card`, `Deck`, `DeckFormat`, `DeckSettings`, `Direction`, `Issue` (`{ line: number; message: string; card?: number }`); Phase 3's `ImportedDeck` (`{ deck: Deck; media: Map<string, Uint8Array>; suggestedPath: string; warnings: Issue[] }`) and `ImportResult` (`{ ok: true; decks: ImportedDeck[] } | { ok: false; errors: Issue[] }`) from `src/convert/types.ts`, `fileBase(name: string): string` and `suggestedPath(deckName: string, format?: DeckFormat): string` from `src/convert/paths.ts`; Task 2's `openPackage`, `ApkgError`; Task 3's `readCollection`; Task 4's `fieldToValue`, `templateSides`.
-- Produces, in `src/convert/apkg-read.ts`: `readApkg(bytes: Uint8Array): Promise<ImportedDeck[]>`, `readApkgImport(file: File): Promise<ImportResult>` (new; Task 8's `readImport` case), `safeMediaName(name: string): string`. The builder adds `buildApkg(c: FixtureCollection, media: FixtureMedia[], layout: FixtureLayout, options?: PackageOptions): Promise<Uint8Array>`, `SAMPLE`, `SAMPLE_MEDIA`, `UNUSED_NOTETYPES`.
+- Consumes: Phase 1's `validateDeck`, `Card`, `Deck` (`settings.key: string[]`), `DeckFormat`, `DeckSettings`, `Direction`, `Issue` (`{ line: number; message: string; card?: number }`), `sniffMediaType(bytes: Uint8Array): string | null` (`src/store`, council S5); Phase 2's `directionId(d: Direction): string` (`src/progress`: `prompt>first revealed`, council G9); Phase 3's `ImportedDeck` (`{ deck: Deck; media: Map<string, Uint8Array>; suggestedPath: string; warnings: Issue[] }`, media keyed by the path relative to the deck file) and `ImportResult` (`{ ok: true; decks: ImportedDeck[] } | { ok: false; errors: Issue[] }`) from `src/convert/types.ts`, `fileBase(name: string): string` and `suggestedPath(deckName: string, format?: DeckFormat): string` from `src/convert/paths.ts`, and `chooseAnkiKey(fields: string[], notes: Record<string, string>[], sortField: number, guids: readonly string[]): AnkiKeyChoice` with `AnkiKeyChoice { key: string[]; added?: { side: string; values: string[] }; warning?: Issue }` from `src/convert/anki-key.ts` (council G2: the sort field, then the first field every note fills differently, then a new `Anki ID` side it names but doesn't add); Task 2's `openPackage`, `ApkgError`; Task 3's `readCollection`; Task 4's `fieldToValue`, `templateSides`.
+- Produces, in `src/convert/apkg-read.ts`: `readApkg(bytes: Uint8Array): Promise<ImportedDeck[]>`, `readApkgImport(file: File): Promise<ImportResult>` (new; Task 8's `readImport` case), `safeMediaName(name: string): string`. The builder adds `buildApkg(c: FixtureCollection, media: FixtureMedia[], layout: FixtureLayout, options?: PackageOptions): Promise<Uint8Array>`, `pngBytes(text: string): Uint8Array`, `mp3Bytes(text: string): Uint8Array`, `SAMPLE`, `SAMPLE_MEDIA`, `UNUSED_NOTETYPES`.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
@@ -1906,10 +2036,15 @@ export const SAMPLE: FixtureCollection = {
   ],
 };
 
+// Media that starts with the signature Phase 1's sniffMediaType checks, then some text.
+export const pngBytes = (text: string): Uint8Array =>
+  new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...strToU8(text)]);
+export const mp3Bytes = (text: string): Uint8Array => new Uint8Array([...strToU8('ID3'), 4, 0, 0, 0, 0, 0, 0, ...strToU8(text)]);
+
 export const SAMPLE_MEDIA: FixtureMedia[] = [
-  { name: 'ni hao.mp3', bytes: strToU8('ID3 ni hao') },
-  { name: 'tea cup.png', bytes: strToU8('PNG tea cup') },
-  { name: 'unused.jpg', bytes: strToU8('JPG unused') },
+  { name: 'ni hao.mp3', bytes: mp3Bytes('ni hao') },
+  { name: 'tea cup.png', bytes: pngBytes('tea cup') },
+  { name: 'unused.jpg', bytes: pngBytes('unused') },
 ];
 
 // Note types a real newer export carries whether or not a note uses them.
@@ -1918,7 +2053,7 @@ export const UNUSED_NOTETYPES: FixtureNotetype[] = [
 ];
 ```
 
-`src/convert/apkg-read.test.ts` (Review Focus 2 and 3 are its "renames media …" and "keys a deck …" cases):
+`src/convert/apkg-read.test.ts` (Review Focus 2 and 3 are its "renames media …", "leaves out media …" and "keys a deck …" cases):
 
 ```ts
 import { strToU8 } from 'fflate';
@@ -1926,6 +2061,8 @@ import { describe, expect, it } from 'vitest';
 import { readApkg, readApkgImport } from './apkg-read';
 import {
   buildApkg,
+  mp3Bytes,
+  pngBytes,
   SAMPLE,
   SAMPLE_MEDIA,
   UNUSED_NOTETYPES,
@@ -1971,7 +2108,7 @@ describe('readApkg, the older layout (S33)', () => {
       settings: {
         deck: 'Languages::Chinese · Chinese',
         sides: ['Hanzi', 'Pinyin', 'English', 'Audio', 'Tags'],
-        key: 'Hanzi',
+        key: ['Hanzi'],
         tags: 'Tags',
         directions: [
           { prompt: 'Hanzi', reveal: ['Pinyin', 'English', 'Audio'] },
@@ -1990,7 +2127,7 @@ describe('readApkg, the older layout (S33)', () => {
     const decks = await readApkg(await buildApkg(SAMPLE, SAMPLE_MEDIA, 'legacy2'));
     expect(decks[1]?.deck.cards[0]?.values).toEqual({ Front: 'tea ![](media/tea_cup.png)', Back: '茶' });
     expect(decks.map((d) => [...d.media.keys()])).toEqual([['media/ni_hao.mp3'], ['media/tea_cup.png'], [], []]);
-    expect(text(decks[1]?.media.get('media/tea_cup.png'))).toBe('PNG tea cup');
+    expect([...(decks[1]?.media.get('media/tea_cup.png') ?? [])]).toEqual([...pngBytes('tea cup')]);
     expect(decks[3]?.deck.cards[0]?.values.Front).toBe('$x^2$ at x = 3');
   });
 
@@ -2022,48 +2159,76 @@ describe('readApkg, the newer layout (S34)', () => {
 describe('readApkg, awkward input', () => {
   it("renames media whose names URLs and Markdown can't hold, without two files colliding", async () => {
     const media: FixtureMedia[] = [
-      { name: 'a b.png', bytes: strToU8('first') },
-      { name: 'a_b.png', bytes: strToU8('second') },
-      { name: '你好 (1).mp3', bytes: strToU8('third') },
+      { name: 'a b.png', bytes: pngBytes('first') },
+      { name: 'a_b.png', bytes: pngBytes('second') },
+      { name: '你好 (1).mp3', bytes: mp3Bytes('third') },
     ];
     const c = single(FRONT_BACK, [{ fields: ['x', '<img src="a b.png"><img src="a_b.png">[sound:你好 (1).mp3]'] }]);
     const [deck] = await readApkg(await buildApkg(c, media, 'legacy2'));
     expect(deck?.deck.cards[0]?.values.Back).toBe('![](media/a_b.png)![](media/a_b-2.png)[sound:media/你好__1_.mp3]');
     expect([...(deck?.media ?? [])].map(([path, bytes]) => [path, text(bytes)])).toEqual([
-      ['media/a_b.png', 'first'],
-      ['media/a_b-2.png', 'second'],
-      ['media/你好__1_.mp3', 'third'],
+      ['media/a_b.png', text(pngBytes('first'))],
+      ['media/a_b-2.png', text(pngBytes('second'))],
+      ['media/你好__1_.mp3', text(mp3Bytes('third'))],
+    ]);
+  });
+
+  it('leaves out media that is not a picture or a sound on the allowlist, saying so (council S5)', async () => {
+    const media: FixtureMedia[] = [
+      { name: 'page.html', bytes: strToU8('<script>alert(1)</script>') },
+      { name: 'run.js', bytes: strToU8('alert(2)') },
+      { name: 'ok.png', bytes: pngBytes('fine') },
+    ];
+    const c = single(FRONT_BACK, [{ fields: ['x', '<img src="page.html"><img src="ok.png">[sound:run.js]'] }]);
+    const [deck] = await readApkg(await buildApkg(c, media, 'legacy2'));
+    expect([...(deck?.media.keys() ?? [])]).toEqual(['media/ok.png']);
+    expect(deck?.warnings.map((w) => w.message)).toEqual([
+      'Left out the media file "page.html": it is not a picture or sound this app shows (PNG, JPEG, GIF, WebP, SVG, MP3, M4A, Ogg or WAV).',
+      'Left out the media file "run.js": it is not a picture or sound this app shows (PNG, JPEG, GIF, WebP, SVG, MP3, M4A, Ogg or WAV).',
     ]);
   });
 
   it('keys a deck whose first field repeats on a later unique field, else on a new Anki ID side', async () => {
     const homographs = single(FRONT_BACK, [{ fields: ['行', 'xíng'] }, { fields: ['行', 'háng'] }]);
     const [keyed] = await readApkg(await buildApkg(homographs, [], 'legacy2'));
-    expect(keyed?.deck.settings.key).toBe('Back');
+    expect(keyed?.deck.settings.key).toEqual(['Back']);
     expect(keyed?.warnings).toEqual([]);
 
     const twins = single(FRONT_BACK, [{ fields: ['行', 'x'] }, { fields: ['行', 'x'] }]);
     const [anki] = await readApkg(await buildApkg(twins, [], 'legacy2'));
     expect(anki?.deck.settings.sides).toEqual(['Front', 'Back', 'Anki ID']);
-    expect(anki?.deck.settings.key).toBe('Anki ID');
+    expect(anki?.deck.settings.key).toEqual(['Anki ID']);
     expect(anki?.deck.cards.map((c) => c.values['Anki ID'])).toEqual(['guid-0', 'guid-1']);
     expect(anki?.warnings).toEqual([
       { line: 0, message: "No field is filled in and different on every note, so the key is a new side, Anki ID, holding each note's Anki ID." },
     ]);
   });
 
-  it('keeps the first card type from each side, and the tts language of Anki tts tags', async () => {
-    const twice: FixtureNotetype = {
-      ...FRONT_BACK,
-      templates: [...FRONT_BACK.templates, { name: 'Card 2', qfmt: '<b>{{Front}}</b>', afmt: '{{Back}}' }],
+  it('keeps two card types from one field when they show different fields first, and drops a repeat (council G9)', async () => {
+    const chinese: FixtureNotetype = {
+      id: 8,
+      name: 'Chinese',
+      fields: ['Hanzi', 'Pinyin', 'English'],
+      templates: [
+        { name: 'Say it', qfmt: '{{Hanzi}}', afmt: '{{FrontSide}}<hr id=answer>{{Pinyin}}' },
+        { name: 'Mean it', qfmt: '{{Hanzi}}', afmt: '{{FrontSide}}<hr id=answer>{{English}}<br>{{Pinyin}}' },
+        { name: 'Again', qfmt: '<b>{{Hanzi}}</b>', afmt: '{{Pinyin}}' },
+      ],
     };
-    const [deck] = await readApkg(await buildApkg(single(twice, [{ fields: ['[anki:tts lang=zh_CN]你好[/anki:tts]', 'hello'] }]), [], 'legacy2'));
-    expect(deck?.deck.settings.directions).toEqual([{ prompt: 'Front', reveal: ['Back'] }]);
+    const [deck] = await readApkg(await buildApkg(single(chinese, [{ fields: ['你好', 'nǐ hǎo', 'hello'] }]), [], 'legacy2'));
+    expect(deck?.deck.settings.directions).toEqual([
+      { prompt: 'Hanzi', reveal: ['Pinyin'] },
+      { prompt: 'Hanzi', reveal: ['English', 'Pinyin'] },
+    ]);
+    expect(deck?.warnings).toEqual([
+      { line: 0, message: 'The card type "Again" starts from Hanzi and shows Pinyin first, as an earlier one does, so it was left out.' },
+    ]);
+  });
+
+  it("reads the deck's tts language from Anki's tts tags", async () => {
+    const [deck] = await readApkg(await buildApkg(single(FRONT_BACK, [{ fields: ['[anki:tts lang=zh_CN]你好[/anki:tts]', 'hello'] }]), [], 'legacy2'));
     expect(deck?.deck.settings.tts).toBe('zh-CN');
     expect(deck?.deck.cards[0]?.values.Front).toBe('tts:你好');
-    expect(deck?.warnings).toEqual([
-      { line: 0, message: 'The card type "Card 2" also starts from Front; only the first card type from each side is kept.' },
-    ]);
   });
 });
 
@@ -2103,6 +2268,9 @@ In `src/convert/apkg-real.test.ts`, add `import { readApkg } from './apkg-read';
 
 ```ts
 import { validateDeck, type Card, type Deck, type DeckFormat, type DeckSettings, type Direction, type Issue } from '../format';
+import { directionId } from '../progress';
+import { sniffMediaType } from '../store';
+import { chooseAnkiKey } from './anki-key';
 import { readCollection, type AnkiCollection, type AnkiNote, type AnkiNotetype } from './apkg-collection';
 import { fieldToValue, templateSides } from './apkg-fields';
 import { ApkgError, openPackage } from './apkg-package';
@@ -2110,7 +2278,8 @@ import { fileBase, suggestedPath } from './paths';
 import type { ImportedDeck, ImportResult } from './types';
 
 // An .apkg as decks: one deck per Anki deck and note type, fields as sides, card types as
-// directions, HTML as Markdown, media under media/ beside the deck, tags in a Tags side.
+// directions, HTML as Markdown, media under media/ beside the deck, tags in a Tags side. The key
+// comes from Phase 3's chooseAnkiKey, which Anki text import shares (council G2).
 
 export async function readApkg(bytes: Uint8Array): Promise<ImportedDeck[]> {
   const pkg = openPackage(bytes);
@@ -2195,9 +2364,6 @@ function uniqueName(base: string, taken: readonly string[]): string {
   return name;
 }
 
-const isKey = (values: string[]): boolean =>
-  values.every((v) => v.trim() !== '') && new Set(values).size === values.length;
-
 function toDeck(
   g: Group,
   manyTypes: boolean,
@@ -2210,6 +2376,7 @@ function toDeck(
   const sides = [...nt.fields];
   const media = new Map<string, Uint8Array>();
   const missing = new Set<string>();
+  const refused = new Set<string>();
   let tts: string | undefined;
   const cards: Card[] = g.notes.map((note) => {
     const values: Record<string, string> = {};
@@ -2220,7 +2387,10 @@ function toDeck(
       for (const name of field.media) {
         const path = paths.get(name);
         const bytes = files.get(name);
-        if (path !== undefined && bytes !== undefined) media.set(path, bytes);
+        if (path === undefined || bytes === undefined) continue;
+        // Only a picture or a sound on the app's one allowlist, checked by content (council S5).
+        if (sniffMediaType(bytes) === null) refused.add(name);
+        else media.set(path, bytes);
       }
       for (const name of field.missing) missing.add(name);
     }
@@ -2229,35 +2399,39 @@ function toDeck(
 
   // The key: the sort field if every note fills it differently, else the first field that does,
   // else a new side holding each note's Anki ID.
-  const candidates = [nt.fields[nt.sortField], ...nt.fields].filter((s): s is string => s !== undefined);
-  let key = candidates.find((side) => isKey(cards.map((c) => c.values[side] ?? '')));
-  if (key === undefined) {
-    key = uniqueName('Anki ID', sides);
-    sides.push(key);
-    for (const [j, card] of cards.entries()) card.values[key] = g.notes[j]?.guid ?? '';
-    warnings.push(
-      issue(`No field is filled in and different on every note, so the key is a new side, ${key}, holding each note's Anki ID.`),
-    );
+  const choice = chooseAnkiKey(nt.fields, cards.map((c) => c.values), nt.sortField, g.notes.map((n) => n.guid));
+  if (choice.added) {
+    sides.push(choice.added.side);
+    for (const [j, card] of cards.entries()) card.values[choice.added.side] = choice.added.values[j] ?? '';
   }
+  if (choice.warning) warnings.push(choice.warning);
 
+  // A direction is its prompt and first revealed side (council G9): two card types that share both
+  // are one direction, so the later one is left out.
   const directions: Direction[] = [];
   for (const t of nt.templates) {
     const d = templateSides(t.qfmt, t.afmt, nt.fields);
     if (d === null) warnings.push(issue(`The card type "${t.name}" shows no field on its front, so it was left out.`));
-    else if (directions.some((x) => x.prompt === d.prompt))
-      warnings.push(issue(`The card type "${t.name}" also starts from ${d.prompt}; only the first card type from each side is kept.`));
+    else if (directions.some((x) => directionId(x) === directionId(d)))
+      warnings.push(
+        issue(`The card type "${t.name}" starts from ${d.prompt} and shows ${d.reveal[0] ?? 'nothing'} first, as an earlier one does, so it was left out.`),
+      );
     else directions.push(d);
   }
-  if (directions.length === 0) directions.push({ prompt: nt.fields[0] ?? key, reveal: nt.fields.slice(1) });
+  if (directions.length === 0) directions.push({ prompt: nt.fields[0] ?? '', reveal: nt.fields.slice(1) });
   if (nt.cloze) warnings.push(issue(`"${nt.name}" is a cloze note type: its cloze markup, such as {{c1::…}}, is kept as text.`));
   for (const name of missing) warnings.push(issue(`The media file "${name}" is named on a card but is not in the package.`));
+  for (const name of refused)
+    warnings.push(
+      issue(`Left out the media file "${name}": it is not a picture or sound this app shows (PNG, JPEG, GIF, WebP, SVG, MP3, M4A, Ogg or WAV).`),
+    );
 
   const tagsSide = cards.some((c) => c.tags.length > 0) ? uniqueName('Tags', sides) : undefined;
   const name = manyTypes ? `${g.deckName} · ${nt.name}` : g.deckName;
   const settings: DeckSettings = {
     deck: name,
     sides: tagsSide === undefined ? sides : [...sides, tagsSide],
-    key,
+    key: choice.key,
     directions,
     ...(tts === undefined ? {} : { tts }),
     ...(tagsSide === undefined ? {} : { tags: tagsSide }),
@@ -2291,15 +2465,16 @@ function deckPath(deckName: string, notetypeName: string | null, format: DeckFor
 `docs/architecture.md`: in the `src/convert` block, replace the lines under its `// Phase 4` comment (whatever Phase 3 left there) with:
 
 ```ts
-// Phase 4 (ImportedDeck and ImportResult are Phase 3's, in src/convert/types.ts)
+// Phase 4 (ImportedDeck, ImportResult and chooseAnkiKey are Phase 3's)
 export function readApkg(bytes: Uint8Array): Promise<ImportedDeck[]>;   // both layouts; one deck per Anki deck and note type
 export function readApkgImport(file: File): Promise<ImportResult>;      // readImport's '.apkg' case
 export interface ApkgExport { deck: Deck; media: Map<string, Uint8Array> }   // media keyed by the URL the deck's values write
 export function writeApkg(decks: ApkgExport[]): Promise<Uint8Array>;    // the older layout: collection.anki21, schema 11
-export function ankiGuid(deckName: string, key: string): string;        // stable across exports
+export function ankiGuid(deckName: string, key: string): string;        // stable across exports; key is cardKey's
+export function cardTypeName(d: Direction): string;                     // "Hanzi → English": one Anki card type per directionId
 ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make test ARGS=src/convert/apkg-read.test.ts` (10 passed); `make anki-formats` (`Tests  3 passed (3)`); then `make check`.
+- [ ] **Step 4: Run the checks; they pass.** `make test ARGS=src/convert/apkg-read.test.ts` (12 passed); `make anki-check` (its `apkg-real` step now `Tests  3 passed (3)`); then `make check`.
 
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
@@ -2308,12 +2483,14 @@ feat(convert): 🤖 read .apkg packages as decks, one per Anki deck and note typ
 
 readApkg opens the package and its collection, groups notes by deck (their
 lowest-ord card's) and note type, and makes a deck of each: fields become
-sides, card types directions (the first from each side kept), HTML Markdown,
-tags a Tags side; media go under media/ with safe names, only those a deck
-names. The key is the sort field, else the first field every note fills
-differently, else a new Anki ID side. Cloze note types keep their markup as
-text, with a note. Both layouts give the same decks, and so do Anki's own
-exports (make anki-formats). readApkgImport is the Import page's entry.
+sides, card types directions, HTML Markdown, tags a Tags side; media go under
+media/ with safe names, only the pictures and sounds a deck names (Phase 1's
+sniffMediaType; others left out with a warning, council S5). The key comes
+from Phase 3's chooseAnkiKey, as Anki text's does (council G2). Two card types
+from one field stay two directions when they show different fields first, and
+only a true repeat is dropped (council G9). Cloze note types keep their markup
+as text, with a note. Both layouts give the same decks, and so do Anki's own
+exports (make anki-check). readApkgImport is the Import page's entry.
 
 The new test failed first with: Failed to resolve import "./apkg-read" from
 "src/convert/apkg-read.test.ts".
@@ -2332,7 +2509,7 @@ git log -1 --format='%(trailers)'
 Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Task 5`.
 
 - [ ] **Step 6: Review, look forward, close.**
-  - **Review (Tier 2):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task, S33, S34, S36 and the spec's *The editor, import and export*; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding.
+  - **Review (Tier 2):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task, S33, S34, S36, the spec's *The editor, import and export* and council G2, G9 and S5; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding.
   - **Forward:** Task 6's round trip and Task 8's import consume `readApkg` and `readApkgImport`; Phase 5's editor opens these decks like any other.
   - **Docs:** `docs/architecture.md` (Step 3); grep the docs for `ImportedDeck` and `readApkg` and fix any line this made untrue.
   - **Close:** the plan with this task's boxes ticked and **Now** set to `Task 6: writeApkg and ankiGuid, checked by Anki's own import, open.`; the spec's S33, S34 and S36 rows `built`. Message:
@@ -2360,17 +2537,19 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S35, S37
 
-Listing run: at Phase 4's start (consumes code from Phases 1–3). While planning, `make anki-roundtrip`'s chain ran green with `anki` 26.9.4: the first import added 4 notes, the second updated 4, 7 cards both times, media and tags kept.
+Listing run: at Phase 4's start (consumes code from Phases 1–3). While planning, `make anki-check`'s steps for this task ran green with `anki` 26.9.4: the first import added 4 notes, the second updated 4, 7 cards both times, media and tags kept, card types named `Hanzi → English`.
 
 **Files:**
 - Create: `src/convert/apkg-write.ts`
 - Create: `src/convert/fixtures/sample-decks.ts` (test-only)
-- Modify: `scripts/anki_check.py` (the `import` command), `Makefile` (`anki-roundtrip`), `AGENTS.md` (*Commands*)
-- Test: `src/convert/apkg-write.test.ts` (S35), `src/convert/apkg-roundtrip.test.ts` (S37), `src/convert/apkg-sample.test.ts` (for `make anki-roundtrip`)
+- Modify: `scripts/anki_check.py` (the `import` command), `Makefile` (`anki-check`: two more steps)
+- Create: `.github/workflows/anki-check.yml` (monthly, council R15)
+- Modify: the spec (S35's proof)
+- Test: `src/convert/apkg-write.test.ts` (S35), `src/convert/apkg-roundtrip.test.ts` (S37), `src/convert/apkg-sample.test.ts` (for `make anki-check`), `src/anki-check-workflow.test.ts`
 
 **Interfaces:**
-- Consumes: Phase 1's `cardKey(deck, card): string`, `studySides(deck): string[]`, `Deck`, `Direction`, `classifyValue` (S37's test); Phase 3's `markdownToHtml` (S37's test); Task 1's `openDatabase`; Task 3's `SCHEMA_11`; Task 4's `valueToField`, `stripHtml`; Phase 3's `escapeHtml`; Task 5's `readApkg` (S37).
-- Produces, in `src/convert/apkg-write.ts`: `interface ApkgExport { deck: Deck; media: Map<string, Uint8Array> }`, `ankiGuid(deckName: string, key: string): string`, `ankiId(seed: string): number`, `ANKI_CSS: string`, `writeApkg(decks: ApkgExport[]): Promise<Uint8Array>`. `src/convert/fixtures/sample-decks.ts`: `HSK`, `HSK_MEDIA`, `REACTIONS`. `make anki-roundtrip`; `scripts/anki_check.py import FIRST SECOND`.
+- Consumes: Phase 1's `cardKey(deck, card): string` (key sides joined with " · "), `studySides(deck): string[]`, `Deck` (`settings.key: string[]`), `Direction`, `classifyValue` (S37's test), and `yaml`'s `parse` (the workflow test); Phase 1's CI pins (`actions/checkout` v7.0.1, `actions/setup-node` v7.1.0, `astral-sh/setup-uv` v10.2.0 with uv 0.12.18, each by SHA) and `npm ci --ignore-scripts` (council S8); Phase 2's `directionId`; Phase 3's `escapeHtml`, `markdownToHtml` (S37's test); Task 1's `openDatabase`; Task 3's `SCHEMA_11`; Task 4's `valueToField`, `stripHtml`; Task 5's `readApkg`, `pngBytes`, `mp3Bytes`.
+- Produces, in `src/convert/apkg-write.ts`: `interface ApkgExport { deck: Deck; media: Map<string, Uint8Array> }`, `ankiGuid(deckName: string, key: string): string`, `ankiId(seed: string): number`, `cardTypeName(d: Direction): string`, `ANKI_CSS: string`, `writeApkg(decks: ApkgExport[]): Promise<Uint8Array>`. `src/convert/fixtures/sample-decks.ts`: `HSK`, `HSK_MEDIA`, `REACTIONS`. `scripts/anki_check.py import FIRST SECOND`; `make anki-check` importing two exports with Anki's own code; the `anki-check` workflow.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
@@ -2378,8 +2557,8 @@ Listing run: at Phase 4's start (consumes code from Phases 1–3). While plannin
 
 ```ts
 // Test-only decks for the .apkg export tests (S35, S37).
-import { strToU8 } from 'fflate';
 import type { Deck } from '../../format';
+import { mp3Bytes, pngBytes } from './apkg-builder';
 
 export const HSK: Deck = {
   format: 'table',
@@ -2387,7 +2566,7 @@ export const HSK: Deck = {
   settings: {
     deck: 'HSK 1',
     sides: ['English', 'Hanzi', 'Pinyin', 'Audio', 'Picture', 'Tags'],
-    key: 'Hanzi',
+    key: ['Hanzi'],
     tts: 'zh-CN',
     tags: 'Tags',
     directions: [
@@ -2403,8 +2582,8 @@ export const HSK: Deck = {
 };
 
 export const HSK_MEDIA = new Map([
-  ['media/pic.png', strToU8('PNG wave')],
-  ['media/xie.mp3', strToU8('ID3 xie')],
+  ['media/pic.png', pngBytes('wave')],
+  ['media/xie.mp3', mp3Bytes('xie')],
 ]);
 
 export const REACTIONS: Deck = {
@@ -2413,7 +2592,7 @@ export const REACTIONS: Deck = {
   settings: {
     deck: 'Named reactions',
     sides: ['Name', 'Reaction'],
-    key: 'Name',
+    key: ['Name'],
     directions: [{ prompt: 'Name', reveal: ['Reaction'] }],
   },
   cards: [{ values: { Name: 'Fischer esterification', Reaction: 'smiles:CC(=O)O.OCC>>CC(=O)OCC.O' }, tags: [] }],
@@ -2423,10 +2602,11 @@ export const REACTIONS: Deck = {
 `src/convert/apkg-write.test.ts` (S35's part that runs without Anki):
 
 ```ts
-import { strToU8, unzipSync } from 'fflate';
+import { unzipSync } from 'fflate';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Deck } from '../format';
 import { ankiGuid, ankiId, writeApkg, type ApkgExport } from './apkg-write';
+import { mp3Bytes, pngBytes } from './fixtures/apkg-builder';
 import { HSK, HSK_MEDIA, REACTIONS } from './fixtures/sample-decks';
 import { openDatabase } from './sqlite';
 
@@ -2494,7 +2674,7 @@ describe('writeApkg (S35)', () => {
     expect(Object.keys(w.files).sort()).toEqual(['0', '1', 'collection.anki21', 'media']);
     expect(w.ver).toBe(11);
     expect(JSON.parse(text(w.files.media))).toEqual({ 0: 'pic.png', 1: 'xie.mp3' });
-    expect([text(w.files['0']), text(w.files['1'])]).toEqual(['PNG wave', 'ID3 xie']);
+    expect([text(w.files['0']), text(w.files['1'])]).toEqual([text(pngBytes('wave')), text(mp3Bytes('xie'))]);
   });
 
   it('makes one note type with every side as a field, a card type per direction and the Hanzi grid CSS', async () => {
@@ -2504,8 +2684,8 @@ describe('writeApkg (S35)', () => {
     expect(nt?.flds.map((f) => f.name)).toEqual(['English', 'Hanzi', 'Pinyin', 'Audio', 'Picture']);
     expect(nt?.sortf).toBe(1);
     expect(nt?.tmpls.map((t) => [t.name, t.qfmt])).toEqual([
-      ['From Hanzi', '{{Hanzi}}'],
-      ['From English', '{{English}}'],
+      ['Hanzi → English', '{{Hanzi}}'],
+      ['English → Hanzi', '{{English}}'],
     ]);
     expect(nt?.tmpls[0]?.afmt).toBe(
       [
@@ -2555,8 +2735,8 @@ describe('writeApkg (S35)', () => {
     const other: ApkgExport = {
       deck: REACTIONS,
       media: new Map([
-        ['img/pic.png', strToU8('PNG another')],
-        ['media/xie.mp3', strToU8('ID3 xie')],
+        ['img/pic.png', pngBytes('another')],
+        ['media/xie.mp3', mp3Bytes('xie')],
       ]),
     };
     const w = await write([{ deck: HSK, media: HSK_MEDIA }, other]);
@@ -2564,6 +2744,25 @@ describe('writeApkg (S35)', () => {
     expect(Object.keys(w.models)).toHaveLength(2);
     expect(w.notes.find((n) => n.guid === ankiGuid('Named reactions', 'Fischer esterification'))?.flds[1]).toBe(
       'smiles:CC(=O)O.OCC&gt;&gt;CC(=O)OCC.O',
+    );
+  });
+
+  it('makes two card types from one side when they show different sides first, and refuses two that match (council G9)', async () => {
+    const twoFromHanzi: Deck = {
+      ...HSK,
+      settings: {
+        ...HSK.settings,
+        directions: [
+          { prompt: 'Hanzi', reveal: ['Pinyin'] },
+          { prompt: 'Hanzi', reveal: ['English', 'Pinyin'] },
+        ],
+      },
+    };
+    const w = await write([{ deck: twoFromHanzi, media: HSK_MEDIA }]);
+    expect(w.models[String(ankiId('notetype\u001fHSK 1'))]?.tmpls.map((t) => t.name)).toEqual(['Hanzi → Pinyin', 'Hanzi → English']);
+    const same: Deck = { ...HSK, settings: { ...HSK.settings, directions: [{ prompt: 'Hanzi', reveal: ['English'] }, { prompt: 'Hanzi', reveal: ['English', 'Pinyin'] }] } };
+    await expect(writeApkg([{ deck: same, media: new Map() }])).rejects.toThrow(
+      'Two card types in "HSK 1" start from Hanzi and show English first; Anki needs each to differ.',
     );
   });
 
@@ -2578,11 +2777,11 @@ describe('writeApkg (S35)', () => {
 `src/convert/apkg-roundtrip.test.ts` (S37):
 
 ```ts
-import { strToU8 } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { classifyValue } from '../render/classify';
 import { readApkg } from './apkg-read';
 import { writeApkg } from './apkg-write';
+import { mp3Bytes } from './fixtures/apkg-builder';
 import { HSK, HSK_MEDIA, REACTIONS } from './fixtures/sample-decks';
 import { markdownToHtml } from './html';
 
@@ -2616,9 +2815,9 @@ describe('an .apkg exported, then imported here (S37)', () => {
 
   it('brings media kept outside media/ back into media/, with the values naming it', async () => {
     const deck = { ...HSK, cards: [{ values: { Hanzi: '谢谢', English: 'thanks', Audio: '[sound:audio/xie.mp3]' }, tags: [] }] };
-    const [back] = await readApkg(await writeApkg([{ deck, media: new Map([['audio/xie.mp3', strToU8('ID3 xie')]]) }]));
+    const [back] = await readApkg(await writeApkg([{ deck, media: new Map([['audio/xie.mp3', mp3Bytes('xie')]]) }]));
     expect(back?.deck.cards[0]?.values.Audio).toBe('[sound:media/xie.mp3]');
-    expect(entries(back?.media)).toEqual([['media/xie.mp3', 'ID3 xie']]);
+    expect(entries(back?.media)).toEqual(entries(new Map([['media/xie.mp3', mp3Bytes('xie')]])));
   });
 });
 ```
@@ -2633,9 +2832,9 @@ import type { Deck } from '../format';
 import { writeApkg } from './apkg-write';
 import { HSK, HSK_MEDIA, REACTIONS } from './fixtures/sample-decks';
 
-// `make anki-roundtrip` sets APKG_OUT to a temporary folder: this file writes first.apkg, and a
-// minute later second.apkg with one card changed, for scripts/anki_check.py to import into Anki's
-// own code. Every other run skips it.
+// `make anki-check` sets APKG_OUT to its folder: this file writes first.apkg, and a minute later
+// second.apkg with one card changed, for scripts/anki_check.py import to load into Anki's own
+// code. Every other run skips it.
 const out = process.env.APKG_OUT ?? '';
 
 afterEach(() => {
@@ -2662,13 +2861,44 @@ describe.runIf(out !== '')('two exports for Anki to import', () => {
 });
 ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/convert/apkg-write.test.ts`. Expected: FAIL, `Failed to resolve import "./apkg-write" from "src/convert/apkg-write.test.ts". Does the file exist?`
+`src/anki-check-workflow.test.ts`:
+
+```ts
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+
+interface Workflow {
+  on: { schedule?: { cron: string }[]; workflow_dispatch?: unknown };
+  permissions: Record<string, string>;
+  jobs: Record<string, { steps: { uses?: string; run?: string }[] }>;
+}
+
+const workflow = parse(readFileSync('.github/workflows/anki-check.yml', 'utf8')) as Workflow;
+const steps = Object.values(workflow.jobs).flatMap((job) => job.steps);
+
+describe('the monthly Anki check (council R15)', () => {
+  it('runs make anki-check each month and by hand', () => {
+    expect(workflow.on.schedule?.map((s) => s.cron)).toEqual(['23 7 1 * *']);
+    expect(workflow.on).toHaveProperty('workflow_dispatch');
+    expect(steps.flatMap((s) => (s.run === undefined ? [] : [s.run]))).toEqual(['npm ci --ignore-scripts', 'make anki-check']);
+  });
+
+  it('only reads the repo, and pins every action by its commit', () => {
+    expect(workflow.permissions).toEqual({ contents: 'read' });
+    for (const step of steps) if (step.uses !== undefined) expect(step.uses).toMatch(/@[0-9a-f]{40}$/);
+  });
+});
+```
+
+- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/convert/apkg-write.test.ts`. Expected: FAIL, `Failed to resolve import "./apkg-write" from "src/convert/apkg-write.test.ts". Does the file exist?` `make test ARGS=src/anki-check-workflow.test.ts`. Expected: FAIL, `ENOENT: no such file or directory, open '.github/workflows/anki-check.yml'`.
 
 - [ ] **Step 3: Write the code,** `src/convert/apkg-write.ts`:
 
 ```ts
 import { strToU8, zipSync, type Zippable } from 'fflate';
 import { cardKey, studySides, type Deck, type Direction } from '../format';
+import { directionId } from '../progress';
 import { SCHEMA_11 } from './anki-schema';
 import { stripHtml, valueToField } from './apkg-fields';
 import { escapeHtml } from './html';
@@ -2735,6 +2965,12 @@ export const ANKI_CSS = `.card {
     linear-gradient(to bottom, transparent calc(50% - 0.5px), rgba(192, 57, 43, 0.45) calc(50% - 0.5px), rgba(192, 57, 43, 0.45) calc(50% + 0.5px), transparent calc(50% + 0.5px));
 }
 `;
+
+// A card type's name: its prompt and first revealed side, which identify a direction (council G9).
+// Anki matches card types by name, so the name stays the same while later reveals change.
+export function cardTypeName(d: Direction): string {
+  return d.reveal[0] === undefined ? d.prompt : `${d.prompt} → ${d.reveal[0]}`;
+}
 
 function answerFormat(reveal: string[]): string {
   const sides = reveal.map(
@@ -2847,7 +3083,13 @@ export async function writeApkg(decks: ApkgExport[]): Promise<Uint8Array> {
     const mediaNames = mediaFiles.add(media);
     const valid = deck.settings.directions.filter((d) => fields.includes(d.prompt));
     const directions: Direction[] = valid.length > 0 ? valid : [{ prompt: fields[0] ?? '', reveal: fields.slice(1) }];
-    const sortField = Math.max(0, fields.indexOf(deck.settings.key));
+    const ids = directions.map(directionId);
+    const twice = directions.find((d, i) => ids.indexOf(directionId(d)) !== i);
+    if (twice !== undefined)
+      throw new Error(
+        `Two card types in "${name}" start from ${twice.prompt} and show ${twice.reveal[0] ?? 'nothing'} first; Anki needs each to differ.`,
+      );
+    const sortField = Math.max(0, fields.indexOf(deck.settings.key[0] ?? ''));
     models[String(ntid)] = {
       id: ntid,
       name: `flashcards: ${name}`,
@@ -2857,7 +3099,7 @@ export async function writeApkg(decks: ApkgExport[]): Promise<Uint8Array> {
       sortf: sortField,
       did,
       tmpls: directions.map((d, ord) => ({
-        name: `From ${d.prompt}`,
+        name: cardTypeName(d),
         ord,
         qfmt: `{{${d.prompt}}}`,
         afmt: answerFormat(d.reveal.filter((side) => side !== d.prompt && fields.includes(side))),
@@ -2929,111 +3171,33 @@ export async function writeApkg(decks: ApkgExport[]): Promise<Uint8Array> {
 }
 ```
 
-`scripts/anki_check.py`, the whole file now (the `import` command added):
+`scripts/anki_check.py`: in the docstring, after the `export` lines, add:
+
+```text
+  import FIRST SECOND   import two .apkg exports of the same decks into a fresh collection, in
+                        order, and fail unless the second updates the first's notes in place
+```
+
+add `json` and `zipfile` to the imports, and the anki import becomes:
 
 ```python
-# /// script
-# requires-python = ">=3.10"
-# dependencies = ["anki==26.9.4"]
-# ///
-"""Check flashcards' .apkg code against Anki's own code: the `anki` package is Anki's Rust core.
-
-  export DIR            make a small collection (two decks, two note types, a picture, a sound,
-                        tags, a cloze) and export it as DIR/latest.apkg (the newer layout) and
-                        DIR/legacy.apkg ("Support older Anki versions")
-  import FIRST SECOND   import two exports of the same decks into a fresh collection, in order,
-                        and check the second updates the first's notes instead of adding copies
-
-Run it through the Makefile: `make anki-formats` and `make anki-roundtrip`.
-"""
-
-import io
-import json
-import math
-import os
-import struct
-import sys
-import tempfile
-import wave
-import zipfile
-import zlib
-
 from anki.collection import (
     Collection,
     ExportAnkiPackageOptions,
     ImportAnkiPackageOptions,
     ImportAnkiPackageRequest,
+    ImportCsvRequest,
 )
+```
 
+add this function after `export`:
 
-def red_square_png() -> bytes:
-    """A 16 by 16 red PNG, so the picture is visible when checked by eye in Anki."""
-
-    def chunk(kind: bytes, data: bytes) -> bytes:
-        crc = zlib.crc32(kind + data) & 0xFFFFFFFF
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", crc)
-
-    header = struct.pack(">IIBBBBB", 16, 16, 8, 2, 0, 0, 0)
-    rows = b"".join(b"\x00" + b"\xc0\x39\x2b" * 16 for _ in range(16))
-    return (
-        b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", header)
-        + chunk(b"IDAT", zlib.compress(rows))
-        + chunk(b"IEND", b"")
-    )
-
-
-def tone_wav() -> bytes:
-    """A 0.3 second 440 Hz tone, so the sound is audible when checked by ear in Anki."""
-    buffer = io.BytesIO()
-    with wave.open(buffer, "wb") as out:
-        out.setnchannels(1)
-        out.setsampwidth(2)
-        out.setframerate(8000)
-        out.writeframes(
-            b"".join(
-                struct.pack("<h", int(8000 * math.sin(2 * math.pi * 440 * i / 8000)))
-                for i in range(2400)
-            )
-        )
-    return buffer.getvalue()
-
-
-def export(out_dir: str) -> int:
-    os.makedirs(out_dir, exist_ok=True)
-    col = Collection(os.path.join(tempfile.mkdtemp(), "check.anki2"))
-    try:
-        note = col.new_note(col.models.by_name("Basic (and reversed card)"))
-        note["Front"] = 'hello <img src="pic one.png">'
-        note["Back"] = "你好 [sound:ni hao.wav]"
-        note.tags = ["greeting", "hsk1"]
-        col.add_note(note, col.decks.id("Check::Sub"))
-        note = col.new_note(col.models.by_name("Cloze"))
-        note["Text"] = "{{c1::Paris}} is the capital of {{c2::France}}"
-        note["Back Extra"] = "geography"
-        col.add_note(note, col.decks.id("Check"))
-        with open(os.path.join(col.media.dir(), "pic one.png"), "wb") as f:
-            f.write(red_square_png())
-        with open(os.path.join(col.media.dir(), "ni hao.wav"), "wb") as f:
-            f.write(tone_wav())
-        for legacy, name in ((False, "latest.apkg"), (True, "legacy.apkg")):
-            col.export_anki_package(
-                out_path=os.path.join(out_dir, name),
-                options=ExportAnkiPackageOptions(
-                    with_scheduling=False,
-                    with_deck_configs=False,
-                    with_media=True,
-                    legacy=legacy,
-                ),
-                limit=None,
-            )
-    finally:
-        col.close()
-    print(f"exported latest.apkg and legacy.apkg to {out_dir}")
-    return 0
-
-
-def import_twice(first: str, second: str) -> int:
+```python
+def import_twice(args: list[str]) -> int:
+    if len(args) != 2:
+        print(__doc__, file=sys.stderr)
+        return 2
+    first, second = args
     failures: list[str] = []
     col = Collection(os.path.join(tempfile.mkdtemp(), "check.anki2"))
     try:
@@ -3083,40 +3247,74 @@ def import_twice(first: str, second: str) -> int:
     for failure in failures:
         print(f"FAIL: {failure}")
     return 1 if failures else 0
-
-
-def main(argv: list[str]) -> int:
-    if len(argv) == 2 and argv[0] == "export":
-        return export(argv[1])
-    if len(argv) == 3 and argv[0] == "import":
-        return import_twice(argv[1], argv[2])
-    print(__doc__)
-    return 2
-
-
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
 ```
 
-`Makefile`: add `anki-roundtrip` to the `.PHONY` line, and after `anki-formats`:
+and the command table becomes:
+
+```python
+COMMANDS = {"import-text": import_text, "export": export, "import": import_twice}
+```
+
+`Makefile`, the `anki-check` recipe with two steps before its closing line:
 
 ```make
-anki-roundtrip: node_modules ## Export two .apkg files with this app's writer, import both with Anki's own code, and check the second updates the first
-	@dir=$$(mktemp -d); \
-	APKG_OUT="$$dir" npx vitest run src/convert/apkg-sample.test.ts && \
-	uv run --quiet --script scripts/anki_check.py import "$$dir/first.apkg" "$$dir/second.apkg"
+anki-check: node_modules ## Check this app's Anki files with Anki's own code (the anki Python package, run by uv); DIR=<folder> keeps them
+	@dir="$(DIR)"; [ -n "$$dir" ] || dir=$$(mktemp -d); \
+	ANKI_TEXT_OUT="$$dir" $(MAKE) --no-print-directory test ARGS=src/convert/anki-sample.test.ts && \
+	uv run --quiet --script scripts/anki_check.py import-text "$$dir/flashcards-keep.txt" "$$dir/flashcards-strip.txt" && \
+	uv run --quiet --script scripts/anki_check.py export "$$dir" && \
+	APKG_REAL="$$dir" $(MAKE) --no-print-directory test ARGS=src/convert/apkg-real.test.ts && \
+	APKG_OUT="$$dir" $(MAKE) --no-print-directory test ARGS=src/convert/apkg-sample.test.ts && \
+	uv run --quiet --script scripts/anki_check.py import "$$dir/first.apkg" "$$dir/second.apkg" && \
+	echo "Anki's own code read and wrote every check file; they are in $$dir"
 ```
 
-`AGENTS.md`, *Commands*: the Phase 4 sentence becomes "Phase 4 adds `make anki-formats` and `make anki-roundtrip`, which check the `.apkg` reader and writer against Anki's own code (the `anki` Python package, run by `uv`)."
+`.github/workflows/anki-check.yml`:
 
-- [ ] **Step 4: Run the tests, then Anki's import.** `make test ARGS=src/convert/apkg-write.test.ts` (8 passed) and `make test ARGS=src/convert/apkg-roundtrip.test.ts` (2 passed). `make anki-roundtrip`. Expected:
+```yaml
+# This app's Anki files against Anki's own code (council R15): monthly, and by hand from the
+# Actions tab, so a change in Anki shows up between phase ends. It reads the repo and needs no
+# secrets.
+name: anki-check
+
+on:
+  schedule:
+    - cron: "23 7 1 * *" # 07:23 UTC on the 1st of each month
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  anki-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          version: "0.12.18"
+          enable-cache: false
+      - run: npm ci --ignore-scripts
+      - run: make anki-check
+```
+
+The spec's S35 row: its proof becomes "`src/convert/apkg-write.test.ts`; `make anki-check` (Anki's own import, at each phase end and monthly in CI)".
+
+- [ ] **Step 4: Run the tests, then Anki's import.** `make test ARGS=src/convert/apkg-write.test.ts` (9 passed), `make test ARGS=src/convert/apkg-roundtrip.test.ts` (2 passed), `make test ARGS=src/anki-check-workflow.test.ts` (2 passed). `make anki-check`. Expected, after Task 1's lines:
 
 ```text
 first import: found 4, new 4, updated 0, duplicate 0, conflicting 0; the collection holds 4 notes and 7 cards
 second import: found 4, new 0, updated 4, duplicate 0, conflicting 0; the collection holds 4 notes and 7 cards
 ```
 
-then each note, the first `flashcards: HSK 1` note's English reading `hello there`, and no `FAIL:` line (the command exits 0).
+then each note, the first `flashcards: HSK 1` note's English reading `hello there` and its cards `Hanzi → English` and `English → Hanzi`, no `FAIL:` line, and the closing line.
 
 - [ ] **Step 5: Run the checks; they pass.** `make check`.
 
@@ -3127,15 +3325,16 @@ feat(convert): 🤖 write decks as .apkg packages Anki updates in place
 
 writeApkg writes the older layout (collection.anki21 at schema 11, a JSON
 media map) with a note type per deck: every side but the tags side a field,
-a card type per direction (front the prompt, back each revealed side under
-its name), the Hanzi grid in its CSS. Notes carry GUIDs from ankiGuid(deck
-name, key), tags from the tags side and the export time as mod, so Anki
-updates them on a later import (same GUID, same note type, newer mod). Media
-go flat by file name, -2 on a clash. make anki-roundtrip imports two exports
-with Anki's own code and checks the second updated every note.
+a card type per direction named by its prompt and first revealed side
+(council G9; two that match are refused), each revealed side under its name,
+the Hanzi grid in its CSS. Notes carry GUIDs from ankiGuid(deck name, key),
+tags from the tags side and the export time as mod, so Anki updates them on a
+later import. Media go flat by file name, -2 on a clash. make anki-check now
+imports two exports with Anki's own code and checks the second updated every
+note; a workflow runs it monthly (council R15).
 
-The new test failed first with: Failed to resolve import "./apkg-write" from
-"src/convert/apkg-write.test.ts".
+The new tests failed first with: Failed to resolve import "./apkg-write" from
+"src/convert/apkg-write.test.ts", and ENOENT for the workflow file.
 
 Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Task 6
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -3143,8 +3342,9 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ```bash
 git add src/convert/apkg-write.ts src/convert/apkg-write.test.ts src/convert/apkg-roundtrip.test.ts \
-  src/convert/apkg-sample.test.ts src/convert/fixtures/sample-decks.ts scripts/anki_check.py \
-  Makefile AGENTS.md
+  src/convert/apkg-sample.test.ts src/convert/fixtures/sample-decks.ts src/anki-check-workflow.test.ts \
+  .github/workflows/anki-check.yml scripts/anki_check.py Makefile \
+  docs/superpowers/specs/2026-11-30-flashcards-design.md
 git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
@@ -3152,9 +3352,9 @@ git log -1 --format='%(trailers)'
 Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Task 6`.
 
 - [ ] **Step 7: Review, look forward, close.**
-  - **Review (Tier 2):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task, S35, S37 and the spec's *Export* line; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding.
-  - **Forward:** Task 9 consumes `writeApkg`; Task 10 (Dan's check) relies on `make anki-roundtrip` having passed.
-  - **Docs:** AGENTS.md's *Commands* (Step 3).
+  - **Review (Tier 2):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task, S35, S37, the spec's *Export* line and council G9 and R15; the workflow gets the security checklist's permissions and supply-chain lines (read-only token, actions pinned by SHA, no secrets, `--ignore-scripts`). Fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding.
+  - **Forward:** Task 9 consumes `writeApkg` and `cardTypeName`; the phase end runs `make anki-check`.
+  - **Docs:** the spec's S35 proof (Step 3).
   - **Close:** the plan with this task's boxes ticked and **Now** set to `Task 7: Let the policy compile WebAssembly, open.`; the spec's S37 row `built`, S35 stays `planned` until Task 9. Message:
 
 ```text
@@ -3185,33 +3385,24 @@ Listing run: at Phase 4's start (consumes code from Phases 1–3). The failure t
 `'wasm-unsafe-eval'` lets the site's own scripts compile WebAssembly. It does not allow `eval` or `new Function`, and scripts still load only from the site: the policy's rule "allows scripts only from the site" stands.
 
 **Files:**
-- Modify: `src/csp.ts` (`script-src` only)
-- Modify: `src/csp.test.ts` (the `script-src` expectation; one new test)
+- Modify: `src/csp.ts` (the `script-src` entry only)
+- Modify: `src/csp.test.ts` (the `script-src` expectation)
 - Create: `e2e/wasm.spec.ts`
 - Modify: the spec (*Deck repos, tokens and security*, the policy's line)
 
 **Interfaces:**
-- Consumes: Phase 1's `CONTENT_SECURITY_POLICY` (`src/csp.ts`, a string injected as a `<meta>` at build time only) and `src/csp.test.ts`, which parses it into directives and pins `script-src` to exactly `["'self'"]`; Phase 3's `worker-src 'self' blob:`.
-- Produces: `script-src 'self' 'wasm-unsafe-eval'`; every other directive as Phases 1 and 3 left it.
+- Consumes: Phase 1's `contentSecurityPolicy(site: string): string` (`src/csp.ts`, built from a directive list and injected as a `<meta>` at build time only), `cspDirectives(policy: string)` and `SITE` (`'https://chendaniely.github.io/flashcards/'`) in `src/csp.test.ts`, which asserts `cspDirectives(contentSecurityPolicy(SITE)).get('script-src')` is exactly `[SITE]` and that no directive holds `'unsafe-eval'`.
+- Produces: `script-src` becomes `[SITE, "'wasm-unsafe-eval'"]`; every other directive as Phases 1 and 3 left it.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
-- [ ] **Step 1: Write the failing tests.** In `src/csp.test.ts`, change the `script-src` assertion's expected sources from `["'self'"]` to `["'self'", "'wasm-unsafe-eval'"]`, keep the test that no directive holds `'unsafe-eval'`, and add this test (the file already imports `CONTENT_SECURITY_POLICY`, `it` and `expect`):
+- [ ] **Step 1: Write the failing tests.** In `src/csp.test.ts`, the `script-src` assertion becomes:
 
 ```ts
-it("lets the site's own scripts compile WebAssembly, for sql.js, and nothing evaluate strings", () => {
-  const directives = new Map(
-    CONTENT_SECURITY_POLICY.split(';')
-      .map((part) => part.trim().split(/\s+/))
-      .filter((words) => words[0] !== undefined && words[0] !== '')
-      .map(([name, ...sources]) => [name ?? '', sources] as const),
-  );
-  expect(directives.get('script-src')).toEqual(["'self'", "'wasm-unsafe-eval'"]);
-  expect([...directives.values()].flat()).not.toContain("'unsafe-eval'");
-});
+expect(cspDirectives(contentSecurityPolicy(SITE)).get('script-src')).toEqual([SITE, "'wasm-unsafe-eval'"]);
 ```
 
-`e2e/wasm.spec.ts`:
+and the test that no directive holds `'unsafe-eval'` stays as it is. `e2e/wasm.spec.ts`:
 
 ```ts
 import { expect, test } from '@playwright/test';
@@ -3232,18 +3423,9 @@ test('the built page may compile WebAssembly', async ({ page }) => {
 });
 ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/csp.test.ts`. Expected: FAIL on the `script-src` assertion, `expected [ "'self'" ] to deeply equal [ "'self'", "'wasm-unsafe-eval'" ]`. `make e2e ARGS=e2e/wasm.spec.ts`. Expected: FAIL, `Expected: "compiled"`, `Received: "CompileError: WebAssembly.compile(): … violates the following Content Security policy directive …"`.
+- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/csp.test.ts`. Expected: FAIL on the `script-src` assertion, `expected [ 'https://chendaniely.github.io/flashcards/' ] to deeply equal [ 'https://chendaniely.github.io/flashcards/', "'wasm-unsafe-eval'" ]`. `make e2e ARGS=e2e/wasm.spec.ts`. Expected: FAIL, `Expected: "compiled"`, `Received: "CompileError: WebAssembly.compile(): … violates the following Content Security policy directive …"`.
 
-- [ ] **Step 3: Write the code.** In `src/csp.ts`, `script-src 'self'` becomes `script-src 'self' 'wasm-unsafe-eval'`; nothing else changes, so with Phase 1's and Phase 3's directives the policy reads:
-
-```text
-default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline';
-img-src 'self' https: data: blob:; media-src 'self' https: blob:; font-src 'self' data:;
-connect-src 'self' https://api.github.com; worker-src 'self' blob:; manifest-src 'self';
-object-src 'none'; base-uri 'self'; form-action 'none'
-```
-
-The spec, *Deck repos, tokens and security*: "the `<meta>` policy allows scripts only from the site and requests only to GitHub" becomes "the `<meta>` policy allows scripts only from the site (which may compile WebAssembly, `'wasm-unsafe-eval'`, for `sql.js`) and requests only to GitHub".
+- [ ] **Step 3: Write the code.** In `src/csp.ts`'s directive list, the `script-src` entry gains `"'wasm-unsafe-eval'"` after the site; nothing else changes. The spec, *Deck repos, tokens and security*: "the `<meta>` policy allows scripts only from the site and requests only to GitHub" becomes "the `<meta>` policy allows scripts only from the site (which may compile WebAssembly, `'wasm-unsafe-eval'`, for `sql.js`) and requests only to GitHub".
 
 - [ ] **Step 4: Run the checks; they pass.** `make test ARGS=src/csp.test.ts`, `make e2e ARGS=e2e/wasm.spec.ts`, then `make check`.
 
@@ -3253,16 +3435,16 @@ The spec, *Deck repos, tokens and security*: "the `<meta>` policy allows scripts
 feat(csp): 🤖 let the site's own scripts compile WebAssembly
 
 sql.js, which reads and writes .apkg files in the browser, is WebAssembly,
-and under script-src 'self' Chromium refuses to compile it. script-src gains
-'wasm-unsafe-eval' and nothing else: scripts still load only from the site,
-and eval and new Function stay refused ('unsafe-eval' is in no directive,
-which the test keeps checking). An e2e test compiles a module in the built
-page. The spec's policy line says so.
+and under a script-src without 'wasm-unsafe-eval' Chromium refuses to
+compile it. script-src gains 'wasm-unsafe-eval' and nothing else: scripts
+still load only from the site, and eval and new Function stay refused
+('unsafe-eval' is in no directive, which the test keeps checking). An e2e
+test compiles a module in the built page. The spec's policy line says so.
 
-The new tests failed first with: expected [ "'self'" ] to deeply equal [
-"'self'", "'wasm-unsafe-eval'" ], and Received: "CompileError:
-WebAssembly.compile(): … violates the following Content Security policy
-directive".
+The new tests failed first with: expected [ 'https://chendaniely.github.io/
+flashcards/' ] to deeply equal [ …, "'wasm-unsafe-eval'" ], and Received:
+"CompileError: WebAssembly.compile(): … violates the following Content
+Security policy directive".
 
 Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Task 7
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -3278,7 +3460,7 @@ Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-
 
 - [ ] **Step 6: Review, look forward, close.**
   - **Review (Tier 1):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task and the spec's D3 section; plus the security checklist, one line each under `Rounds:`: secrets (none touched), permissions (`wasm-unsafe-eval` grants WebAssembly compilation only, to scripts already allowed), network exposure (no source or host added), failing closed (`'unsafe-eval'` still absent, tested), injection (deck text still never reaches a script; the policy still blocks inline and foreign scripts), logging (none). At most one re-review.
-  - **Forward:** Tasks 8 and 9 run sql.js in the built page and rely on this.
+  - **Forward:** Tasks 8 and 9 run sql.js in the built page and rely on this; Phase 6's WebView uses the same policy.
   - **Docs:** the spec's policy line (Step 3); grep the docs for `script-src` and fix any line it made untrue.
   - **Close:** the plan with this task's boxes ticked and **Now** set to `Task 8: .apkg on the Import page, open.` Message:
 
@@ -3307,15 +3489,16 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 Listing run: at Phase 4's start (consumes code from Phases 1–3).
 
-Phase 3's Import page needs no change: it previews whatever `readImport` returns, and its "Study on this device" and "Save to a repo" already store or commit each `ImportedDeck`'s media beside the deck.
+Phase 3's Import page needs no change: it previews whatever `readImport` returns, and its "Study on this device" and "Save to a repo" store or commit each `ImportedDeck`'s media beside the deck, through Phase 1's allowlist. This task also keeps sql.js, which the import path now reaches, out of the service worker's precache (council Y4).
 
 **Files:**
 - Modify: `src/convert/import.ts` (the `.apkg` case), `src/convert/index.ts` (the barrel)
+- Modify: `vite.config.ts` (`workbox.globIgnores`)
 - Test: `src/convert/import-apkg.test.ts`, `e2e/apkg.spec.ts`
 
 **Interfaces:**
-- Consumes: Phase 3's `IMPORT_EXTENSIONS: string[]` and `readImport(file: File): Promise<ImportResult>` (`src/convert/import.ts`: `readImport` lower-cases the extension and calls `readAny`, a switch, inside a try/catch), the barrel `src/convert/index.ts`, and its Import page: the file input labelled "Choose a file", an `article` named `Preview of <deck>` per deck with a `<p>` reading `<n> cards · sides: <sides> · key: <key>`, a `list` named "Import warnings", a table of the first cards, the "Study on this device" button and its status text `On this device now: <names>.`; Phase 1's e2e conventions (`page.goto('#/…')`, `test.use({ serviceWorkers: 'block' })`); Task 5's `readApkgImport`; the builder's `buildApkg`, `SAMPLE`, `SAMPLE_MEDIA`.
-- Produces: `.apkg` in `IMPORT_EXTENSIONS`; `readApkg` and `readApkgImport` in the barrel.
+- Consumes: Phase 3's `IMPORT_EXTENSIONS: string[]` and `readImport(file: File): Promise<ImportResult>` (`src/convert/import.ts`: `readImport` lower-cases the extension and calls `readAny`, a switch, inside a try/catch), the barrel `src/convert/index.ts`, and its Import page: the file input labelled "Choose a file", an `article` named `Preview of <deck>` per deck with a `<p>` reading `<n> cards · sides: <sides> · key: <key>`, a `list` named "Import warnings", a table of the first cards, the "Study on this device" button and its status text `On this device now: <names>.`; Phase 1's `vite.config.ts` (`VitePWA({ workbox: { … } })`, no `globIgnores` yet) and e2e conventions (`page.goto('#/…')`, `test.use({ serviceWorkers: 'block' })`, `baseURL` `http://localhost:4173/flashcards/`); Task 5's `readApkgImport`; the builder's `buildApkg`, `SAMPLE`, `SAMPLE_MEDIA`.
+- Produces: `.apkg` in `IMPORT_EXTENSIONS`; `readApkg` and `readApkgImport` in the barrel; `globIgnores: ['**/sql-wasm-inline-*.js']`.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
@@ -3377,9 +3560,15 @@ test('an .apkg is previewed deck by deck, then studied on this device (S33, S34)
   await page.getByRole('button', { name: 'Study on this device' }).click();
   await expect(page.getByText(/^On this device now: Languages::Chinese · Chinese, /)).toBeVisible();
 });
+
+test('the service worker leaves sql.js out of its precache (council Y4)', async ({ request }) => {
+  const worker = await (await request.get('sw.js')).text();
+  expect(worker).toContain('index.html');
+  expect(worker).not.toContain('sql-wasm-inline');
+});
 ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/convert/import-apkg.test.ts`. Expected: FAIL, `expected [ '.txt', '.md', '.csv', '.tsv', '.xlsx' ] to include '.apkg'`. `make e2e ARGS=e2e/apkg.spec.ts`. Expected: FAIL, the file input refuses nothing but `readImport` answers that `.apkg` isn't a format it reads, so `expect(page.getByRole('article')).toHaveCount(4)` times out with `Received: 0`.
+- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/convert/import-apkg.test.ts`. Expected: FAIL, `expected [ '.txt', '.md', '.csv', '.tsv', '.xlsx' ] to include '.apkg'`. `make e2e ARGS=e2e/apkg.spec.ts`. Expected: the first test FAILs, since `readImport` answers that `.apkg` isn't a file it imports and `expect(page.getByRole('article')).toHaveCount(4)` times out with `Received: 0`; the precache test passes, because no app code reaches sql.js yet. It guards Step 3's `globIgnores`: once the `.apkg` case imports sql.js, removing that entry makes it fail.
 
 - [ ] **Step 3: Write the code.** In `src/convert/import.ts`, import the reader:
 
@@ -3393,7 +3582,7 @@ add `'.apkg'` at the end of `IMPORT_EXTENSIONS`:
 export const IMPORT_EXTENSIONS: string[] = ['.txt', '.md', '.csv', '.tsv', '.xlsx', '.apkg'];
 ```
 
-and a case in `readAny`'s switch (which `readImport` wraps in its try/catch), before its `default`:
+and a case in `readAny`'s switch, before its `default`:
 
 ```ts
     case '.apkg':
@@ -3406,7 +3595,15 @@ In `src/convert/index.ts`, add:
 export { readApkg, readApkgImport } from './apkg-read';
 ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make test ARGS=src/convert/import-apkg.test.ts` (2 passed), `make e2e ARGS=e2e/apkg.spec.ts` (1 passed), then `make check`.
+In `vite.config.ts`, inside `VitePWA({ workbox: { … } })`, add:
+
+```ts
+      // sql.js's inline build (about 1 MB) loads only for .apkg files; most visits never need it,
+      // so it isn't precached (council Y4). The first .apkg on a device needs the network once.
+      globIgnores: ['**/sql-wasm-inline-*.js'],
+```
+
+- [ ] **Step 4: Run the checks; they pass.** `make test ARGS=src/convert/import-apkg.test.ts` (2 passed), `make e2e ARGS=e2e/apkg.spec.ts` (2 passed), then `make check`.
 
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
@@ -3416,8 +3613,10 @@ feat(import): 🤖 import .apkg packages on the Import page
 readImport reads .apkg files through readApkgImport, so the Import page
 previews each Anki deck and note type as its own deck, warnings included,
 and studies them on this device or saves them to a repo with their media
-beside them, as it does any import. An e2e test imports a newer-layout
-package built in the test, checks the four previews, and studies them here.
+beside them, as it does any import. sql.js's chunk stays out of the service
+worker's precache (council Y4). An e2e test imports a newer-layout package
+built in the test, checks the four previews, studies them here, and checks
+the service worker's precache list.
 
 The new tests failed first with: expected [ '.txt', '.md', '.csv', '.tsv',
 '.xlsx' ] to include '.apkg', and the e2e's four previews never appearing
@@ -3428,7 +3627,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
 ```bash
-git add src/convert/import.ts src/convert/index.ts src/convert/import-apkg.test.ts e2e/apkg.spec.ts
+git add src/convert/import.ts src/convert/index.ts src/convert/import-apkg.test.ts e2e/apkg.spec.ts vite.config.ts
 git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
@@ -3436,10 +3635,10 @@ git log -1 --format='%(trailers)'
 Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Task 8`.
 
 - [ ] **Step 6: Review, look forward, close.**
-  - **Review (Tier 2):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task, S33, S34 and the spec's *Import* line ("A preview comes first"); fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding.
-  - **Forward:** Task 9 extends `e2e/apkg.spec.ts`; Phase 5's editor opens imported decks like any other.
-  - **Docs:** the Guide's or About's list of import formats, if Phase 3 wrote one, gains `.apkg`; grep the docs for `IMPORT_EXTENSIONS` and ".xlsx" lists of import formats.
-  - **Close:** the plan with this task's boxes ticked and **Now** set to `Task 9: .apkg on the Export page, open.` Message:
+  - **Review (Tier 2):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task, S33, S34, the spec's *Import* line ("A preview comes first") and council Y4; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding.
+  - **Forward:** Task 9 extends `e2e/apkg.spec.ts`; Phase 5's editor opens imported decks like any other; Phase 6's offline check must not expect `.apkg` import offline before a first online use.
+  - **Docs:** the Guide's or About's list of import formats gains `.apkg`, and About says the first Anki package on a device needs the network once; grep the docs for `IMPORT_EXTENSIONS` and lists of import formats.
+  - **Close:** the plan with this task's boxes ticked and **Now** set to `Task 9: .apkg on the Export page, with a card type picker, open.` Message:
 
 ```text
 docs(plan): 🤖 close Task 8: .apkg on the Import page
@@ -3460,32 +3659,101 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ***
 
-### Task 9: .apkg on the Export page
+### Task 9: .apkg on the Export page, with a card type picker
 
 **Tier:** 2 · **Scenarios:** S35, S37
 
 Listing run: at Phase 4's start (consumes code from Phases 1–3).
 
+The council's ruling on G4: "Anki export gets a direction picker, preselected from the deck's `directions` and used for export only, so Review's schedule is untouched. The preview lists the card types it will make." The picker is the option's `Settings` component, which Phase 3's Export panel shows under the hint while `.apkg` is chosen.
+
 **Files:**
-- Create: `src/ui/import-export/apkgExport.ts`
+- Create: `src/ui/import-export/ApkgCardTypes.tsx`, `src/ui/import-export/apkgExport.ts`
 - Modify: `src/ui/import-export/exportFormats.ts` (the `.apkg` option), `src/convert/index.ts` (the barrel)
 - Modify: `e2e/apkg.spec.ts` (the export test)
 - Modify: the spec (*Open items*: Anki and changed note types)
-- Test: `src/ui/import-export/apkgExport.test.ts`
+- Test: `src/ui/import-export/ApkgCardTypes.test.tsx`, `src/ui/import-export/apkgExport.test.ts`
 
 **Interfaces:**
-- Consumes: Phase 1's `LoadedDeck`, `getMedia(url: string): Promise<Blob | undefined>`, `putMedia`, `resetDb` (`src/store`; fake-indexeddb in the test setup), `mediaRefs(value: string): string[]` and `resolveUrl(url: string, deckUrl: string): string` (`src/render/classify.ts`), `Issue`; Phase 3's `ExportFile { name: string; blob: Blob; warnings?: Issue[] }`, `ExportOption { id: string; label: string; hint?: string; build(decks: LoadedDeck[]): Promise<ExportFile[]> }` and `EXPORT_OPTIONS` (`src/ui/import-export/exportFormats.ts`), `fileBase`, and its Export panel: a checkbox per deck labelled `<deck> (<owner/repo or this device>)`, the select labelled "Format" whose option values are the option ids, `<p id="export-hint">`, the "Export" button, and `downloadBlob` saving each file under its name; Task 6's `writeApkg`, `ankiGuid`, `ApkgExport`; Task 6's `HSK` sample deck.
-- Produces, in `src/ui/import-export/apkgExport.ts`: `APKG_HINT: string`, `collectMedia(loaded: LoadedDeck): Promise<{ media: Map<string, Uint8Array>; missing: string[] }>`, `apkgExportFiles(decks: LoadedDeck[]): Promise<ExportFile[]>`; the option `{ id: 'apkg', label: 'Anki package (.apkg)', hint: APKG_HINT, build: apkgExportFiles }`, last in `EXPORT_OPTIONS`; `ankiGuid`, `writeApkg` and `ApkgExport` in the barrel.
+- Consumes: Phase 1's `LoadedDeck`, `mediaKey`, `putMedia` (`src/store`; `resetDb` from `src/store/db.ts` in the test; fake-indexeddb in the test setup), `getDeckMedia(deck: LoadedDeck, ref: string): Promise<Blob | undefined>` (`src/render/deckMedia.ts`: the stored file a value's relative ref names, or undefined, since media is fetched on first show), `mediaRefs(value: string): string[]` (`src/render/classify.ts`), `studySides`, `Direction`, `Issue`; React and Testing Library as Phase 1 pins them; Phase 3's `ExportFile { name: string; blob: Blob; warnings?: Issue[] }`, `ExportOption { id: string; label: string; hint?: string; Settings?: (props: { decks: LoadedDeck[]; value: unknown; onChange: (value: unknown) => void }) => JSX.Element; build(decks: LoadedDeck[], settings?: unknown): Promise<ExportFile[]> }` and `EXPORT_OPTIONS` (`src/ui/import-export/exportFormats.ts`), `fileBase`, and its Export panel: a checkbox per deck labelled `<deck> (<owner/repo or this device>)`, the select labelled "Format" whose option values are the option ids, `<p id="export-hint">`, the option's `Settings` below it (its value reset when the format or the ticked decks change), the "Export" button, any thrown `Error`'s message shown, each file's warnings listed under "Export notes", and `downloadBlob` saving each file under its name; Task 6's `writeApkg`, `ankiGuid`, `cardTypeName`, `ApkgExport` and `HSK`; Task 5's `pngBytes`.
+- Produces, in `src/ui/import-export/ApkgCardTypes.tsx`: `type CardTypeChoice = Record<string, Direction[]>`, `chosenCardTypes(decks: LoadedDeck[], value: unknown): CardTypeChoice`, `cardTypesSummary(types: Direction[]): string`, `ApkgCardTypes(props: { decks: LoadedDeck[]; value: unknown; onChange: (value: unknown) => void })`; in `src/ui/import-export/apkgExport.ts`: `APKG_HINT: string`, `collectMedia(loaded: LoadedDeck): Promise<{ media: Map<string, Uint8Array>; missing: string[] }>`, `apkgExportFiles(decks: LoadedDeck[], settings?: unknown): Promise<ExportFile[]>`; the option `{ id: 'apkg', label: 'Anki package (.apkg)', hint: APKG_HINT, Settings: ApkgCardTypes, build: apkgExportFiles }`, last in `EXPORT_OPTIONS`; `ankiGuid`, `cardTypeName`, `writeApkg` and `ApkgExport` in the barrel.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
-- [ ] **Step 1: Write the failing tests.** `src/ui/import-export/apkgExport.test.ts` (Review Focus 5 is its `collectMedia` case):
+- [ ] **Step 1: Write the failing tests.** `src/ui/import-export/ApkgCardTypes.test.tsx`:
+
+```tsx
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { describe, expect, it } from 'vitest';
+import { HSK } from '../../convert/fixtures/sample-decks';
+import type { LoadedDeck } from '../../store';
+import { ApkgCardTypes, chosenCardTypes } from './ApkgCardTypes';
+
+const LOADED: LoadedDeck = {
+  id: 'local:hsk-1.txt',
+  repo: null,
+  path: 'hsk-1.txt',
+  url: 'https://example.org/flashcards/local/hsk-1.txt',
+  sha: null,
+  deck: HSK,
+  fetchedAt: '2026-12-01T10:00:00.000Z',
+};
+
+const front = (n: number) => (screen.getByLabelText(`Front of card type ${n}`) as HTMLSelectElement).value;
+const back = (n: number, side: string) => (screen.getByLabelText(`Back of card type ${n}: ${side}`) as HTMLInputElement).checked;
+
+// The Export panel keeps the value; this stands in for it.
+function Panel({ seen }: { seen: unknown[] }) {
+  const [value, setValue] = useState<unknown>(undefined);
+  return (
+    <ApkgCardTypes
+      decks={[LOADED]}
+      value={value}
+      onChange={(next) => {
+        seen.push(next);
+        setValue(next);
+      }}
+    />
+  );
+}
+
+describe('the Anki card type picker (council G4)', () => {
+  it("starts from the deck's directions and lists the card types Anki gets", () => {
+    render(<ApkgCardTypes decks={[LOADED]} value={undefined} onChange={() => undefined} />);
+    expect([front(1), front(2)]).toEqual(['Hanzi', 'English']);
+    expect([back(1, 'English'), back(1, 'Pinyin'), back(1, 'Audio'), back(1, 'Picture')]).toEqual([true, true, true, false]);
+    expect(screen.getByText('Anki gets 2 card types: Hanzi → English, English → Hanzi.')).toBeTruthy();
+  });
+
+  it('adds, changes and removes card types for this export only', async () => {
+    const user = userEvent.setup();
+    const seen: unknown[] = [];
+    render(<Panel seen={seen} />);
+    await user.click(screen.getByRole('button', { name: 'Add a card type' }));
+    await user.selectOptions(screen.getByLabelText('Front of card type 3'), 'Pinyin');
+    await user.click(screen.getByLabelText('Back of card type 3: Hanzi'));
+    expect(screen.getByText('Anki gets 3 card types: Hanzi → English, English → Hanzi, Pinyin → Hanzi.')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Remove card type 1' }));
+    expect(chosenCardTypes([LOADED], seen.at(-1))[LOADED.id]).toEqual([
+      { prompt: 'English', reveal: ['Hanzi', 'Pinyin', 'Picture'] },
+      { prompt: 'Pinyin', reveal: ['Hanzi'] },
+    ]);
+    expect(HSK.settings.directions).toHaveLength(2); // the deck itself is unchanged
+  });
+});
+```
+
+`src/ui/import-export/apkgExport.test.ts` (Review Focus 5 is its `collectMedia` case and the export-notes case):
 
 ```ts
 import { unzipSync } from 'fflate';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { pngBytes } from '../../convert/fixtures/apkg-builder';
 import { HSK } from '../../convert/fixtures/sample-decks';
-import { putMedia, type LoadedDeck } from '../../store';
+import { openDatabase } from '../../convert/sqlite';
+import { mediaKey, putMedia, type LoadedDeck } from '../../store';
 import { resetDb } from '../../store/db';
 import { apkgExportFiles, collectMedia } from './apkgExport';
 import { EXPORT_OPTIONS } from './exportFormats';
@@ -3499,7 +3767,15 @@ const LOADED: LoadedDeck = {
   deck: HSK,
   fetchedAt: '2026-12-01T10:00:00.000Z',
 };
-const PIC = 'https://example.org/flashcards/local/media/pic.png';
+const storePic = () => putMedia(mediaKey(null, 'media/pic.png', null, LOADED.id), new Blob([pngBytes('wave').slice()], { type: 'image/png' }));
+
+async function cardTypes(blob: Blob | undefined): Promise<string[]> {
+  const zip = unzipSync(new Uint8Array(await (blob ?? new Blob()).arrayBuffer()));
+  const db = await openDatabase(zip['collection.anki21']);
+  const models = JSON.parse(String(db.exec('SELECT models FROM col')[0]?.values[0]?.[0])) as Record<string, { tmpls: { name: string }[] }>;
+  db.close();
+  return Object.values(models).flatMap((m) => m.tmpls.map((t) => t.name));
+}
 
 beforeEach(async () => {
   await resetDb();
@@ -3507,28 +3783,41 @@ beforeEach(async () => {
 
 describe('collectMedia', () => {
   it('gathers the relative media a deck names from this device and lists what is missing', async () => {
-    await putMedia(PIC, new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }));
+    await storePic();
     const { media, missing } = await collectMedia(LOADED);
-    expect([...media].map(([ref, bytes]) => [ref, [...bytes]])).toEqual([['media/pic.png', [1, 2, 3]]]);
+    expect([...media].map(([ref, bytes]) => [ref, [...bytes]])).toEqual([['media/pic.png', [...pngBytes('wave')]]]);
     expect(missing).toEqual(['media/xie.mp3']);
   });
 });
 
 describe('the .apkg export option', () => {
-  it('is offered last, with its hint', () => {
-    expect(EXPORT_OPTIONS.at(-1)).toMatchObject({ id: 'apkg', label: 'Anki package (.apkg)' });
-    expect(EXPORT_OPTIONS.at(-1)?.hint).toContain('Merge note types');
+  it('is offered last, with the card type picker and its hint', () => {
+    const option = EXPORT_OPTIONS.at(-1);
+    expect(option).toMatchObject({ id: 'apkg', label: 'Anki package (.apkg)' });
+    expect(option?.Settings).toBeTypeOf('function');
+    expect(option?.hint).toContain('Merge note types');
+    expect(option?.hint).toContain('replacing any edits made to them there'); // council R24
   });
 
   it('exports one package named after the deck, noting media not on this device', async () => {
-    await putMedia(PIC, new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }));
+    await storePic();
     const [file] = await apkgExportFiles([LOADED]);
     expect(file?.name).toBe('hsk-1.apkg');
     expect(file?.warnings).toEqual([
-      { line: 0, message: 'media/xie.mp3, named in HSK 1, is not on this device, so the package leaves it out.' },
+      {
+        line: 0,
+        message: "media/xie.mp3, named in HSK 1, isn't stored on this device yet (it is fetched when a card first shows it), so the package leaves it out.",
+      },
     ]);
     const zip = unzipSync(new Uint8Array(await (file?.blob ?? new Blob()).arrayBuffer()));
     expect(JSON.parse(new TextDecoder().decode(zip.media))).toEqual({ 0: 'pic.png' });
+  });
+
+  it("uses the card types chosen for this export, else the deck's directions (council G4)", async () => {
+    expect(await cardTypes((await apkgExportFiles([LOADED]))[0]?.blob)).toEqual(['Hanzi → English', 'English → Hanzi']);
+    const chosen = { [LOADED.id]: [{ prompt: 'Pinyin', reveal: ['Hanzi'] }] };
+    expect(await cardTypes((await apkgExportFiles([LOADED], chosen))[0]?.blob)).toEqual(['Pinyin → Hanzi']);
+    await expect(apkgExportFiles([LOADED], { [LOADED.id]: [] })).rejects.toThrow('Choose at least one card type for HSK 1.');
   });
 
   it('names a package of several decks flashcards.apkg', async () => {
@@ -3551,13 +3840,19 @@ import { openDatabase } from '../src/convert/sqlite';
 and append:
 
 ```ts
-test('a deck from an .apkg exports as an .apkg with its directions, media and tags (S35, S37)', async ({ page }) => {
+test('a deck from an .apkg exports as an .apkg with the card types chosen, its media and its tags (S35, S37; council G4)', async ({
+  page,
+}) => {
   await importSample(page);
   await page.getByRole('button', { name: 'Study on this device' }).click();
   await expect(page.getByText(/^On this device now: /)).toBeVisible();
   await page.getByRole('checkbox', { name: /^Languages::Chinese · Chinese/ }).check();
   await page.getByLabel('Format').selectOption('apkg');
   await expect(page.locator('#export-hint')).toContainText('Merge note types');
+  const picker = page.getByRole('group', { name: 'Anki card types for Languages::Chinese · Chinese' });
+  await expect(picker.getByText('Anki gets 2 card types: Hanzi → Pinyin, English → Hanzi.')).toBeVisible();
+  await picker.getByRole('button', { name: 'Remove card type 2' }).click();
+  await expect(picker.getByText('Anki gets 1 card type: Hanzi → Pinyin.')).toBeVisible();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'Export' }).click(),
@@ -3565,7 +3860,7 @@ test('a deck from an .apkg exports as an .apkg with its directions, media and ta
   expect(download.suggestedFilename()).toBe('languages-chinese-chinese.apkg');
   const files = unzipSync(new Uint8Array(await readFile(await download.path())));
   expect(JSON.parse(new TextDecoder().decode(files.media))).toEqual({ 0: 'ni_hao.mp3' });
-  expect(new TextDecoder().decode(files['0'])).toBe('ID3 ni hao');
+  expect([...(files['0'] ?? [])]).toEqual([...(SAMPLE_MEDIA[0]?.bytes ?? [])]);
   expect(files['collection.anki21']).toBeDefined();
   const db = await openDatabase(files['collection.anki21']);
   const rows = (sql: string) => db.exec(sql)[0]?.values ?? [];
@@ -3576,21 +3871,119 @@ test('a deck from an .apkg exports as an .apkg with its directions, media and ta
     >,
   );
   expect(models.map((m) => [m.name, m.flds.map((f) => f.name), m.tmpls.map((t) => t.name)])).toEqual([
-    ['flashcards: Languages::Chinese · Chinese', ['Hanzi', 'Pinyin', 'English', 'Audio'], ['From Hanzi', 'From English']],
+    ['flashcards: Languages::Chinese · Chinese', ['Hanzi', 'Pinyin', 'English', 'Audio'], ['Hanzi → Pinyin']],
   ]);
   expect(rows('SELECT tags FROM notes ORDER BY id').map((row) => row[0])).toEqual([' hsk1 greeting ', ' hsk1 ']);
   expect(String(rows('SELECT flds FROM notes ORDER BY id')[0]?.[0])).toContain('[sound:ni_hao.mp3]');
-  expect(rows('SELECT count(*) FROM cards')[0]?.[0]).toBe(4);
+  expect(rows('SELECT count(*) FROM cards')[0]?.[0]).toBe(2);
   db.close();
 });
 ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/ui/import-export/apkgExport.test.ts`. Expected: FAIL, `Failed to resolve import "./apkgExport" from "src/ui/import-export/apkgExport.test.ts". Does the file exist?`
+- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/ui/import-export/ApkgCardTypes.test.tsx`. Expected: FAIL, `Failed to resolve import "./ApkgCardTypes" from "src/ui/import-export/ApkgCardTypes.test.tsx". Does the file exist?`
 
 - [ ] **Step 3: Write the code.** In `src/convert/index.ts`, add:
 
 ```ts
-export { ankiGuid, writeApkg, type ApkgExport } from './apkg-write';
+export { ankiGuid, cardTypeName, writeApkg, type ApkgExport } from './apkg-write';
+```
+
+`src/ui/import-export/ApkgCardTypes.tsx`:
+
+```tsx
+import { cardTypeName } from '../../convert';
+import { studySides, type Direction } from '../../format';
+import type { LoadedDeck } from '../../store';
+
+// The card types each ticked deck becomes in Anki, chosen for this export only and starting from
+// the deck's own directions (council G4): Review keeps scheduling the deck's directions.
+
+export type CardTypeChoice = Record<string, Direction[]>; // LoadedDeck.id → card types
+
+export function chosenCardTypes(decks: LoadedDeck[], value: unknown): CardTypeChoice {
+  const picked: Partial<CardTypeChoice> = typeof value === 'object' && value !== null ? (value as CardTypeChoice) : {};
+  return Object.fromEntries(decks.map((d) => [d.id, picked[d.id] ?? d.deck.settings.directions]));
+}
+
+export function cardTypesSummary(types: Direction[]): string {
+  if (types.length === 0) return 'No card types yet: add at least one.';
+  const s = types.length === 1 ? '' : 's';
+  return `Anki gets ${types.length} card type${s}: ${types.map(cardTypeName).join(', ')}.`;
+}
+
+export function ApkgCardTypes({
+  decks,
+  value,
+  onChange,
+}: {
+  decks: LoadedDeck[];
+  value: unknown;
+  onChange: (value: unknown) => void;
+}) {
+  const choice = chosenCardTypes(decks, value);
+  const set = (deckId: string, types: Direction[]) => onChange({ ...choice, [deckId]: types });
+  return (
+    <div className="apkg-card-types">
+      {decks.map((loaded) => {
+        const name = loaded.deck.settings.deck;
+        const sides = studySides(loaded.deck);
+        const types = choice[loaded.id] ?? [];
+        const update = (i: number, next: Direction) => set(loaded.id, types.map((t, j) => (j === i ? next : t)));
+        return (
+          <fieldset key={loaded.id} aria-label={`Anki card types for ${name}`}>
+            <legend>{name}</legend>
+            <ol>
+              {types.map((t, i) => (
+                <li key={i}>
+                  <label>
+                    Front{' '}
+                    <select
+                      aria-label={`Front of card type ${i + 1}`}
+                      value={t.prompt}
+                      onChange={(e) => update(i, { prompt: e.target.value, reveal: t.reveal.filter((s) => s !== e.target.value) })}
+                    >
+                      {sides.map((side) => (
+                        <option key={side} value={side}>
+                          {side}
+                        </option>
+                      ))}
+                    </select>
+                  </label>{' '}
+                  Back:{' '}
+                  {sides
+                    .filter((side) => side !== t.prompt)
+                    .map((side) => (
+                      <label key={side}>
+                        <input
+                          type="checkbox"
+                          aria-label={`Back of card type ${i + 1}: ${side}`}
+                          checked={t.reveal.includes(side)}
+                          onChange={(e) =>
+                            update(i, {
+                              prompt: t.prompt,
+                              reveal: e.target.checked ? [...t.reveal, side] : t.reveal.filter((r) => r !== side),
+                            })
+                          }
+                        />{' '}
+                        {side}
+                      </label>
+                    ))}{' '}
+                  <button type="button" onClick={() => set(loaded.id, types.filter((_, j) => j !== i))}>
+                    Remove card type {i + 1}
+                  </button>
+                </li>
+              ))}
+            </ol>
+            <button type="button" onClick={() => set(loaded.id, [...types, { prompt: sides[0] ?? '', reveal: [] }])}>
+              Add a card type
+            </button>
+            <p>{cardTypesSummary(types)}</p>
+          </fieldset>
+        );
+      })}
+    </div>
+  );
+}
 ```
 
 `src/ui/import-export/apkgExport.ts`:
@@ -3598,18 +3991,21 @@ export { ankiGuid, writeApkg, type ApkgExport } from './apkg-write';
 ```ts
 import { fileBase, writeApkg } from '../../convert';
 import type { Issue } from '../../format';
-import { mediaRefs, resolveUrl } from '../../render/classify';
-import { getMedia, type LoadedDeck } from '../../store';
+import { mediaRefs } from '../../render/classify';
+import { getDeckMedia } from '../../render/deckMedia';
+import type { LoadedDeck } from '../../store';
+import { chosenCardTypes } from './ApkgCardTypes';
 import type { ExportFile } from './exportFormats';
 
 export const APKG_HINT =
-  "Each direction in a deck's settings becomes an Anki card type, and each card a note with every side as a field. " +
-  'Exporting the deck again updates those notes in Anki. If you added a side or a direction since the last import, ' +
-  'tick "Merge note types" in Anki\'s import options.';
+  'Choose below the card types each deck becomes in Anki; they apply to this export only, and the deck keeps its own directions. ' +
+  'Each card becomes a note with every side as a field. Exporting a deck again updates its notes in Anki, replacing any edits made to them there. ' +
+  'If you added or removed a side or a card type since the last import, tick "Merge note types" in Anki\'s import options.';
 
 const SCHEME = /^[a-z][a-z0-9+.-]*:|^\/\//i; // a full address: Anki fetches it itself, if at all
 
-// The media files a deck's values name by relative path, from this device's store.
+// The media files a deck's values name by relative path, from this device's store. Media is
+// fetched when first shown, so a file never shown here isn't stored, and is listed as missing.
 export async function collectMedia(loaded: LoadedDeck): Promise<{ media: Map<string, Uint8Array>; missing: string[] }> {
   const refs = new Set<string>();
   for (const card of loaded.deck.cards) {
@@ -3620,22 +4016,31 @@ export async function collectMedia(loaded: LoadedDeck): Promise<{ media: Map<str
   const media = new Map<string, Uint8Array>();
   const missing: string[] = [];
   for (const ref of refs) {
-    const blob = await getMedia(resolveUrl(ref, loaded.url));
+    const blob = await getDeckMedia(loaded, ref);
     if (blob === undefined) missing.push(ref);
     else media.set(ref, new Uint8Array(await blob.arrayBuffer()));
   }
   return { media, missing };
 }
 
-// The Export panel's .apkg option: every ticked deck in one package.
-export async function apkgExportFiles(decks: LoadedDeck[]): Promise<ExportFile[]> {
+// The Export panel's .apkg option: every ticked deck in one package, each with the card types
+// chosen in ApkgCardTypes (its settings), or its own directions when none were changed.
+export async function apkgExportFiles(decks: LoadedDeck[], settings?: unknown): Promise<ExportFile[]> {
+  const chosen = chosenCardTypes(decks, settings);
+  const empty = decks.filter((d) => (chosen[d.id] ?? []).length === 0).map((d) => d.deck.settings.deck);
+  if (empty.length > 0) throw new Error(`Choose at least one card type for ${empty.join(', ')}.`);
   const parts = await Promise.all(decks.map(async (loaded) => ({ loaded, ...(await collectMedia(loaded)) })));
-  const bytes = await writeApkg(parts.map(({ loaded, media }) => ({ deck: loaded.deck, media })));
+  const bytes = await writeApkg(
+    parts.map(({ loaded, media }) => ({
+      deck: { ...loaded.deck, settings: { ...loaded.deck.settings, directions: chosen[loaded.id] ?? [] } },
+      media,
+    })),
+  );
   const only = decks.length === 1 ? decks[0] : undefined;
   const warnings: Issue[] = parts.flatMap(({ loaded, missing }) =>
     missing.map((ref) => ({
       line: 0,
-      message: `${ref}, named in ${loaded.deck.settings.deck}, is not on this device, so the package leaves it out.`,
+      message: `${ref}, named in ${loaded.deck.settings.deck}, isn't stored on this device yet (it is fetched when a card first shows it), so the package leaves it out.`,
     })),
   );
   return [
@@ -3648,50 +4053,55 @@ export async function apkgExportFiles(decks: LoadedDeck[]): Promise<ExportFile[]
 }
 ```
 
-In `src/ui/import-export/exportFormats.ts`, import it:
+In `src/ui/import-export/exportFormats.ts`, import them:
 
 ```ts
+import { ApkgCardTypes } from './ApkgCardTypes';
 import { APKG_HINT, apkgExportFiles } from './apkgExport';
 ```
 
 and add the option at the end of `EXPORT_OPTIONS`, after `anki-text`:
 
 ```ts
-  { id: 'apkg', label: 'Anki package (.apkg)', hint: APKG_HINT, build: apkgExportFiles },
+  { id: 'apkg', label: 'Anki package (.apkg)', hint: APKG_HINT, Settings: ApkgCardTypes, build: apkgExportFiles },
 ```
 
-(`apkgExport.ts` imports `ExportFile` from `exportFormats.ts` as a type only, so the two modules don't load each other at run time.) The spec, *Open items and risks*, after the line on decks that came from Anki, add:
+(`apkgExport.ts` imports `ExportFile` from `exportFormats.ts` as a type only and throws plain `Error`s, so the two modules don't load each other at run time.) The spec, *Open items and risks*, after the line on decks that came from Anki, add:
 
 ```markdown
-- **Changed note types in Anki:** an export after a side or a direction was added or removed has a
+- **Changed note types in Anki:** an export after a side or a card type was added or removed has a
   note type Anki sees as different, so Anki skips those notes as "conflicting" unless its import
-  ticks "Merge note types" (checked with `anki` 26.9.4). The Export page's hint says so.
+  ticks "Merge note types" (checked with `anki` 26.9.4). Any export replaces edits made to its
+  notes in Anki (council R24). The Export page's hint says both.
 ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make test ARGS=src/ui/import-export/apkgExport.test.ts` (4 passed), `make e2e ARGS=e2e/apkg.spec.ts` (2 passed), then `make check`.
+- [ ] **Step 4: Run the checks; they pass.** `make test ARGS=src/ui/import-export/ApkgCardTypes.test.tsx` (2 passed), `make test ARGS=src/ui/import-export/apkgExport.test.ts` (5 passed), `make e2e ARGS=e2e/apkg.spec.ts` (3 passed), then `make check`.
 
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
 ```text
-feat(export): 🤖 export decks as Anki packages from the Export page
+feat(export): 🤖 export decks as Anki packages, choosing their card types
 
-The Export page gains "Anki package (.apkg)": the ticked decks go into one
-package through writeApkg, with each relative media file their values name
-taken from this device's store. A file that isn't on the device is left out
-and named under the Export button. The option's hint says each direction
-becomes an Anki card type, and when to tick Anki's "Merge note types"; the
-spec's open items record that limit. An e2e test imports an .apkg, studies
-it here, exports it and reads the download.
+The Export page gains "Anki package (.apkg)" with a card type picker
+(council G4): each ticked deck's card types start from its directions and
+can be added, changed or removed for this export only, and the panel lists
+the card types Anki will get. The decks go into one package through
+writeApkg, with each relative media file their values name taken from this
+device; a file not stored yet is left out and named under the Export button.
+The hint says when to tick Anki's "Merge note types" and that an export
+replaces edits made in Anki (council R24). An e2e test imports an .apkg,
+studies it here, drops a card type, exports it and reads the download.
 
-The new test failed first with: Failed to resolve import "./apkgExport" from
-"src/ui/import-export/apkgExport.test.ts".
+The new test failed first with: Failed to resolve import "./ApkgCardTypes"
+from "src/ui/import-export/ApkgCardTypes.test.tsx".
 
 Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Task 9
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
 ```bash
-git add src/ui/import-export/apkgExport.ts src/ui/import-export/apkgExport.test.ts \
+git add src/ui/import-export/ApkgCardTypes.tsx src/ui/import-export/ApkgCardTypes.test.tsx \
+  src/ui/import-export/apkgExport.ts src/ui/import-export/apkgExport.test.ts \
   src/ui/import-export/exportFormats.ts src/convert/index.ts e2e/apkg.spec.ts \
   docs/superpowers/specs/2026-11-30-flashcards-design.md
 git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
@@ -3701,13 +4111,13 @@ git log -1 --format='%(trailers)'
 Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Task 9`.
 
 - [ ] **Step 6: Review, look forward, close.**
-  - **Review (Tier 2):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task, S35, S37 and the spec's *Export* line; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding.
-  - **Forward:** Task 10 is Dan's check of this export in Anki; Phase 5's editor will change decks Anki later re-imports (the open item above is why its hint matters).
-  - **Docs:** the spec's open item (Step 3); the Guide's or About's list of export formats, if Phase 3 wrote one, gains `.apkg`.
-  - **Close:** the plan with this task's boxes ticked and **Now** set to `Task 10: [Dan] Check S35 in Anki, open.`; the spec's S35 row `built` (Task 10 makes it `verified`). Message:
+  - **Review (Tier 2):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task, S35, S37, the spec's *Export* line and council G4 and R24; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding.
+  - **Forward:** the phase end runs `make anki-check` and offers Dan the check by eye; Phase 5's editor will change decks Anki later re-imports (the open item above is why its hint matters).
+  - **Docs:** the spec's open item (Step 3); the Guide's or About's list of export formats gains `.apkg`; architecture.md gets one line for `src/ui/import-export/ApkgCardTypes.tsx` (council Y7).
+  - **Close:** the plan with this task's boxes ticked and **Now** set to `Phase end, step 1: The final whole-branch review.`; the spec's S35 row `built`. Message:
 
 ```text
-docs(plan): 🤖 close Task 9: .apkg on the Export page
+docs(plan): 🤖 close Task 9: .apkg on the Export page, with a card type picker
 
 Drift: <how the build departed from the plan, and why; or "none">
 Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
@@ -3721,59 +4131,11 @@ Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Task 9
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-  `git add docs/superpowers/plans/2026-11-30-flashcards-phase-4.md docs/superpowers/specs/2026-11-30-flashcards-design.md`, `git commit -F`, check the trailers; then the ledger line `Task 9: complete (commits <base7>..<close7>, review clean)`; then CI green on the closing commit.
+  `git add docs/superpowers/plans/2026-11-30-flashcards-phase-4.md docs/superpowers/specs/2026-11-30-flashcards-design.md` (and any doc the review fixed), `git commit -F`, check the trailers; then the ledger line `Task 9: complete (commits <base7>..<close7>, review clean)`; then CI green on the closing commit.
 
 ***
 
-### Task 10: [Dan] Check S35 in Anki
-
-**Tier:** 3 · **Scenarios:** S35
-
-Listing run: at Phase 4's start (consumes code from Phases 1–3). Nothing to run: this task is a manual check in Anki itself, and its proof is Dan's report. `make anki-roundtrip` (Task 6) has already checked the same thing with Anki's own code; this is the check by eye and ear in the app Dan uses.
-
-Runs on Dan's Mac, with Anki desktop and the app from `make dev`, in a new Anki profile so his own collection is never touched. Ask by AGENTS.md's *Asking Dan*: list Steps 2 to 5 first, then one at a time, showing the list again after each.
-
-**Files:**
-- Modify: this plan (a "Checked by Dan" line under this task), the spec (S35's status)
-
-**Interfaces:**
-- Consumes: `make anki-formats DIR=<folder>` (Task 1: `latest.apkg` with a red square picture and a short tone); the Import page (Task 8) and the Export page (Task 9).
-- Produces: Dan's result, recorded; any gap on the phase-end list.
-
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
-
-- [ ] **Step 1: (agent, on the Mac) Get the check deck ready.** Run `make anki-formats DIR=<a new folder outside the repo>`, tell Dan the folder, and set **Now** to `waiting on Dan: Task 10, step 2: export from the app and import into Anki`. Commit that as `chore(plan): 🤖 wip Task 10: waiting on Dan for the S35 check in Anki`, by `docs/agents/wip.txt` (Done so far: Tasks 1 to 9 closed; Stopped at: Step 2, Dan's; Tests: green).
-
-- [ ] **Step 2: [Dan, on the Mac] Into the app, and out as an .apkg.** `make dev`, open the address it prints, go to Import / Export. Choose a file: `latest.apkg` from the folder. Two previews appear, `Check::Sub` and `Check`; press "Study on this device". In Export, tick `Check::Sub (this device)`, choose Format "Anki package (.apkg)", press Export: the browser saves `check-sub.apkg`.
-
-- [ ] **Step 3: [Dan, in Anki] The first import.** File → Switch Profile → Add, name it `flashcards check`, open it. File → Import → `check-sub.apkg` → Import. Expected: 1 note added. In Browse: note type `flashcards: Check::Sub` with fields Front and Back; two cards, `From Front` and `From Back`; tags `greeting` and `hsk1`. Study the card: the red square shows, and the tone plays on the back.
-
-- [ ] **Step 4: [Dan] Change it in Anki, export again from the app.** In Anki's Browse, change the note's Back to `changed in Anki` and close the editor. Then, in the app, export `Check::Sub` as an `.apkg` again (it saves as `check-sub (1).apkg` or similar).
-
-- [ ] **Step 5: [Dan, in Anki] The second import.** File → Import → the second file → Import. Expected: Anki reports 1 note updated and none added. Browse: still 1 note and 2 cards; Back reads `你好` and the sound again, not `changed in Anki`. Tell the agent what you saw at each step, and Anki's version (Help → About).
-
-- [ ] **Step 6: (agent) Record and close.** Under this task, a line `**Checked by Dan** (<date>, Anki <version>): S35 <what he saw>.` Each problem he saw becomes a phase-end list row (severity by AGENTS.md *Reviews*). The spec: S35 `verified` if both imports behaved as expected, else left `built` with the row named. **Now** `Phase end, step 1: The final whole-branch review.` Message:
-
-```text
-docs(plan): 🤖 close Task 10: [Dan] Check S35 in Anki
-
-Drift: none
-Rulings: <each ruling, or "none">
-Phase-end: <each gap Dan saw, with its severity and file; or "none">
-Forward: none
-Tier: 3
-Rounds: Dan's check in Anki (S35), recorded under Task 10
-Findings: <Critical n, Important n, Minor n, and what became of each>
-
-Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Task 10
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-```
-
-  `git add docs/superpowers/plans/2026-11-30-flashcards-phase-4.md docs/superpowers/specs/2026-11-30-flashcards-design.md`, `git commit -F`, check the trailers; the ledger line `Task 10: complete (commits <base7>..<close7>, review clean)`.
-
-***
-
-### Task 11: Phase end
+### Task 10: Phase end
 
 **Tier:** each step at the tier of what it touches (the final review covers Task 7's Tier 1 work) · **Scenarios:** S33, S34, S35, S36, S37
 
@@ -3781,7 +4143,7 @@ Listing run: at Phase 4's start (consumes code from Phases 1–3).
 
 Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it did>`, whose body says what it did and whose trailer paragraph is `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Phase end` then `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`; it ticks the step's box and sets **Now** to `Phase end, step K+1: <title>.` Fix commits inside a step use *Commits*' build-or-fix format with the same trailer.
 
-- [ ] **1. The final whole-branch review.** superpowers' final review, run as Matt Pocock's two-axis `code-review` from `git merge-base main HEAD`, with the security checklist over `src/csp.ts`, the import path (hostile packages: zip contents, file names, HTML) and `scripts/anki_check.py`; then one fix dispatch and one scoped re-review (`re-review-prompt.md`), each fix its own commit; a ruling on whatever is left. Before it, `make anki-formats` and `make anki-roundtrip` run once more on the branch's head, and their output goes in this step's commit body.
+- [ ] **1. The final whole-branch review.** First `make anki-check` on the branch's head (council R15: the real-Anki check at Phase 4's end), its output in this step's commit body; S35 `verified` in the spec when it passes. Then superpowers' final review, run as Matt Pocock's two-axis `code-review` from `git merge-base main HEAD`, with the security checklist over `src/csp.ts`, the import path (hostile packages: zip contents, sizes, file names, media types, HTML), `scripts/anki_check.py` and the `anki-check` workflow; then one fix dispatch and one scoped re-review (`re-review-prompt.md`), each fix its own commit; a ruling on whatever is left.
 
 - [ ] **2. The rest of the ledger copied into the plan:** whatever `.superpowers/sdd/2026-11-30-flashcards-phase-4/progress.md` holds that no closing commit carries, under its task.
 
@@ -3789,13 +4151,13 @@ Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it
 
 - [ ] **4. The phase-end list worked through:** each row fixed in its own commit at the tier of what it touches, or moved to the spec's Later with a reason. Docs: README's *Planned* (Anki `.apkg` import and export built), `docs/architecture.md` (the overview's `src/convert` node solid for its `.apkg` part, its label naming sql.js, fflate and fzstd; the Phase 4 interface block true to the code), the Guide's or About's format lists if they name import and export formats.
 
-- [ ] **5. The forward look** over Phases 5 and 6: their plans rewritten to fit what was built. Phase 5 (the editor) consumes Phase 3's import and save paths, which `.apkg` decks now use; Phase 6 (Android) runs sql.js in Capacitor's WebView, whose policy is the same `<meta>` (it needs `'wasm-unsafe-eval'` too: check Phase 6's CSP expectations).
+- [ ] **5. The forward look** over Phases 5 and 6: their plans rewritten to fit what was built. Phase 5 (the editor) consumes Phase 3's import and save paths, which `.apkg` decks now use; Phase 6 (Android) runs sql.js in Capacitor's WebView under the same `<meta>` policy (`'wasm-unsafe-eval'` included) and must not expect an `.apkg` import offline before a first online use (sql.js isn't precached).
 
 - [ ] **6. The retro,** `docs/superpowers/plans/2026-11-30-flashcards-phase-4-retro.md`: departures (each Built differently note and ruling), items carried forward, metrics per tier from the closing commits (`git log --format='%h %s%n%b' --grep='close Task' "$(git merge-base main HEAD)..HEAD"` and the reopen and escaped-bug greps), and starting over; then the retuning rules, their changes written into Phase 5's plan and the retro.
 
-- [ ] **7. A dated `CHANGELOG.md` entry** (Anki packages: `.apkg` import in both layouts, export with directions, media and tags that Anki updates in place), and the spec's status line set to `Phase 4 PR open (#N)`, the number filled in once step 8 opens it.
+- [ ] **7. A dated `CHANGELOG.md` entry** (Anki packages: `.apkg` import in both layouts, export with card types chosen at export, media and tags, which Anki updates in place), and the spec's status line set to `Phase 4 PR open (#N)`, the number filled in once step 8 opens it.
 
-- [ ] **8. The PR,** by phase-end.md's *The PR*: title `chore(repo): 🤖 merge Phase 4: Anki packages`; the body summarizes each task, `make anki-formats` and `make anki-roundtrip`'s results, Dan's check, the council's findings and what became of them, and the retro's link, lists every file the leak check couldn't scan (none expected: the fixtures are built in the tests), and ends `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Phase end`. First, in the project's root on `phase-4`:
+- [ ] **8. The PR,** by phase-end.md's *The PR*: title `chore(repo): 🤖 merge Phase 4: Anki packages`; the body summarizes each task, `make anki-check`'s result, the council's findings and what became of them, and the retro's link, lists every file the leak check couldn't scan (none expected: the fixtures are built in the tests), and ends `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Phase end`. First, in the project's root on `phase-4`:
 
 ```bash
 git log --format= --numstat origin/main..HEAD |
@@ -3804,7 +4166,10 @@ git log --format= --numstat origin/main..HEAD |
 
   then the scans and `gh pr create --base main --head phase-4` exactly as phase-end.md gives them. An unscannable file is a stop: the merge waits for Dan, vibed or not. With none and CI green, the merge with *Commits*' subject `chore(repo): 🤖 merge Phase 4: Anki packages (#N)`, scanned first, by phase-end.md's merge command (`--merge --match-head-commit`, never `--admin`, `--delete-branch`, squash or rebase).
 
-- [ ] **9. After the merge:** the live URL, `https://chendaniely.github.io/flashcards/`, serves the new build: its Import / Export page offers "Anki package (.apkg)" and imports an `.apkg` (the check deck from `make anki-formats`) in the deployed page, under its real policy. The status line's `merged` entry comes with Phase 5's start.
+- [ ] **9. After the merge:** the live URL, `https://chendaniely.github.io/flashcards/`, serves the new build: its Import / Export page offers "Anki package (.apkg)" and imports an `.apkg` (the check deck from `make anki-check DIR=<folder>`) in the deployed page, under its real policy. The status line's `merged` entry comes with Phase 5's start. Then Dan is offered the check by eye in Anki desktop (council Y6). It holds nothing up, and its result, whenever it comes, is recorded under this step and in the spec's S35 row, with any problem added to Phase 5's list:
+  - **[Dan, on the Mac]** `make anki-check DIR=<a new folder outside the repo>`; on the live site, Import / Export: choose `latest.apkg` from that folder, press "Study on this device"; in Export, tick `Check::Sub (this device)`, choose "Anki package (.apkg)", keep both card types, press Export (`check-sub.apkg`).
+  - **[Dan, in Anki]** File → Switch Profile → Add, `flashcards check`; File → Import → `check-sub.apkg`. Expected: 1 note added; note type `flashcards: Check::Sub` with fields Front and Back; cards `Front → Back` and `Back → Front`; tags `greeting` and `hsk1`; the red square shows and the tone plays.
+  - **[Dan]** In Anki, change the note's Back to `changed in Anki`; export `Check::Sub` again from the site and import that file. Expected: 1 note updated, none added; still 1 note and 2 cards; Back reads `你好` and the sound again, as the Export page's hint warned.
 
 ***
 

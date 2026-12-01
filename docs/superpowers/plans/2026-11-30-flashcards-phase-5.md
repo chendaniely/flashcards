@@ -4,13 +4,13 @@
 
 **Goal:** An Editor page that opens a deck from a repo the token can write to, or starts a new one, edits it in a grid or card by card with live previews and uploads, runs the checks, and saves it in one commit only if the deck is unchanged on GitHub, carrying key and side renames into the review log.
 
-**Architecture:** Pure pieces first: the side edits and save checks in `src/format/edit.ts`; the rename log lines in `src/progress/rename.ts`; the editor's draft (rows with ids that survive any edit, each row's key when opened, each side's original name, uploads waiting for Save) in `src/ui/editor/draft.ts`; upload naming in `src/ui/editor/media.ts`. `src/ui/editor/open.ts` and `save.ts` reach GitHub only through `src/github` (`canWrite`, `readText`, `listFiles`, `commitFiles` with each file's expected sha) and the device only through `src/store`. React screens in `src/ui/editor/` sit on top, registered as `#/editor` in `src/ui/pages.tsx`. No new dependency.
+**Architecture:** Pure pieces first: the side edits in `src/format/edit.ts` (the naming rule, the checks and the read-back check stay Phase 1's `validateDeck` and `readsBack`); the rename log lines in `src/progress/rename.ts`, refused onto a name that already has history; the editor's draft (rows with ids that survive any edit, each row's key when opened, each side's original name, uploads waiting for Save) in `src/ui/editor/draft.ts`; upload naming in `src/ui/editor/media.ts`, through Phase 1's one media list. `src/ui/editor/open.ts` and `save.ts` reach GitHub only through `src/github`, and commit through Phase 2's `commitWithLogs`, which owns reading, merging and retrying the log. React screens in `src/ui/editor/` sit on top, loaded lazily at `#/editor`; unsaved edits are kept on the device and leaving asks first. No new dependency.
 
-**Tech Stack:** TypeScript, React 19, Vite, Vitest (jsdom, fake-indexeddb), Playwright, ESLint, all at the versions Phase 1 pins; Phase 2's `FakeGitHub` (`src/test/fake-github.ts`, `e2e/fake-github.ts`) for every test that reaches GitHub.
+**Tech Stack:** TypeScript, React 19, Vite, Vitest (jsdom, fake-indexeddb; `// @vitest-environment node` where Web Crypto is needed), Playwright, ESLint, all at the versions Phase 1 pins; Phase 2's `FakeGitHub` (`src/test/fake-github.ts`, `e2e/fake-github.ts`) for every test that reaches GitHub.
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 1: Side edits and the checks before saving, open.
+**Now:** Task 1: Side edits that keep the settings in step, open.
 
 ***
 
@@ -19,13 +19,14 @@
 From the spec, verbatim; every task's requirements include these.
 
 - **The editor:** "The editor opens a deck in a repo the token can write to, or starts one (format, repo, folder, file name). Two views: a grid, one row per card, for vocab; a card view with a live preview beside each side for long sides. Add, delete and reorder cards and sides; edit the settings. Media: paste a URL, or upload an image or audio file, which is committed into the deck's folder and linked by a relative path."
-- **Checks:** "Checks before saving: no empty or duplicate keys; every side named in `directions` exists." And from *Deck files*: "Keys must be non-empty and unique within a deck, and no two directions may share a prompt side".
-- **Save:** "Save commits only if the deck is unchanged on GitHub since it was loaded; otherwise the app reloads it and shows both versions (Q&A 11). A key change writes a `rename` line to the review log in the same commit. Commit message: `flashcards: edit hsk1/chapter-3 (1 added, 2 changed)`."
-- **Side renames:** "Renaming a side in the editor writes a `rename-side` line (old name, new name) to the log, as a key change writes `rename`."
+- **Checks:** "Checks before saving: no empty or duplicate keys; every side named in `directions` exists; the written text reads back as the same deck (*Deck files*)." And: "A key may name several sides (`#key:Hanzi,Pinyin`), joined into one key, so homographs such as 行 xíng and 行 háng are two cards".
+- **Save:** "Save commits only if the deck is unchanged on GitHub since it was loaded; otherwise the app reloads it and shows both versions (Q&A 11). That view offers "Use GitHub's version" and keeps the user's text visible to copy; it has no "Keep mine" that would overwrite GitHub's version, which waits on the Later list (S62) … A key change writes a `rename` line to the review log in the same commit. Commit message: `flashcards: edit hsk1/chapter-3 (1 added, 2 changed)`."
+- **Read-back:** "A value line that would read as a declared side name and a colon, or as `---`, is written with a leading backslash (`\Conditions:`, `\---`), and the reader removes it. Every path that writes a deck (export, convert, the editor) checks that the text reads back as the same deck before saving".
+- **Directions and renames:** "the card's key, the direction's prompt side and its first revealed side … Revealed sides after the first can change, and sides can be added, without any card starting over; changing the first revealed side starts that direction over. Renaming a side in the editor writes a `rename-side` line (old name, new name) to the log, as a key change writes `rename`".
 - **One standard layout:** "the writer is stable, so writing a deck read from its own output changes nothing; the first save of a hand-written deck may tidy its spacing or header order once."
-- **The review log:** "The review log sits beside its deck: `hsk1/chapter-3.txt` → `hsk1/chapter-3.reviews.tsv`. One line per event, tab-separated: time (UTC, ISO 8601), key, event …". "Merging: logs merge by union, duplicates dropped, sorted by time. A commit that finds the file changed on GitHub fetches it, merges and tries again; it never overwrites."
-- **Whose log counts:** "Decks in this app's own repo (`decks/`, the recipes) are never given a committed log: their progress stays on the device." The editor's renames for such a deck go to the device log (`addUnsaved`).
-- **Values and URLs:** "A URL is a full `https` address or a path relative to the deck file (Q&A 5). Values are never inserted as raw HTML: Markdown is rendered, then cleaned (D3)." Audio is "`[sound:url]` … written as Anki writes it".
+- **The review log and merging:** "The review log sits beside its deck: `hsk1/chapter-3.txt` → `hsk1/chapter-3.reviews.tsv`." "Merging: logs merge by union, duplicates dropped, sorted by time. A commit that finds the file changed on GitHub fetches it, merges and tries again; it never overwrites." "Decks in this app's own repo (`decks/`, the recipes) are never given a committed log: their progress stays on the device."
+- **Media:** "one allowlist everywhere, PNG, JPEG, GIF, WebP, SVG, MP3, M4A, Ogg and WAV, checked by content and always stored with its type. An SVG is shown from a `data:` URL in an `<img>`, never as a `blob:` document in the app's origin. Stored media is keyed by repo, branch, path and blob sha".
+- **Values and URLs:** "A URL is a full `https` address or a path relative to the deck file (Q&A 5). Values are never inserted as raw HTML: Markdown is rendered, then cleaned (D3)."
 - **Failure even if it works:** "a deck you can't read or fix in a text editor; review history lost without you being told; the token stored on the device, logged, or sent anywhere but `api.github.com`".
 - **AGENTS.md, *This project*:** all computing in the browser; `src/github/` is the only code that makes network requests; the token lives in memory only, never in a test fixture (tests use Phase 2's `fakeToken()`); deck text is never inserted as raw HTML; any change to `src/github/` or the sanitising is Tier 1.
 - **Dependencies:** none added in this phase.
@@ -34,15 +35,15 @@ From the spec, verbatim; every task's requirements include these.
 
 The inputs the spec implies but no scenario row names, most likely to bite first; each has its test in the task that owns the code.
 
-1. **Two cards' keys, or two side names, swapped in one save.** Replaying the `rename` lines in order would pour one history into the other; a person expects either the histories carried over correctly or a refusal that says why. A swap is refused with the reason; a chain (A→B, B→C) is ordered so each history moves once. Tests: Task 2, `src/progress/rename.test.ts` ("orders a chain…", "refuses a swap…"); Task 5, `src/ui/editor/save.test.ts` ("refuses a swap of two keys").
-2. **A side name holding a character the formats use as structure** (`Notes: extra`, `A>B`, `Q|A`, a line break). The writer would make a file that reads back with other sides; a person expects the editor to refuse before saving. Tests: Task 1, `src/format/edit.test.ts` ("refuses empty names, structural characters…"), `src/format/validate.test.ts` ("refuses a side name the formats cannot hold").
-3. **The review log changing on GitHub while a key change saves** (another device's auto save). A person expects both their reviews and the rename kept, and an unchanged deck not reported as a conflict. Tests: Task 5, `src/ui/editor/save.test.ts` ("merges into a log another device changed meanwhile…"); `src/github/commit.test.ts` ("writes nothing when the branch moves during the commit").
-4. **An upload that isn't an image or audio file, is empty, is over 10 MB, or was uploaded before.** A person expects the reason for a refusal, and one picture used twice to be one file. Tests: Task 4, `src/ui/editor/media.test.ts`; Task 5, `save.test.ts` ("leaves out an upload no card links to any more, and one already in the repo").
-5. **A deck that fails its own checks (a key repeated by a hand edit), or a file that isn't a deck at all.** A person expects to open the first and fix it in the editor, and for the second the reasons and a way to fix it. Tests: Task 5, `src/ui/editor/open.test.ts` ("opens a deck with a repeated key…", "gives the reasons and GitHub's editor…").
+1. **A key renamed onto one that already has history** (a deleted card's key, an old key replay now aliases, or two cards swapping keys in one save). Replay would pour one history into the other; a person expects a refusal that says why. Tests: Task 2, `src/progress/rename.test.ts` ("refuses a key that already has review history…", "refuses a key another rename in the same save moves away from…"); Task 5, `src/ui/editor/save.test.ts` ("refuses renaming a key onto one that already has review history").
+2. **A value typed with a line that reads as a side name and a colon, or as `---`** (`Conditions: dry` inside Steps). Written raw, it would move text into another side or split the card; a person expects it back exactly as typed. Tests: Task 1, `src/format/roundtrip.test.ts` ("keeps a value line that looks like a side name, or a --- line, inside its side"); Task 10, `e2e/editor.spec.ts` (S43's `\Conditions: dry`).
+3. **The review log changing on GitHub during a save, or holding lines this app can't read.** A person expects both their reviews and the rename kept, never a log rewritten without its unreadable lines, and a retry that waits rather than hammering GitHub. Tests: Task 5, `save.test.ts` ("merges into a log another device changed meanwhile…", "refuses to rewrite a log with lines it can't read…", "tries again after the branch moves, pausing 1 to 3 seconds first").
+4. **An upload that isn't on the media list (a PDF, or one renamed `.png`), is empty, is over 10 MB, or was uploaded before.** A person expects the reason for a refusal, and one picture used twice to be one file. Tests: Task 4, `src/ui/editor/media.test.ts`; Task 5, `save.test.ts` ("leaves out an upload no card links to any more, and one already in the repo").
+5. **Leaving the editor with unsaved edits** (a nav link, the back button, closing the tab). A person expects to be asked, and the edits back when they return. Tests: Task 8, `src/ui/router.test.tsx`, `src/store/drafts.test.ts` and `e2e/editor.spec.ts` ("council R14: leaving with unsaved edits asks first, and the edits come back").
 
 ***
 
-### Task 1: Side edits and the checks before saving
+### Task 1: Side edits that keep the settings in step
 
 **Tier:** 2 · **Scenarios:** S39, S44, S56 (a renamed side carried through the settings)
 
@@ -52,10 +53,10 @@ Listing run: at Phase 5's start (consumes code from Phases 1–4).
 - Create: `src/format/edit.ts`
 - Modify: `src/format/index.ts` (one export line)
 - Modify: `docs/architecture.md` (the `src/format` interface block)
-- Test: `src/format/edit.test.ts`, `src/format/validate.test.ts` (both new); `src/format/roundtrip.test.ts` (Phase 1's: one `describe` block added)
+- Test: `src/format/edit.test.ts`, `src/format/validate.test.ts` (both new: Phase 1 tests its checks in `errors.test.ts`); `src/format/roundtrip.test.ts` (Phase 1's: two `describe` blocks added)
 
 **Interfaces:**
-- Consumes (Phase 1, `src/format`): `Card`, `Deck`, `DeckSettings`, `Direction` from `./types`; from `./deck`: `studySides(deck: Deck): string[]` and `validateDeck(deck: Deck): Issue[]`, whose messages are `Card ${n} has an empty key (${key}).`, `Card ${n} repeats the key "${k}" of card ${m}.` and `The direction ${label} names ${side}, which is not a side.`; `parseDeck(text, fileName): ParseResult` and `writeDeck(deck): string` from the barrel. Phase 1's tags rule: `Card.tags` is the only source, `card.values` never holds the tags side, and `settings.sides` still lists it.
+- Consumes (Phase 1, `src/format`): `Card`, `Deck`, `DeckSettings`, `Direction` from `./types`; `studySides` from `./validate` (council R13: never from `./deck`); from the barrel, `validateDeck(deck: Deck): Issue[]`, `readDeck(text, fileName): ReadResult` (by extension, without checks), `parseDeck`, `writeDeck`, `readsBack(deck: Deck, format?: DeckFormat): Issue[]`. `DeckSettings.key` is `string[]` (council G1). `validateDeck`'s messages, which the tests quote: `Card ${n} has an empty key (${keySides.join(', ')}).`, `Card ${n} repeats the key "${key}" of card ${m}.`, `The direction ${label} names ${side}, which is not a side.`, `The deck has no name.`, `The side name "${side}" can't hold : > , ; | or a tab or line break, or start with #, " or \.` Tags: `Card.tags` is the only source, `card.values` never holds the tags side, and `settings.sides` still lists it.
 - Produces (`src/format`, through its barrel):
 
 ```ts
@@ -68,12 +69,11 @@ export function renameSide(deck: Deck, from: string, to: string): EditResult;
 export function removeSide(deck: Deck, name: string): EditResult;
 export function moveSide(deck: Deck, name: string, by: -1 | 1): Deck;
 export function setTagsSide(deck: Deck, side: string | null): EditResult;
-export function checkForSave(deck: Deck): string[];
 ```
 
-**Ruling (planning, decided without Dan):** a side name may not hold `: | , ; > # [ ] { } "`, a tab, a line break or the table's separator. Each is structure in one format (a `Side:` line and the YAML `sides:` list in blocks; `#columns`, `#directions` and cells in tables), so such a name would write a deck that reads back with other sides. Cost if wrong: a wanted name is refused with the reason, and the rule can be loosened per format later.
+The editor's checks before saving are Phase 1's: `validateDeck` (keys, directions, the side-name rule, a blank deck name, a key on the tags side) and `readsBack` (council Y3, R6). `sideNameProblem` refuses only a name another side has, so a rename can't merge two sides while editing.
 
-**Ruling (planning, decided without Dan):** `checkForSave` adds two checks to the spec's three: a blank deck name, and unusable side names. It returns `validateDeck`'s own messages for the spec's checks, so the editor and the Library say the same thing. Cost if wrong: one more refusal message.
+**Ruling (planning, decided without Dan):** a side added to the deck joins the reveal list of every direction that revealed all the other sides, after the first revealed side, so no direction's history moves. Cost if wrong: one checkbox to untick.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 - [ ] **Step 1: Write the failing tests.**
@@ -120,21 +120,11 @@ function done(result: EditResult): Deck {
 }
 
 describe('side names', () => {
-  it('refuses empty names, structural characters, the separator and names in use', () => {
+  it("refuses only a name another side has; the rest is validateDeck's rule, at save (council Y3)", () => {
     const deck = vocab();
-    expect(sideNameProblem(deck, '  ')).toBe('A side needs a name.');
-    expect(sideNameProblem(deck, ' Audio')).toBe(`A side name can't start or end with a space: " Audio".`);
-    expect(sideNameProblem(deck, 'Notes: extra')).toBe(
-      `A side name can't contain : | , ; > # [ ] { } " a tab or a line break: Notes: extra`,
-    );
-    expect(sideNameProblem(deck, 'A>B')).not.toBeNull();
-    expect(sideNameProblem(deck, 'Two\nlines')).not.toBeNull();
     expect(sideNameProblem(deck, 'Pinyin')).toBe('There is already a side named Pinyin.');
     expect(sideNameProblem(deck, 'Pinyin', 'Pinyin')).toBeNull();
     expect(sideNameProblem(deck, 'Audio clip')).toBeNull();
-    expect(sideNameProblem({ ...deck, table: { separator: ' ', html: false, headerLines: true } }, 'Audio clip')).toBe(
-      `A side name can't contain this deck's separator (" "): Audio clip`,
-    );
   });
 });
 
@@ -158,7 +148,7 @@ describe('editing sides (S56: settings follow a renamed side)', () => {
   it('renames a side in the key, the directions and every card', () => {
     const deck = done(renameSide(vocab(), 'Hanzi', 'Characters'));
     expect(deck.settings.sides).toEqual(['English', 'Characters', 'Pinyin', 'Tags']);
-    expect(deck.settings.key).toBe('Characters');
+    expect(deck.settings.key).toEqual(['Characters']);
     expect(deck.settings.directions).toEqual([
       { prompt: 'English', reveal: ['Characters', 'Pinyin'] },
       { prompt: 'Characters', reveal: ['English', 'Pinyin'] },
@@ -196,7 +186,7 @@ describe('editing sides (S56: settings follow a renamed side)', () => {
     ]);
     expect(removeSide(vocab(), 'Hanzi')).toEqual({
       ok: false,
-      reason: 'Hanzi is the key side, which identifies each card. Choose another key side first.',
+      reason: 'Hanzi is part of the key, which identifies each card. Take it out of the key first.',
     });
     expect(removeSide(deck, 'English')).toEqual({ ok: false, reason: 'A deck needs at least two sides to study.' });
   });
@@ -222,11 +212,11 @@ describe('editing sides (S56: settings follow a renamed side)', () => {
 });
 ```
 
-  `src/format/validate.test.ts`:
+  `src/format/validate.test.ts` (S39: what the editor's Save refuses, in `validateDeck`'s words):
 
 ```ts
 import { describe, expect, it } from 'vitest';
-import { checkForSave, parseDeck, setValue, type Deck } from '.';
+import { readDeck, setValue, validateDeck, type Deck } from '.';
 
 const VOCAB = [
   '#separator:Pipe',
@@ -239,22 +229,25 @@ const VOCAB = [
 ].join('\n');
 
 function vocab(): Deck {
-  const result = parseDeck(VOCAB, 'hsk1.txt');
+  const result = readDeck(VOCAB, 'hsk1.txt');
   if (!result.ok) throw new Error(result.errors.map((e) => e.message).join('; '));
   return result.deck;
 }
 
+/** What the editor's Save shows: validateDeck's messages for the deck as edited. */
+const checks = (deck: Deck) => validateDeck(deck).map((issue) => issue.message);
+
 describe('the checks before saving (S39)', () => {
   it('passes a deck with nothing wrong', () => {
-    expect(checkForSave(vocab())).toEqual([]);
+    expect(checks(vocab())).toEqual([]);
   });
 
   it('refuses an empty key, naming the card', () => {
-    expect(checkForSave(setValue(vocab(), 1, 'Hanzi', ''))).toEqual(['Card 2 has an empty key (Hanzi).']);
+    expect(checks(setValue(vocab(), 1, 'Hanzi', ''))).toEqual(['Card 2 has an empty key (Hanzi).']);
   });
 
   it('refuses a duplicate key, naming both cards', () => {
-    expect(checkForSave(setValue(vocab(), 1, 'Hanzi', '你好'))).toEqual([
+    expect(checks(setValue(vocab(), 1, 'Hanzi', '你好'))).toEqual([
       'Card 2 repeats the key "你好" of card 1.',
     ]);
   });
@@ -265,28 +258,28 @@ describe('the checks before saving (S39)', () => {
       ...deck,
       settings: { ...deck.settings, directions: [{ prompt: 'English', reveal: ['Hanzi', 'Audio'] }] },
     };
-    expect(checkForSave(broken)).toEqual(['The direction English>Hanzi,Audio names Audio, which is not a side.']);
+    expect(checks(broken)).toEqual(['The direction English>Hanzi,Audio names Audio, which is not a side.']);
   });
 
   it('refuses a deck without a name', () => {
     const deck = vocab();
-    expect(checkForSave({ ...deck, settings: { ...deck.settings, deck: ' ' } })).toEqual(['The deck needs a name.']);
+    expect(checks({ ...deck, settings: { ...deck.settings, deck: '' } })).toEqual(['The deck has no name.']);
   });
 
-  it('refuses a side name the formats cannot hold', () => {
+  it('refuses a side name the formats cannot hold (council Y3: one rule, in validateDeck)', () => {
     const deck = vocab();
     const broken: Deck = {
       ...deck,
       settings: { ...deck.settings, sides: ['English', 'Hanzi', 'Pinyin', 'Notes: extra'] },
     };
-    expect(checkForSave(broken)).toContain(
-      `A side name can't contain : | , ; > # [ ] { } " a tab or a line break: Notes: extra`,
+    expect(checks(broken)).toContain(
+      'The side name "Notes: extra" can\'t hold : > , ; | or a tab or line break, or start with #, " or \\.',
     );
   });
 });
 ```
 
-  `src/format/roundtrip.test.ts`: add `parseDeck`, `setValue`, `writeDeck` and `type Deck` to the file's imports wherever it already imports from `src/format` (add `import { parseDeck, setValue, writeDeck, type Deck } from '.';` if it has no such import; add `describe`, `expect`, `it` to its `vitest` import), then append:
+  `src/format/roundtrip.test.ts`: add `parseDeck`, `readsBack`, `setValue`, `writeDeck` and `type Deck` to the file's imports from `src/format` (`import { parseDeck, readsBack, setValue, writeDeck, type Deck } from '.';` if it has none; `describe`, `expect`, `it` from `vitest`), then append:
 
 ```ts
 function readS44(text: string, fileName: string): Deck {
@@ -363,37 +356,36 @@ describe('a hand-written deck saved twice (S44)', () => {
     expect(second.split('\n')[changed[0]]).toBe('2. The alcohol attacks the carbonyl C.');
   });
 });
+
+describe("the editor's values read back as typed (council R6)", () => {
+  it('keeps a value line that looks like a side name, or a --- line, inside its side', () => {
+    const text = ['---', 'deck: Named reactions', 'sides: [Name, Conditions, Steps]', 'key: Name', '---', 'Name: Fischer esterification', '', 'Conditions: acid', '', 'Steps: protonate', '---', ''].join('\n');
+    const typed = '1. Protonate.\nConditions: anhydrous\n---\n2. Attack.';
+    const edited = setValue(readS44(text, 'reactions.md'), 0, 'Steps', typed);
+    expect(readsBack(edited)).toEqual([]);
+    expect(readS44(writeDeck(edited), 'reactions.md').cards[0].values.Steps).toBe(typed);
+  });
+});
 ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS="src/format/edit.test.ts src/format/validate.test.ts src/format/roundtrip.test.ts"`. Expected: FAIL. The new tests fail with `TypeError: … is not a function` (`sideNameProblem`, `setValue`, `checkForSave` don't exist yet); Phase 1's own tests in `roundtrip.test.ts` still pass.
+- [ ] **Step 2: Run them; watch them fail.** `make test ARGS="src/format/edit.test.ts src/format/validate.test.ts src/format/roundtrip.test.ts"`. Expected: FAIL. The new tests fail with `TypeError: … is not a function` (`sideNameProblem`, `setValue` don't exist yet); Phase 1's own tests in `roundtrip.test.ts` still pass.
 - [ ] **Step 3: Write the code.**
 
   `src/format/edit.ts`:
 
 ```ts
 // Edits the deck editor makes to a deck's sides and values, each keeping the settings consistent:
-// a renamed side is renamed in the key, the tags setting and every direction. Pure.
-import { studySides, validateDeck } from './deck';
+// a renamed side is renamed in the key, the tags setting and every direction. Which names a side
+// may have is validateDeck's rule, checked when the deck is saved. Pure.
 import type { Card, Deck, DeckSettings, Direction } from './types';
+import { studySides } from './validate';
 
 export type EditResult = { ok: true; deck: Deck } | { ok: false; reason: string };
 
-// Characters that carry structure in one of the two formats: `Side:` lines and YAML lists in
-// blocks; `#columns`, `#directions` (`Prompt>A,B; …`) and the separator in tables.
-const STRUCTURAL = /[:|,;>#[\]{}"\t\r\n]/;
-
 const refused = (reason: string): EditResult => ({ ok: false, reason });
 
-/** Why a side can't be named `name`, or null. `current` is the side being renamed, if any. */
+/** Why a side can't be named `name` here, or null: only a name another side has (council Y3). */
 export function sideNameProblem(deck: Deck, name: string, current?: string): string | null {
-  if (name.trim() === '') return 'A side needs a name.';
-  if (name !== name.trim()) return `A side name can't start or end with a space: "${name}".`;
-  if (STRUCTURAL.test(name)) {
-    return `A side name can't contain : | , ; > # [ ] { } " a tab or a line break: ${name}`;
-  }
-  if (deck.format === 'table' && deck.table && name.includes(deck.table.separator)) {
-    return `A side name can't contain this deck's separator ("${deck.table.separator}"): ${name}`;
-  }
   if (name !== current && deck.settings.sides.includes(name)) return `There is already a side named ${name}.`;
   return null;
 }
@@ -454,7 +446,7 @@ export function renameSide(deck: Deck, from: string, to: string): EditResult {
   const settings: DeckSettings = {
     ...s,
     sides: s.sides.map(swap),
-    key: swap(s.key),
+    key: s.key.map(swap),
     directions: s.directions.map((d) => ({ prompt: swap(d.prompt), reveal: d.reveal.map(swap) })),
   };
   if (s.tags !== undefined) settings.tags = swap(s.tags);
@@ -472,8 +464,8 @@ export function renameSide(deck: Deck, from: string, to: string): EditResult {
 export function removeSide(deck: Deck, name: string): EditResult {
   const s = deck.settings;
   if (!s.sides.includes(name)) return refused(`There is no side named ${name}.`);
-  if (name === s.key) {
-    return refused(`${name} is the key side, which identifies each card. Choose another key side first.`);
+  if (s.key.includes(name)) {
+    return refused(`${name} is part of the key, which identifies each card. Take it out of the key first.`);
   }
   const settings: DeckSettings = { ...s, sides: s.sides.filter((side) => side !== name) };
   if (name === s.tags) delete settings.tags;
@@ -509,7 +501,7 @@ export function setTagsSide(deck: Deck, side: string | null): EditResult {
   if ((s.tags ?? null) === side) return { ok: true, deck };
   if (side !== null) {
     if (!s.sides.includes(side)) return refused(`There is no side named ${side}.`);
-    if (side === s.key) return refused(`${side} is the key side, so it can't hold tags.`);
+    if (s.key.includes(side)) return refused(`${side} is part of the key, so it can't hold tags.`);
     if (s.directions.some((d) => d.prompt === side)) {
       return refused(`A direction starts from ${side}, so it can't hold tags. Change that direction first.`);
     }
@@ -533,28 +525,6 @@ export function setTagsSide(deck: Deck, side: string | null): EditResult {
   );
   return { ok: true, deck: { ...deck, settings, cards } };
 }
-
-/**
- * The reasons a save is refused, or none: a deck name, usable side names, and validateDeck's checks
- * (empty or duplicate keys, directions naming a missing side, two directions with one prompt).
- */
-export function checkForSave(deck: Deck): string[] {
-  const reasons: string[] = [];
-  if (deck.settings.deck.trim() === '') reasons.push('The deck needs a name.');
-  deck.settings.sides.forEach((side, i) => {
-    const others: Deck = {
-      ...deck,
-      settings: { ...deck.settings, sides: deck.settings.sides.filter((_, j) => j !== i) },
-    };
-    const problem = sideNameProblem(others, side);
-    if (problem) reasons.push(problem);
-  });
-  if (deck.settings.tags !== undefined && deck.settings.tags === deck.settings.key) {
-    reasons.push(`${deck.settings.key} is both the key side and the tags side.`);
-  }
-  reasons.push(...validateDeck(deck).map((issue) => issue.message));
-  return [...new Set(reasons)];
-}
 ```
 
   `src/format/index.ts`: add the line
@@ -566,17 +536,13 @@ export * from './edit';
   `docs/architecture.md`: at the end of the `ts` block under the `src/format` heading, add
 
 ```ts
-// Phase 5: the editor's edits (src/format/edit.ts)
+// Phase 5, the editor's edits (src/format/edit.ts). Each keeps the key, the tags setting and the directions in step.
 export type EditResult = { ok: true; deck: Deck } | { ok: false; reason: string };
-export function sideNameProblem(deck: Deck, name: string, current?: string): string | null; // no : | , ; > # [ ] { } " tab, line break or separator
-export function valueOf(settings: DeckSettings, card: Card, side: string): string;            // the tags side reads card.tags
-export function setValue(deck: Deck, index: number, side: string, value: string): Deck;       // the tags side writes card.tags
-export function addSide(deck: Deck, name: string): EditResult;
-export function renameSide(deck: Deck, from: string, to: string): EditResult;                 // key, tags, directions and cards follow
-export function removeSide(deck: Deck, name: string): EditResult;                             // never the key side
+export function setValue(deck: Deck, index: number, side: string, value: string): Deck;  // the tags side writes card.tags
+export function valueOf(settings: DeckSettings, card: Card, side: string): string;        // the tags side reads card.tags
+export function addSide(deck: Deck, name: string): EditResult;  // also renameSide(deck, from, to), removeSide(deck, name), setTagsSide(deck, side | null)
 export function moveSide(deck: Deck, name: string, by: -1 | 1): Deck;
-export function setTagsSide(deck: Deck, side: string | null): EditResult;
-export function checkForSave(deck: Deck): string[];                                           // deck name, side names, then validateDeck's messages
+export function sideNameProblem(deck: Deck, name: string, current?: string): string | null; // another side's name only; the rule is validateDeck's
 ```
 
 - [ ] **Step 4: Run the checks; they pass.** `make check` (the suite, the suite again under `TZ=UTC`, lint, the leak scan, the build and the browser tests). Expected: all green.
@@ -584,14 +550,15 @@ export function checkForSave(deck: Deck): string[];                             
 
 ```bash
 cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
-feat(format): 🤖 add the editor's side edits and save checks
+feat(format): 🤖 add the editor's side edits
 
 The deck editor (Phase 5) edits a Deck: values (the tags side through
-card.tags), and sides added, renamed, removed and moved, each keeping the
-key, the tags setting and the directions consistent. checkForSave gathers
-the reasons a save is refused: a blank deck name, side names the formats
-can't hold, then validateDeck's messages (S39). roundtrip.test.ts gains
-S44: a hand-written deck's second save changes only the edited line.
+card.tags), and sides added, renamed, removed and moved, each keeping
+the key (one side or several), the tags setting and the directions in
+step. Its checks are Phase 1's validateDeck and readsBack (council Y3,
+R6); validate.test.ts pins the messages a refused save shows (S39), and
+roundtrip.test.ts gains S44 (the second save changes only the edited
+line) and R6 (a value line that looks like a side name reads back).
 
 Failing first: <the first failure line from Step 2>
 
@@ -611,16 +578,16 @@ git log -1 --format='%(trailers)'
   Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-5.md Task 1`.
 - [ ] **Step 6: Review, look forward, close.**
   1. **Backward review.** **Tier 2:** Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from the task's base, `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Say at dispatch: "Tier 2: two-axis code-review, fixes for Critical and Important." Give the reviewers this task, the spec's rows for S39, S44 and S56 and the spec. Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Fixes are their own commits, `fix(editor): 🤖 …` with this task's `Plan:` trailer. Grep the docs for any name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
-  2. **Forward review.** Tasks 3 and 5 consume `setValue`, `valueOf`, `checkForSave` and the side edits; check their listings against what was built. Rewrite now, in this plan, every later listing that uses something this task changed, and name each under `Forward:`.
-  3. **Docs.** `docs/architecture.md` already lists the new exports (Step 3). In the spec's scenario table: S39 and S44: status `built`, Phase and task `Phase 5, Task 1` (S39 also names Tasks 5 and 6); S56 stays `planned` until Task 5.
+  2. **Forward review.** Tasks 3 and 5 consume `setValue`, `valueOf` and the side edits; check their listings against what was built. Rewrite now, in this plan, every later listing that uses something this task changed, and name each under `Forward:`.
+  3. **Docs.** `docs/architecture.md` lists the new exports (Step 3). In the spec's scenario table: S44: status `built`, Phase and task `Phase 5, Task 1`; S39 and S56: `Phase 5, Task 1` added, status `planned` until Tasks 5 and 6.
   4. **Close.** In this plan: tick this task's boxes; set **Now** to `Task 2: Renames carried into the review log, open.`; add any `> **Built differently** …` note at the task's head and its `**Ruling:**` lines; put deferred findings on the phase-end list. Then the close commit:
 
 ```bash
 cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
-docs(plan): 🤖 close Task 1: Side edits and the checks before saving
+docs(plan): 🤖 close Task 1: Side edits that keep the settings in step
 
 Drift: <how the build departed from the listing, and why; or "none">
-Rulings: side names refuse : | , ; > # [ ] { } " a tab, a line break and the separator (planning); checkForSave also refuses a blank deck name (planning)
+Rulings: a new side joins directions that revealed every other side, after their first (planning)
 Phase-end: <findings deferred to the phase-end list, each with its severity and file; or "none">
 Forward: <the later listings rewritten, by task, and how; or "none">
 Tier: 2
@@ -653,26 +620,25 @@ Listing run: at Phase 5's start (consumes code from Phases 1–4).
 - Test: `src/progress/rename.test.ts`
 
 **Interfaces:**
-- Consumes (Phase 2, `src/progress`): `LogEvent` from `./types`; `parseLog(text: string): LogEvent[]`, `writeLog(events: LogEvent[]): string` and `mergeLogs(a: LogEvent[], b: LogEvent[]): LogEvent[]` (dedups by the escaped line, sorts by time then line) from `./log`; `replay(events: LogEvent[], now: Date, retention: number): Map<string, ScheduleState>` (state key `${cardKey}␟${promptSide}`, applying `rename` and `rename-side` in time order) from the barrel. Log columns: `rename` is `time, key, rename, newKey`; `rename-side` is `time, (empty), rename-side, from, to`; times are `toISOString()`.
+- Consumes (Phase 2, `src/progress`): `LogEvent` from `./types`; `keysWithHistory(events: LogEvent[]): Set<string>` (the keys with history once every rename is applied) from `./replay`; from the barrel, `writeLog(events: LogEvent[]): string` and `replay(events: LogEvent[], now: Date, retention: number): Map<string, ScheduleState>`, whose state key is `${cardKey}␟${directionId}` with `directionId` = `${prompt}>${reveal[0]}`, and which applies `rename` and `rename-side` in time order and keeps an old→new alias for events logged later (council G9, R9). Log columns: `rename` is `time, key, rename, newKey`; `rename-side` is `time, (empty), rename-side, from, to`; the key column holds `cardKey`, several key sides joined with " · "; times are `toISOString()`.
 - Produces (`src/progress`, through its barrel):
 
 ```ts
 export interface Rename { from: string; to: string }
-export function orderRenames(renames: Rename[]): Rename[] | null;
-export function renameEvents(keys: Rename[], sides: Rename[], now: Date): { ok: true; events: LogEvent[] } | { ok: false; reason: string };
-export function addToLog(logText: string | null, events: LogEvent[]): { events: LogEvent[]; text: string };
+export function namesWithHistory(events: LogEvent[]): { keys: Set<string>; sides: Set<string> };
+export function renameEvents(keys: Rename[], sides: Rename[], now: Date, logged: LogEvent[]): { ok: true; events: LogEvent[] } | { ok: false; reason: string };
 ```
 
-**Ruling (planning, decided without Dan):** two cards swapping keys (or two sides swapping names) in one save is refused with the reason, and a chain is ordered so each history moves once. Replay applies renames one at a time, so a swap would merge the two histories. Cost if wrong: a swap takes three saves (A→C, B→A, C→B).
+**Ruling (planning, decided without Dan):** council R9's refusal ("the editor refuses renaming onto a key that already has history") also covers a key that an earlier rename moved away from, since replay aliases it to its new key; a key another rename in the same save moves away from (a swap or a chain); and side names, in the same three cases. One rule replaces ordering renames, so the order of one save's lines doesn't matter. Cost if wrong: a name once used is never reused by a rename; the user picks another.
 
-**Ruling (planning, decided without Dan):** one save's rename lines are 1 ms apart, starting at the save's time, keys first, so `mergeLogs`' sort keeps their order. Cost if wrong: none found; a review logged in the same millisecond on another device would sort by its line.
+**Ruling (planning, decided without Dan):** one save's rename lines are 1 ms apart, starting at the save's time, keys first. Cost if wrong: none found.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 - [ ] **Step 1: Write the failing test,** `src/progress/rename.test.ts`:
 
 ```ts
 import { describe, expect, it } from 'vitest';
-import { addToLog, orderRenames, renameEvents, replay, writeLog, type LogEvent } from '.';
+import { namesWithHistory, renameEvents, replay, writeLog, type LogEvent } from '.';
 
 const SAVED_AT = new Date('2026-11-10T09:00:00.000Z');
 const NOW = new Date('2026-11-20T09:00:00.000Z');
@@ -695,93 +661,94 @@ function events(result: ReturnType<typeof renameEvents>): LogEvent[] {
 
 describe('a key change in the editor (S41)', () => {
   it('becomes one rename line', () => {
-    const renames = events(renameEvents([{ from: '茶', to: '茶叶' }], [], SAVED_AT));
+    const renames = events(renameEvents([{ from: '茶', to: '茶叶' }], [], SAVED_AT, REVIEWS));
     expect(renames).toEqual([{ time: '2026-11-10T09:00:00.000Z', key: '茶', event: 'rename', newKey: '茶叶' }]);
     expect(writeLog(renames).split('\n')).toContain('2026-11-10T09:00:00.000Z\t茶\trename\t茶叶');
   });
 
   it('keeps the card its history in every direction', () => {
     const before = replay(REVIEWS, NOW, 0.9);
-    const renames = events(renameEvents([{ from: '茶', to: '茶叶' }], [], SAVED_AT));
+    const renames = events(renameEvents([{ from: '茶', to: '茶叶' }], [], SAVED_AT, REVIEWS));
     const after = replay([...REVIEWS, ...renames], NOW, 0.9);
-    expect(after.get(`茶叶${SEP}English`)).toEqual(before.get(`茶${SEP}English`));
-    expect(after.get(`茶叶${SEP}Hanzi`)).toEqual(before.get(`茶${SEP}Hanzi`));
-    expect(after.has(`茶${SEP}English`)).toBe(false);
+    expect(after.get(`茶叶${SEP}English>Hanzi`)).toEqual(before.get(`茶${SEP}English>Hanzi`));
+    expect(after.get(`茶叶${SEP}Hanzi>English`)).toEqual(before.get(`茶${SEP}Hanzi>English`));
+    expect(after.has(`茶${SEP}English>Hanzi`)).toBe(false);
+  });
+
+  it('joins a key of several sides as the log writes it', () => {
+    const renames = events(renameEvents([{ from: '行 · xíng', to: '行 · xíng (walk)' }], [], SAVED_AT, []));
+    expect(renames[0]).toMatchObject({ key: '行 · xíng', newKey: '行 · xíng (walk)' });
   });
 });
 
 describe('a side renamed in the editor (S56)', () => {
   it('becomes one rename-side line', () => {
-    const renames = events(renameEvents([], [{ from: 'English', to: 'Meaning' }], SAVED_AT));
+    const renames = events(renameEvents([], [{ from: 'English', to: 'Meaning' }], SAVED_AT, REVIEWS));
     expect(renames).toEqual([
       { time: '2026-11-10T09:00:00.000Z', key: '', event: 'rename-side', from: 'English', to: 'Meaning' },
     ]);
     expect(writeLog(renames).split('\n')).toContain('2026-11-10T09:00:00.000Z\t\trename-side\tEnglish\tMeaning');
   });
 
-  it('keeps the directions it prompts their history', () => {
+  it('keeps the directions it prompts or first reveals their history', () => {
     const before = replay(REVIEWS, NOW, 0.9);
-    const renames = events(renameEvents([], [{ from: 'English', to: 'Meaning' }], SAVED_AT));
+    const renames = events(renameEvents([], [{ from: 'English', to: 'Meaning' }], SAVED_AT, REVIEWS));
     const after = replay([...REVIEWS, ...renames], NOW, 0.9);
-    expect(after.get(`茶${SEP}Meaning`)).toEqual(before.get(`茶${SEP}English`));
-    expect(after.get(`茶${SEP}Hanzi`)).toEqual(before.get(`茶${SEP}Hanzi`));
+    expect(after.get(`茶${SEP}Meaning>Hanzi`)).toEqual(before.get(`茶${SEP}English>Hanzi`));
+    expect(after.get(`茶${SEP}Hanzi>Meaning`)).toEqual(before.get(`茶${SEP}Hanzi>English`));
   });
 });
 
-describe('several renames in one save', () => {
-  it('orders a chain so each history moves once', () => {
-    expect(orderRenames([{ from: 'A', to: 'B' }, { from: 'B', to: 'C' }])).toEqual([
-      { from: 'B', to: 'C' },
-      { from: 'A', to: 'B' },
-    ]);
-    const log = [review('2026-11-01T10:00:00.000Z', 'A', 'English>Hanzi'), review('2026-11-02T10:00:00.000Z', 'B', 'English>Hanzi', 'again')];
-    const renames = events(renameEvents([{ from: 'A', to: 'B' }, { from: 'B', to: 'C' }], [], SAVED_AT));
-    expect(renames.map((e) => e.time)).toEqual(['2026-11-10T09:00:00.000Z', '2026-11-10T09:00:00.001Z']);
-    const before = replay(log, NOW, 0.9);
-    const after = replay([...log, ...renames], NOW, 0.9);
-    expect(after.get(`B${SEP}English`)).toEqual(before.get(`A${SEP}English`));
-    expect(after.get(`C${SEP}English`)).toEqual(before.get(`B${SEP}English`));
+describe('renames that would mix two histories (council R9)', () => {
+  it('lists the keys and sides a log has history under, old keys of renames included', () => {
+    const log: LogEvent[] = [
+      ...REVIEWS,
+      { time: '2026-11-06T10:00:00.000Z', key: '水', event: 'review', direction: 'English>Hanzi', grade: 'good' },
+      { time: '2026-11-07T10:00:00.000Z', key: '水', event: 'rename', newKey: '水儿' },
+    ];
+    expect(namesWithHistory(log)).toEqual({ keys: new Set(['茶', '水儿', '水']), sides: new Set(['English', 'Hanzi']) });
   });
 
-  it('refuses a swap of two keys, with the reason', () => {
-    expect(renameEvents([{ from: 'A', to: 'B' }, { from: 'B', to: 'A' }], [], SAVED_AT)).toEqual({
+  it('refuses a key that already has review history, with the reason', () => {
+    expect(renameEvents([{ from: '茶叶', to: '茶' }], [], SAVED_AT, REVIEWS)).toEqual({
       ok: false,
-      reason:
-        'These key changes swap keys between cards (A → B, B → A), which would mix their review histories. Save one change, then the other.',
+      reason: '茶叶 → 茶: the key 茶 already has review history, which this card\'s would mix with. Choose another key.',
     });
   });
 
-  it('refuses a swap of two side names, with the reason', () => {
-    const result = renameEvents([], [{ from: 'English', to: 'Pinyin' }, { from: 'Pinyin', to: 'English' }], SAVED_AT);
-    expect(result.ok).toBe(false);
+  it('refuses a key another rename in the same save moves away from (a swap or a chain)', () => {
+    const swap = renameEvents([{ from: 'A', to: 'B' }, { from: 'B', to: 'A' }], [], SAVED_AT, []);
+    expect(swap).toEqual({
+      ok: false,
+      reason: "A → B: B is also changing in this save, which would mix two cards' histories. Save one change, then the other.",
+    });
+    expect(renameEvents([{ from: 'A', to: 'B' }, { from: 'B', to: 'C' }], [], SAVED_AT, []).ok).toBe(false);
+  });
+
+  it('refuses a side name that already has review history', () => {
+    expect(renameEvents([], [{ from: 'Pinyin', to: 'English' }], SAVED_AT, REVIEWS)).toEqual({
+      ok: false,
+      reason: 'Pinyin → English: the side name English already has review history, which this side\'s would mix with. Choose another name.',
+    });
   });
 
   it('ignores a rename back to the original name', () => {
-    expect(events(renameEvents([{ from: 'A', to: 'A' }], [], SAVED_AT))).toEqual([]);
-  });
-});
-
-describe('adding renames to a committed log', () => {
-  it('keeps every line already there and adds the new ones in time order', () => {
-    const existing = writeLog(REVIEWS);
-    const renames = events(renameEvents([{ from: '茶', to: '茶叶' }], [], SAVED_AT));
-    const result = addToLog(existing, renames);
-    expect(result.events).toEqual([...REVIEWS, ...renames]);
-    expect(result.text).toBe(writeLog([...REVIEWS, ...renames]));
-    expect(addToLog(null, renames).text).toBe(writeLog(renames));
+    expect(events(renameEvents([{ from: 'A', to: 'A' }], [], SAVED_AT, []))).toEqual([]);
   });
 });
 ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/progress/rename.test.ts`. Expected: FAIL, `TypeError: … renameEvents is not a function` (and `orderRenames`, `addToLog`).
+- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/progress/rename.test.ts`. Expected: FAIL, `TypeError: … renameEvents is not a function` (and `namesWithHistory`).
 - [ ] **Step 3: Write the code.**
 
   `src/progress/rename.ts`:
 
 ```ts
 // The editor's renames, as review-log events: a key change is a `rename` line and a side rename a
-// `rename-side` line, so replay carries each card's and each direction's history across. Pure.
-import { mergeLogs, parseLog, writeLog } from './log';
+// `rename-side` line, so replay carries each card's and each direction's history across. A rename
+// onto a name the log already has history under is refused (council R9), as is one onto a name
+// another rename in the same save moves away from, so no two histories ever mix. Pure.
+import { keysWithHistory } from './replay';
 import type { LogEvent } from './types';
 
 export interface Rename {
@@ -790,62 +757,68 @@ export interface Rename {
 }
 
 /**
- * Orders renames so each history moves once: a rename into a name that another rename is moving
- * away from runs after that one (A→B waits for B→C). Null when they form a cycle (a swap).
+ * The names a rename may not land on: keys with history (Phase 2's keysWithHistory) and every key a
+ * rename has moved away from, since replay aliases it to its new key; and every side a review was
+ * prompted by or first revealed, or a side rename named.
  */
-export function orderRenames(renames: Rename[]): Rename[] | null {
-  const pending = renames.filter((r) => r.from !== r.to);
-  const ordered: Rename[] = [];
-  while (pending.length > 0) {
-    const next = pending.findIndex((r) => !pending.some((other) => other !== r && other.from === r.to));
-    if (next === -1) return null;
-    ordered.push(...pending.splice(next, 1));
+export function namesWithHistory(events: LogEvent[]): { keys: Set<string>; sides: Set<string> } {
+  const keys = new Set(keysWithHistory(events));
+  const sides = new Set<string>();
+  for (const e of events) {
+    if (e.event === 'review') {
+      const [prompt, shown = ''] = e.direction.split('>');
+      sides.add(prompt);
+      const first = shown.split(',')[0];
+      if (first) sides.add(first);
+    } else if (e.event === 'rename') {
+      keys.add(e.key);
+    } else {
+      sides.add(e.from);
+      sides.add(e.to);
+    }
   }
-  return ordered;
+  return { keys, sides };
 }
 
-const listed = (renames: Rename[]) =>
-  renames
-    .filter((r) => r.from !== r.to)
-    .map((r) => `${r.from} → ${r.to}`)
-    .join(', ');
+function problem(renames: Rename[], logged: Set<string>, what: 'key' | 'side'): string | null {
+  for (const r of renames) {
+    if (renames.some((other) => other !== r && other.from === r.to)) {
+      return `${r.from} → ${r.to}: ${r.to} is also changing in this save, which would mix two ${what === 'key' ? 'cards' : 'sides'}' histories. Save one change, then the other.`;
+    }
+    if (logged.has(r.to)) {
+      return what === 'key'
+        ? `${r.from} → ${r.to}: the key ${r.to} already has review history, which this card's would mix with. Choose another key.`
+        : `${r.from} → ${r.to}: the side name ${r.to} already has review history, which this side's would mix with. Choose another name.`;
+    }
+  }
+  return null;
+}
 
-/** The log lines for one save's renames, a millisecond apart from `now`, keys first. */
+/**
+ * The log lines for one save's renames, a millisecond apart from `now`, keys first; or the reason
+ * the save is refused. `logged` is every event the deck's log already holds, here and on GitHub.
+ */
 export function renameEvents(
   keys: Rename[],
   sides: Rename[],
   now: Date,
+  logged: LogEvent[],
 ): { ok: true; events: LogEvent[] } | { ok: false; reason: string } {
-  const keyOrder = orderRenames(keys);
-  if (keyOrder === null) {
-    return {
-      ok: false,
-      reason: `These key changes swap keys between cards (${listed(keys)}), which would mix their review histories. Save one change, then the other.`,
-    };
-  }
-  const sideOrder = orderRenames(sides);
-  if (sideOrder === null) {
-    return {
-      ok: false,
-      reason: `These side renames swap names (${listed(sides)}), which would mix their directions' histories. Rename one side and save, then the other.`,
-    };
-  }
+  const keyMoves = keys.filter((r) => r.from !== r.to);
+  const sideMoves = sides.filter((r) => r.from !== r.to);
+  const names = namesWithHistory(logged);
+  const reason = problem(keyMoves, names.keys, 'key') ?? problem(sideMoves, names.sides, 'side');
+  if (reason !== null) return { ok: false, reason };
   const at = (i: number) => new Date(now.getTime() + i).toISOString();
   return {
     ok: true,
     events: [
-      ...keyOrder.map((r, i): LogEvent => ({ time: at(i), key: r.from, event: 'rename', newKey: r.to })),
-      ...sideOrder.map(
-        (r, i): LogEvent => ({ time: at(keyOrder.length + i), key: '', event: 'rename-side', from: r.from, to: r.to }),
+      ...keyMoves.map((r, i): LogEvent => ({ time: at(i), key: r.from, event: 'rename', newKey: r.to })),
+      ...sideMoves.map(
+        (r, i): LogEvent => ({ time: at(keyMoves.length + i), key: '', event: 'rename-side', from: r.from, to: r.to }),
       ),
     ],
   };
-}
-
-/** A log with `events` merged in by union, as text and as events (`logText` null: no log yet). */
-export function addToLog(logText: string | null, events: LogEvent[]): { events: LogEvent[]; text: string } {
-  const merged = mergeLogs(logText === null ? [] : parseLog(logText), events);
-  return { events: merged, text: writeLog(merged) };
 }
 ```
 
@@ -858,12 +831,11 @@ export * from './rename';
   `docs/architecture.md`: at the end of the `ts` block under the `src/progress` heading, add
 
 ```ts
-// Phase 5: the editor's renames (src/progress/rename.ts)
+// Phase 5, the editor's renames (src/progress/rename.ts)
 export interface Rename { from: string; to: string }
-export function orderRenames(renames: Rename[]): Rename[] | null;              // A→B after B→C; null for a swap
-export function renameEvents(keys: Rename[], sides: Rename[], now: Date):
-  { ok: true; events: LogEvent[] } | { ok: false; reason: string };            // 'rename' then 'rename-side', 1 ms apart from now
-export function addToLog(logText: string | null, events: LogEvent[]): { events: LogEvent[]; text: string }; // parse, mergeLogs, writeLog
+export function renameEvents(keys: Rename[], sides: Rename[], now: Date, logged: LogEvent[]):
+  { ok: true; events: LogEvent[] } | { ok: false; reason: string };  // refused onto a name with history (council R9)
+export function namesWithHistory(events: LogEvent[]): { keys: Set<string>; sides: Set<string> };
 ```
 
 - [ ] **Step 4: Run the checks; they pass.** `make check` (the suite, the suite again under `TZ=UTC`, lint, the leak scan, the build and the browser tests). Expected: all green.
@@ -875,9 +847,10 @@ feat(progress): 🤖 write the editor's renames as log lines
 
 A key changed in the editor becomes a rename line and a renamed side a
 rename-side line, so replay carries each card's and each direction's
-history across (S41, S56). Chains are ordered so each history moves once;
-a swap is refused with the reason, since replaying it would mix two
-histories. addToLog merges the lines into the committed log by union.
+history across (S41, S56). A rename onto a name the log already has
+history under, or onto one another rename in the same save moves away
+from, is refused with the reason, since replay would mix two histories
+(council R9).
 
 Failing first: <the first failure line from Step 2>
 
@@ -895,8 +868,8 @@ git log -1 --format='%(trailers)'
   Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-5.md Task 2`.
 - [ ] **Step 6: Review, look forward, close.**
   1. **Backward review.** **Tier 2:** Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from the task's base, `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Say at dispatch: "Tier 2: two-axis code-review, fixes for Critical and Important." Give the reviewers this task, the spec's rows for S41 and S56 and the spec. Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Fixes are their own commits, `fix(editor): 🤖 …` with this task's `Plan:` trailer. Grep the docs for any name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
-  2. **Forward review.** Tasks 3 and 5 consume `Rename`, `renameEvents` and `addToLog`. Rewrite now, in this plan, every later listing that uses something this task changed, and name each under `Forward:`.
-  3. **Docs.** `docs/architecture.md` lists the new exports (Step 3). In the spec's scenario table: S41: Phase and task `Phase 5, Tasks 2 and 5`, status stays `planned` until Task 5 commits the line with the deck.
+  2. **Forward review.** Tasks 3 and 5 consume `Rename` and `renameEvents`. Rewrite now, in this plan, every later listing that uses something this task changed, and name each under `Forward:`.
+  3. **Docs.** `docs/architecture.md` lists the new exports (Step 3). In the spec's scenario table: S41 and S56: `Phase 5, Task 2` added; statuses stay `planned` until Task 5 commits the lines with the deck.
   4. **Close.** In this plan: tick this task's boxes; set **Now** to `Task 3: The editor's draft, open.`; add any `> **Built differently** …` note at the task's head and its `**Ruling:**` lines; put deferred findings on the phase-end list. Then the close commit:
 
 ```bash
@@ -904,7 +877,7 @@ cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
 docs(plan): 🤖 close Task 2: Renames carried into the review log
 
 Drift: <how the build departed from the listing, and why; or "none">
-Rulings: a swap of keys or side names in one save is refused, chains ordered (planning); rename lines 1 ms apart from the save time (planning)
+Rulings: R9 refusal widened to old keys, same-save renames and side names (planning); rename lines 1 ms apart (planning)
 Phase-end: <findings deferred to the phase-end list, each with its severity and file; or "none">
 Forward: <the later listings rewritten, by task, and how; or "none">
 Tier: 2
@@ -932,28 +905,20 @@ Listing run: at Phase 5's start (consumes code from Phases 1–4).
 
 **Files:**
 - Create: `src/ui/editor/draft.ts`
-- Modify: `docs/architecture.md` (a new `src/ui/editor` interface block, after the `src/convert` one)
+- Modify: `docs/architecture.md` (one line for `src/ui/editor/`, council Y7)
 - Test: `src/ui/editor/draft.test.ts`
 
 **Interfaces:**
-- Consumes: Task 1's `addSide`, `moveSide`, `removeSide`, `renameSide`, `setTagsSide`, `setValue`, `sideNameProblem`, `valueOf`, `EditResult`; Phase 1's `cardKey`, `studySides`, `writeDeck`, `parseDeck` and the types `Card`, `Deck`, `DeckFormat`, `DeckSettings`, `Direction`, `TableLayout` (all from `src/format`); `RepoRef` (`src/github`); `LoadedDeck` (`src/store`); Task 2's `Rename` (`src/progress`).
-- Produces (`src/ui/editor/draft.ts`): the block below, which Step 3 also adds to `docs/architecture.md`; the types `EditAction`, `SettingsPatch`, `DraftSummary`, `DeckLocation` (`{ id; url; branch }`, the shape of Phase 1's `deckLocation` result), `NewDeckInput` and `NewDeckPlan` are as the listing gives them.
+- Consumes: Task 1's `addSide`, `moveSide`, `removeSide`, `renameSide`, `setTagsSide`, `setValue`, `valueOf`, `EditResult`; Phase 1's `cardKey` (several key sides joined with " · "), `studySides`, `validateDeck`, `writeDeck`, `parseDeck`, `newTableLayout(fileName): TableLayout` (council Y11: `'\t'` for `.tsv`, `','` for `.csv`, `'|'` otherwise) and the types (all from `src/format`); `RepoRef` (`src/github`); `LoadedDeck`, whose new `media?: Record<string, string>` maps a repo path to the blob sha the deck shows (`src/store`); Task 2's `Rename`.
+- Produces (`src/ui/editor/draft.ts`; UI-internal, so `docs/architecture.md` gets one line, not these):
 
 ```ts
-// draft.ts: the deck being edited. Pure.
 export interface PendingUpload { path: string; link: string; sha: string; bytes: Uint8Array<ArrayBuffer>; type: string }
 export interface Row { id: string; card: Card; original: Card | null; originalKey: string | null }
-export interface DeckTarget { repo: RepoRef; path: string }                    // repo.branch always set
-export interface Draft {
-  target: DeckTarget; deckId: string; url: string;
-  baseSha: string | null;        // the deck's blob sha when opened; null when not on GitHub yet
-  baseWritten: string | null;    // the deck as opened, written out
-  format: DeckFormat; table?: TableLayout; settings: DeckSettings; originalSettings: DeckSettings | null;
-  rows: Row[]; deleted: number; sideOrigin: Record<string, string | null>; uploads: PendingUpload[]; nextId: number;
-}
-export type EditAction = /* set-value, append-value, add-card, delete-card, move-card, add-side, rename-side,
-                            remove-side, move-side, set-tags-side, set-settings, add-upload */;
-export type DraftEdit = { ok: true; draft: Draft } | { ok: false; reason: string };
+export interface Draft { target: DeckTarget; deckId: string; url: string; baseSha: string | null; baseWritten: string | null;
+  media: Record<string, string>; format: DeckFormat; table?: TableLayout; settings: DeckSettings; originalSettings: DeckSettings | null;
+  rows: Row[]; deleted: number; sideOrigin: Record<string, string | null>; uploads: PendingUpload[]; nextId: number }
+export type EditAction = /* set-value, append-value, add-card, delete-card, move-card, add-side, rename-side, remove-side, move-side, set-tags-side, set-settings (key: string[]), add-upload */;
 export function openDraft(loaded: LoadedDeck): Draft;
 export function newDraft(plan: NewDeckPlan, location: DeckLocation): Draft;
 export function planNewDeck(input: NewDeckInput): { ok: true; plan: NewDeckPlan } | { ok: false; reason: string };
@@ -963,20 +928,19 @@ export function deckOf(draft: Draft): Deck;
 export function loadedOf(draft: Draft, fetchedAt: string): LoadedDeck;
 export function linkedUploads(draft: Draft): PendingUpload[];
 export function summarize(draft: Draft): DraftSummary;
-export function editMessage(draft: Draft): string;              // "flashcards: edit hsk1/chapter-3 (1 added, 2 changed)"
+export function editMessage(draft: Draft): string;
 export function hasChanges(draft: Draft, written?: string): boolean;
 export function keyRenames(draft: Draft): Rename[];
 export function sideRenames(draft: Draft): Rename[];
-export function rebase(draft: Draft, theirs: { text: string; sha: string } | null): Draft;
 ```
 
-**Ruling (planning, decided without Dan):** the commit message extends the spec's example by the same pattern: the parts are `N added`, `N changed`, `N deleted`, `reordered`, `settings changed` and `N file(s) uploaded`, each only when it applies, and `layout tidied` when only the writer's tidying changed the file; a new deck is `flashcards: new deck <path without extension> (N cards)`. Cost if wrong: a reworded message, nothing else.
+**Ruling (planning, decided without Dan):** the commit message extends the spec's example by the same pattern: the parts are `N added`, `N changed`, `N deleted`, `reordered`, `settings changed` and `N file(s) uploaded`, each only when it applies, and `layout tidied` when only the writer's tidying changed the file; a new deck is `flashcards: new deck <path without extension> (N cards)`. Cost if wrong: a reworded message.
 
-**Ruling (planning, decided without Dan):** changing the key *side* in the settings counts as a key change for every card (old key → new key), so the histories carry over; the spec's "a key change writes a `rename` line" read at deck scale. Cost if wrong: a deck's rename lines grow by one per card, once.
+**Ruling (planning, decided without Dan):** changing which sides make the key counts as a key change for every card (old key → new key), so histories carry over; a key with an empty side is no key, and gives no rename. Cost if wrong: one rename line per card, once.
 
-**Ruling (planning, decided without Dan):** a link appended to a value (an upload, Task 7) follows a space in a table deck and starts a new line in a block deck, so a table cell needs no quoting. Cost if wrong: none; both render the same.
+**Ruling (planning, decided without Dan):** a link appended to a value (an upload) follows a space in a table deck and starts a new line in a block deck, so a table cell needs no quoting. Cost if wrong: none; both render the same.
 
-**Ruling (planning, decided without Dan):** a new deck starts with one empty card and its first side as the key, and is not on GitHub until its first Save. Cost if wrong: none; the first save refuses the empty key until it is filled.
+**Ruling (planning, decided without Dan):** a new deck starts with one empty card and its first side as the key, and is not on GitHub until its first Save; its sides are checked by `validateDeck` before it starts. Cost if wrong: none; the first save refuses the empty key until it is filled.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 - [ ] **Step 1: Write the failing test,** `src/ui/editor/draft.test.ts`:
@@ -995,7 +959,6 @@ import {
   newDraft,
   openDraft,
   planNewDeck,
-  rebase,
   sideRenames,
   summarize,
   type Draft,
@@ -1111,11 +1074,24 @@ describe('renames for the review log (S41, S56)', () => {
   });
 
   it('lists every key when the key side itself changes', () => {
-    const draft = edited(opened(), { type: 'set-settings', patch: { key: 'English' } });
+    const draft = edited(opened(), { type: 'set-settings', patch: { key: ['English'] } });
     expect(keyRenames(draft)).toEqual([
       { from: '你好', to: 'hello' },
       { from: '茶', to: 'tea' },
       { from: '水', to: 'water' },
+    ]);
+  });
+
+  it('joins a key of several sides, and renames it when any of them changes (council G1)', () => {
+    const draft = edited(
+      opened(),
+      { type: 'set-settings', patch: { key: ['Hanzi', 'Pinyin'] } },
+      { type: 'set-value', row: 'r1', side: 'Pinyin', value: 'chá!' },
+    );
+    expect(keyRenames(draft)).toEqual([
+      { from: '你好', to: '你好 · nǐ hǎo' },
+      { from: '茶', to: '茶 · chá!' },
+      { from: '水', to: '水 · shuǐ' },
     ]);
   });
 
@@ -1131,20 +1107,11 @@ describe('renames for the review log (S41, S56)', () => {
     expect(summarize(draft).settings).toBe(true);
   });
 
-  it('refuses a side rename with the reason', () => {
-    expect(applyEdit(opened(), { type: 'rename-side', from: 'English', to: 'Pin:yin' })).toEqual({
+  it('refuses a side rename onto another side, with the reason', () => {
+    expect(applyEdit(opened(), { type: 'rename-side', from: 'English', to: 'Pinyin' })).toEqual({
       ok: false,
-      reason: `A side name can't contain : | , ; > # [ ] { } " a tab or a line break: Pin:yin`,
+      reason: 'There is already a side named Pinyin.',
     });
-  });
-});
-
-describe('a conflict kept as mine', () => {
-  it('takes their version as the base, keeping the edits', () => {
-    const draft = edited(opened(), { type: 'set-value', row: 'r0', side: 'English', value: 'hi' });
-    const kept = rebase(draft, { text: 'their text', sha: 'b'.repeat(40) });
-    expect(kept.baseSha).toBe('b'.repeat(40));
-    expect(kept.rows).toBe(draft.rows);
   });
 });
 
@@ -1196,6 +1163,10 @@ describe('starting a new deck (S43)', () => {
       ok: false,
       reason: 'There is already a side named English.',
     });
+    expect(planNewDeck({ ...input, sides: 'English, Notes: extra' })).toEqual({
+      ok: false,
+      reason: 'The side name "Notes: extra" can\'t hold : > , ; | or a tab or line break, or start with #, " or \\.',
+    });
   });
 
   it('starts a draft with one empty card, not on GitHub yet', () => {
@@ -1212,7 +1183,7 @@ describe('starting a new deck (S43)', () => {
     expect(draft.settings).toEqual({
       deck: 'chapter-4',
       sides: ['English', 'Hanzi', 'Pinyin'],
-      key: 'English',
+      key: ['English'],
       directions: [{ prompt: 'English', reveal: ['Hanzi', 'Pinyin'] }],
     });
     expect(hasChanges(draft)).toBe(true);
@@ -1236,12 +1207,13 @@ import {
   addSide,
   cardKey,
   moveSide,
+  newTableLayout,
   removeSide,
   renameSide,
   setTagsSide,
   setValue,
-  sideNameProblem,
   studySides,
+  validateDeck,
   valueOf,
   writeDeck,
   type Card,
@@ -1283,6 +1255,7 @@ export interface Draft {
   url: string; // LoadedDeck.url: relative media resolve against it
   baseSha: string | null; // the deck file's blob sha when opened; null when it isn't on GitHub yet
   baseWritten: string | null; // the deck as opened, written out; a save that matches it has nothing to do
+  media: Record<string, string>; // LoadedDeck.media: repo path → blob sha of the media the deck shows
   format: DeckFormat;
   table?: TableLayout;
   settings: DeckSettings;
@@ -1296,7 +1269,7 @@ export interface Draft {
 
 export interface SettingsPatch {
   deck?: string;
-  key?: string;
+  key?: string[];
   tts?: string;
   directions?: Direction[];
 }
@@ -1364,6 +1337,7 @@ export function loadedOf(draft: Draft, fetchedAt: string): LoadedDeck {
     sha: draft.baseSha,
     deck: deckOf(draft),
     fetchedAt,
+    media: draft.media,
   };
 }
 
@@ -1376,11 +1350,12 @@ export function openDraft(loaded: LoadedDeck): Draft {
     url: loaded.url,
     baseSha: loaded.sha,
     baseWritten: writeDeck(deck),
+    media: loaded.media ?? {},
     format: deck.format,
     ...(deck.table ? { table: deck.table } : {}),
     settings: deck.settings,
     originalSettings: deck.settings,
-    rows: deck.cards.map((card, i) => ({ id: `r${i}`, card, original: card, originalKey: cardKey(deck, card) || null })),
+    rows: deck.cards.map((card, i) => ({ id: `r${i}`, card, original: card, originalKey: keyOf(deck, card) })),
     deleted: 0,
     sideOrigin: Object.fromEntries(deck.settings.sides.map((side) => [side, side])),
     uploads: [],
@@ -1396,8 +1371,9 @@ export function newDraft(plan: NewDeckPlan, location: DeckLocation): Draft {
     url: location.url,
     baseSha: null,
     baseWritten: null,
+    media: {},
     format: plan.format,
-    settings: { deck: plan.deck, sides: plan.sides, key: first, directions: [{ prompt: first, reveal: rest }] },
+    settings: { deck: plan.deck, sides: plan.sides, key: [first], directions: [{ prompt: first, reveal: rest }] },
     originalSettings: null,
     rows: [{ id: 'r0', card: { values: Object.fromEntries(plan.sides.map((side) => [side, ''])), tags: [] }, original: null, originalKey: null }],
     deleted: 0,
@@ -1405,15 +1381,8 @@ export function newDraft(plan: NewDeckPlan, location: DeckLocation): Draft {
     uploads: [],
     nextId: 1,
   };
-  if (plan.format === 'table') draft.table = { separator: separatorFor(plan.path), html: false, headerLines: true };
+  if (plan.format === 'table') draft.table = newTableLayout(plan.path);
   return draft;
-}
-
-function separatorFor(path: string): string {
-  const lower = path.toLowerCase();
-  if (lower.endsWith('.tsv')) return '\t';
-  if (lower.endsWith('.csv')) return ',';
-  return '|';
 }
 
 const REPO = /^([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9._-]{1,100})$/;
@@ -1440,18 +1409,18 @@ export function planNewDeck(input: NewDeckInput): { ok: true; plan: NewDeckPlan 
   const path = folder === '' ? fileName : `${folder}/${fileName}`;
   const sides = input.sides.split(',').map((side) => side.trim()).filter((side) => side !== '');
   if (sides.length < 2) return refused('A deck needs at least two sides, separated by commas.');
-  const accepted: string[] = [];
-  for (const side of sides) {
-    const probe: Deck = {
-      format: input.format,
-      settings: { deck: '', sides: accepted, key: '', directions: [] },
-      cards: [],
-      ...(input.format === 'table' ? { table: { separator: separatorFor(path), html: false, headerLines: true } } : {}),
-    };
-    const problem = sideNameProblem(probe, side);
-    if (problem) return refused(problem);
-    accepted.push(side);
-  }
+  const duplicate = sides.find((side, i) => sides.indexOf(side) !== i);
+  if (duplicate !== undefined) return refused(`There is already a side named ${duplicate}.`);
+  const [first, ...rest] = sides;
+  const deck = fileName.replace(/\.[^.]+$/, '');
+  const probe: Deck = {
+    format: input.format,
+    settings: { deck, sides, key: [first], directions: [{ prompt: first, reveal: rest }] },
+    cards: [],
+    ...(input.format === 'table' ? { table: newTableLayout(path) } : {}),
+  };
+  const issues = validateDeck(probe);
+  if (issues.length > 0) return refused(issues[0].message);
   const branch = input.branch.trim();
   return {
     ok: true,
@@ -1460,7 +1429,7 @@ export function planNewDeck(input: NewDeckInput): { ok: true; plan: NewDeckPlan 
       path,
       format: input.format,
       sides,
-      deck: fileName.replace(/\.[^.]+$/, ''),
+      deck,
     },
   };
 }
@@ -1633,11 +1602,17 @@ export function hasChanges(draft: Draft, written: string = writeDeck(deckOf(draf
   return draft.baseSha === null || written !== draft.baseWritten || linkedUploads(draft).length > 0;
 }
 
-/** Each card whose key changed since the deck was opened: old key → new key. */
+/** A card's key as the log writes it (cardKey), or null while any key side is empty. */
+function keyOf(deck: Deck, card: Card): string | null {
+  return deck.settings.key.some((side) => (card.values[side] ?? '').trim() === '') ? null : cardKey(deck, card);
+}
+
+/** Each card whose key changed since the deck was opened, the key sides changing included: old → new. */
 export function keyRenames(draft: Draft): Rename[] {
+  const deck = deckOf(draft);
   return draft.rows.flatMap((row) => {
-    const key = row.card.values[draft.settings.key] ?? '';
-    return row.originalKey && key && row.originalKey !== key ? [{ from: row.originalKey, to: key }] : [];
+    const key = keyOf(deck, row.card);
+    return row.originalKey !== null && key !== null && row.originalKey !== key ? [{ from: row.originalKey, to: key }] : [];
   });
 }
 
@@ -1647,49 +1622,13 @@ export function sideRenames(draft: Draft): Rename[] {
     origin !== null && origin !== side ? [{ from: origin, to: side }] : [],
   );
 }
-
-/** Keeps these edits on top of `theirs`, so the next save replaces it; null when the file is gone. */
-export function rebase(draft: Draft, theirs: { text: string; sha: string } | null): Draft {
-  return { ...draft, baseSha: theirs?.sha ?? null, baseWritten: theirs?.text ?? null };
-}
 ```
 
-  `docs/architecture.md`: after the `src/convert` interface block, add
+  `docs/architecture.md`: with the other UI modules' one-line entries (council Y7; under a `### src/ui` heading, which this adds if Phase 1's doc has none), add
 
-````markdown
-### `src/ui/editor` (Phase 5)
-
-```ts
-// draft.ts: the deck being edited. Pure.
-export interface PendingUpload { path: string; link: string; sha: string; bytes: Uint8Array<ArrayBuffer>; type: string }
-export interface Row { id: string; card: Card; original: Card | null; originalKey: string | null }
-export interface DeckTarget { repo: RepoRef; path: string }                    // repo.branch always set
-export interface Draft {
-  target: DeckTarget; deckId: string; url: string;
-  baseSha: string | null;        // the deck's blob sha when opened; null when not on GitHub yet
-  baseWritten: string | null;    // the deck as opened, written out
-  format: DeckFormat; table?: TableLayout; settings: DeckSettings; originalSettings: DeckSettings | null;
-  rows: Row[]; deleted: number; sideOrigin: Record<string, string | null>; uploads: PendingUpload[]; nextId: number;
-}
-export type EditAction = /* set-value, append-value, add-card, delete-card, move-card, add-side, rename-side,
-                            remove-side, move-side, set-tags-side, set-settings, add-upload */;
-export type DraftEdit = { ok: true; draft: Draft } | { ok: false; reason: string };
-export function openDraft(loaded: LoadedDeck): Draft;
-export function newDraft(plan: NewDeckPlan, location: DeckLocation): Draft;
-export function planNewDeck(input: NewDeckInput): { ok: true; plan: NewDeckPlan } | { ok: false; reason: string };
-export function applyEdit(draft: Draft, action: EditAction): DraftEdit;
-export function applyEdits(draft: Draft, actions: EditAction[]): DraftEdit;
-export function deckOf(draft: Draft): Deck;
-export function loadedOf(draft: Draft, fetchedAt: string): LoadedDeck;
-export function linkedUploads(draft: Draft): PendingUpload[];
-export function summarize(draft: Draft): DraftSummary;
-export function editMessage(draft: Draft): string;              // "flashcards: edit hsk1/chapter-3 (1 added, 2 changed)"
-export function hasChanges(draft: Draft, written?: string): boolean;
-export function keyRenames(draft: Draft): Rename[];
-export function sideRenames(draft: Draft): Rename[];
-export function rebase(draft: Draft, theirs: { text: string; sha: string } | null): Draft;
+```markdown
+- `src/ui/editor/` (Phase 5): the Editor page at `#/editor`, loaded lazily; its pure draft (`draft.ts`) and upload (`media.ts`) helpers, and `open.ts` and `save.ts`, which reach GitHub only through `src/github` and the review log only through `commitWithLogs`.
 ```
-````
 
 - [ ] **Step 4: Run the checks; they pass.** `make check` (the suite, the suite again under `TZ=UTC`, lint, the leak scan, the build and the browser tests). Expected: all green.
 - [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
@@ -1699,12 +1638,13 @@ cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
 feat(editor): 🤖 add the editor's draft of a deck
 
 The draft holds a deck's cards as rows whose ids survive any edit, each
-row's card and key as opened, and each side's original name. From those
-it counts the changes for the commit message, lists the key changes
-(S41) and side renames (S56) for the review log, and says whether a save
-has anything to do. Both views send the same edits to it (S38).
-planNewDeck checks the new-deck form: repo, folder, file name, format
-and sides (S43).
+row's card and key as opened (a key of several sides joined, council
+G1), each side's original name and the deck's media map. From those it
+counts the changes for the commit message, lists the key changes (S41)
+and side renames (S56) for the review log, and says whether a save has
+anything to do. Both views send the same edits to it (S38).
+planNewDeck checks the new-deck form, the sides through validateDeck,
+and the table layout comes from newTableLayout (S43, council Y11).
 
 Failing first: <the first failure line from Step 2>
 
@@ -1721,8 +1661,8 @@ git log -1 --format='%(trailers)'
   Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-5.md Task 3`.
 - [ ] **Step 6: Review, look forward, close.**
   1. **Backward review.** **Tier 2:** Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from the task's base, `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Say at dispatch: "Tier 2: two-axis code-review, fixes for Critical and Important." Give the reviewers this task, the spec's rows for S38, S41, S43 and S56 and the spec. Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Fixes are their own commits, `fix(editor): 🤖 …` with this task's `Plan:` trailer. Grep the docs for any name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
-  2. **Forward review.** Tasks 5 to 8 consume the draft; check every `EditAction` they send and every draft function they call. Rewrite now, in this plan, every later listing that uses something this task changed, and name each under `Forward:`.
-  3. **Docs.** `docs/architecture.md` gains the `src/ui/editor` block (Step 3). In the spec's scenario table: S38, S41, S43 and S56: add `Phase 5, Task 3` to Phase and task; statuses stay `planned` until the tasks that prove them end to end (5, 6, 8).
+  2. **Forward review.** Tasks 5 to 10 consume the draft; check every `EditAction` they send and every draft function they call. Rewrite now, in this plan, every later listing that uses something this task changed, and name each under `Forward:`.
+  3. **Docs.** `docs/architecture.md` gains the one line for `src/ui/editor/` (Step 3). In the spec's scenario table: S38, S41, S43 and S56: `Phase 5, Task 3` added; statuses stay `planned` until the tasks that prove them end to end.
   4. **Close.** In this plan: tick this task's boxes; set **Now** to `Task 4: Uploads named and placed beside the deck, open.`; add any `> **Built differently** …` note at the task's head and its `**Ruling:**` lines; put deferred findings on the phase-end list. Then the close commit:
 
 ```bash
@@ -1730,7 +1670,7 @@ cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
 docs(plan): 🤖 close Task 3: The editor's draft
 
 Drift: <how the build departed from the listing, and why; or "none">
-Rulings: commit message parts beyond the spec example, and the new-deck message (planning); a key-side change renames every card (planning); an appended link after a space in tables, a new line in blocks (planning); a new deck starts with one empty card (planning)
+Rulings: commit message parts and the new-deck message (planning); a change of key sides renames every card (planning); an appended link after a space in tables, a new line in blocks (planning); a new deck starts with one empty card (planning)
 Phase-end: <findings deferred to the phase-end list, each with its severity and file; or "none">
 Forward: <the later listings rewritten, by task, and how; or "none">
 Tier: 2
@@ -1757,68 +1697,62 @@ git log -1 --format='%(trailers)'
 Listing run: at Phase 5's start (consumes code from Phases 1–4).
 
 **Files:**
-- Create: `src/ui/editor/blobsha.ts`, `src/ui/editor/media.ts`
-- Modify: `docs/architecture.md` (the `src/ui/editor` block)
-- Test: `src/ui/editor/blobsha.test.ts`, `src/ui/editor/media.test.ts`
+- Create: `src/ui/editor/media.ts`
+- Test: `src/ui/editor/media.test.ts`
 
 **Interfaces:**
-- Consumes: Task 3's `PendingUpload`.
-- Produces:
+- Consumes: Phase 1's `sniffMediaType(bytes: Uint8Array): string | null` and `MEDIA_TYPES` (a readonly array of the MIME types for PNG, JPEG, GIF, WebP, SVG, MP3, M4A, Ogg and WAV), from `src/store` (council S5's one list; a file's type comes from its bytes, never its name, so the extension each type is saved with is this task's own map); Task 3's `PendingUpload`; Web Crypto's `crypto.subtle.digest('SHA-1', …)` (council Y8; Node 24 has it, jsdom 31 doesn't, so the test runs under `// @vitest-environment node`).
+- Produces (`src/ui/editor/media.ts`, UI-internal):
 
 ```ts
-// src/ui/editor/blobsha.ts
-export function gitBlobSha(content: string | Uint8Array): string;
-// src/ui/editor/media.ts
-export const MAX_UPLOAD_BYTES: number;
-export const UPLOAD_ACCEPT: string;
-export function prepareUpload(file: { name: string; bytes: Uint8Array<ArrayBuffer> }, deckPath: string): { ok: true; upload: PendingUpload; value: string } | { ok: false; reason: string };
+export const MAX_UPLOAD_BYTES: number;   // 10 MB
+export const UPLOAD_ACCEPT: string;      // MEDIA_TYPES joined, for the file input's accept
+export function gitBlobSha(bytes: Uint8Array): Promise<string>;   // as `git hash-object`
+export function prepareUpload(file: { name: string; bytes: Uint8Array<ArrayBuffer> }, deckPath: string):
+  Promise<{ ok: true; upload: PendingUpload; value: string } | { ok: false; reason: string }>;
 ```
 
-**Ruling (planning, decided without Dan):** an upload goes in a `media/` folder beside the deck, as `.apkg` import's media does (Phase 4), named `<the file's name, as ASCII>-<the first 8 hex of its git blob sha>.<ext>`; an image is linked as `![name](media/…)`, audio as `[sound:media/…]`. The spec says "committed into the deck's folder"; `media/` is inside it and keeps the deck files apart from the media. A content-derived name means the same file always gets the same name, so a second upload of it is not a second file, and two different files can't share one. Cost if wrong: a moved folder; links are relative, so moving it is one edit per link.
+**Ruling (planning, decided without Dan):** an upload goes in a `media/` folder beside the deck, as `.apkg` import's media does (Phase 4), named `<the file's name, as ASCII>-<the first 8 hex of its git blob sha>.<the extension of its sniffed type>`; an image is linked as `![name](media/…)`, a sound as `[sound:media/…]`. The spec says "committed into the deck's folder"; `media/` is inside it. A content-derived name means the same file always gets the same name, and two different files can't share one. Cost if wrong: a moved folder; links are relative.
 
-**Ruling (planning, decided without Dan):** uploads are PNG, JPEG, GIF, WebP, MP3, M4A, Ogg and WAV, at most 10 MB; SVG is left out, because an SVG opened from an object URL is a document in the app's origin. Cost if wrong: a wanted type or size is refused with the reason.
-
-**Ruling (planning, decided without Dan):** `gitBlobSha` is a small SHA-1 in plain TypeScript, not Web Crypto, because the tests' jsdom has no `crypto.subtle` (jsdom 31 implements only `getRandomValues` and `randomUUID`) and the hash must match git's. Cost if wrong: none; it is checked against `git hash-object` values.
+**Ruling (planning, decided without Dan):** uploads are at most 10 MB. Cost if wrong: a large file is refused with the reason.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
-- [ ] **Step 1: Write the failing tests.**
-
-  `src/ui/editor/blobsha.test.ts` (its values are `git hash-object` output):
+- [ ] **Step 1: Write the failing test,** `src/ui/editor/media.test.ts` (its blob ids are `git hash-object` output):
 
 ```ts
+// @vitest-environment node
+// (jsdom has no crypto.subtle; Node 24 does.)
 import { describe, expect, it } from 'vitest';
-import { gitBlobSha } from './blobsha';
-
-describe('gitBlobSha', () => {
-  it('matches git hash-object', () => {
-    expect(gitBlobSha('hello\n')).toBe('ce013625030ba8dba906f756967f9e9ca394464a');
-    expect(gitBlobSha('')).toBe('e69de29bb2d1d6434b8b29ae775ad8c2e48c5391');
-    expect(gitBlobSha('你好\n')).toBe('e6076a05b53658ebd812398523da7f38fc552aa1');
-    expect(gitBlobSha(new TextEncoder().encode('hello\n'))).toBe('ce013625030ba8dba906f756967f9e9ca394464a');
-  });
-});
-```
-
-  `src/ui/editor/media.test.ts`:
-
-```ts
-import { describe, expect, it } from 'vitest';
-import { gitBlobSha } from './blobsha';
-import { MAX_UPLOAD_BYTES, prepareUpload } from './media';
+import { MAX_UPLOAD_BYTES, gitBlobSha, prepareUpload } from './media';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 const MP3 = new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0]);
+const SVG = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"></svg>');
+const PDF = new TextEncoder().encode('%PDF-1.7\n');
+
+async function prepared(name: string, bytes: Uint8Array<ArrayBuffer>, deckPath = 'hsk1/chapter-3.txt') {
+  const result = await prepareUpload({ name, bytes }, deckPath);
+  if (!result.ok) throw new Error(result.reason);
+  return result;
+}
+
+describe('gitBlobSha', () => {
+  it('matches git hash-object', async () => {
+    expect(await gitBlobSha(new TextEncoder().encode('hello\n'))).toBe('ce013625030ba8dba906f756967f9e9ca394464a');
+    expect(await gitBlobSha(new Uint8Array(0))).toBe('e69de29bb2d1d6434b8b29ae775ad8c2e48c5391');
+    expect(await gitBlobSha(new TextEncoder().encode('你好\n'))).toBe('e6076a05b53658ebd812398523da7f38fc552aa1');
+  });
+});
 
 describe('preparing an upload (S42)', () => {
-  it('names an image after the file and its content, beside the deck, linked by a relative path', () => {
-    const result = prepareUpload({ name: 'Green Tea.PNG', bytes: PNG }, 'hsk1/chapter-3.txt');
-    const short = gitBlobSha(PNG).slice(0, 8);
-    expect(result).toEqual({
+  it('names an image after the file and its content, beside the deck, linked by a relative path', async () => {
+    const short = (await gitBlobSha(PNG)).slice(0, 8);
+    expect(await prepareUpload({ name: 'Green Tea.PNG', bytes: PNG }, 'hsk1/chapter-3.txt')).toEqual({
       ok: true,
       upload: {
         path: `hsk1/media/green-tea-${short}.png`,
         link: `media/green-tea-${short}.png`,
-        sha: gitBlobSha(PNG),
+        sha: await gitBlobSha(PNG),
         bytes: PNG,
         type: 'image/png',
       },
@@ -1826,33 +1760,45 @@ describe('preparing an upload (S42)', () => {
     });
   });
 
-  it('links audio the way Anki writes it', () => {
-    const result = prepareUpload({ name: 'nǐ hǎo.mp3', bytes: MP3 }, 'chapter-3.txt');
-    const short = gitBlobSha(MP3).slice(0, 8);
-    expect(result.ok && result.upload.path).toBe(`media/ni-hao-${short}.mp3`);
-    expect(result.ok && result.value).toBe(`[sound:media/ni-hao-${short}.mp3]`);
+  it('links a sound the way Anki writes it, at the repo root too', async () => {
+    const short = (await gitBlobSha(MP3)).slice(0, 8);
+    const result = await prepared('nǐ hǎo.mp3', MP3, 'chapter-3.txt');
+    expect(result.upload.path).toBe(`media/ni-hao-${short}.mp3`);
+    expect(result.value).toBe(`[sound:media/ni-hao-${short}.mp3]`);
   });
 
-  it('gives the same file the same name, and different content a different one', () => {
-    const a = prepareUpload({ name: '茶.png', bytes: PNG }, 'hsk1/a.txt');
-    const b = prepareUpload({ name: '茶.png', bytes: PNG }, 'hsk1/a.txt');
-    const c = prepareUpload({ name: '茶.png', bytes: new Uint8Array([...PNG, 9]) }, 'hsk1/a.txt');
-    expect(a.ok && a.upload.path).toBe(b.ok && b.upload.path);
-    expect(a.ok && a.upload.path).not.toBe(c.ok && c.upload.path);
-    expect(a.ok && a.upload.link).toMatch(/^media\/file-[0-9a-f]{8}\.png$/);
+  it('takes an SVG as an image (council S5: shown from a data: URL, never a blob: document)', async () => {
+    const result = await prepared('diagram.svg', SVG);
+    expect(result.upload.type).toBe('image/svg+xml');
+    expect(result.value).toMatch(/^!\[diagram\]\(media\/diagram-[0-9a-f]{8}\.svg\)$/);
   });
 
-  it('refuses other kinds of file, empty files and files over 10 MB, with the reason', () => {
-    expect(prepareUpload({ name: 'diagram.svg', bytes: PNG }, 'a.txt')).toEqual({
+  it('names the file by its content, whatever its extension says', async () => {
+    const result = await prepared('photo.jpg', PNG);
+    expect(result.upload.type).toBe('image/png');
+    expect(result.upload.link).toMatch(/\.png$/);
+  });
+
+  it('gives the same file the same name, and different content a different one', async () => {
+    const a = await prepared('茶.png', PNG);
+    const b = await prepared('茶.png', PNG);
+    const c = await prepared('茶.png', new Uint8Array([...PNG, 9]));
+    expect(a.upload.path).toBe(b.upload.path);
+    expect(a.upload.path).not.toBe(c.upload.path);
+    expect(a.upload.link).toMatch(/^media\/file-[0-9a-f]{8}\.png$/);
+  });
+
+  it('refuses content off the media list, empty files and files over 10 MB, with the reason', async () => {
+    expect(await prepareUpload({ name: 'notes.pdf', bytes: PDF }, 'a.txt')).toEqual({
       ok: false,
-      reason: "diagram.svg isn't a file the editor uploads: png, jpg, jpeg, gif, webp, mp3, m4a, ogg, oga, wav.",
+      reason: "notes.pdf isn't an image or a sound the app keeps: PNG, JPEG, GIF, WebP, SVG, MP3, M4A, Ogg or WAV.",
     });
-    expect(prepareUpload({ name: 'notes', bytes: PNG }, 'a.txt').ok).toBe(false);
-    expect(prepareUpload({ name: 'blank.png', bytes: new Uint8Array(0) }, 'a.txt')).toEqual({
+    expect((await prepareUpload({ name: 'fake.png', bytes: PDF }, 'a.txt')).ok).toBe(false);
+    expect(await prepareUpload({ name: 'blank.png', bytes: new Uint8Array(0) }, 'a.txt')).toEqual({
       ok: false,
       reason: 'blank.png is empty.',
     });
-    expect(prepareUpload({ name: 'huge.wav', bytes: new Uint8Array(MAX_UPLOAD_BYTES + 1) }, 'a.txt')).toEqual({
+    expect(await prepareUpload({ name: 'huge.wav', bytes: new Uint8Array(MAX_UPLOAD_BYTES + 1) }, 'a.txt')).toEqual({
       ok: false,
       reason: 'huge.wav is 10.0 MB; uploads are limited to 10 MB.',
     });
@@ -1860,81 +1806,44 @@ describe('preparing an upload (S42)', () => {
 });
 ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS="src/ui/editor/blobsha.test.ts src/ui/editor/media.test.ts"`. Expected: FAIL, `Failed to resolve import "./blobsha"` and `"./media"`.
-- [ ] **Step 3: Write the code.**
-
-  `src/ui/editor/blobsha.ts`:
+- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/ui/editor/media.test.ts`. Expected: FAIL, `Failed to resolve import "./media"`.
+- [ ] **Step 3: Write the code,** `src/ui/editor/media.ts`:
 
 ```ts
-// src/github/blobsha.ts: git's blob id, computed on the device so no request is needed.
-
-function sha1(bytes: Uint8Array): string {
-  const length = bytes.length;
-  const padded = new Uint8Array(((length + 9 + 63) >> 6) << 6);
-  padded.set(bytes);
-  padded[length] = 0x80;
-  const view = new DataView(padded.buffer);
-  view.setUint32(padded.length - 8, Math.floor(length / 0x20000000));
-  view.setUint32(padded.length - 4, (length * 8) >>> 0);
-  let h0 = 0x67452301, h1 = 0xefcdab89, h2 = 0x98badcfe, h3 = 0x10325476, h4 = 0xc3d2e1f0;
-  const w = new Uint32Array(80);
-  for (let offset = 0; offset < padded.length; offset += 64) {
-    for (let i = 0; i < 16; i++) w[i] = view.getUint32(offset + i * 4);
-    for (let i = 16; i < 80; i++) {
-      const x = w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16];
-      w[i] = (x << 1) | (x >>> 31);
-    }
-    let a = h0, b = h1, c = h2, d = h3, e = h4;
-    for (let i = 0; i < 80; i++) {
-      const f = i < 20 ? (b & c) | (~b & d) : i < 40 ? b ^ c ^ d : i < 60 ? (b & c) | (b & d) | (c & d) : b ^ c ^ d;
-      const k = i < 20 ? 0x5a827999 : i < 40 ? 0x6ed9eba1 : i < 60 ? 0x8f1bbcdc : 0xca62c1d6;
-      const t = (((a << 5) | (a >>> 27)) + f + e + k + w[i]) >>> 0;
-      e = d; d = c; c = (b << 30) | (b >>> 2); b = a; a = t;
-    }
-    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0; h4 = (h4 + e) >>> 0;
-  }
-  return [h0, h1, h2, h3, h4].map((h) => h.toString(16).padStart(8, '0')).join('');
-}
-
-/** The id git gives a file's content: SHA-1 of "blob <byte length>\0" then the bytes. */
-export function gitBlobSha(content: string | Uint8Array): string {
-  const body = typeof content === 'string' ? new TextEncoder().encode(content) : content;
-  const head = new TextEncoder().encode(`blob ${body.length}\0`);
-  const all = new Uint8Array(head.length + body.length);
-  all.set(head);
-  all.set(body, head.length);
-  return sha1(all);
-}
-```
-
-  `src/ui/editor/media.ts`:
-
-```ts
-// An uploaded image or audio file, made ready to commit beside its deck: a name from the file's
-// own name and content (so the same file always gets the same name), its path in the repo, and
-// the value that links it by a relative path. Pure.
-import { gitBlobSha } from './blobsha';
+// An uploaded image or sound, made ready to commit beside its deck: checked by its content against
+// the app's one media list (council S5), named from the file's own name and its git blob sha (so the
+// same file always gets the same name), placed in the deck's media/ folder, and linked by a relative
+// path. Pure, apart from Web Crypto's digest.
+import { MEDIA_TYPES, sniffMediaType } from '../../store';
 import type { PendingUpload } from './draft';
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
-const TYPES: Record<string, { kind: 'image' | 'audio'; mime: string }> = {
-  png: { kind: 'image', mime: 'image/png' },
-  jpg: { kind: 'image', mime: 'image/jpeg' },
-  jpeg: { kind: 'image', mime: 'image/jpeg' },
-  gif: { kind: 'image', mime: 'image/gif' },
-  webp: { kind: 'image', mime: 'image/webp' },
-  mp3: { kind: 'audio', mime: 'audio/mpeg' },
-  m4a: { kind: 'audio', mime: 'audio/mp4' },
-  ogg: { kind: 'audio', mime: 'audio/ogg' },
-  oga: { kind: 'audio', mime: 'audio/ogg' },
-  wav: { kind: 'audio', mime: 'audio/wav' },
+/** For the file input's accept attribute: the media list's own types. */
+export const UPLOAD_ACCEPT = MEDIA_TYPES.join(',');
+
+// The extension a file of each listed type is saved with. Its type comes from its bytes, never its name.
+const EXTENSIONS: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'image/svg+xml': 'svg',
+  'audio/mpeg': 'mp3',
+  'audio/mp4': 'm4a',
+  'audio/ogg': 'ogg',
+  'audio/wav': 'wav',
 };
 
-/** For the file input's accept attribute. */
-export const UPLOAD_ACCEPT = Object.keys(TYPES)
-  .map((ext) => `.${ext}`)
-  .join(',');
+/** git's id for some content, as `git hash-object` gives it: SHA-1 of "blob <length>\0" and the bytes. */
+export async function gitBlobSha(bytes: Uint8Array): Promise<string> {
+  const head = new TextEncoder().encode(`blob ${bytes.length}\0`);
+  const all = new Uint8Array(head.length + bytes.length);
+  all.set(head);
+  all.set(bytes, head.length);
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-1', all));
+  return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
+}
 
 function slug(name: string): string {
   const ascii = name
@@ -1948,42 +1857,33 @@ function slug(name: string): string {
   return ascii === '' ? 'file' : ascii;
 }
 
-export function prepareUpload(
+export async function prepareUpload(
   file: { name: string; bytes: Uint8Array<ArrayBuffer> },
   deckPath: string,
-): { ok: true; upload: PendingUpload; value: string } | { ok: false; reason: string } {
-  const dot = file.name.lastIndexOf('.');
-  const ext = dot < 0 ? '' : file.name.slice(dot + 1).toLowerCase();
-  const type = TYPES[ext];
-  if (type === undefined) {
-    return { ok: false, reason: `${file.name} isn't a file the editor uploads: ${Object.keys(TYPES).join(', ')}.` };
-  }
+): Promise<{ ok: true; upload: PendingUpload; value: string } | { ok: false; reason: string }> {
   if (file.bytes.length === 0) return { ok: false, reason: `${file.name} is empty.` };
   if (file.bytes.length > MAX_UPLOAD_BYTES) {
     const mb = (file.bytes.length / (1024 * 1024)).toFixed(1);
     return { ok: false, reason: `${file.name} is ${mb} MB; uploads are limited to 10 MB.` };
   }
-  const sha = gitBlobSha(file.bytes);
-  const base = slug(file.name.slice(0, dot));
-  const link = `media/${base}-${sha.slice(0, 8)}.${ext}`;
+  const type = sniffMediaType(file.bytes);
+  if (type === null) {
+    return {
+      ok: false,
+      reason: `${file.name} isn't an image or a sound the app keeps: PNG, JPEG, GIF, WebP, SVG, MP3, M4A, Ogg or WAV.`,
+    };
+  }
+  const sha = await gitBlobSha(file.bytes);
+  const dot = file.name.lastIndexOf('.');
+  const base = slug(dot < 0 ? file.name : file.name.slice(0, dot));
+  const link = `media/${base}-${sha.slice(0, 8)}.${EXTENSIONS[type] ?? 'bin'}`;
   const folder = deckPath.includes('/') ? deckPath.slice(0, deckPath.lastIndexOf('/') + 1) : '';
   return {
     ok: true,
-    upload: { path: `${folder}${link}`, link, sha, bytes: file.bytes, type: type.mime },
-    value: type.kind === 'image' ? `![${base}](${link})` : `[sound:${link}]`,
+    upload: { path: `${folder}${link}`, link, sha, bytes: file.bytes, type },
+    value: type.startsWith('image/') ? `![${base}](${link})` : `[sound:${link}]`,
   };
 }
-```
-
-  `docs/architecture.md`: at the end of the `src/ui/editor` block's `ts` code, add
-
-```ts
-// blobsha.ts, media.ts: uploads. Pure.
-export function gitBlobSha(content: string | Uint8Array): string;          // as `git hash-object`
-export const MAX_UPLOAD_BYTES: number;                                      // 10 MB
-export const UPLOAD_ACCEPT: string;                                         // ".png,.jpg,…" for the file input
-export function prepareUpload(file: { name: string; bytes: Uint8Array<ArrayBuffer> }, deckPath: string):
-  { ok: true; upload: PendingUpload; value: string } | { ok: false; reason: string }; // "<deck folder>/media/<name>-<sha8>.<ext>"
 ```
 
 - [ ] **Step 4: Run the checks; they pass.** `make check` (the suite, the suite again under `TZ=UTC`, lint, the leak scan, the build and the browser tests). Expected: all green.
@@ -1993,22 +1893,20 @@ export function prepareUpload(file: { name: string; bytes: Uint8Array<ArrayBuffe
 cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
 feat(editor): 🤖 name uploads by content and place them beside the deck
 
-An uploaded image or audio file gets a name from its own name and its
-git blob sha, a path in the deck's media/ folder, and the value that
-links it relatively: ![name](media/...) or [sound:media/...] (S42).
-Other types, empty files and files over 10 MB are refused with the
-reason. gitBlobSha is plain TypeScript, matching git hash-object.
+An uploaded image or sound is checked by its content against the app's
+one media list (council S5; SVG included), named from its own name and
+its git blob sha, placed in the deck's media/ folder, and linked
+relatively: ![name](media/...) or [sound:media/...] (S42). Empty files
+and files over 10 MB are refused with the reason. The blob sha uses
+crypto.subtle (council Y8), so the test runs in Node's environment.
 
 Failing first: <the first failure line from Step 2>
 
 Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-5.md Task 4
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 EOF
-git add src/ui/editor/blobsha.ts \
-  src/ui/editor/media.ts \
-  src/ui/editor/blobsha.test.ts \
-  src/ui/editor/media.test.ts \
-  docs/architecture.md
+git add src/ui/editor/media.ts \
+  src/ui/editor/media.test.ts
 git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
@@ -2016,8 +1914,8 @@ git log -1 --format='%(trailers)'
   Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-5.md Task 4`.
 - [ ] **Step 6: Review, look forward, close.**
   1. **Backward review.** **Tier 2:** Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from the task's base, `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Say at dispatch: "Tier 2: two-axis code-review, fixes for Critical and Important." Give the reviewers this task, the spec's rows for S42 and the spec. Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Fixes are their own commits, `fix(editor): 🤖 …` with this task's `Plan:` trailer. Grep the docs for any name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
-  2. **Forward review.** Tasks 5 and 7 consume `prepareUpload` and `UPLOAD_ACCEPT`. Rewrite now, in this plan, every later listing that uses something this task changed, and name each under `Forward:`.
-  3. **Docs.** `docs/architecture.md` lists the new exports (Step 3). In the spec's scenario table: S42: add `Phase 5, Task 4` to Phase and task; status stays `planned` until Task 7.
+  2. **Forward review.** Tasks 5 and 9 consume `prepareUpload` (now async) and `UPLOAD_ACCEPT`. Rewrite now, in this plan, every later listing that uses something this task changed, and name each under `Forward:`.
+  3. **Docs.** None: `media.ts` is UI-internal, under Task 3's one line. In the spec's scenario table: S42: `Phase 5, Task 4` added; status stays `planned` until Task 9.
   4. **Close.** In this plan: tick this task's boxes; set **Now** to `Task 5: Opening and saving: one commit, refused if the deck changed, open.`; add any `> **Built differently** …` note at the task's head and its `**Ruling:**` lines; put deferred findings on the phase-end list. Then the close commit:
 
 ```bash
@@ -2025,7 +1923,7 @@ cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
 docs(plan): 🤖 close Task 4: Uploads named and placed beside the deck
 
 Drift: <how the build departed from the listing, and why; or "none">
-Rulings: uploads in media/ beside the deck, named by content (planning); the upload types and the 10 MB cap, no SVG (planning); a plain-TypeScript SHA-1 (planning)
+Rulings: uploads in media/ beside the deck, named by content (planning); the 10 MB cap (planning)
 Phase-end: <findings deferred to the phase-end list, each with its severity and file; or "none">
 Forward: <the later listings rewritten, by task, and how; or "none">
 Tier: 2
@@ -2055,42 +1953,39 @@ Listing run: at Phase 5's start (consumes code from Phases 1–4).
 
 **Files:**
 - Create: `src/ui/editor/open.ts`, `src/ui/editor/save.ts`
-- Modify: `docs/architecture.md` (the `src/ui/editor` block; a new *Editing and saving a deck* diagram)
+- Modify: `docs/architecture.md` (a new *Editing and saving a deck* diagram)
 - Test: `src/ui/editor/open.test.ts`, `src/ui/editor/save.test.ts` (both new); `src/github/commit.test.ts` (Phase 2's: one `describe` block added)
 
 **Interfaces:**
 - Consumes:
-  - `src/github` (Phases 1 and 2): `canWrite(ref: RepoRef): Promise<boolean>` (false with no token for `ref.owner`); `readText(ref: RepoRef, path: string): Promise<{ text: string; sha: string }>`; `listFiles(ref: RepoRef): Promise<RepoFile[]>` (repo-relative paths under `ref.folder`); `commitFiles(ref: RepoRef, changes: FileChange[], message: string): Promise<{ commitSha: string; shas: Record<string, string> }>`, where `FileChange.expectedSha` undefined means don't check, null means the file must not exist yet, a string is its current blob sha, and any mismatch or a moved branch throws `ConflictError` before anything is written; `NotFoundError`, `RateLimitError` (`resetAt: Date`), `AuthRequiredError`; `signIn(login, token)`, `signOut()`.
-  - `src/ui/library/location.ts` (Phase 1): `deckLocation(ref: RepoRef, path: string): Promise<{ id: string; url: string; branch: string }>`.
-  - `src/format` (Phase 1): `readTable(text, fileName)` and `readBlocks(text, fileName)`, which return the deck before validation (`{ ok: true; deck; warnings; cardLines } | { ok: false; errors }`); `Issue`; `writeDeck`; Task 1's `checkForSave`.
-  - `src/progress` (Phase 2): `logIsMine(deck: LoadedDeck): Promise<boolean>`, `logPath(deckPath: string): string`, `parseLog`, `writeLog`, `replay`, `LogEvent`; Task 2's `renameEvents`, `addToLog`.
-  - `src/store` (Phases 1 and 2): `putDeck`, `getDeck`, `addUnsaved(deckId, e)`, `putLog(deckId, events, sha)`, `getLog(deckId)`, `LoadedDeck`; `resetDb()` from `src/store/db.ts`.
-  - `src/test/fake-github.ts` (Phase 2): `FakeGitHub` (`new FakeGitHub({ repos, login, token })`; `fetch`, `commits`, `calls`, `file`, `sha`, `setFile`, `failNextPatch`), `fakeToken()`. Repos the login owns answer `permissions.push: true`.
+  - `src/github` (Phases 1 and 2): `canWrite(ref: RepoRef): Promise<boolean>` (false with no token for `ref.owner`); `readText(ref: RepoRef, path: string): Promise<{ text: string; sha: string }>`; `listFiles(ref: RepoRef): Promise<RepoFile[]>` (repo-relative paths under `ref.folder`); `commitFiles` (`FileChange.expectedSha`: undefined, don't check; null, must not exist; a string, the current blob sha); `ConflictError` with `readonly path?: string` (the file whose sha didn't match; undefined when the branch moved, which is only a 422 "not a fast forward", council R11); `NotFoundError`; `signIn`, `signOut`.
+  - `src/progress` (Phase 2): `commitWithLogs(plan: CommitPlan, opts?: RetryOptions): Promise<{ commitSha: string | null; shas: Record<string, string>; logs: Map<string, LogEvent[]> }>` with `CommitPlan { repo; logs: { deck: LoadedDeck; add: LogEvent[] }[]; extra?: (attempt: number) => FileChange[]; message }` and `RetryOptions { pause?: (ms: number) => Promise<void>; tries?: number }` (council Y9, R11: it reads, merges and writes each log, refuses a log with lines it can't read with `LogFormatError`, rethrows a conflict on a non-log path at once, and otherwise re-reads and retries three times, pausing 1000 + random·2000 ms; it `putLog`s each log it commits); `logIsMine(deck)`, `refreshLogs(decks)`, `loadReviewLogs(decks)`, `logPath`, `parseLog`, `writeLog`, `replay`, `LogEvent`; Task 2's `renameEvents`.
+  - `src/format` (Phase 1): `readDeck(text, fileName)` (by extension, before validation, with `warnings`), `validateDeck`, `readsBack`, `writeDeck`, `Issue`.
+  - `src/store` (Phases 1 and 2): `putDeck`, `getDeck`, `addUnsaved`, `getLog`, `mediaKey(repo, path, sha, deckId?)`, `putMedia(key, blob)`, `getMedia(key)`, `LoadedDeck` (with `media?`); `resetDb()` from `src/store/db.ts`.
+  - `src/ui/library/messages.ts` (Phases 1 and 2): `errorMessage(error: unknown): string`, a sentence for every error `src/github` and `src/progress` throw (council Y11: one place). `src/ui/library/location.ts` (Phase 1): `deckLocation(ref, path): Promise<{ id; url; branch }>`.
+  - `src/test/fake-github.ts` (Phase 2): `FakeGitHub` (`new FakeGitHub({ repos, login, token })`; `fetch`, `commits`, `calls`, `file`, `sha`, `setFile`, `failNextPatch`), `fakeToken()`; repos the login owns answer `permissions.push: true`.
   - Task 3's draft functions; Task 4's `prepareUpload`.
-- Produces: the `open.ts` and `save.ts` exports in the block Step 3 adds to `docs/architecture.md`:
+- Produces (UI-internal):
 
 ```ts
-// open.ts, save.ts: GitHub through src/github only.
-export type OpenResult = { kind: 'ok'; draft: Draft } | { kind: 'read-only' } | { kind: 'missing' }
+// src/ui/editor/open.ts
+export type OpenResult = { kind: 'ok'; draft: Draft; warnings: string[] } | { kind: 'read-only' } | { kind: 'missing' }
   | { kind: 'unreadable'; errors: Issue[]; editUrl: string } | { kind: 'failed'; reason: string };
-export function openDeck(ref: RepoRef, path: string): Promise<OpenResult>;   // canWrite, then readText fresh, read without validation
-export function readAny(text: string, path: string): { ok: true; deck: Deck } | { ok: false; errors: Issue[] };
+export function openDeck(ref: RepoRef, path: string): Promise<OpenResult>;
 export function reopen(draft: Draft, theirs: { text: string; sha: string }): { ok: true; draft: Draft } | { ok: false; errors: Issue[] };
 export function githubEditUrl(repo: RepoRef, branch: string, path: string): string;
-export function whyFailed(error: unknown): string;
-export type SaveResult = { kind: 'saved'; loaded: LoadedDeck; message: string } | { kind: 'nothing' }
-  | { kind: 'refused'; reasons: string[] } | { kind: 'conflict'; mine: string; theirs: { text: string; sha: string } | null }
-  | { kind: 'failed'; reason: string };
-export function saveDraft(draft: Draft, now?: Date): Promise<SaveResult>;   // one commit: deck @ base sha, new uploads, log + renames
+// src/ui/editor/save.ts
+export type SaveResult = { kind: 'saved'; loaded: LoadedDeck; message: string } | { kind: 'nothing' } | { kind: 'refused'; reasons: string[] }
+  | { kind: 'conflict'; mine: string; theirs: { text: string; sha: string } | null } | { kind: 'failed'; reason: string };
+export interface SaveOptions { now?: Date; pause?: (ms: number) => Promise<void> }
+export function saveDraft(draft: Draft, options?: SaveOptions): Promise<SaveResult>;
 ```
 
-**Ruling (planning, decided without Dan):** the editor opens a deck fresh from GitHub, not from the device's copy, and reads it without validation (`readTable`/`readBlocks`), so a deck the Library skips for a repeated key can be opened and fixed; a file that isn't a deck shows its errors and a link to GitHub's own editor. Cost if wrong: one request more per open.
+**Ruling (planning, decided without Dan):** the editor opens a deck fresh from GitHub, not from the device's copy, and reads it without validation, so a deck flagged for a repeated key can be opened and fixed; a file that isn't a deck shows its errors and a link to GitHub's own editor; the reader's warnings (lines a save leaves out, council R23) come back with the draft. Cost if wrong: one request more per open.
 
-**Ruling (planning, decided without Dan):** uploads wait in the draft and go in the save's one commit (deck, uploads, log), with `expectedSha: null`; an upload already in the repo with the same content is left out, and one no card links to any more is not committed. Cost if wrong: an upload is lost if the tab closes before Save, as unsaved edits are.
+**Ruling (planning, decided without Dan):** uploads wait in the draft and go in the save's one commit, with `expectedSha: null`; an upload already in the repo with the same content is left out, as is one no card links to any more. After the save each committed upload is stored under its sha and added to the deck's media map, so it shows offline at once. Cost if wrong: an upload not yet saved lives only in the draft, which Task 8 keeps on the device.
 
-**Ruling (planning, decided without Dan):** when the commit meets a conflict and the deck itself is unchanged (the log, an upload or the branch moved), the save re-reads and rebuilds the commit, three tries in all, merging the log by union; only a changed or deleted deck returns `conflict`. A new deck whose path is taken is refused with the reason, overwriting nothing. Cost if wrong: a busy repo makes a save fail after three tries, with nothing lost.
-
-**Ruling (planning, decided without Dan):** after a save that committed the log, the editor caches it with `putLog`, so Review on this device sees the rename at once; when the log isn't the user's (this app's own repo), the renames go to the device log with `addUnsaved`. Cost if wrong: none found.
+**Ruling (planning, decided without Dan):** R9's check reads the deck's history from the device after `refreshLogs` (the committed log when it is the user's, plus unsaved reviews), and a deck whose log isn't the user's gets its rename lines in the device log (`addUnsaved`). Cost if wrong: a review logged on another device since the last refresh isn't seen by the check.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 - [ ] **Step 1: Write the failing tests.**
@@ -2121,6 +2016,7 @@ beforeEach(async () => {
           { path: 'hsk1/chapter-3.txt', text: DECK },
           { path: 'hsk1/twice.txt', text: '#separator:Pipe\n#key:Hanzi\n#columns:English|Hanzi\ntea|茶\nchai|茶\n' },
           { path: 'hsk1/notes.md', text: '# Notes\n\nJust some notes.\n' },
+          { path: 'hsk1/from-anki.txt', text: `#notetype:Basic\n${DECK}` },
         ],
       },
       { owner: 'someone-else', repo: 'public-decks', branch: 'main', files: [{ path: 'a.txt', text: DECK }] },
@@ -2148,6 +2044,14 @@ describe('opening a deck for editing', () => {
   it('opens a deck with a repeated key, so it can be fixed', async () => {
     const result = await openDeck({ owner: OWNER, repo: 'decks' }, 'hsk1/twice.txt');
     expect(result.kind).toBe('ok');
+  });
+
+  it("passes on the reader's warnings about lines a save leaves out (council R23)", async () => {
+    const result = await openDeck({ owner: OWNER, repo: 'decks' }, 'hsk1/from-anki.txt');
+    if (result.kind !== 'ok') throw new Error(result.kind);
+    expect(result.warnings.join(' ')).toMatch(/notetype/);
+    const plain = await openDeck({ owner: OWNER, repo: 'decks' }, 'hsk1/chapter-3.txt');
+    expect(plain.kind === 'ok' && plain.warnings).toEqual([]);
   });
 
   it("says so for a repo the token can't write to", async () => {
@@ -2184,10 +2088,12 @@ describe("using GitHub's version after a conflict", () => {
   `src/ui/editor/save.test.ts`:
 
 ```ts
+// @vitest-environment node
+// (uploads hash with crypto.subtle, which jsdom lacks.)
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { signIn, signOut } from '../../github';
 import { parseLog, replay, writeLog, type LogEvent } from '../../progress';
-import { getDeck, getLog } from '../../store';
+import { getDeck, getLog, getMedia, mediaKey } from '../../store';
 import { resetDb } from '../../store/db';
 import { FakeGitHub, fakeToken } from '../../test/fake-github';
 import { applyEdits, newDraft, planNewDeck, type Draft, type EditAction } from './draft';
@@ -2200,6 +2106,7 @@ const REF = { owner: OWNER, repo: 'decks' };
 const DECK_PATH = 'hsk1/chapter-3.txt';
 const LOG_PATH = 'hsk1/chapter-3.reviews.tsv';
 const SAVED_AT = new Date('2026-11-30T10:00:00.000Z');
+const OPTIONS = { now: SAVED_AT, pause: async () => undefined };
 const DECK = [
   '#separator:Pipe',
   '#deck:HSK 1',
@@ -2213,6 +2120,7 @@ const DECK = [
 const REVIEWS: LogEvent[] = [
   { time: '2026-11-01T10:00:00.000Z', key: '茶', event: 'review', direction: 'English>Hanzi,Pinyin', grade: 'again' },
   { time: '2026-11-03T10:00:00.000Z', key: '茶', event: 'review', direction: 'English>Hanzi,Pinyin', grade: 'good' },
+  { time: '2026-11-04T10:00:00.000Z', key: '水', event: 'review', direction: 'English>Hanzi,Pinyin', grade: 'good' },
 ];
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
@@ -2262,7 +2170,7 @@ describe('saving a key change (S41)', () => {
   it('commits the deck and a rename line in its log together, and the card keeps its history', async () => {
     const draft = edited(await opened(), { type: 'set-value', row: 'r1', side: 'Hanzi', value: '茶叶' });
     const before = fake.commits.length;
-    const result = await saveDraft(draft, SAVED_AT);
+    const result = await saveDraft(draft, OPTIONS);
     expect(result.kind).toBe('saved');
     expect(fake.commits).toHaveLength(before + 1);
     expect(fake.commits.at(-1)?.message).toBe('flashcards: edit hsk1/chapter-3 (1 changed)');
@@ -2280,7 +2188,7 @@ describe('saving a key change (S41)', () => {
     const draft = edited(await opened(), { type: 'set-value', row: 'r1', side: 'Hanzi', value: '茶叶' });
     const elsewhere: LogEvent = { time: '2026-11-29T08:00:00.000Z', key: '你好', event: 'review', direction: 'English>Hanzi,Pinyin', grade: 'easy' };
     fake.setFile(OWNER, 'decks', LOG_PATH, writeLog([...REVIEWS, elsewhere]));
-    expect((await saveDraft(draft, SAVED_AT)).kind).toBe('saved');
+    expect((await saveDraft(draft, OPTIONS)).kind).toBe('saved');
     const log = parseLog(file(LOG_PATH) ?? '');
     expect(log).toContainEqual(elsewhere);
     expect(log).toContainEqual({ time: '2026-11-30T10:00:00.000Z', key: '茶', event: 'rename', newKey: '茶叶' });
@@ -2290,7 +2198,7 @@ describe('saving a key change (S41)', () => {
 describe('saving a side rename (S56)', () => {
   it('commits a rename-side line with the deck', async () => {
     const draft = edited(await opened(), { type: 'rename-side', from: 'English', to: 'Meaning' });
-    const result = await saveDraft(draft, SAVED_AT);
+    const result = await saveDraft(draft, OPTIONS);
     expect(result.kind).toBe('saved');
     expect(fake.commits.at(-1)?.message).toBe('flashcards: edit hsk1/chapter-3 (settings changed)');
     expect(parseLog(file(LOG_PATH) ?? '')).toContainEqual({
@@ -2309,7 +2217,7 @@ describe('saving a deck that changed on GitHub (S40)', () => {
     const theirs = DECK.replace('tea|茶|chá', 'green tea|茶|chá');
     fake.setFile(OWNER, 'decks', DECK_PATH, theirs);
     const before = fake.commits.length;
-    const result = await saveDraft(draft, SAVED_AT);
+    const result = await saveDraft(draft, OPTIONS);
     expect(result).toEqual({
       kind: 'conflict',
       mine: expect.stringContaining('hi|你好|nǐ hǎo'),
@@ -2322,41 +2230,45 @@ describe('saving a deck that changed on GitHub (S40)', () => {
   it('reports a deck deleted on GitHub as a conflict with nothing on their side', async () => {
     const draft = edited(await opened(), { type: 'set-value', row: 'r0', side: 'English', value: 'hi' });
     fake.setFile(OWNER, 'decks', DECK_PATH, null);
-    expect(await saveDraft(draft, SAVED_AT)).toEqual({ kind: 'conflict', mine: expect.any(String), theirs: null });
+    expect(await saveDraft(draft, OPTIONS)).toEqual({ kind: 'conflict', mine: expect.any(String), theirs: null });
   });
 });
 
 describe('saving an upload (S42)', () => {
   it('commits the file beside the deck in the same commit, linked by a relative path', async () => {
-    const prepared = prepareUpload({ name: 'Tea.png', bytes: PNG }, DECK_PATH);
+    const prepared = await prepareUpload({ name: 'Tea.png', bytes: PNG }, DECK_PATH);
     if (!prepared.ok) throw new Error(prepared.reason);
     const draft = edited(
       await opened(),
       { type: 'add-upload', upload: prepared.upload },
       { type: 'append-value', row: 'r1', side: 'English', text: prepared.value },
     );
-    expect((await saveDraft(draft, SAVED_AT)).kind).toBe('saved');
+    expect((await saveDraft(draft, OPTIONS)).kind).toBe('saved');
     expect(fake.commits.at(-1)?.message).toBe('flashcards: edit hsk1/chapter-3 (1 changed, 1 file uploaded)');
     expect([...(fake.commits.at(-1)?.paths ?? [])].sort()).toEqual([DECK_PATH, prepared.upload.path].sort());
     expect(prepared.upload.path).toMatch(/^hsk1\/media\/tea-[0-9a-f]{8}\.png$/);
     expect(fake.sha(OWNER, 'decks', prepared.upload.path)).toBe(prepared.upload.sha);
     expect(file(DECK_PATH)).toContain(`![tea](${prepared.upload.link})`);
+    const saved = await getDeck('deck-owner/decks@main:hsk1/chapter-3.txt');
+    expect(saved?.media?.[prepared.upload.path]).toBe(prepared.upload.sha);
+    const stored = await getMedia(mediaKey(saved?.repo ?? null, prepared.upload.path, prepared.upload.sha));
+    expect(stored?.type).toBe('image/png');
   });
 
   it('leaves out an upload no card links to any more, and one already in the repo', async () => {
-    const prepared = prepareUpload({ name: 'Tea.png', bytes: PNG }, DECK_PATH);
+    const prepared = await prepareUpload({ name: 'Tea.png', bytes: PNG }, DECK_PATH);
     if (!prepared.ok) throw new Error(prepared.reason);
     const unlinked = edited(
       await opened(),
       { type: 'add-upload', upload: prepared.upload },
       { type: 'set-value', row: 'r1', side: 'English', value: 'green tea' },
     );
-    expect((await saveDraft(unlinked, SAVED_AT)).kind).toBe('saved');
+    expect((await saveDraft(unlinked, OPTIONS)).kind).toBe('saved');
     expect(fake.commits.at(-1)?.paths).toEqual([DECK_PATH]);
     const first = edited(await opened(), { type: 'add-upload', upload: prepared.upload }, { type: 'append-value', row: 'r0', side: 'English', text: prepared.value });
-    expect((await saveDraft(first, SAVED_AT)).kind).toBe('saved');
+    expect((await saveDraft(first, OPTIONS)).kind).toBe('saved');
     const again = edited(await opened(), { type: 'add-upload', upload: prepared.upload }, { type: 'append-value', row: 'r1', side: 'English', text: prepared.value });
-    expect((await saveDraft(again, SAVED_AT)).kind).toBe('saved');
+    expect((await saveDraft(again, OPTIONS)).kind).toBe('saved');
     expect(fake.commits.at(-1)?.paths).toEqual([DECK_PATH]);
   });
 });
@@ -2375,14 +2287,14 @@ describe('saving a new deck (S43)', () => {
   }
 
   it('commits the deck at its path', async () => {
-    expect((await saveDraft(await started('chapter-4'), SAVED_AT)).kind).toBe('saved');
+    expect((await saveDraft(await started('chapter-4'), OPTIONS)).kind).toBe('saved');
     expect(fake.commits.at(-1)).toMatchObject({ message: 'flashcards: new deck hsk1/chapter-4 (1 card)', paths: ['hsk1/chapter-4.txt'] });
     expect(file('hsk1/chapter-4.txt')).toContain('book|书');
   });
 
   it('refuses a path that already holds a file, overwriting nothing', async () => {
     const before = fake.commits.length;
-    expect(await saveDraft(await started('chapter-3'), SAVED_AT)).toEqual({
+    expect(await saveDraft(await started('chapter-3'), OPTIONS)).toEqual({
       kind: 'refused',
       reasons: ['hsk1/chapter-3.txt already exists in deck-owner/decks. Choose another file name, or open that deck to edit it.'],
     });
@@ -2395,8 +2307,41 @@ describe('checks and no-ops', () => {
   it('refuses a save that fails the checks, with the reasons, committing nothing (S39)', async () => {
     const draft = edited(await opened(), { type: 'set-value', row: 'r1', side: 'Hanzi', value: '' });
     const before = fake.commits.length;
-    expect(await saveDraft(draft, SAVED_AT)).toEqual({ kind: 'refused', reasons: ['Card 2 has an empty key (Hanzi).'] });
+    expect(await saveDraft(draft, OPTIONS)).toEqual({ kind: 'refused', reasons: ['Card 2 has an empty key (Hanzi).'] });
     expect(fake.commits).toHaveLength(before);
+  });
+
+  it('refuses renaming a key onto one that already has review history (council R9)', async () => {
+    const draft = edited(await opened(), { type: 'set-value', row: 'r1', side: 'Hanzi', value: '水' });
+    const before = fake.commits.length;
+    expect(await saveDraft(draft, OPTIONS)).toEqual({
+      kind: 'refused',
+      reasons: ["茶 → 水: the key 水 already has review history, which this card's would mix with. Choose another key."],
+    });
+    expect(fake.commits).toHaveLength(before);
+  });
+
+  it("refuses to rewrite a log with lines it can't read, committing nothing (council R1)", async () => {
+    fake.setFile(OWNER, 'decks', LOG_PATH, `${writeLog(REVIEWS)}a line from a newer app\n`);
+    const draft = edited(await opened(), { type: 'set-value', row: 'r1', side: 'Hanzi', value: '茶叶' });
+    const before = fake.commits.length;
+    expect(await saveDraft(draft, OPTIONS)).toEqual({
+      kind: 'failed',
+      reason: expect.stringMatching(/^Not saved: hsk1\/chapter-3\.reviews\.tsv has lines this app can't read/),
+    });
+    expect(fake.commits).toHaveLength(before);
+    expect(file(DECK_PATH)).toBe(DECK);
+  });
+
+  it('tries again after the branch moves, pausing 1 to 3 seconds first (council R11)', async () => {
+    const pause = vi.fn(async (_ms: number) => undefined);
+    const draft = edited(await opened(), { type: 'set-value', row: 'r0', side: 'English', value: 'hi' });
+    fake.failNextPatch(422);
+    expect((await saveDraft(draft, { now: SAVED_AT, pause })).kind).toBe('saved');
+    expect(pause).toHaveBeenCalledTimes(1);
+    expect(pause.mock.calls[0][0]).toBeGreaterThanOrEqual(1000);
+    expect(pause.mock.calls[0][0]).toBeLessThanOrEqual(3000);
+    expect(file(DECK_PATH)).toContain('hi|你好|nǐ hǎo');
   });
 
   it('refuses a swap of two keys', async () => {
@@ -2406,13 +2351,13 @@ describe('checks and no-ops', () => {
       { type: 'set-value', row: 'r1', side: 'Hanzi', value: '你好' },
       { type: 'set-value', row: 'r0', side: 'Hanzi', value: '茶' },
     );
-    const result = await saveDraft(draft, SAVED_AT);
+    const result = await saveDraft(draft, OPTIONS);
     expect(result.kind).toBe('refused');
   });
 
   it('has nothing to save for a deck opened and left alone', async () => {
     const before = fake.commits.length;
-    expect(await saveDraft(await opened(), SAVED_AT)).toEqual({ kind: 'nothing' });
+    expect(await saveDraft(await opened(), OPTIONS)).toEqual({ kind: 'nothing' });
     expect(fake.commits).toHaveLength(before);
   });
 });
@@ -2478,7 +2423,9 @@ describe('a deck save that touches several files (S40)', () => {
     fake.setFile(OWNER, 'decks', 'hsk1/ch3.txt', `${DECK}tea|茶\n`);
     const commits = fake.commits.length;
     const writesBefore = fake.calls.filter((call) => call.method !== 'GET').length;
-    await expect(commitFiles(REF, edit(loadedSha), 'flashcards: edit hsk1/ch3 (1 added)')).rejects.toBeInstanceOf(ConflictError);
+    const error = await commitFiles(REF, edit(loadedSha), 'flashcards: edit hsk1/ch3 (1 added)').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConflictError);
+    expect((error as ConflictError).path).toBe('hsk1/ch3.txt');
     expect(fake.commits).toHaveLength(commits);
     expect(fake.calls.filter((call) => call.method !== 'GET')).toHaveLength(writesBefore);
     expect(fake.file(OWNER, 'decks', 'hsk1/ch3.txt')).toBe(`${DECK}tea|茶\n`);
@@ -2487,15 +2434,19 @@ describe('a deck save that touches several files (S40)', () => {
 
   it('writes nothing when a new deck would replace a file already there', async () => {
     const commits = fake.commits.length;
-    await expect(commitFiles(REF, edit(null), 'flashcards: new deck hsk1/ch3 (2 cards)')).rejects.toBeInstanceOf(ConflictError);
+    const error = await commitFiles(REF, edit(null), 'flashcards: new deck hsk1/ch3 (2 cards)').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConflictError);
+    expect((error as ConflictError).path).toBe('hsk1/ch3.txt');
     expect(fake.commits).toHaveLength(commits);
     expect(fake.file(OWNER, 'decks', 'hsk1/ch3.txt')).toBe(DECK);
   });
 
-  it('writes nothing when the branch moves during the commit', async () => {
+  it('writes nothing when the branch moves during the commit (a 422 "not a fast forward")', async () => {
     fake.failNextPatch(422);
     const commits = fake.commits.length;
-    await expect(commitFiles(REF, edit(sha('hsk1/ch3.txt')), 'flashcards: edit hsk1/ch3 (1 added)')).rejects.toBeInstanceOf(ConflictError);
+    const error = await commitFiles(REF, edit(sha('hsk1/ch3.txt')), 'flashcards: edit hsk1/ch3 (1 added)').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConflictError);
+    expect((error as ConflictError).path).toBeUndefined();
     expect(fake.commits).toHaveLength(commits);
     expect(fake.file(OWNER, 'decks', 'hsk1/ch3.txt')).toBe(DECK);
   });
@@ -2509,43 +2460,21 @@ describe('a deck save that touches several files (S40)', () => {
 
 ```ts
 // Opening a deck for editing: only from a repo the token can write to, always fresh from GitHub,
-// and read without validation, so a deck with a duplicate or empty key can be opened and fixed.
-import { readBlocks, readTable, type Deck, type Issue } from '../../format';
-import {
-  AuthRequiredError,
-  NotFoundError,
-  RateLimitError,
-  canWrite,
-  readText,
-  type RepoRef,
-} from '../../github';
+// and read without validation, so a deck with a repeated or empty key can be opened and fixed. The
+// reader's warnings (lines it leaves out) come back to be shown (council R23). Reading is
+// src/format's readDeck, by extension and without validation.
+import { readDeck, type Issue } from '../../format';
+import { NotFoundError, canWrite, readText, type RepoRef } from '../../github';
+import { errorMessage } from '../library/messages';
 import { deckLocation } from '../library/location';
 import { openDraft, type Draft } from './draft';
 
 export type OpenResult =
-  | { kind: 'ok'; draft: Draft }
+  | { kind: 'ok'; draft: Draft; warnings: string[] }
   | { kind: 'read-only' }
   | { kind: 'missing' }
   | { kind: 'unreadable'; errors: Issue[]; editUrl: string }
   | { kind: 'failed'; reason: string };
-
-/** A message for a failed request; src/github's errors never carry the token. */
-export function whyFailed(error: unknown): string {
-  if (error instanceof RateLimitError) {
-    return `GitHub's request limit is reached until ${error.resetAt.toLocaleTimeString()}. Your edits stay here; try again then.`;
-  }
-  if (error instanceof AuthRequiredError) return 'Sign in again: GitHub needs your token for this repo.';
-  if (error instanceof NotFoundError) return 'GitHub could not find that repo or file, or the token cannot see it.';
-  if (error instanceof Error) return error.message;
-  return 'Something went wrong talking to GitHub.';
-}
-
-/** Reads a deck file by its extension, before validation. */
-export function readAny(text: string, path: string): { ok: true; deck: Deck } | { ok: false; errors: Issue[] } {
-  const fileName = path.slice(path.lastIndexOf('/') + 1);
-  const result = /\.md$/i.test(fileName) ? readBlocks(text, fileName) : readTable(text, fileName);
-  return result.ok ? { ok: true, deck: result.deck } : { ok: false, errors: result.errors };
-}
 
 /** GitHub's own editor for the file: a link the user follows, never a request the app makes. */
 export function githubEditUrl(repo: RepoRef, branch: string, path: string): string {
@@ -2553,29 +2482,35 @@ export function githubEditUrl(repo: RepoRef, branch: string, path: string): stri
   return `https://github.com/${repo.owner}/${repo.repo}/edit/${encodeURIComponent(branch)}/${segments}`;
 }
 
+const warningText = (issue: Issue) => (issue.line > 0 ? `Line ${issue.line}: ${issue.message}` : issue.message);
+
 export async function openDeck(ref: RepoRef, path: string): Promise<OpenResult> {
   try {
     if (!(await canWrite(ref))) return { kind: 'read-only' };
     const location = await deckLocation(ref, path);
     const repo: RepoRef = { owner: ref.owner, repo: ref.repo, branch: location.branch };
     const { text, sha } = await readText(repo, path);
-    const read = readAny(text, path);
+    const read = readDeck(text, path);
     if (!read.ok) return { kind: 'unreadable', errors: read.errors, editUrl: githubEditUrl(repo, location.branch, path) };
     const fetchedAt = new Date().toISOString();
-    return { kind: 'ok', draft: openDraft({ id: location.id, repo, path, url: location.url, sha, deck: read.deck, fetchedAt }) };
+    return {
+      kind: 'ok',
+      draft: openDraft({ id: location.id, repo, path, url: location.url, sha, deck: read.deck, fetchedAt }),
+      warnings: read.warnings.map(warningText),
+    };
   } catch (error) {
     if (error instanceof NotFoundError) return { kind: 'missing' };
-    return { kind: 'failed', reason: whyFailed(error) };
+    return { kind: 'failed', reason: errorMessage(error) };
   }
 }
 
-/** The draft for their version, after a conflict: "Use GitHub's version". */
+/** The draft for GitHub's version, after a conflict: "Use GitHub's version". */
 export function reopen(
   draft: Draft,
   theirs: { text: string; sha: string },
 ): { ok: true; draft: Draft } | { ok: false; errors: Issue[] } {
-  const read = readAny(theirs.text, draft.target.path);
-  if (!read.ok) return read;
+  const read = readDeck(theirs.text, draft.target.path);
+  if (!read.ok) return { ok: false, errors: read.errors };
   return {
     ok: true,
     draft: openDraft({
@@ -2586,6 +2521,7 @@ export function reopen(
       sha: theirs.sha,
       deck: read.deck,
       fetchedAt: new Date().toISOString(),
+      media: draft.media,
     }),
   };
 }
@@ -2594,24 +2530,17 @@ export function reopen(
   `src/ui/editor/save.ts`:
 
 ```ts
-// Saving a draft: checks first, then one commit holding the deck, its new uploads and (when the
-// review log is the user's own) the log with the save's renames. The deck goes only if it is
-// unchanged on GitHub since it was opened; otherwise its current version comes back to be shown
-// beside the user's. A log or upload that moved meanwhile is re-read and the commit built again.
-import { checkForSave, writeDeck } from '../../format';
-import {
-  ConflictError,
-  NotFoundError,
-  commitFiles,
-  listFiles,
-  readText,
-  type FileChange,
-  type RepoRef,
-} from '../../github';
-import { addToLog, logIsMine, logPath, renameEvents, type LogEvent } from '../../progress';
-import { addUnsaved, putDeck, putLog, type LoadedDeck } from '../../store';
+// Saving a draft: the checks first (validateDeck, then readsBack: the text as written must read back
+// as the same deck, council R6), then one commit through src/progress's commitWithLogs: the deck at the sha it was opened at,
+// its new uploads, and, when the review log is the user's, the log with the save's renames. A deck
+// changed or deleted on GitHub comes back to be shown beside the user's text, unsaved. A log or a
+// branch that moved is the helper's to re-read, merge and retry, pausing between tries.
+import { readsBack, validateDeck, writeDeck } from '../../format';
+import { ConflictError, NotFoundError, listFiles, readText, type FileChange, type RepoRef } from '../../github';
+import { commitWithLogs, loadReviewLogs, logIsMine, refreshLogs, renameEvents, type LogEvent } from '../../progress';
+import { addUnsaved, mediaKey, putDeck, putMedia, type LoadedDeck } from '../../store';
+import { errorMessage } from '../library/messages';
 import { deckOf, editMessage, hasChanges, keyRenames, linkedUploads, loadedOf, sideRenames, type Draft } from './draft';
-import { whyFailed } from './open';
 
 export type SaveResult =
   | { kind: 'saved'; loaded: LoadedDeck; message: string }
@@ -2620,7 +2549,10 @@ export type SaveResult =
   | { kind: 'conflict'; mine: string; theirs: { text: string; sha: string } | null }
   | { kind: 'failed'; reason: string };
 
-const ATTEMPTS = 3;
+export interface SaveOptions {
+  now?: Date;
+  pause?: (ms: number) => Promise<void>; // passed to commitWithLogs; tests pass one that doesn't wait
+}
 
 async function readIfThere(repo: RepoRef, path: string): Promise<{ text: string; sha: string } | null> {
   try {
@@ -2644,76 +2576,68 @@ async function uploadChanges(draft: Draft): Promise<FileChange[]> {
     .map((upload) => ({ path: upload.path, content: upload.bytes, expectedSha: null }));
 }
 
-/** The review log as it is on GitHub now, with this save's renames merged in. */
-async function logChange(draft: Draft, renames: LogEvent[]): Promise<{ change: FileChange; events: LogEvent[] }> {
-  const path = logPath(draft.target.path);
-  const current = await readIfThere(draft.target.repo, path);
-  const merged = addToLog(current?.text ?? null, renames);
-  return { change: { path, content: merged.text, expectedSha: current?.sha ?? null }, events: merged.events };
+/** This save's rename lines, checked against the history the deck's log already has (council R9). */
+async function renamesFor(draft: Draft, loaded: LoadedDeck, mine: boolean, now: Date) {
+  const keys = keyRenames(draft);
+  const sides = sideRenames(draft);
+  if (keys.length === 0 && sides.length === 0) return { ok: true as const, events: [] as LogEvent[] };
+  if (mine) await refreshLogs([loaded]);
+  const logged = (await loadReviewLogs([loaded])).get(loaded.id) ?? [];
+  return renameEvents(keys, sides, now, logged);
 }
 
-export async function saveDraft(draft: Draft, now: Date = new Date()): Promise<SaveResult> {
+export async function saveDraft(draft: Draft, options: SaveOptions = {}): Promise<SaveResult> {
+  const now = options.now ?? new Date();
   const deck = deckOf(draft);
-  const problems = checkForSave(deck);
+  const { repo, path } = draft.target;
+  const problems = [...validateDeck(deck), ...readsBack(deck)].map((issue) => issue.message);
   if (problems.length > 0) return { kind: 'refused', reasons: problems };
-  const renames = renameEvents(keyRenames(draft), sideRenames(draft), now);
-  if (!renames.ok) return { kind: 'refused', reasons: [renames.reason] };
   const text = writeDeck(deck);
   if (!hasChanges(draft, text)) return { kind: 'nothing' };
-  const { repo, path } = draft.target;
-  const message = editMessage(draft);
   const loaded = loadedOf(draft, now.toISOString());
   try {
-    const logMine = renames.events.length > 0 && (await logIsMine(loaded));
-    for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-      const changes: FileChange[] = [{ path, content: text, expectedSha: draft.baseSha }, ...(await uploadChanges(draft))];
-      const log = logMine ? await logChange(draft, renames.events) : null;
-      if (log) changes.push(log.change);
-      try {
-        const { shas } = await commitFiles(repo, changes, message);
-        if (log) await putLog(draft.deckId, log.events, shas[log.change.path] ?? null);
-        else for (const event of renames.events) await addUnsaved(draft.deckId, event);
-        const saved: LoadedDeck = { ...loaded, sha: shas[path] ?? null };
-        await putDeck(saved);
-        return { kind: 'saved', loaded: saved, message };
-      } catch (error) {
-        if (!(error instanceof ConflictError)) throw error;
-        const current = await readIfThere(repo, path);
-        if (draft.baseSha === null && current !== null) {
-          return {
-            kind: 'refused',
-            reasons: [`${path} already exists in ${repo.owner}/${repo.repo}. Choose another file name, or open that deck to edit it.`],
-          };
-        }
-        if (draft.baseSha !== null && current?.sha !== draft.baseSha) return { kind: 'conflict', mine: text, theirs: current };
-        // The deck is as it was opened: the log, an upload or the branch moved. Build the commit again.
-      }
+    const mine = draft.baseSha !== null && (await logIsMine(loaded));
+    const renames = await renamesFor(draft, loaded, mine, now);
+    if (!renames.ok) return { kind: 'refused', reasons: [renames.reason] };
+    const uploads = await uploadChanges(draft);
+    const { shas } = await commitWithLogs(
+      {
+        repo,
+        logs: mine && renames.events.length > 0 ? [{ deck: loaded, add: renames.events }] : [],
+        extra: () => [{ path, content: text, expectedSha: draft.baseSha }, ...uploads],
+        message: editMessage(draft),
+      },
+      { pause: options.pause },
+    );
+    if (!mine) for (const event of renames.events) await addUnsaved(draft.deckId, event);
+    // The committed uploads, kept under their sha so they show offline at once.
+    const media = { ...loaded.media };
+    for (const upload of linkedUploads(draft)) {
+      media[upload.path] = upload.sha;
+      await putMedia(mediaKey(repo, upload.path, upload.sha), new Blob([upload.bytes], { type: upload.type }));
     }
-    return { kind: 'failed', reason: 'GitHub kept changing while saving. Nothing was saved; try Save again.' };
+    const saved: LoadedDeck = { ...loaded, sha: shas[path] ?? null, media };
+    await putDeck(saved);
+    return { kind: 'saved', loaded: saved, message: editMessage(draft) };
   } catch (error) {
-    return { kind: 'failed', reason: whyFailed(error) };
+    if (!(error instanceof ConflictError) || error.path !== path) return { kind: 'failed', reason: errorMessage(error) };
+    let current: { text: string; sha: string } | null;
+    try {
+      current = await readIfThere(repo, path);
+    } catch (readError) {
+      return { kind: 'failed', reason: errorMessage(readError) };
+    }
+    if (draft.baseSha !== null) return { kind: 'conflict', mine: text, theirs: current };
+    if (current === null) return { kind: 'failed', reason: errorMessage(error) };
+    return {
+      kind: 'refused',
+      reasons: [`${path} already exists in ${repo.owner}/${repo.repo}. Choose another file name, or open that deck to edit it.`],
+    };
   }
 }
 ```
 
-  `docs/architecture.md`: at the end of the `src/ui/editor` block's `ts` code, add
-
-```ts
-// open.ts, save.ts: GitHub through src/github only.
-export type OpenResult = { kind: 'ok'; draft: Draft } | { kind: 'read-only' } | { kind: 'missing' }
-  | { kind: 'unreadable'; errors: Issue[]; editUrl: string } | { kind: 'failed'; reason: string };
-export function openDeck(ref: RepoRef, path: string): Promise<OpenResult>;   // canWrite, then readText fresh, read without validation
-export function readAny(text: string, path: string): { ok: true; deck: Deck } | { ok: false; errors: Issue[] };
-export function reopen(draft: Draft, theirs: { text: string; sha: string }): { ok: true; draft: Draft } | { ok: false; errors: Issue[] };
-export function githubEditUrl(repo: RepoRef, branch: string, path: string): string;
-export function whyFailed(error: unknown): string;
-export type SaveResult = { kind: 'saved'; loaded: LoadedDeck; message: string } | { kind: 'nothing' }
-  | { kind: 'refused'; reasons: string[] } | { kind: 'conflict'; mine: string; theirs: { text: string; sha: string } | null }
-  | { kind: 'failed'; reason: string };
-export function saveDraft(draft: Draft, now?: Date): Promise<SaveResult>;   // one commit: deck @ base sha, new uploads, log + renames
-```
-
-  and after the *Studying and saving progress* section, before *Module interfaces*, add the section:
+  `docs/architecture.md`: after the *Studying and saving progress* section, before *Module interfaces*, add the section:
 
 ````markdown
 ## Editing and saving a deck
@@ -2725,25 +2649,23 @@ commit only if the deck is unchanged on GitHub.
 sequenceDiagram
   autonumber
   participant E as Editor (src/ui/editor)
-  participant G as src/github
   participant P as src/progress
+  participant G as src/github
   participant S as src/store
   E->>G: canWrite(repo), readText(deck) → text, sha
-  Note over E: edits in the grid or the card view;<br/>uploads wait in the draft (putMedia for the preview)
-  E->>E: checkForSave(deck), renameEvents(key and side renames)
-  E->>G: listFiles(media folder), readText(log)
-  E->>P: addToLog(log, renames)
-  E->>G: commitFiles(deck @ its sha, new uploads, log @ its sha)
-  alt the deck changed on GitHub
-    G-->>E: ConflictError
+  Note over E,S: edits in the grid or the card view, kept on the device (keepDraft);<br/>uploads wait in the draft, stored under a key without sha for the preview
+  E->>E: validateDeck, readsBack
+  E->>P: refreshLogs, loadReviewLogs → renameEvents (refused onto a name with history)
+  E->>P: commitWithLogs(deck @ its sha + new uploads, log + renames)
+  P->>G: commitFiles (log re-read, merged and retried, 1–3 s apart)
+  alt the deck changed on GitHub (ConflictError.path is the deck)
+    G-->>E: ConflictError, at once
     E->>G: readText(deck) → their version
-    Note over E: both versions shown: use GitHub's, or keep mine
-  else the log, an upload or the branch moved
-    G-->>E: ConflictError
-    E->>G: read again, merge, commit again (3 tries at most)
+    Note over E: both versions shown: use GitHub's; mine stays to copy
   else saved
-    G-->>E: commitSha, shas
-    E->>S: putDeck(new sha); putLog(log), or addUnsaved(renames) when the log isn't mine
+    G-->>P: commitSha, shas
+    P->>S: putLog(log)
+    E->>S: putDeck(new sha), putMedia(uploads), addUnsaved(renames) when the log isn't mine, dropDraft
   end
 ```
 ````
@@ -2756,14 +2678,16 @@ cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
 feat(editor): 🤖 open decks fresh and save them in one guarded commit
 
 openDeck opens a deck from a repo the token can write to, fresh from
-GitHub and before validation, so a broken deck can be fixed. saveDraft
-runs the checks (S39), then commits the deck at the sha it was opened at,
-its new uploads (S42) and, when the log is the user's, the log with the
-save's rename lines (S41, S56), all in one commit. A deck changed or
-deleted on GitHub returns both versions and saves nothing (S40); a log,
-upload or branch that moved is re-read and the commit rebuilt, three
-tries at most. A new deck's path must be free (S43). commit.test.ts pins
-the conflict check for a three-file commit.
+GitHub and before validation, with the reader's warnings (council R23).
+saveDraft refuses what validateDeck or readsBack finds (S39, council
+R6) and a rename onto a name with history (council R9), then commits
+through commitWithLogs (council Y9): the deck at the sha it was opened
+at, its new uploads (S42) and, when the log is the user's, the log with
+the save's rename lines (S41, S56). A deck changed or deleted on GitHub
+returns both versions and saves nothing (S40); a log or branch that
+moved is the helper's to re-read and retry, pausing (council R11); a log
+with unreadable lines is never rewritten (council R1). A new deck's
+path must be free (S43).
 
 Failing first: <the first failure line from Step 2>
 
@@ -2783,16 +2707,16 @@ git log -1 --format='%(trailers)'
   Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-5.md Task 5`.
 - [ ] **Step 6: Review, look forward, close.**
   1. **Backward review.** **Tier 1:** Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from the task's base, `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), one line each under `Rounds:`; at most one re-review, with superpowers' `re-review-prompt.md`. Say at dispatch: "Tier 1: two-axis code-review plus the security checklist, one re-review at most." Give the reviewers this task, the spec's rows for S39, S40, S41, S42, S43 and S56 and the spec. Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Fixes are their own commits, `fix(editor): 🤖 …` with this task's `Plan:` trailer. Grep the docs for any name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
-  2. **Forward review.** Tasks 6 to 8 consume `openDeck`, `saveDraft`, `SaveResult`, `reopen`, `readAny` and `whyFailed`; Phase 6 (Android) runs the same code, so check its plan names nothing here differently. Rewrite now, in this plan, every later listing that uses something this task changed, and name each under `Forward:`.
-  3. **Docs.** `docs/architecture.md` lists the new exports and the new diagram (Step 3). In the spec's scenario table: S41 and S56: status `built`, Phase and task `Phase 5, Tasks 2 and 5` (S56: "Phase 2 (log), Phase 5, Tasks 1, 2 and 5 (editor)"); S40: add `Phase 5, Task 5`; S39, S42, S43: add `Task 5`.
-  4. **Close.** In this plan: tick this task's boxes; set **Now** to `Task 6: The Editor page: grid, card view and settings, open.`; add any `> **Built differently** …` note at the task's head and its `**Ruling:**` lines; put deferred findings on the phase-end list. Then the close commit:
+  2. **Forward review.** Tasks 6 to 10 consume `openDeck`, `saveDraft`, `SaveResult`, `reopen` and `OpenResult.warnings`; Phase 6 (Android) runs the same code, so check its plan names nothing here differently. Rewrite now, in this plan, every later listing that uses something this task changed, and name each under `Forward:`.
+  3. **Docs.** `docs/architecture.md` gains the diagram (Step 3). In the spec's scenario table: S41 and S56: status `built`, Phase and task `Phase 5, Tasks 2 and 5` (S56: "Phase 2 (log); Phase 5, Tasks 1, 2 and 5 (editor)"); S39, S40, S42, S43: `Task 5` added.
+  4. **Close.** In this plan: tick this task's boxes; set **Now** to `Task 6: The Editor page and the grid view, open.`; add any `> **Built differently** …` note at the task's head and its `**Ruling:**` lines; put deferred findings on the phase-end list. Then the close commit:
 
 ```bash
 cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
 docs(plan): 🤖 close Task 5: Opening and saving: one commit, refused if the deck changed
 
 Drift: <how the build departed from the listing, and why; or "none">
-Rulings: opened fresh and before validation (planning); uploads committed with the deck, expectedSha null, unlinked or present ones left out (planning); a conflict that spares the deck is retried, three tries (planning); putLog after a committed log, addUnsaved otherwise (planning)
+Rulings: opened fresh and before validation, warnings passed on (planning); uploads in the save commit, stored under their sha after (planning); R9 checked against the device history after refreshLogs, device log when not mine (planning)
 Phase-end: <findings deferred to the phase-end list, each with its severity and file; or "none">
 Forward: <the later listings rewritten, by task, and how; or "none">
 Tier: 1
@@ -2812,25 +2736,24 @@ git log -1 --format='%(trailers)'
 
 ***
 
-### Task 6: The Editor page: grid, card view and settings
+### Task 6: The Editor page and the grid view
 
-**Tier:** 2 · **Scenarios:** S38, S39 (the refusal shown)
+**Tier:** 2 · **Scenarios:** S39 (the refusal shown)
 
 Listing run: at Phase 5's start (consumes code from Phases 1–4).
 
 **Files:**
-- Create: `src/ui/editor/EditorPage.tsx`, `src/ui/editor/DeckEditor.tsx`, `src/ui/editor/GridView.tsx`, `src/ui/editor/CardView.tsx`, `src/ui/editor/SettingsPanel.tsx`, `src/ui/editor/SideInput.tsx`, `src/ui/editor/Notice.tsx`, `src/ui/editor/editor.css`
-- Modify: `src/ui/pages.tsx` (one import, one entry)
-- Modify: `docs/architecture.md` (the `src/ui/editor` block)
+- Create: `src/ui/editor/EditorPage.tsx`, `src/ui/editor/DeckEditor.tsx`, `src/ui/editor/GridView.tsx`, `src/ui/editor/SideInput.tsx`, `src/ui/editor/Notice.tsx`, `src/ui/editor/editor.css`
+- Modify: `src/ui/pages.tsx` (a lazy entry, council Y4)
 - Test: `e2e/editor.spec.ts`
 
 **Interfaces:**
-- Consumes: Phase 1's `PAGES` (`src/ui/pages.tsx`, `interface Page { path; label; nav; Component: () => JSX.Element }`), `href(path)` (`src/ui/router.ts`), `useAppData(): { decks: LoadedDeck[]; reloadDecks(): Promise<void>; … }` (`src/ui/AppData.tsx`), `<SideValue value deck autoplay? />` (`src/render`, which shows a relative image from `getMedia` when the store holds it); Phase 2's `signedIn(): string | null` and the `#/signin` page; Phase 2's `e2e/fake-github.ts` (`fakeGitHub(page, repos, { login, token }): Promise<FakeGitHub>`, `signInAs(page, login, token)`) and `fakeToken()`; Tasks 3 and 5.
-- Produces: `export function EditorPage(): JSX.Element` (`src/ui/editor/EditorPage.tsx`), and `export type Edit = (...actions: EditAction[]) => void` (`src/ui/editor/DeckEditor.tsx`), which Tasks 7 and 8 use.
+- Consumes: Phase 1's `PAGES` (`src/ui/pages.tsx`; `Page.Component` is a React `ComponentType`, and `App.tsx` wraps the page in `<Suspense>`), `href(path)` (`src/ui/router.ts`), `useAppData(): { decks: LoadedDeck[]; reloadDecks(): Promise<void>; … }` (`src/ui/AppData.tsx`); Phase 2's `signedIn(): string | null`, the `#/signin` page, and `e2e/fake-github.ts` (`fakeGitHub(page, repos, { login, token }): Promise<FakeGitHub>`, `signInAs(page, login, token)`) with `fakeToken()`; Tasks 3 and 5.
+- Produces: `export function EditorPage(): JSX.Element` (`src/ui/editor/EditorPage.tsx`); `export type Edit = (...actions: EditAction[]) => void` and `DeckEditor({ initial, initialNotice?, onClose })` (`src/ui/editor/DeckEditor.tsx`); `Notice`, `NoticeContent` (`src/ui/editor/Notice.tsx`); `SideInput` (`src/ui/editor/SideInput.tsx`). Tasks 7 to 10 edit these.
 
-**Ruling (planning, decided without Dan):** the start screen lists the decks the Library fetched from the signed-in login's own repos, and opens any other deck file by repo and path. Decks bundled with the app (`sha` null) are not listed: they change through this repo's phase PRs. Cost if wrong: one more click to open a bundled deck by path.
+**Ruling (planning, decided without Dan):** the start screen lists the decks the Library fetched from the signed-in login's own repos, and opens any other deck file by repo and path. Decks bundled with the app (`sha` null) are not listed: they change through this repo's phase PRs. Cost if wrong: one more step to open a bundled deck.
 
-**Ruling (planning, decided without Dan):** Save is the only thing that commits; leaving the page or closing a deck with unsaved edits asks first. A save with nothing changed commits nothing ("Nothing to save"), so a hand-written deck is tidied only by its first save with an edit (S44). Cost if wrong: none found.
+**Ruling (planning, decided without Dan):** Save is the only thing that commits. A save with nothing changed commits nothing ("Nothing to save"), so a hand-written deck is tidied only by its first save with an edit (S44). Cost if wrong: none found.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 - [ ] **Step 1: Write the failing test,** `e2e/editor.spec.ts`:
@@ -2873,32 +2796,15 @@ async function save(page: Page) {
   await page.getByRole('button', { name: 'Save', exact: true }).click();
 }
 
-test('S38: the grid and the card view make the same deck, and previews follow typing', async ({ page }) => {
-  const fake = await start(page, [
-    { path: 'hsk1/grid.txt', text: DECK },
-    { path: 'hsk1/cards.txt', text: DECK },
-  ]);
-
-  await openDeck(page, 'hsk1/grid.txt');
-  await page.getByLabel('Pinyin, card 1').fill('nǐ hǎo!');
+test('a grid edit is saved to GitHub in one commit', async ({ page }) => {
+  const fake = await start(page, [{ path: 'hsk1/chapter-3.txt', text: DECK }]);
+  await openDeck(page, 'hsk1/chapter-3.txt');
+  const commits = fake.commits.length;
   await page.getByLabel('English, card 2').fill('tea (the drink)');
   await save(page);
-  await expect(page.getByText('Saved: flashcards: edit hsk1/grid (2 changed)')).toBeVisible();
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
-
-  await openDeck(page, 'hsk1/cards.txt');
-  await page.getByRole('button', { name: 'Cards', exact: true }).click();
-  const card = page.getByRole('region', { name: 'Card', exact: true });
-  await card.getByLabel('Pinyin', { exact: true }).fill('nǐ hǎo!');
-  await expect(card.getByRole('region', { name: 'Preview of Pinyin' })).toContainText('nǐ hǎo!');
-  await card.getByRole('button', { name: 'Next', exact: true }).click();
-  await card.getByLabel('English', { exact: true }).fill('tea (the drink)');
-  await expect(card.getByRole('region', { name: 'Preview of English' })).toContainText('tea (the drink)');
-  await save(page);
-  await expect(page.getByText('Saved: flashcards: edit hsk1/cards (2 changed)')).toBeVisible();
-
-  expect(fake.file(OWNER, 'decks', 'hsk1/cards.txt')).toBe(fake.file(OWNER, 'decks', 'hsk1/grid.txt'));
-  expect(fake.file(OWNER, 'decks', 'hsk1/grid.txt')).toContain('tea (the drink)|茶|chá');
+  await expect(page.getByText('Saved: flashcards: edit hsk1/chapter-3 (1 changed)')).toBeVisible();
+  expect(fake.commits).toHaveLength(commits + 1);
+  expect(fake.file(OWNER, 'decks', 'hsk1/chapter-3.txt')).toContain('tea (the drink)|茶|chá');
 });
 
 test('S39: a save with an empty key is refused with the reason, committing nothing', async ({ page }) => {
@@ -3012,7 +2918,7 @@ export function GridView({ draft, edit }: { draft: Draft; edit: Edit }) {
             {sides.map((side) => (
               <th scope="col" key={side}>
                 {side}
-                {side === key ? ' (key)' : ''}
+                {key.includes(side) ? ' (key)' : ''}
                 {side === tags ? ' (tags)' : ''}
               </th>
             ))}
@@ -3056,278 +2962,33 @@ export function GridView({ draft, edit }: { draft: Draft; edit: Edit }) {
 }
 ```
 
-  `src/ui/editor/CardView.tsx`:
-
-```tsx
-import { useState } from 'react';
-import { SideValue } from '../../render';
-import type { Edit } from './DeckEditor';
-import { loadedOf, type Draft } from './draft';
-import { SideInput } from './SideInput';
-
-/** One card at a time, each side's text beside a live preview: for long sides. */
-export function CardView({ draft, edit }: { draft: Draft; edit: Edit }) {
-  const [index, setIndex] = useState(0);
-  const count = draft.rows.length;
-  if (count === 0) {
-    return (
-      <p>
-        No cards yet.{' '}
-        <button type="button" onClick={() => edit({ type: 'add-card' })}>
-          Add card
-        </button>
-      </p>
-    );
-  }
-  const at = Math.min(index, count - 1);
-  const row = draft.rows[at];
-  const preview = loadedOf(draft, 'preview');
-  return (
-    <section className="card-view" aria-label="Card">
-      <nav className="card-nav" aria-label="Cards">
-        <button type="button" onClick={() => setIndex(at - 1)} disabled={at === 0}>
-          Previous
-        </button>
-        <span>
-          Card {at + 1} of {count}
-        </span>
-        <button type="button" onClick={() => setIndex(at + 1)} disabled={at === count - 1}>
-          Next
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            edit({ type: 'add-card', after: row.id });
-            setIndex(at + 1);
-          }}
-        >
-          Add card
-        </button>
-        <button type="button" onClick={() => edit({ type: 'delete-card', row: row.id })}>
-          Delete card
-        </button>
-      </nav>
-      {draft.settings.sides.map((side) => (
-        <div className="side-pair" key={side}>
-          <div className="side-edit">
-            <h3>{side}</h3>
-            <SideInput draft={draft} row={row} side={side} label={side} edit={edit} />
-          </div>
-          <section className="side-preview" aria-label={`Preview of ${side}`}>
-            {side === draft.settings.tags ? (
-              <p>{row.card.tags.join(' ')}</p>
-            ) : (
-              <SideValue value={row.card.values[side] ?? ''} deck={preview} autoplay={false} />
-            )}
-          </section>
-        </div>
-      ))}
-    </section>
-  );
-}
-```
-
-  `src/ui/editor/SettingsPanel.tsx`:
-
-```tsx
-import { useState } from 'react';
-import type { Direction } from '../../format';
-import type { Edit } from './DeckEditor';
-import type { Draft } from './draft';
-
-/** The deck's settings, its sides and its directions. */
-export function SettingsPanel({ draft, edit }: { draft: Draft; edit: Edit }) {
-  const s = draft.settings;
-  const study = s.sides.filter((side) => side !== s.tags);
-  const [newSide, setNewSide] = useState('');
-  return (
-    <details className="editor-settings" open={draft.baseSha === null}>
-      <summary>Deck settings, sides and directions</summary>
-      <div className="settings-fields">
-        <label>
-          Deck name
-          <input value={s.deck} onChange={(event) => edit({ type: 'set-settings', patch: { deck: event.target.value } })} />
-        </label>
-        <label>
-          Key side
-          <select value={s.key} onChange={(event) => edit({ type: 'set-settings', patch: { key: event.target.value } })}>
-            {study.map((side) => (
-              <option key={side}>{side}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Speech language for tts: values
-          <input value={s.tts ?? ''} placeholder="zh-CN" onChange={(event) => edit({ type: 'set-settings', patch: { tts: event.target.value } })} />
-        </label>
-        <label>
-          Tags side
-          <select value={s.tags ?? ''} onChange={(event) => edit({ type: 'set-tags-side', side: event.target.value || null })}>
-            <option value="">none</option>
-            {s.sides
-              .filter((side) => side !== s.key)
-              .map((side) => (
-                <option key={side}>{side}</option>
-              ))}
-          </select>
-        </label>
-      </div>
-      <fieldset>
-        <legend>Sides</legend>
-        <ol className="side-list">
-          {s.sides.map((side, i) => (
-            <SideRow key={side} side={side} index={i} count={s.sides.length} isKey={side === s.key} edit={edit} />
-          ))}
-        </ol>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            edit({ type: 'add-side', name: newSide.trim() });
-            setNewSide('');
-          }}
-        >
-          <label>
-            New side
-            <input value={newSide} onChange={(event) => setNewSide(event.target.value)} />
-          </label>
-          <button type="submit" disabled={newSide.trim() === ''}>
-            Add side
-          </button>
-        </form>
-      </fieldset>
-      <fieldset>
-        <legend>Directions</legend>
-        <Directions directions={s.directions} study={study} edit={edit} />
-      </fieldset>
-    </details>
-  );
-}
-
-function SideRow({ side, index, count, isKey, edit }: { side: string; index: number; count: number; isKey: boolean; edit: Edit }) {
-  const [name, setName] = useState(side);
-  return (
-    <li>
-      <form
-        className="side-row"
-        onSubmit={(event) => {
-          event.preventDefault();
-          edit({ type: 'rename-side', from: side, to: name.trim() });
-        }}
-      >
-        <input aria-label={`Name of side ${side}`} value={name} onChange={(event) => setName(event.target.value)} />
-        <button type="submit" disabled={name.trim() === side}>
-          Rename
-        </button>
-        <button type="button" aria-label={`Move ${side} left`} disabled={index === 0} onClick={() => edit({ type: 'move-side', name: side, by: -1 })}>
-          ←
-        </button>
-        <button type="button" aria-label={`Move ${side} right`} disabled={index === count - 1} onClick={() => edit({ type: 'move-side', name: side, by: 1 })}>
-          →
-        </button>
-        <button
-          type="button"
-          aria-label={`Remove ${side}`}
-          disabled={isKey}
-          onClick={() => {
-            if (window.confirm(`Remove ${side} and its value on every card?`)) edit({ type: 'remove-side', name: side });
-          }}
-        >
-          Remove
-        </button>
-        {isKey && <span className="muted">key side</span>}
-      </form>
-    </li>
-  );
-}
-
-function Directions({ directions, study, edit }: { directions: Direction[]; study: string[]; edit: Edit }) {
-  const set = (next: Direction[]) => edit({ type: 'set-settings', patch: { directions: next } });
-  const unused = study.find((side) => !directions.some((d) => d.prompt === side));
-  return (
-    <>
-      {directions.map((d, i) => (
-        <div className="direction" key={`${i}:${d.prompt}`} role="group" aria-label={`Direction ${i + 1}`}>
-          <label>
-            Prompt
-            <select
-              value={d.prompt}
-              onChange={(event) => {
-                const prompt = event.target.value;
-                set(directions.map((x, j) => (j === i ? { prompt, reveal: x.reveal.filter((side) => side !== prompt) } : x)));
-              }}
-            >
-              {study.map((side) => (
-                <option key={side}>{side}</option>
-              ))}
-            </select>
-          </label>
-          <span>reveals</span>
-          {study
-            .filter((side) => side !== d.prompt)
-            .map((side) => (
-              <label key={side}>
-                <input
-                  type="checkbox"
-                  aria-label={`Direction ${i + 1} reveals ${side}`}
-                  checked={d.reveal.includes(side)}
-                  onChange={(event) => {
-                    const reveal = event.target.checked
-                      ? study.filter((x) => x === side || d.reveal.includes(x))
-                      : d.reveal.filter((x) => x !== side);
-                    set(directions.map((x, j) => (j === i ? { ...x, reveal } : x)));
-                  }}
-                />
-                {side}
-              </label>
-            ))}
-          <button type="button" disabled={directions.length === 1} onClick={() => set(directions.filter((_, j) => j !== i))}>
-            Remove direction
-          </button>
-        </div>
-      ))}
-      <button
-        type="button"
-        disabled={unused === undefined}
-        onClick={() => {
-          if (unused !== undefined) set([...directions, { prompt: unused, reveal: study.filter((side) => side !== unused) }]);
-        }}
-      >
-        Add direction
-      </button>
-    </>
-  );
-}
-```
-
   `src/ui/editor/DeckEditor.tsx`:
 
 ```tsx
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useAppData } from '../AppData';
-import { CardView } from './CardView';
 import { applyEdits, hasChanges, openDraft, type Draft, type EditAction } from './draft';
 import { GridView } from './GridView';
 import { Notice, type NoticeContent } from './Notice';
 import { saveDraft } from './save';
-import { SettingsPanel } from './SettingsPanel';
 
 /** Applies edits to the draft, in order; a refusal shows its reason and changes nothing. */
 export type Edit = (...actions: EditAction[]) => void;
 
-export function DeckEditor({ initial, onClose }: { initial: Draft; onClose: () => void }) {
+export function DeckEditor({
+  initial,
+  initialNotice = null,
+  onClose,
+}: {
+  initial: Draft;
+  initialNotice?: NoticeContent | null;
+  onClose: () => void;
+}) {
   const { reloadDecks } = useAppData();
   const [draft, setDraft] = useState(initial);
-  const [view, setView] = useState<'grid' | 'cards'>('grid');
-  const [notice, setNotice] = useState<NoticeContent | null>(null);
+  const [notice, setNotice] = useState<NoticeContent | null>(initialNotice);
   const [saving, setSaving] = useState(false);
   const dirty = hasChanges(draft);
-
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
 
   const edit: Edit = (...actions) => {
     const trial = applyEdits(draft, actions);
@@ -3382,14 +3043,6 @@ export function DeckEditor({ initial, onClose }: { initial: Draft; onClose: () =
             {draft.baseSha === null ? ' (new: not on GitHub until you save)' : ''}
           </p>
         </div>
-        <div role="group" aria-label="View">
-          <button type="button" aria-pressed={view === 'grid'} onClick={() => setView('grid')}>
-            Grid
-          </button>
-          <button type="button" aria-pressed={view === 'cards'} onClick={() => setView('cards')}>
-            Cards
-          </button>
-        </div>
         <span className="muted">{dirty ? 'Changes not saved' : 'No unsaved changes'}</span>
         <button type="button" onClick={() => void save()} disabled={saving}>
           {saving ? 'Saving…' : 'Save'}
@@ -3400,8 +3053,7 @@ export function DeckEditor({ initial, onClose }: { initial: Draft; onClose: () =
       </header>
       {notice && <Notice content={notice} onDismiss={() => setNotice(null)} />}
       <fieldset className="editor-body" disabled={saving}>
-        <SettingsPanel draft={draft} edit={edit} />
-        {view === 'grid' ? <GridView draft={draft} edit={edit} /> : <CardView draft={draft} edit={edit} />}
+        <GridView draft={draft} edit={edit} />
       </fieldset>
     </section>
   );
@@ -3417,15 +3069,20 @@ import { useAppData } from '../AppData';
 import { href } from '../router';
 import { DeckEditor } from './DeckEditor';
 import type { Draft } from './draft';
+import type { NoticeContent } from './Notice';
 import { openDeck, type OpenResult } from './open';
 import './editor.css';
 
 type Problem = Exclude<OpenResult, { kind: 'ok' }>;
-type Screen = { kind: 'start' } | { kind: 'opening' } | { kind: 'editing'; draft: Draft } | { kind: 'problem'; problem: Problem };
+type Screen =
+  | { kind: 'start' }
+  | { kind: 'opening' }
+  | { kind: 'editing'; draft: Draft; notice: NoticeContent | null }
+  | { kind: 'problem'; problem: Problem };
 
 const REPO = /^([^/\s]+)\/([^/\s]+)$/;
 
-/** #/editor: pick a deck to edit (or, from Task 8, start one), then edit it. */
+/** #/editor: pick a deck to edit, then edit it. Loaded only when visited (council Y4). */
 export function EditorPage() {
   const { decks } = useAppData();
   const [screen, setScreen] = useState<Screen>({ kind: 'start' });
@@ -3441,13 +3098,27 @@ export function EditorPage() {
     );
   }
   if (screen.kind === 'editing') {
-    return <DeckEditor key={screen.draft.deckId} initial={screen.draft} onClose={() => setScreen({ kind: 'start' })} />;
+    return (
+      <DeckEditor
+        key={screen.draft.deckId}
+        initial={screen.draft}
+        initialNotice={screen.notice}
+        onClose={() => setScreen({ kind: 'start' })}
+      />
+    );
   }
 
+  /** Opens a draft, showing the reader's warnings (council R23). */
+  const begin = (draft: Draft, warnings: string[]) => {
+    const notice: NoticeContent | null =
+      warnings.length > 0 ? { tone: 'ok', title: 'Opened, with lines a save leaves out', lines: warnings } : null;
+    setScreen({ kind: 'editing', draft, notice });
+  };
   const open = async (repo: RepoRef, path: string) => {
     setScreen({ kind: 'opening' });
     const result = await openDeck(repo, path);
-    setScreen(result.kind === 'ok' ? { kind: 'editing', draft: result.draft } : { kind: 'problem', problem: result });
+    if (result.kind === 'ok') begin(result.draft, result.warnings);
+    else setScreen({ kind: 'problem', problem: result });
   };
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -3630,20 +3301,12 @@ function OpenProblem({ problem }: { problem: Problem }) {
 }
 ```
 
-  `src/ui/pages.tsx`: add the import beside the other pages' imports, and the entry to `PAGES` after the Library's entry (the spec's order: Study, Library, Editor, Import / Export, Guide, About, Settings):
+  `src/ui/pages.tsx`: add `lazy` to the file's `react` import, and the entry to `PAGES` after the Library's (the spec's order: Study, Library, Editor, Import / Export, Guide, About, Settings). The page loads only when visited, so the study path never downloads the editor (council Y4):
 
 ```tsx
-import { EditorPage } from './editor/EditorPage';
+import { lazy } from 'react';
 
-  { path: '/editor', label: 'Editor', nav: true, Component: EditorPage },
-```
-
-  `docs/architecture.md`: at the end of the `src/ui/editor` block's `ts` code, add
-
-```ts
-// The screens (React), at #/editor: EditorPage (sign-in note, your decks, open a deck file; Task 8 adds
-// start a new deck) → DeckEditor (Grid | Cards, Save, Close, notices) → SettingsPanel, GridView, CardView.
-export type Edit = (...actions: EditAction[]) => void;   // DeckEditor.tsx: applies in order; a refusal shows its reason
+  { path: '/editor', label: 'Editor', nav: true, Component: lazy(() => import('./editor/EditorPage').then((m) => ({ default: m.EditorPage }))) },
 ```
 
 - [ ] **Step 4: Run the checks; they pass.** `make check` (the suite, the suite again under `TZ=UTC`, lint, the leak scan, the build and the browser tests). Expected: all green.
@@ -3651,14 +3314,13 @@ export type Edit = (...actions: EditAction[]) => void;   // DeckEditor.tsx: appl
 
 ```bash
 cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
-feat(editor): 🤖 add the Editor page with grid and card views
+feat(editor): 🤖 add the Editor page with the grid view
 
-#/editor opens a deck by repo and path, or from the decks the Library
-fetched from the signed-in login's repos. A deck is edited in a grid (a
-row per card) or card by card with a live preview beside each side, and
-its settings, sides and directions in a panel; both views send the same
-edits to the draft, so they make the same deck (S38). Save runs the
-checks and shows a refusal's reasons (S39). The page joins the nav.
+#/editor, loaded lazily (council Y4), opens a deck by repo and path or
+from the decks the Library fetched from the signed-in login's repos, and
+shows the reader's warnings (council R23). The deck is edited in a grid,
+a row per card; Save runs the checks and shows a refusal's reasons (S39),
+or commits. The page joins the nav.
 
 Failing first: <the first failure line from Step 2>
 
@@ -3668,28 +3330,25 @@ EOF
 git add src/ui/editor/EditorPage.tsx \
   src/ui/editor/DeckEditor.tsx \
   src/ui/editor/GridView.tsx \
-  src/ui/editor/CardView.tsx \
-  src/ui/editor/SettingsPanel.tsx \
   src/ui/editor/SideInput.tsx \
   src/ui/editor/Notice.tsx \
   src/ui/editor/editor.css \
   src/ui/pages.tsx \
-  e2e/editor.spec.ts \
-  docs/architecture.md
+  e2e/editor.spec.ts
 git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
   Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-5.md Task 6`.
 - [ ] **Step 6: Review, look forward, close.**
-  1. **Backward review.** **Tier 2:** Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from the task's base, `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Say at dispatch: "Tier 2: two-axis code-review, fixes for Critical and Important." Give the reviewers this task, the spec's rows for S38 and S39 and the spec. Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Fixes are their own commits, `fix(editor): 🤖 …` with this task's `Plan:` trailer. Grep the docs for any name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
-  2. **Forward review.** Tasks 7 and 8 edit `DeckEditor.tsx`, `CardView.tsx` and `EditorPage.tsx` by exact replacement: re-check each replaced block against the files as built, and rewrite those listings if they drifted. Rewrite now, in this plan, every later listing that uses something this task changed, and name each under `Forward:`.
-  3. **Docs.** `docs/architecture.md` lists the screens (Step 3). The overview diagram already shows `src/ui` for Phases 1 to 5. In the spec's scenario table: S38 and S39: status `built`, Phase and task `Phase 5, Task 6` (S38 also Task 3; S39 `Phase 5, Tasks 1, 5 and 6`).
-  4. **Close.** In this plan: tick this task's boxes; set **Now** to `Task 7: Uploads and the conflict view in the editor, open.`; add any `> **Built differently** …` note at the task's head and its `**Ruling:**` lines; put deferred findings on the phase-end list. Then the close commit:
+  1. **Backward review.** **Tier 2:** Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from the task's base, `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Say at dispatch: "Tier 2: two-axis code-review, fixes for Critical and Important." Give the reviewers this task, the spec's rows for S39 and the spec. Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Fixes are their own commits, `fix(editor): 🤖 …` with this task's `Plan:` trailer. Grep the docs for any name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
+  2. **Forward review.** Tasks 7 to 10 edit `DeckEditor.tsx` and `EditorPage.tsx` by exact replacement: re-check each replaced block against the files as built, and rewrite those listings if they drifted. Rewrite now, in this plan, every later listing that uses something this task changed, and name each under `Forward:`.
+  3. **Docs.** None: the screens are UI-internal, under Task 3's one line. In the spec's scenario table: S39: status `built`, Phase and task `Phase 5, Tasks 1, 5 and 6`.
+  4. **Close.** In this plan: tick this task's boxes; set **Now** to `Task 7: The card view, previews and the settings panel, open.`; add any `> **Built differently** …` note at the task's head and its `**Ruling:**` lines; put deferred findings on the phase-end list. Then the close commit:
 
 ```bash
 cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
-docs(plan): 🤖 close Task 6: The Editor page: grid, card view and settings
+docs(plan): 🤖 close Task 6: The Editor page and the grid view
 
 Drift: <how the build departed from the listing, and why; or "none">
 Rulings: decks listed from the login's own repos, bundled decks left out (planning); Save the only commit, a no-change save commits nothing (planning)
@@ -3712,61 +3371,579 @@ git log -1 --format='%(trailers)'
 
 ***
 
-### Task 7: Uploads and the conflict view in the editor
+### Task 7: The card view, previews and the settings panel
 
-**Tier:** 2 · **Scenarios:** S40, S42
+**Tier:** 2 · **Scenarios:** S38, and council G1 (a key of several sides chosen in the editor)
 
 Listing run: at Phase 5's start (consumes code from Phases 1–4).
 
 **Files:**
-- Create: `src/ui/editor/compare.ts`, `src/ui/editor/ConflictView.tsx`, `src/ui/editor/UploadButton.tsx`
-- Modify: `src/ui/editor/DeckEditor.tsx` (five replacements), `src/ui/editor/CardView.tsx` (two), `src/ui/editor/editor.css` (appended rules)
-- Modify: `docs/architecture.md` (the `src/ui/editor` block)
-- Test: `src/ui/editor/compare.test.ts` (new); `e2e/editor.spec.ts` (three tests appended)
+- Create: `src/ui/editor/CardView.tsx`, `src/ui/editor/SettingsPanel.tsx`
+- Modify: `src/ui/editor/DeckEditor.tsx` (five replacements)
+- Test: `e2e/editor.spec.ts` (two tests appended)
 
 **Interfaces:**
-- Consumes: Phase 1's `cardKey` and `parseDeck` (`src/format`), `resolveUrl(url: string, deckUrl: string): string` (`src/render`) and `putMedia(url: string, blob: Blob): Promise<void>` (`src/store`); Task 1's `valueOf`; Task 3's `rebase`, `deckOf`, `Draft`, `Row`; Task 4's `prepareUpload`, `UPLOAD_ACCEPT`; Task 5's `reopen`, `readAny`, `SaveResult`; Task 6's `Edit`.
+- Consumes: Phase 1's `<SideValue value deck autoplay? />` (`src/render`), which finds a relative image's stored copy by `mediaKey` from `LoadedDeck.media`, and shows an SVG from a `data:` URL (council S5); `Direction` (`src/format`); Task 3's `loadedOf`, `Draft`; Task 6's `Edit`, `SideInput`.
+- Produces: `CardView({ draft, edit })` and `SettingsPanel({ draft, edit })` (UI-internal); Task 9 edits `CardView`.
+
+- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [ ] **Step 1: Write the failing tests.** `e2e/editor.spec.ts`: append
+
+```ts
+test('S38: the grid and the card view make the same deck, and previews follow typing', async ({ page }) => {
+  const fake = await start(page, [
+    { path: 'hsk1/grid.txt', text: DECK },
+    { path: 'hsk1/cards.txt', text: DECK },
+  ]);
+
+  await openDeck(page, 'hsk1/grid.txt');
+  await page.getByLabel('Pinyin, card 1').fill('nǐ hǎo!');
+  await page.getByLabel('English, card 2').fill('tea (the drink)');
+  await save(page);
+  await expect(page.getByText('Saved: flashcards: edit hsk1/grid (2 changed)')).toBeVisible();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+
+  await openDeck(page, 'hsk1/cards.txt');
+  await page.getByRole('button', { name: 'Cards', exact: true }).click();
+  const card = page.getByRole('region', { name: 'Card', exact: true });
+  await card.getByLabel('Pinyin', { exact: true }).fill('nǐ hǎo!');
+  await expect(card.getByRole('region', { name: 'Preview of Pinyin' })).toContainText('nǐ hǎo!');
+  await card.getByRole('button', { name: 'Next', exact: true }).click();
+  await card.getByLabel('English', { exact: true }).fill('tea (the drink)');
+  await expect(card.getByRole('region', { name: 'Preview of English' })).toContainText('tea (the drink)');
+  await save(page);
+  await expect(page.getByText('Saved: flashcards: edit hsk1/cards (2 changed)')).toBeVisible();
+
+  expect(fake.file(OWNER, 'decks', 'hsk1/cards.txt')).toBe(fake.file(OWNER, 'decks', 'hsk1/grid.txt'));
+  expect(fake.file(OWNER, 'decks', 'hsk1/grid.txt')).toContain('tea (the drink)|茶|chá');
+});
+
+test('council G1: a key of two sides is chosen in the settings and saved', async ({ page }) => {
+  const fake = await start(page, [{ path: 'hsk1/chapter-3.txt', text: DECK }]);
+  await openDeck(page, 'hsk1/chapter-3.txt');
+  await page.getByText('Deck settings, sides and directions').click();
+  await page.getByLabel('Key includes Pinyin').check();
+  await save(page);
+  await expect(page.getByText('Saved: flashcards: edit hsk1/chapter-3 (settings changed)')).toBeVisible();
+  expect(fake.file(OWNER, 'decks', 'hsk1/chapter-3.txt')).toContain('#key:Hanzi,Pinyin');
+});
+```
+
+- [ ] **Step 2: Run them; watch them fail.** `make e2e ARGS=e2e/editor.spec.ts`. Expected: Task 6's tests pass; S38 times out on `getByRole('button', { name: 'Cards', exact: true })`, and G1 on `getByText('Deck settings, sides and directions')`.
+- [ ] **Step 3: Write the code.**
+
+  `src/ui/editor/CardView.tsx`:
+
+```tsx
+import { useState } from 'react';
+import { SideValue } from '../../render';
+import type { Edit } from './DeckEditor';
+import { loadedOf, type Draft } from './draft';
+import { SideInput } from './SideInput';
+
+/** One card at a time, each side's text beside a live preview: for long sides. */
+export function CardView({ draft, edit }: { draft: Draft; edit: Edit }) {
+  const [index, setIndex] = useState(0);
+  const count = draft.rows.length;
+  if (count === 0) {
+    return (
+      <p>
+        No cards yet.{' '}
+        <button type="button" onClick={() => edit({ type: 'add-card' })}>
+          Add card
+        </button>
+      </p>
+    );
+  }
+  const at = Math.min(index, count - 1);
+  const row = draft.rows[at];
+  const preview = loadedOf(draft, 'preview');
+  return (
+    <section className="card-view" aria-label="Card">
+      <nav className="card-nav" aria-label="Cards">
+        <button type="button" onClick={() => setIndex(at - 1)} disabled={at === 0}>
+          Previous
+        </button>
+        <span>
+          Card {at + 1} of {count}
+        </span>
+        <button type="button" onClick={() => setIndex(at + 1)} disabled={at === count - 1}>
+          Next
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            edit({ type: 'add-card', after: row.id });
+            setIndex(at + 1);
+          }}
+        >
+          Add card
+        </button>
+        <button type="button" onClick={() => edit({ type: 'delete-card', row: row.id })}>
+          Delete card
+        </button>
+      </nav>
+      {draft.settings.sides.map((side) => (
+        <div className="side-pair" key={side}>
+          <div className="side-edit">
+            <h3>{side}</h3>
+            <SideInput draft={draft} row={row} side={side} label={side} edit={edit} />
+          </div>
+          <section className="side-preview" aria-label={`Preview of ${side}`}>
+            {side === draft.settings.tags ? (
+              <p>{row.card.tags.join(' ')}</p>
+            ) : (
+              <SideValue value={row.card.values[side] ?? ''} deck={preview} autoplay={false} />
+            )}
+          </section>
+        </div>
+      ))}
+    </section>
+  );
+}
+```
+
+  `src/ui/editor/SettingsPanel.tsx`:
+
+```tsx
+import { useState } from 'react';
+import type { Direction } from '../../format';
+import type { Edit } from './DeckEditor';
+import type { Draft } from './draft';
+
+/** The deck's settings, its sides and its directions. */
+export function SettingsPanel({ draft, edit }: { draft: Draft; edit: Edit }) {
+  const s = draft.settings;
+  const study = s.sides.filter((side) => side !== s.tags);
+  const [newSide, setNewSide] = useState('');
+  return (
+    <details className="editor-settings" open={draft.baseSha === null}>
+      <summary>Deck settings, sides and directions</summary>
+      <div className="settings-fields">
+        <label>
+          Deck name
+          <input value={s.deck} onChange={(event) => edit({ type: 'set-settings', patch: { deck: event.target.value } })} />
+        </label>
+        <label>
+          Speech language for tts: values
+          <input value={s.tts ?? ''} placeholder="zh-CN" onChange={(event) => edit({ type: 'set-settings', patch: { tts: event.target.value } })} />
+        </label>
+        <label>
+          Tags side
+          <select value={s.tags ?? ''} onChange={(event) => edit({ type: 'set-tags-side', side: event.target.value || null })}>
+            <option value="">none</option>
+            {s.sides
+              .filter((side) => !s.key.includes(side))
+              .map((side) => (
+                <option key={side}>{side}</option>
+              ))}
+          </select>
+        </label>
+      </div>
+      <fieldset>
+        <legend>Key sides</legend>
+        {study.map((side) => (
+          <label key={side}>
+            <input
+              type="checkbox"
+              aria-label={`Key includes ${side}`}
+              checked={s.key.includes(side)}
+              disabled={s.key.length === 1 && s.key.includes(side)}
+              onChange={(event) => {
+                const key = event.target.checked
+                  ? study.filter((x) => x === side || s.key.includes(x))
+                  : s.key.filter((x) => x !== side);
+                edit({ type: 'set-settings', patch: { key } });
+              }}
+            />
+            {side}
+          </label>
+        ))}
+        <p className="muted">
+          A card is known by these sides together, so homographs such as 行 xíng and 行 háng are two cards.
+          Changing them carries each card's review history to its new key.
+        </p>
+      </fieldset>
+      <fieldset>
+        <legend>Sides</legend>
+        <ol className="side-list">
+          {s.sides.map((side, i) => (
+            <SideRow key={side} side={side} index={i} count={s.sides.length} isKey={s.key.includes(side)} edit={edit} />
+          ))}
+        </ol>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            edit({ type: 'add-side', name: newSide.trim() });
+            setNewSide('');
+          }}
+        >
+          <label>
+            New side
+            <input value={newSide} onChange={(event) => setNewSide(event.target.value)} />
+          </label>
+          <button type="submit" disabled={newSide.trim() === ''}>
+            Add side
+          </button>
+        </form>
+      </fieldset>
+      <fieldset>
+        <legend>Directions</legend>
+        <p className="muted">
+          A direction's history follows its prompt and the first side it reveals; changing either starts it over.
+        </p>
+        <Directions directions={s.directions} study={study} edit={edit} />
+      </fieldset>
+    </details>
+  );
+}
+
+function SideRow({ side, index, count, isKey, edit }: { side: string; index: number; count: number; isKey: boolean; edit: Edit }) {
+  const [name, setName] = useState(side);
+  return (
+    <li>
+      <form
+        className="side-row"
+        onSubmit={(event) => {
+          event.preventDefault();
+          edit({ type: 'rename-side', from: side, to: name.trim() });
+        }}
+      >
+        <input aria-label={`Name of side ${side}`} value={name} onChange={(event) => setName(event.target.value)} />
+        <button type="submit" disabled={name.trim() === side || name.trim() === ''}>
+          Rename
+        </button>
+        <button type="button" aria-label={`Move ${side} left`} disabled={index === 0} onClick={() => edit({ type: 'move-side', name: side, by: -1 })}>
+          ←
+        </button>
+        <button type="button" aria-label={`Move ${side} right`} disabled={index === count - 1} onClick={() => edit({ type: 'move-side', name: side, by: 1 })}>
+          →
+        </button>
+        <button
+          type="button"
+          aria-label={`Remove ${side}`}
+          disabled={isKey}
+          onClick={() => {
+            const message = `Remove ${side} and its value on every card? A direction that starts from ${side} or reveals it first starts its history over.`;
+            if (window.confirm(message)) edit({ type: 'remove-side', name: side });
+          }}
+        >
+          Remove
+        </button>
+        {isKey && <span className="muted">in the key</span>}
+      </form>
+    </li>
+  );
+}
+
+function Directions({ directions, study, edit }: { directions: Direction[]; study: string[]; edit: Edit }) {
+  const set = (next: Direction[]) => edit({ type: 'set-settings', patch: { directions: next } });
+  const unused = study.find((side) => !directions.some((d) => d.prompt === side));
+  return (
+    <>
+      {directions.map((d, i) => (
+        <div className="direction" key={`${i}:${d.prompt}`} role="group" aria-label={`Direction ${i + 1}`}>
+          <label>
+            Prompt
+            <select
+              value={d.prompt}
+              onChange={(event) => {
+                const prompt = event.target.value;
+                set(directions.map((x, j) => (j === i ? { prompt, reveal: x.reveal.filter((side) => side !== prompt) } : x)));
+              }}
+            >
+              {study.map((side) => (
+                <option key={side}>{side}</option>
+              ))}
+            </select>
+          </label>
+          <span>reveals</span>
+          {study
+            .filter((side) => side !== d.prompt)
+            .map((side) => (
+              <label key={side}>
+                <input
+                  type="checkbox"
+                  aria-label={`Direction ${i + 1} reveals ${side}`}
+                  checked={d.reveal.includes(side)}
+                  onChange={(event) => {
+                    const reveal = event.target.checked
+                      ? study.filter((x) => x === side || d.reveal.includes(x))
+                      : d.reveal.filter((x) => x !== side);
+                    set(directions.map((x, j) => (j === i ? { ...x, reveal } : x)));
+                  }}
+                />
+                {side}
+              </label>
+            ))}
+          <button type="button" disabled={directions.length === 1} onClick={() => set(directions.filter((_, j) => j !== i))}>
+            Remove direction
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        disabled={unused === undefined}
+        onClick={() => {
+          if (unused !== undefined) set([...directions, { prompt: unused, reveal: study.filter((side) => side !== unused) }]);
+        }}
+      >
+        Add direction
+      </button>
+    </>
+  );
+}
+```
+
+Edit 1, in `src/ui/editor/DeckEditor.tsx`: replace
+
+```tsx
+import { useAppData } from '../AppData';
+import { applyEdits
+```
+
+with
+
+```tsx
+import { useAppData } from '../AppData';
+import { CardView } from './CardView';
+import { applyEdits
+```
+
+Edit 2, in `src/ui/editor/DeckEditor.tsx`: replace
+
+```tsx
+import { saveDraft } from './save';
+
+```
+
+with
+
+```tsx
+import { saveDraft } from './save';
+import { SettingsPanel } from './SettingsPanel';
+
+```
+
+Edit 3, in `src/ui/editor/DeckEditor.tsx`: replace
+
+```tsx
+  const [draft, setDraft] = useState(initial);
+  const [notice
+```
+
+with
+
+```tsx
+  const [draft, setDraft] = useState(initial);
+  const [view, setView] = useState<'grid' | 'cards'>('grid');
+  const [notice
+```
+
+Edit 4, in `src/ui/editor/DeckEditor.tsx`: replace
+
+```tsx
+        </div>
+        <span className="muted">
+```
+
+with
+
+```tsx
+        </div>
+        <div role="group" aria-label="View">
+          <button type="button" aria-pressed={view === 'grid'} onClick={() => setView('grid')}>
+            Grid
+          </button>
+          <button type="button" aria-pressed={view === 'cards'} onClick={() => setView('cards')}>
+            Cards
+          </button>
+        </div>
+        <span className="muted">
+```
+
+Edit 5, in `src/ui/editor/DeckEditor.tsx`: replace
+
+```tsx
+        <GridView draft={draft} edit={edit} />
+      </fieldset>
+```
+
+with
+
+```tsx
+        <SettingsPanel draft={draft} edit={edit} />
+        {view === 'grid' ? <GridView draft={draft} edit={edit} /> : <CardView draft={draft} edit={edit} />}
+      </fieldset>
+```
+
+- [ ] **Step 4: Run the checks; they pass.** `make check` (the suite, the suite again under `TZ=UTC`, lint, the leak scan, the build and the browser tests). Expected: all green.
+- [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
+
+```bash
+cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
+feat(editor): 🤖 add the card view and the settings panel
+
+The card view shows one card at a time with a live preview beside each
+side; both views send the same edits to the draft, so they make the same
+deck (S38). The settings panel edits the deck's name, its key sides (one
+or several, council G1), its speech language and tags side, its sides
+and its directions, saying which changes start a direction's history
+over.
+
+Failing first: <the first failure line from Step 2>
+
+Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-5.md Task 7
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+EOF
+git add src/ui/editor/CardView.tsx \
+  src/ui/editor/SettingsPanel.tsx \
+  src/ui/editor/DeckEditor.tsx \
+  e2e/editor.spec.ts
+git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
+git log -1 --format='%(trailers)'
+```
+
+  Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-5.md Task 7`.
+- [ ] **Step 6: Review, look forward, close.**
+  1. **Backward review.** **Tier 2:** Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from the task's base, `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Say at dispatch: "Tier 2: two-axis code-review, fixes for Critical and Important." Give the reviewers this task, the spec's rows for S38 and the spec. Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Fixes are their own commits, `fix(editor): 🤖 …` with this task's `Plan:` trailer. Grep the docs for any name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
+  2. **Forward review.** Tasks 8 and 9 edit `DeckEditor.tsx` and `CardView.tsx`: re-check their replaced blocks against the files as built. Rewrite now, in this plan, every later listing that uses something this task changed, and name each under `Forward:`.
+  3. **Docs.** None: the screens are UI-internal, under Task 3's one line. In the spec's scenario table: S38: status `built`, Phase and task `Phase 5, Tasks 3 and 7`.
+  4. **Close.** In this plan: tick this task's boxes; set **Now** to `Task 8: Unsaved edits: asked before leaving, kept on the device, open.`; add any `> **Built differently** …` note at the task's head and its `**Ruling:**` lines; put deferred findings on the phase-end list. Then the close commit:
+
+```bash
+cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
+docs(plan): 🤖 close Task 7: The card view, previews and the settings panel
+
+Drift: <how the build departed from the listing, and why; or "none">
+Rulings: none
+Phase-end: <findings deferred to the phase-end list, each with its severity and file; or "none">
+Forward: <the later listings rewritten, by task, and how; or "none">
+Tier: 2
+Rounds: <the reviews and re-reviews run>
+Findings: <Critical n, Important n, Minor n, and what became of each>
+
+Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-5.md Task 7
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+EOF
+git add docs/superpowers/plans/2026-11-30-flashcards-phase-5.md docs/superpowers/specs/2026-11-30-flashcards-design.md
+git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
+git log -1 --format='%(trailers)'
+```
+
+  5. **Ledger.** Only now add `Task 7: complete (commits <base7>..<close7>, review clean)` (or `, <K> parked`) to `.superpowers/sdd/2026-11-30-flashcards-phase-5/progress.md`.
+  6. **CI.** The task is closed once a run on its closing commit, or a later one on `phase-5`, is green; a red run first reopens the newest task closed before it (`docs(plan): 🤖 reopen Task N: CI red`).
+
+***
+
+### Task 8: Unsaved edits: asked before leaving, kept on the device
+
+**Tier:** 2 · **Scenarios:** council R14 (no scenario row: the editor's edits are never lost without asking)
+
+Listing run: at Phase 5's start (consumes code from Phases 1–4).
+
+**Files:**
+- Create: `src/store/drafts.ts`
+- Modify: `src/store/db.ts` (the `meta` store's types), `src/store/index.ts` (one export line), `src/ui/router.ts` (`useLeaveGuard`), `src/ui/editor/DeckEditor.tsx` (five replacements), `src/ui/editor/EditorPage.tsx` (four)
+- Modify: `docs/architecture.md` (the `src/store` block; the `src/ui` lines)
+- Test: `src/store/drafts.test.ts`, `src/ui/router.test.tsx` (both new); `e2e/editor.spec.ts` (one test appended)
+
+**Interfaces:**
+- Consumes: Phase 1's `openDb(): Promise<IDBPDatabase<FlashcardsDB>>`, `resetDb()` and `FlashcardsDB` (`src/store/db.ts`; `meta` holds `'settings'` and `'repos'` with out-of-line keys, so new keys need no version bump); Phase 1's `parseRoute(hash: string): Route` and `useRoute()` (`src/ui/router.ts`, which follows `hashchange`); `@testing-library/react`'s `renderHook`; Tasks 3 and 6.
 - Produces:
 
 ```ts
-// src/ui/editor/compare.ts
-export interface Comparison { onlyMine: string[]; onlyTheirs: string[]; different: string[] }
-export function compareDecks(mine: Deck, theirs: Deck): Comparison;
-// src/ui/editor/ConflictView.tsx
-export function ConflictView(props: { draft: Draft; mine: string; theirs: { text: string; sha: string } | null; onUseTheirs: () => void; onKeepMine: () => void }): JSX.Element;
-// src/ui/editor/UploadButton.tsx
-export function UploadButton(props: { draft: Draft; row: Row; side: string; edit: Edit }): JSX.Element;
+// Phase 5: the editor's unsaved edits, kept until saved or discarded (council R14), in `meta` under `draft:<deck id>`
+export interface KeptDraft { savedAt: string; draft: unknown }
+export function keepDraft(deckId: string, draft: unknown, savedAt: string): Promise<void>;
+export function keptDraft(deckId: string): Promise<KeptDraft | undefined>;
+export function dropDraft(deckId: string): Promise<void>;
 ```
 
-**Ruling (planning, decided without Dan):** after a conflict the editor shows both texts and which cards differ, and offers two choices: "Use GitHub's version" (drops the unsaved edits) or "Keep mine" (the draft takes GitHub's sha as its base, so the next Save replaces GitHub's version). The spec says the app "shows both versions" and stops there; the overwrite happens only by the user's choice after seeing both. Cost if wrong: an edit made elsewhere is replaced by someone who chose to, having seen it.
+```ts
+// src/ui/router.ts
+export function useLeaveGuard(when: boolean, message: string): void;
+```
 
-**Ruling (planning, decided without Dan):** uploads are offered in the card view, beside each side and its preview; the grid takes pasted URLs. Cost if wrong: one view switch to upload.
+**Ruling (planning, decided without Dan):** unsaved edits are kept in the `meta` store under `draft:<deck id>`, its key and value types widened, with no version bump; they are written half a second after the last edit and when the editor closes, dropped once saved, and restored with a notice the next time that deck (or a new deck at that path) is opened; "Discard changes" drops them. Cost if wrong: an upload's bytes are stored twice on the device until the save.
+
+**Ruling (planning, decided without Dan):** the guard asks on a hash change to another page and on `beforeunload`, and puts the address back when the answer is no. Android's back button is Phase 6's. Cost if wrong: none found.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 - [ ] **Step 1: Write the failing tests.**
 
-  `src/ui/editor/compare.test.ts`:
+  `src/store/drafts.test.ts`:
 
 ```ts
-import { describe, expect, it } from 'vitest';
-import { parseDeck, type Deck } from '../../format';
-import { compareDecks } from './compare';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { dropDraft, keepDraft, keptDraft } from '.';
+import { resetDb } from './db';
 
-function deck(rows: string[]): Deck {
-  const result = parseDeck(['#separator:Pipe', '#key:Hanzi', '#columns:English|Hanzi', ...rows, ''].join('\n'), 'd.txt');
-  if (!result.ok) throw new Error(result.errors.map((e) => e.message).join('; '));
-  return result.deck;
+beforeEach(async () => {
+  await resetDb();
+});
+
+describe("the editor's unsaved edits on the device (council R14)", () => {
+  it('keeps a draft, bytes included, until it is dropped', async () => {
+    const draft = { rows: [{ id: 'r0' }], uploads: [{ bytes: new Uint8Array([1, 2, 3]) }] };
+    await keepDraft('learner/decks@main:hsk1/a.txt', draft, '2026-11-30T10:00:00.000Z');
+    const kept = await keptDraft('learner/decks@main:hsk1/a.txt');
+    expect(kept?.savedAt).toBe('2026-11-30T10:00:00.000Z');
+    const back = kept?.draft as typeof draft;
+    expect(back.rows).toEqual([{ id: 'r0' }]);
+    expect(Array.from(back.uploads[0].bytes)).toEqual([1, 2, 3]);
+    expect(await keptDraft('learner/decks@main:hsk1/b.txt')).toBeUndefined();
+    await dropDraft('learner/decks@main:hsk1/a.txt');
+    expect(await keptDraft('learner/decks@main:hsk1/a.txt')).toBeUndefined();
+  });
+});
+```
+
+  `src/ui/router.test.tsx`:
+
+```tsx
+import { renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useLeaveGuard } from './router';
+
+function goTo(hash: string) {
+  const oldURL = window.location.href;
+  window.history.replaceState(null, '', hash);
+  window.dispatchEvent(new HashChangeEvent('hashchange', { oldURL, newURL: window.location.href }));
 }
 
-describe('comparing two versions of a deck (S40)', () => {
-  it('names the cards only in mine, only on GitHub, and changed in both, by key', () => {
-    const mine = deck(['hello|你好', 'tea|茶', 'book|书']);
-    const theirs = deck(['hello|你好', 'green tea|茶', 'water|水']);
-    expect(compareDecks(mine, theirs)).toEqual({ onlyMine: ['书'], onlyTheirs: ['水'], different: ['茶'] });
+beforeEach(() => {
+  window.history.replaceState(null, '', '#/editor');
+});
+
+afterEach(() => {
+  window.history.replaceState(null, '', '#/');
+});
+
+describe('useLeaveGuard (council R14)', () => {
+  it('asks before leaving the page, and stays when the answer is no', () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    renderHook(() => useLeaveGuard(true, 'Leave?'));
+    goTo('#/library');
+    expect(confirm).toHaveBeenCalledWith('Leave?');
+    expect(window.location.hash).toBe('#/editor');
   });
 
-  it('finds nothing in two equal decks', () => {
-    expect(compareDecks(deck(['tea|茶']), deck(['tea|茶']))).toEqual({ onlyMine: [], onlyTheirs: [], different: [] });
+  it('lets the page go when the answer is yes', () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderHook(() => useLeaveGuard(true, 'Leave?'));
+    goTo('#/library');
+    expect(window.location.hash).toBe('#/library');
+  });
+
+  it('asks nothing when there is nothing to lose, or the page stays the same', () => {
+    const confirm = vi.spyOn(window, 'confirm');
+    const { rerender } = renderHook(({ when }) => useLeaveGuard(when, 'Leave?'), { initialProps: { when: false } });
+    goTo('#/library');
+    window.history.replaceState(null, '', '#/editor');
+    rerender({ when: true });
+    goTo('#/editor?deck=x');
+    expect(confirm).not.toHaveBeenCalled();
   });
 });
 ```
@@ -3774,7 +3951,380 @@ describe('comparing two versions of a deck (S40)', () => {
   `e2e/editor.spec.ts`: append
 
 ```ts
-test('S40: a deck changed on GitHub is not saved; both versions are shown', async ({ page }) => {
+test('council R14: leaving with unsaved edits asks first, and the edits come back', async ({ page }) => {
+  await start(page, [{ path: 'hsk1/chapter-3.txt', text: DECK }]);
+  await openDeck(page, 'hsk1/chapter-3.txt');
+  await page.getByLabel('English, card 1').fill('hi');
+
+  page.once('dialog', (dialog) => void dialog.dismiss());
+  await page.getByRole('link', { name: 'Library', exact: true }).click();
+  await expect(page.getByLabel('English, card 1')).toHaveValue('hi');
+
+  page.once('dialog', (dialog) => void dialog.accept());
+  await page.getByRole('link', { name: 'Library', exact: true }).click();
+  await expect(page.getByLabel('English, card 1')).toHaveCount(0);
+
+  await page.goto('#/editor');
+  await openDeck(page, 'hsk1/chapter-3.txt');
+  await expect(page.getByText(/Restored the edits you hadn't saved/)).toBeVisible();
+  await expect(page.getByLabel('English, card 1')).toHaveValue('hi');
+});
+```
+
+- [ ] **Step 2: Run them; watch them fail.** `make test ARGS="src/store/drafts.test.ts src/ui/router.test.tsx"`: FAIL, `TypeError: … keepDraft is not a function` and `… useLeaveGuard is not a function`. `make e2e ARGS=e2e/editor.spec.ts`: the R14 test fails: no dialog opens, and the edit is gone after leaving.
+- [ ] **Step 3: Write the code.**
+
+  `src/store/drafts.ts`:
+
+```ts
+// The editor's unsaved edits, kept on the device until they are saved or discarded, so leaving the
+// Editor or closing the tab loses nothing (council R14). Kept in the `meta` store under
+// `draft:<deck id>`; the store doesn't know a draft's shape, the editor does.
+import { openDb } from './db';
+
+export interface KeptDraft {
+  savedAt: string; // ISO 8601
+  draft: unknown;
+}
+
+const keyOf = (deckId: string) => `draft:${deckId}` as const;
+
+export async function keepDraft(deckId: string, draft: unknown, savedAt: string): Promise<void> {
+  await (await openDb()).put('meta', { savedAt, draft }, keyOf(deckId));
+}
+
+export async function keptDraft(deckId: string): Promise<KeptDraft | undefined> {
+  return (await (await openDb()).get('meta', keyOf(deckId))) as KeptDraft | undefined;
+}
+
+export async function dropDraft(deckId: string): Promise<void> {
+  await (await openDb()).delete('meta', keyOf(deckId));
+}
+```
+
+  `src/store/db.ts`: add `import type { KeptDraft } from './drafts';` beside its other type imports, and replace
+
+```ts
+    meta: { key: 'settings' | 'repos'; value: Settings | RepoRef[] };
+```
+
+  with
+
+```ts
+    meta: { key: 'settings' | 'repos' | `draft:${string}`; value: Settings | RepoRef[] | KeptDraft };
+```
+
+  `src/store/index.ts`: add the line
+
+```ts
+export * from './drafts';
+```
+
+  `src/ui/router.ts`: add `useEffect` to the file's `react` import, and append
+
+```ts
+/**
+ * While `when` is true, leaving the current page asks first (council R14): a nav link, the back
+ * button, navigate(), or closing the tab. Declining puts the address back, so the page stays.
+ */
+export function useLeaveGuard(when: boolean, message: string): void {
+  useEffect(() => {
+    if (!when) return;
+    const onHashChange = (event: HashChangeEvent) => {
+      const from = parseRoute(new URL(event.oldURL).hash).path;
+      if (parseRoute(window.location.hash).path === from || window.confirm(message)) return;
+      window.history.replaceState(window.history.state, '', event.oldURL);
+    };
+    const onBeforeUnload = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('hashchange', onHashChange);
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => {
+      window.removeEventListener('hashchange', onHashChange);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+    };
+  }, [when, message]);
+}
+```
+
+Edit 1, in `src/ui/editor/DeckEditor.tsx`: replace
+
+```tsx
+import { useState } from 'react';
+import { useAppData } from '../AppData';
+
+```
+
+with
+
+```tsx
+import { useEffect, useRef, useState } from 'react';
+import { dropDraft, keepDraft } from '../../store';
+import { useAppData } from '../AppData';
+import { useLeaveGuard } from '../router';
+
+```
+
+Edit 2, in `src/ui/editor/DeckEditor.tsx`: replace
+
+```tsx
+export type Edit = (...actions: EditAction[]) => void;
+
+```
+
+with
+
+```tsx
+export type Edit = (...actions: EditAction[]) => void;
+
+const LEAVE = 'Leave this deck? Your unsaved edits stay on this device and come back when you open it again.';
+
+/** Keeps unsaved edits on the device, or drops them once there are none (council R14). */
+function keep(draft: Draft, dirty: boolean): void {
+  const kept = dirty ? keepDraft(draft.deckId, draft, new Date().toISOString()) : dropDraft(draft.deckId);
+  // A device that can't store them still has them on screen; the leave guard asks before they go.
+  kept.catch(() => undefined);
+}
+
+```
+
+Edit 3, in `src/ui/editor/DeckEditor.tsx`: replace
+
+```tsx
+  const dirty = hasChanges(draft);
+
+  const edit
+```
+
+with
+
+```tsx
+  const dirty = hasChanges(draft);
+  useLeaveGuard(dirty, LEAVE);
+
+  // Unsaved edits go to the device half a second after the last one, and when the editor closes.
+  const latest = useRef({ draft, dirty });
+  useEffect(() => {
+    latest.current = { draft, dirty };
+    const timer = window.setTimeout(() => keep(draft, dirty), 500);
+    return () => window.clearTimeout(timer);
+  }, [draft, dirty]);
+  useEffect(() => {
+    const state = latest;
+    return () => keep(state.current.draft, state.current.dirty);
+  }, []);
+
+  const edit
+```
+
+Edit 4, in `src/ui/editor/DeckEditor.tsx`: replace
+
+```tsx
+  const close = () => {
+    if (!dirty || window.confirm('Close this deck without saving your changes?')) onClose();
+  };
+
+```
+
+with
+
+```tsx
+  const close = () => {
+    if (!dirty || window.confirm(LEAVE)) onClose();
+  };
+
+  const discard = () => {
+    if (!window.confirm('Discard your unsaved edits to this deck?')) return;
+    latest.current = { draft, dirty: false };
+    keep(draft, false);
+    onClose();
+  };
+
+```
+
+Edit 5, in `src/ui/editor/DeckEditor.tsx`: replace
+
+```tsx
+          {saving ? 'Saving…' : 'Save'}
+        </button>
+        <button type="button" onClick={close}>
+```
+
+with
+
+```tsx
+          {saving ? 'Saving…' : 'Save'}
+        </button>
+        {dirty && (
+          <button type="button" onClick={discard}>
+            Discard changes
+          </button>
+        )}
+        <button type="button" onClick={close}>
+```
+
+Edit 1, in `src/ui/editor/EditorPage.tsx`: replace
+
+```tsx
+import { signedIn, type RepoRef } from '../../github';
+
+```
+
+with
+
+```tsx
+import { signedIn, type RepoRef } from '../../github';
+import { keptDraft } from '../../store';
+
+```
+
+Edit 2, in `src/ui/editor/EditorPage.tsx`: replace
+
+```tsx
+const REPO = /^([^/\s]+)\/([^/\s]+)$/;
+
+```
+
+with
+
+```tsx
+const REPO = /^([^/\s]+)\/([^/\s]+)$/;
+
+/** A draft kept on this device by an earlier visit: enough of one to resume. */
+function isDraft(value: unknown): value is Draft {
+  return typeof value === 'object' && value !== null && 'target' in value && 'rows' in value && 'settings' in value;
+}
+
+```
+
+Edit 3, in `src/ui/editor/EditorPage.tsx`: replace
+
+```tsx
+  /** Opens a draft, showing the reader's warnings (council R23). */
+  const begin = (draft: Draft, warnings: string[]) => {
+    const notice
+```
+
+with
+
+```tsx
+  /** Opens a draft, or the unsaved edits this device kept for that deck (council R14). */
+  const begin = async (draft: Draft, warnings: string[]) => {
+    const kept = await keptDraft(draft.deckId).catch(() => undefined);
+    if (kept !== undefined && isDraft(kept.draft)) {
+      const when = new Date(kept.savedAt).toLocaleString();
+      const lines = [`Restored the edits you hadn't saved, from ${when}. Discard changes drops them.`];
+      setScreen({ kind: 'editing', draft: kept.draft, notice: { tone: 'ok', lines } });
+      return;
+    }
+    const notice
+```
+
+Edit 4, in `src/ui/editor/EditorPage.tsx`: replace
+
+```tsx
+    if (result.kind === 'ok') begin(result.draft, result.warnings);
+```
+
+with
+
+```tsx
+    if (result.kind === 'ok') await begin(result.draft, result.warnings);
+```
+
+  `docs/architecture.md`: at the end of the `ts` block under the `src/store` heading, add the `KeptDraft` block above (from `// Phase 5`); and under the `src/ui` lines Task 3 added to, add
+
+```markdown
+- `src/ui/router.ts` gains `useLeaveGuard(when: boolean, message: string)` (Phase 5): while `when`, a nav link, the back button, `navigate()` or closing the tab asks first; declining keeps the page.
+```
+
+- [ ] **Step 4: Run the checks; they pass.** `make check` (the suite, the suite again under `TZ=UTC`, lint, the leak scan, the build and the browser tests). Expected: all green.
+- [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
+
+```bash
+cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
+feat(editor): 🤖 keep unsaved edits and ask before leaving them
+
+Leaving the editor with unsaved edits, by a nav link, the back button
+or closing the tab, now asks first (useLeaveGuard), and the edits are
+kept on the device (keepDraft, in the meta store) until they are saved
+or discarded, then restored the next time the deck is opened (council
+R14).
+
+Failing first: <the first failure line from Step 2>
+
+Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-5.md Task 8
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+EOF
+git add src/store/drafts.ts \
+  src/store/db.ts \
+  src/store/index.ts \
+  src/ui/router.ts \
+  src/ui/editor/DeckEditor.tsx \
+  src/ui/editor/EditorPage.tsx \
+  src/store/drafts.test.ts \
+  src/ui/router.test.tsx \
+  e2e/editor.spec.ts \
+  docs/architecture.md
+git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
+git log -1 --format='%(trailers)'
+```
+
+  Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-5.md Task 8`.
+- [ ] **Step 6: Review, look forward, close.**
+  1. **Backward review.** **Tier 2:** Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from the task's base, `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Say at dispatch: "Tier 2: two-axis code-review, fixes for Critical and Important." Give the reviewers this task, the spec's rows for S38 and S41, whose edits it keeps and the spec. Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Fixes are their own commits, `fix(editor): 🤖 …` with this task's `Plan:` trailer. Grep the docs for any name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
+  2. **Forward review.** Tasks 9 and 10 edit `DeckEditor.tsx` and `EditorPage.tsx` again: re-check their replaced blocks. Phase 6 adds the Android back button: tell its plan `useLeaveGuard` exists. Rewrite now, in this plan, every later listing that uses something this task changed, and name each under `Forward:`.
+  3. **Docs.** `docs/architecture.md` lists `KeptDraft` and `useLeaveGuard` (Step 3). In the spec's scenario table: no row changes (council R14 has none).
+  4. **Close.** In this plan: tick this task's boxes; set **Now** to `Task 9: Uploads and the conflict view, open.`; add any `> **Built differently** …` note at the task's head and its `**Ruling:**` lines; put deferred findings on the phase-end list. Then the close commit:
+
+```bash
+cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
+docs(plan): 🤖 close Task 8: Unsaved edits: asked before leaving, kept on the device
+
+Drift: <how the build departed from the listing, and why; or "none">
+Rulings: drafts in meta under draft:<deck id>, restored with a notice (planning); the guard on hash changes and beforeunload (planning)
+Phase-end: <findings deferred to the phase-end list, each with its severity and file; or "none">
+Forward: <the later listings rewritten, by task, and how; or "none">
+Tier: 2
+Rounds: <the reviews and re-reviews run>
+Findings: <Critical n, Important n, Minor n, and what became of each>
+
+Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-5.md Task 8
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+EOF
+git add docs/superpowers/plans/2026-11-30-flashcards-phase-5.md docs/superpowers/specs/2026-11-30-flashcards-design.md
+git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
+git log -1 --format='%(trailers)'
+```
+
+  5. **Ledger.** Only now add `Task 8: complete (commits <base7>..<close7>, review clean)` (or `, <K> parked`) to `.superpowers/sdd/2026-11-30-flashcards-phase-5/progress.md`.
+  6. **CI.** The task is closed once a run on its closing commit, or a later one on `phase-5`, is green; a red run first reopens the newest task closed before it (`docs(plan): 🤖 reopen Task N: CI red`).
+
+***
+
+### Task 9: Uploads and the conflict view
+
+**Tier:** 2 · **Scenarios:** S40, S42
+
+Listing run: at Phase 5's start (consumes code from Phases 1–4).
+
+**Files:**
+- Create: `src/ui/editor/ConflictView.tsx`, `src/ui/editor/UploadButton.tsx`
+- Modify: `src/ui/editor/DeckEditor.tsx` (five replacements), `src/ui/editor/CardView.tsx` (two), `src/ui/editor/editor.css` (appended rules)
+- Test: `e2e/editor.spec.ts` (two tests appended)
+
+**Interfaces:**
+- Consumes: Phase 1's `mediaKey(repo, path, sha)` and `putMedia(key, blob)` (`src/store`; a key with no sha is where `<SideValue>` looks for a file the deck's media map doesn't list yet); Task 3's `Draft`, `Row`; Task 4's `prepareUpload`, `UPLOAD_ACCEPT`; Task 5's `reopen`, `SaveResult`; Task 6's `Edit`.
+- Produces: `ConflictView({ mine, theirs, onUseTheirs })` and `UploadButton({ draft, row, side, edit })` (UI-internal).
+
+The conflict view follows the spec's ruling (council Y17): both texts, "Use GitHub's version", and the user's text kept on screen to copy from; no "Keep mine" (Later, S62) and no card-by-card comparison.
+
+**Ruling (planning, decided without Dan):** uploads are offered in the card view, beside each side and its preview; the grid takes pasted URLs. Cost if wrong: one view switch to upload.
+
+- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [ ] **Step 1: Write the failing tests.** `e2e/editor.spec.ts`: append
+
+```ts
+test('S40: a deck changed on GitHub is not saved; both versions are shown, and mine stays to copy', async ({ page }) => {
   const fake = await start(page, [{ path: 'hsk1/chapter-3.txt', text: DECK }]);
   await openDeck(page, 'hsk1/chapter-3.txt');
   fake.setFile(OWNER, 'decks', 'hsk1/chapter-3.txt', DECK.replace('tea|茶|chá', 'green tea|茶|chá'));
@@ -3785,25 +4335,13 @@ test('S40: a deck changed on GitHub is not saved; both versions are shown', asyn
   const conflict = page.getByRole('region', { name: 'Changed on GitHub' });
   await expect(conflict.getByLabel('Your version')).toContainText('hi|你好|nǐ hǎo');
   await expect(conflict.getByLabel('On GitHub now')).toContainText('green tea|茶|chá');
-  await expect(conflict).toContainText('Cards that differ: 你好, 茶');
+  await expect(conflict.getByRole('button', { name: 'Keep mine' })).toHaveCount(0);
   expect(fake.commits).toHaveLength(commits);
 
   await conflict.getByRole('button', { name: "Use GitHub's version" }).click();
   await expect(page.getByLabel('English, card 1')).toHaveValue('hello');
   await expect(page.getByLabel('English, card 2')).toHaveValue('green tea');
-});
-
-test('S40: keeping mine after a conflict replaces GitHub’s version on the next save', async ({ page }) => {
-  const fake = await start(page, [{ path: 'hsk1/chapter-3.txt', text: DECK }]);
-  await openDeck(page, 'hsk1/chapter-3.txt');
-  fake.setFile(OWNER, 'decks', 'hsk1/chapter-3.txt', DECK.replace('tea|茶|chá', 'green tea|茶|chá'));
-  await page.getByLabel('English, card 1').fill('hi');
-  await save(page);
-  await page.getByRole('region', { name: 'Changed on GitHub' }).getByRole('button', { name: 'Keep mine' }).click();
-  await save(page);
-  await expect(page.getByText('Saved: flashcards: edit hsk1/chapter-3 (1 changed)')).toBeVisible();
-  expect(fake.file(OWNER, 'decks', 'hsk1/chapter-3.txt')).toContain('hi|你好|nǐ hǎo');
-  expect(fake.file(OWNER, 'decks', 'hsk1/chapter-3.txt')).toContain('tea|茶|chá');
+  await expect(page.getByLabel('Your version, to copy from')).toHaveValue(/hi\|你好\|nǐ hǎo/);
 });
 
 test('S42: an uploaded image is committed beside the deck and linked by a relative path', async ({ page }) => {
@@ -3829,79 +4367,34 @@ test('S42: an uploaded image is committed beside the deck and linked by a relati
 });
 ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/ui/editor/compare.test.ts`: FAIL, `Failed to resolve import "./compare"`. `make e2e ARGS=e2e/editor.spec.ts`: S38 and S39 pass; both S40 tests time out on `getByRole('region', { name: 'Changed on GitHub' })` and S42 on `getByLabel('Upload a file for English')`.
+- [ ] **Step 2: Run them; watch them fail.** `make e2e ARGS=e2e/editor.spec.ts`: the earlier tests pass; S40 times out on `getByRole('region', { name: 'Changed on GitHub' })`, and S42 on `getByLabel('Upload a file for English')`.
 - [ ] **Step 3: Write the code.**
-
-  `src/ui/editor/compare.ts`:
-
-```ts
-// Which cards differ between the user's version of a deck and GitHub's, matched by key. Pure.
-import { cardKey, valueOf, type Deck } from '../../format';
-
-export interface Comparison {
-  onlyMine: string[];
-  onlyTheirs: string[];
-  different: string[];
-}
-
-function byKey(deck: Deck): Map<string, string> {
-  return new Map(
-    deck.cards.map((card) => [
-      cardKey(deck, card),
-      deck.settings.sides.map((side) => `${side}=${valueOf(deck.settings, card, side)}`).join('\u0000'),
-    ]),
-  );
-}
-
-export function compareDecks(mine: Deck, theirs: Deck): Comparison {
-  const a = byKey(mine);
-  const b = byKey(theirs);
-  return {
-    onlyMine: [...a.keys()].filter((key) => !b.has(key)),
-    onlyTheirs: [...b.keys()].filter((key) => !a.has(key)),
-    different: [...a.keys()].filter((key) => b.has(key) && a.get(key) !== b.get(key)),
-  };
-}
-```
 
   `src/ui/editor/ConflictView.tsx`:
 
 ```tsx
-import { compareDecks } from './compare';
-import { deckOf, type Draft } from './draft';
-import { readAny } from './open';
-
-/** Both versions of a deck that changed on GitHub since it was opened, and the choice between them. */
+/**
+ * Both versions of a deck that changed on GitHub since it was opened (S40): nothing was saved. The
+ * only choice is GitHub's version; the user's text stays on screen to copy from (council Y17).
+ */
 export function ConflictView({
-  draft,
   mine,
   theirs,
   onUseTheirs,
-  onKeepMine,
 }: {
-  draft: Draft;
   mine: string;
   theirs: { text: string; sha: string } | null;
   onUseTheirs: () => void;
-  onKeepMine: () => void;
 }) {
-  const read = theirs === null ? null : readAny(theirs.text, draft.target.path);
-  const comparison = read?.ok ? compareDecks(deckOf(draft), read.deck) : null;
-  const names = (keys: string[]) => (keys.length > 0 ? keys.join(', ') : 'none');
   return (
     <section className="conflict" aria-label="Changed on GitHub">
       <h2>This deck changed on GitHub since you opened it</h2>
       <p>
         Nothing was saved.{' '}
-        {theirs === null ? 'It was deleted on GitHub.' : 'Here are both versions: keep one of them.'}
+        {theirs === null
+          ? 'It was deleted on GitHub. Copy your version from below if you need it.'
+          : "Use GitHub's version and copy your changes back into it; your version stays on screen to copy from."}
       </p>
-      {comparison && (
-        <ul>
-          <li>Cards only in yours: {names(comparison.onlyMine)}</li>
-          <li>Cards only on GitHub: {names(comparison.onlyTheirs)}</li>
-          <li>Cards that differ: {names(comparison.different)}</li>
-        </ul>
-      )}
       <div className="versions">
         <figure>
           <figcaption>Your version (not saved)</figcaption>
@@ -3913,16 +4406,9 @@ export function ConflictView({
         </figure>
       </div>
       <p>
-        <button type="button" onClick={onUseTheirs} disabled={!read?.ok}>
+        <button type="button" onClick={onUseTheirs} disabled={theirs === null}>
           Use GitHub's version
-        </button>{' '}
-        <button type="button" onClick={onKeepMine}>
-          Keep mine
         </button>
-      </p>
-      <p className="muted">
-        Use GitHub's version drops your unsaved edits. Keep mine goes back to editing yours, and your next Save
-        replaces the version on GitHub.
       </p>
     </section>
   );
@@ -3933,15 +4419,15 @@ export function ConflictView({
 
 ```tsx
 import { useState, type ChangeEvent } from 'react';
-import { resolveUrl } from '../../render';
-import { putMedia } from '../../store';
+import { mediaKey, putMedia } from '../../store';
 import type { Edit } from './DeckEditor';
 import type { Draft, Row } from './draft';
 import { prepareUpload, UPLOAD_ACCEPT } from './media';
 
 /**
- * Uploads an image or audio file into a card's side: the file waits in the draft until Save
- * commits it beside the deck; meanwhile the store holds a copy so the preview can show it.
+ * Uploads an image or a sound into a card's side. The file waits in the draft until Save commits it
+ * beside the deck; meanwhile the store holds it under a key with no sha, which is where the preview
+ * looks for a file the deck's media map doesn't list yet.
  */
 export function UploadButton({ draft, row, side, edit }: { draft: Draft; row: Row; side: string; edit: Edit }) {
   const [problem, setProblem] = useState<string | null>(null);
@@ -3949,20 +4435,20 @@ export function UploadButton({ draft, row, side, edit }: { draft: Draft; row: Ro
     const file = event.target.files?.[0];
     event.target.value = '';
     if (file === undefined) return;
-    const prepared = prepareUpload({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }, draft.target.path);
+    const prepared = await prepareUpload({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }, draft.target.path);
     if (!prepared.ok) {
       setProblem(prepared.reason);
       return;
     }
     setProblem(null);
     const { upload, value } = prepared;
-    await putMedia(resolveUrl(upload.link, draft.url), new Blob([upload.bytes], { type: upload.type }));
+    await putMedia(mediaKey(draft.target.repo, upload.path, null), new Blob([upload.bytes], { type: upload.type }));
     edit({ type: 'add-upload', upload }, { type: 'append-value', row: row.id, side, text: value });
   };
   return (
     <div className="upload">
       <label>
-        Upload an image or audio file{' '}
+        Upload an image or sound{' '}
         <input type="file" accept={UPLOAD_ACCEPT} aria-label={`Upload a file for ${side}`} onChange={(event) => void choose(event)} />
       </label>
       {problem && <p role="alert">{problem}</p>}
@@ -3975,7 +4461,7 @@ Edit 1, in `src/ui/editor/DeckEditor.tsx`: replace
 
 ```tsx
 import { CardView } from './CardView';
-import { applyEdits, hasChanges, openDraft, type Draft, type EditAction } from './draft';
+import { applyEdits
 ```
 
 with
@@ -3983,7 +4469,7 @@ with
 ```tsx
 import { CardView } from './CardView';
 import { ConflictView } from './ConflictView';
-import { applyEdits, hasChanges, openDraft, rebase, type Draft, type EditAction } from './draft';
+import { applyEdits
 ```
 
 Edit 2, in `src/ui/editor/DeckEditor.tsx`: replace
@@ -4005,7 +4491,7 @@ Edit 3, in `src/ui/editor/DeckEditor.tsx`: replace
 
 ```tsx
   const [saving, setSaving] = useState(false);
-  const dirty = hasChanges(draft);
+  const dirty
 ```
 
 with
@@ -4013,7 +4499,8 @@ with
 ```tsx
   const [saving, setSaving] = useState(false);
   const [conflict, setConflict] = useState<Extract<SaveResult, { kind: 'conflict' }> | null>(null);
-  const dirty = hasChanges(draft);
+  const [setAside, setSetAside] = useState<string | null>(null);
+  const dirty
 ```
 
 Edit 4, in `src/ui/editor/DeckEditor.tsx`: replace
@@ -4024,6 +4511,7 @@ Edit 4, in `src/ui/editor/DeckEditor.tsx`: replace
         return;
     }
   };
+
 ```
 
 with
@@ -4042,17 +4530,21 @@ with
       setNotice({ tone: 'error', title: "GitHub's version can't be read as a deck", lines: result.errors.map((e) => e.message) });
       return;
     }
+    setSetAside(conflict.mine);
     setDraft(result.draft);
     setConflict(null);
-    setNotice({ tone: 'ok', lines: ["Loaded GitHub's version; your unsaved edits were dropped."] });
+    setNotice({ tone: 'ok', lines: ["Loaded GitHub's version. Yours is below, to copy from."] });
   };
 
-  const keepMine = () => {
-    if (conflict === null) return;
-    setDraft(rebase(draft, conflict.theirs));
-    setConflict(null);
-    setNotice({ tone: 'ok', lines: ["Kept your version. Save to replace the one on GitHub."] });
+  const copyMine = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setNotice({ tone: 'ok', lines: ['Your version is on the clipboard.'] });
+    } catch {
+      setNotice({ tone: 'error', lines: ["The clipboard isn't available here: select the text and copy it."] });
+    }
   };
+
 ```
 
 Edit 5, in `src/ui/editor/DeckEditor.tsx`: replace
@@ -4066,8 +4558,21 @@ with
 
 ```tsx
       {notice && <Notice content={notice} onDismiss={() => setNotice(null)} />}
-      {conflict && (
-        <ConflictView draft={draft} mine={conflict.mine} theirs={conflict.theirs} onUseTheirs={takeTheirs} onKeepMine={keepMine} />
+      {conflict && <ConflictView mine={conflict.mine} theirs={conflict.theirs} onUseTheirs={takeTheirs} />}
+      {setAside !== null && (
+        <section className="set-aside" aria-label="Your version, set aside">
+          <h2>Your version, not saved</h2>
+          <p>Copy what you need from it into the deck above.</p>
+          <textarea readOnly value={setAside} aria-label="Your version, to copy from" rows={8} />
+          <p>
+            <button type="button" onClick={() => void copyMine(setAside)}>
+              Copy
+            </button>{' '}
+            <button type="button" onClick={() => setSetAside(null)}>
+              Dismiss
+            </button>
+          </p>
+        </section>
       )}
       <fieldset className="editor-body" disabled={saving || conflict !== null}>
 ```
@@ -4118,14 +4623,10 @@ with
     grid-template-columns: minmax(0, 1fr);
   }
 }
-```
-
-  `docs/architecture.md`: at the end of the `src/ui/editor` block's `ts` code, add
-
-```ts
-// compare.ts: which cards differ between two versions, by key. Pure.
-export function compareDecks(mine: Deck, theirs: Deck): { onlyMine: string[]; onlyTheirs: string[]; different: string[] };
-// ConflictView (both versions: use GitHub's, or keep mine), UploadButton (card view, beside each side).
+.set-aside textarea {
+  width: 100%;
+  font: inherit;
+}
 ```
 
 - [ ] **Step 4: Run the checks; they pass.** `make check` (the suite, the suite again under `TZ=UTC`, lint, the leak scan, the build and the browser tests). Expected: all green.
@@ -4135,51 +4636,48 @@ export function compareDecks(mine: Deck, theirs: Deck): { onlyMine: string[]; on
 cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
 feat(editor): 🤖 add uploads and the both-versions conflict view
 
-The card view takes an image or audio file beside each side: it waits in
-the draft, the store holds a copy so the preview shows it, and Save
-commits it beside the deck, linked by a relative path (S42). A save that
-finds the deck changed on GitHub saves nothing and shows both versions
-and the cards that differ, with "Use GitHub's version" or "Keep mine"
-(S40).
+The card view takes an image or a sound beside each side: it waits in
+the draft, the store holds it so the preview shows it, and Save commits
+it beside the deck, linked by a relative path (S42). A save that finds
+the deck changed on GitHub saves nothing and shows both versions; "Use
+GitHub's version" loads theirs and keeps the user's text on screen to
+copy from (S40, council Y17).
 
 Failing first: <the first failure line from Step 2>
 
-Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-5.md Task 7
+Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-5.md Task 9
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 EOF
-git add src/ui/editor/compare.ts \
-  src/ui/editor/ConflictView.tsx \
+git add src/ui/editor/ConflictView.tsx \
   src/ui/editor/UploadButton.tsx \
   src/ui/editor/DeckEditor.tsx \
   src/ui/editor/CardView.tsx \
   src/ui/editor/editor.css \
-  src/ui/editor/compare.test.ts \
-  e2e/editor.spec.ts \
-  docs/architecture.md
+  e2e/editor.spec.ts
 git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-  Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-5.md Task 7`.
+  Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-5.md Task 9`.
 - [ ] **Step 6: Review, look forward, close.**
   1. **Backward review.** **Tier 2:** Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from the task's base, `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Say at dispatch: "Tier 2: two-axis code-review, fixes for Critical and Important." Give the reviewers this task, the spec's rows for S40 and S42 and the spec. Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Fixes are their own commits, `fix(editor): 🤖 …` with this task's `Plan:` trailer. Grep the docs for any name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
-  2. **Forward review.** Task 8 edits `DeckEditor.tsx` again: re-check its replaced blocks against the file as built. Rewrite now, in this plan, every later listing that uses something this task changed, and name each under `Forward:`.
-  3. **Docs.** `docs/architecture.md` lists the new exports (Step 3). In the spec's scenario table: S40 and S42: status `built`, Phase and task `Phase 5, Tasks 5 and 7` (S42 also Task 4).
-  4. **Close.** In this plan: tick this task's boxes; set **Now** to `Task 8: Starting a new deck, open.`; add any `> **Built differently** …` note at the task's head and its `**Ruling:**` lines; put deferred findings on the phase-end list. Then the close commit:
+  2. **Forward review.** Task 10 edits `DeckEditor.tsx` again: re-check its replaced blocks. Rewrite now, in this plan, every later listing that uses something this task changed, and name each under `Forward:`.
+  3. **Docs.** None: the screens are UI-internal, under Task 3's one line. In the spec's scenario table: S40 and S42: status `built`, Phase and task `Phase 5, Tasks 5 and 9` (S42 also Task 4).
+  4. **Close.** In this plan: tick this task's boxes; set **Now** to `Task 10: Starting a new deck, open.`; add any `> **Built differently** …` note at the task's head and its `**Ruling:**` lines; put deferred findings on the phase-end list. Then the close commit:
 
 ```bash
 cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
-docs(plan): 🤖 close Task 7: Uploads and the conflict view in the editor
+docs(plan): 🤖 close Task 9: Uploads and the conflict view
 
 Drift: <how the build departed from the listing, and why; or "none">
-Rulings: after a conflict: use GitHub's version or keep mine, the next save replacing theirs (planning); uploads in the card view (planning)
+Rulings: uploads in the card view (planning)
 Phase-end: <findings deferred to the phase-end list, each with its severity and file; or "none">
 Forward: <the later listings rewritten, by task, and how; or "none">
 Tier: 2
 Rounds: <the reviews and re-reviews run>
 Findings: <Critical n, Important n, Minor n, and what became of each>
 
-Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-5.md Task 7
+Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-5.md Task 9
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 EOF
 git add docs/superpowers/plans/2026-11-30-flashcards-phase-5.md docs/superpowers/specs/2026-11-30-flashcards-design.md
@@ -4187,12 +4685,12 @@ git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-  5. **Ledger.** Only now add `Task 7: complete (commits <base7>..<close7>, review clean)` (or `, <K> parked`) to `.superpowers/sdd/2026-11-30-flashcards-phase-5/progress.md`.
+  5. **Ledger.** Only now add `Task 9: complete (commits <base7>..<close7>, review clean)` (or `, <K> parked`) to `.superpowers/sdd/2026-11-30-flashcards-phase-5/progress.md`.
   6. **CI.** The task is closed once a run on its closing commit, or a later one on `phase-5`, is green; a red run first reopens the newest task closed before it (`docs(plan): 🤖 reopen Task N: CI red`).
 
 ***
 
-### Task 8: Starting a new deck
+### Task 10: Starting a new deck
 
 **Tier:** 2 · **Scenarios:** S43
 
@@ -4200,20 +4698,12 @@ Listing run: at Phase 5's start (consumes code from Phases 1–4).
 
 **Files:**
 - Create: `src/ui/editor/NewDeckForm.tsx`, `src/ui/editor/library.ts`
-- Modify: `src/ui/editor/EditorPage.tsx` (three replacements), `src/ui/editor/DeckEditor.tsx` (two)
-- Modify: `README.md`, `docs/architecture.md` (the `src/ui/editor` block)
+- Modify: `src/ui/editor/EditorPage.tsx` (three replacements), `src/ui/editor/DeckEditor.tsx` (two), `README.md`
 - Test: `src/ui/editor/library.test.ts` (new); `e2e/editor.spec.ts` (one test appended)
 
 **Interfaces:**
-- Consumes: Phase 1's `listRepos(): Promise<RepoRef[]>`, `saveRepos(repos: RepoRef[]): Promise<void>` (`src/store`), `resetDb()` (`src/store/db.ts`), `deckLocation` (`src/ui/library/location.ts`); Phase 2's `canWrite`; Task 3's `planNewDeck`, `newDraft`; Task 5's `whyFailed`.
-- Produces:
-
-```ts
-// src/ui/editor/library.ts
-export function ensureInLibrary(repo: RepoRef): Promise<boolean>;
-// src/ui/editor/NewDeckForm.tsx
-export function NewDeckForm(props: { onStart: (draft: Draft) => void }): JSX.Element;
-```
+- Consumes: Phase 1's `listRepos(): Promise<RepoRef[]>`, `saveRepos(repos: RepoRef[]): Promise<void>` (`src/store`), `resetDb()` (`src/store/db.ts`), `deckLocation` (`src/ui/library/location.ts`), `errorMessage` (`src/ui/library/messages.ts`); Phase 2's `canWrite`; Task 3's `planNewDeck`, `newDraft`; Task 8's `begin` in `EditorPage`, which restores a kept draft for the new deck's id too.
+- Produces: `ensureInLibrary(repo: RepoRef): Promise<boolean>` (`src/ui/editor/library.ts`) and `NewDeckForm({ onStart })` (UI-internal).
 
 **Ruling (planning, decided without Dan):** a new deck's first save adds its repo to the Library when the Library doesn't list it, so the deck shows up there for study. Cost if wrong: one Library entry to remove.
 
@@ -4261,13 +4751,14 @@ test('S43: a new deck is committed with the chosen format, repo, folder and file
 
   await page.getByLabel('Name, card 1').fill('Fischer esterification');
   await page.getByLabel('Conditions, card 1').fill('acid catalyst, heat');
-  await page.getByLabel('Steps, card 1').fill('1. Protonate the carbonyl oxygen.\n2. The alcohol attacks the carbonyl carbon.');
+  await page.getByLabel('Steps, card 1').fill('1. Protonate the carbonyl oxygen.\nConditions: dry\n2. The alcohol attacks the carbonyl carbon.');
   await save(page);
   await expect(page.getByText('Saved: flashcards: new deck chemistry/named-reactions (1 card)')).toBeVisible();
 
   expect(fake.commits.at(-1)?.paths).toEqual(['chemistry/named-reactions.md']);
   const text = fake.file(OWNER, 'decks', 'chemistry/named-reactions.md') ?? '';
   expect(text).toContain('Name: Fischer esterification');
+  expect(text).toContain('\\Conditions: dry');
   expect(text).toContain('2. The alcohol attacks the carbonyl carbon.');
 });
 ```
@@ -4297,8 +4788,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { canWrite, type RepoRef } from '../../github';
 import { listRepos } from '../../store';
 import { deckLocation } from '../library/location';
+import { errorMessage } from '../library/messages';
 import { newDraft, planNewDeck, type Draft } from './draft';
-import { whyFailed } from './open';
 
 /** Starts a deck: format, repo, folder, file name and sides. It reaches GitHub on its first Save. */
 export function NewDeckForm({ onStart }: { onStart: (draft: Draft) => void }) {
@@ -4336,7 +4827,7 @@ export function NewDeckForm({ onStart }: { onStart: (draft: Draft) => void }) {
       setProblem(null);
       onStart(newDraft(plan, await deckLocation(plan.repo, plan.path)));
     } catch (error) {
-      setProblem(whyFailed(error));
+      setProblem(errorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -4392,7 +4883,7 @@ Edit 1, in `src/ui/editor/EditorPage.tsx`: replace
 
 ```tsx
 import type { Draft } from './draft';
-import { openDeck, type OpenResult } from './open';
+import type { NoticeContent }
 ```
 
 with
@@ -4400,42 +4891,43 @@ with
 ```tsx
 import type { Draft } from './draft';
 import { NewDeckForm } from './NewDeckForm';
-import { openDeck, type OpenResult } from './open';
+import type { NoticeContent }
 ```
 
 Edit 2, in `src/ui/editor/EditorPage.tsx`: replace
 
 ```tsx
-/** #/editor: pick a deck to edit (or, from Task 8, start one), then edit it. */
+        <button type="submit">Open</button>
+      </form>
+    </section>
 ```
 
 with
 
 ```tsx
-/** #/editor: pick a deck to edit or start one, then edit it. */
+        <button type="submit">Open</button>
+      </form>
+      <NewDeckForm onStart={(draft) => void begin(draft, [])} />
+    </section>
 ```
 
 Edit 3, in `src/ui/editor/EditorPage.tsx`: replace
 
 ```tsx
-        <button type="submit">Open</button>
-      </form>
-    </section>
+/** #/editor: pick a deck to edit, then edit it. Loaded only when visited (council Y4). */
 ```
 
 with
 
 ```tsx
-        <button type="submit">Open</button>
-      </form>
-      <NewDeckForm onStart={(draft) => setScreen({ kind: 'editing', draft })} />
-    </section>
+/** #/editor: pick a deck to edit or start one, then edit it. Loaded only when visited (council Y4). */
 ```
 
 Edit 1, in `src/ui/editor/DeckEditor.tsx`: replace
 
 ```tsx
 import { GridView } from './GridView';
+
 ```
 
 with
@@ -4443,13 +4935,12 @@ with
 ```tsx
 import { GridView } from './GridView';
 import { ensureInLibrary } from './library';
+
 ```
 
 Edit 2, in `src/ui/editor/DeckEditor.tsx`: replace
 
 ```tsx
-      case 'saved':
-        setDraft(openDraft(result.loaded));
         setNotice({ tone: 'ok', lines: [`Saved: ${result.message}`] });
         await reloadDecks();
 ```
@@ -4457,8 +4948,6 @@ Edit 2, in `src/ui/editor/DeckEditor.tsx`: replace
 with
 
 ```tsx
-      case 'saved':
-        setDraft(openDraft(result.loaded));
         setNotice({ tone: 'ok', lines: [`Saved: ${result.message}`] });
         if (draft.baseSha === null) await ensureInLibrary(draft.target.repo);
         await reloadDecks();
@@ -4467,14 +4956,7 @@ with
   `README.md`: remove `- a deck editor that commits to GitHub;` from the *Planned* list, and add to the list of what the app does (the README's section Phase 1 wrote for the pages):
 
 ```markdown
-- **Editor** (`#/editor`): open a deck from your own repo or start one, edit it in a grid or card by card with live previews, upload images and audio, and save it to GitHub. A deck changed on GitHub since you opened it is never overwritten without showing you both versions, and a changed key keeps its review history.
-```
-
-  `docs/architecture.md`: at the end of the `src/ui/editor` block's `ts` code, add
-
-```ts
-// library.ts, NewDeckForm: a new deck (format, repo, folder, file name, sides), committed by its first Save.
-export function ensureInLibrary(repo: RepoRef): Promise<boolean>;   // adds the repo to the Library unless listed
+- **Editor** (`#/editor`): open a deck from your own repo or start one, edit it in a grid or card by card with live previews, upload images and sounds, and save it to GitHub. A deck changed on GitHub since you opened it is never overwritten: you see both versions. A changed key keeps its review history, and unsaved edits wait on the device until you come back.
 ```
 
 - [ ] **Step 4: Run the checks; they pass.** `make check` (the suite, the suite again under `TZ=UTC`, lint, the leak scan, the build and the browser tests). Expected: all green.
@@ -4492,7 +4974,7 @@ it isn't listed. The README lists the Editor among the pages.
 
 Failing first: <the first failure line from Step 2>
 
-Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-5.md Task 8
+Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-5.md Task 10
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 EOF
 git add src/ui/editor/NewDeckForm.tsx \
@@ -4501,22 +4983,21 @@ git add src/ui/editor/NewDeckForm.tsx \
   src/ui/editor/DeckEditor.tsx \
   src/ui/editor/library.test.ts \
   e2e/editor.spec.ts \
-  README.md \
-  docs/architecture.md
+  README.md
 git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-  Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-5.md Task 8`.
+  Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-5.md Task 10`.
 - [ ] **Step 6: Review, look forward, close.**
   1. **Backward review.** **Tier 2:** Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from the task's base, `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Say at dispatch: "Tier 2: two-axis code-review, fixes for Critical and Important." Give the reviewers this task, the spec's rows for S43 and the spec. Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Fixes are their own commits, `fix(editor): 🤖 …` with this task's `Plan:` trailer. Grep the docs for any name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
   2. **Forward review.** Phase 6 (Android) builds this same site with Capacitor: check its plan for anything that assumes the Editor is absent, or that names these files. Rewrite now, in this plan, every later listing that uses something this task changed, and name each under `Forward:`.
-  3. **Docs.** `README.md` and `docs/architecture.md` (Step 3). In the spec's scenario table: S43: status `built`, Phase and task `Phase 5, Tasks 3, 5 and 8`. With S38 to S44 built, the spec's status line keeps `Phase 5 in progress on phase-5` until the phase end opens its PR.
+  3. **Docs.** `README.md` (Step 3). In the spec's scenario table: S43: status `built`, Phase and task `Phase 5, Tasks 3, 5 and 10`. The spec's status line stays `Phase 5 in progress on phase-5` until the phase end opens its PR.
   4. **Close.** In this plan: tick this task's boxes; set **Now** to `Phase end, step 1: The final whole-branch review.`; add any `> **Built differently** …` note at the task's head and its `**Ruling:**` lines; put deferred findings on the phase-end list. Then the close commit:
 
 ```bash
 cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
-docs(plan): 🤖 close Task 8: Starting a new deck
+docs(plan): 🤖 close Task 10: Starting a new deck
 
 Drift: <how the build departed from the listing, and why; or "none">
 Rulings: a new deck's repo joins the Library on its first save (planning)
@@ -4526,7 +5007,7 @@ Tier: 2
 Rounds: <the reviews and re-reviews run>
 Findings: <Critical n, Important n, Minor n, and what became of each>
 
-Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-5.md Task 8
+Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-5.md Task 10
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 EOF
 git add docs/superpowers/plans/2026-11-30-flashcards-phase-5.md docs/superpowers/specs/2026-11-30-flashcards-design.md
@@ -4534,14 +5015,14 @@ git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-  5. **Ledger.** Only now add `Task 8: complete (commits <base7>..<close7>, review clean)` (or `, <K> parked`) to `.superpowers/sdd/2026-11-30-flashcards-phase-5/progress.md`.
+  5. **Ledger.** Only now add `Task 10: complete (commits <base7>..<close7>, review clean)` (or `, <K> parked`) to `.superpowers/sdd/2026-11-30-flashcards-phase-5/progress.md`.
   6. **CI.** The task is closed once a run on its closing commit, or a later one on `phase-5`, is green; a red run first reopens the newest task closed before it (`docs(plan): 🤖 reopen Task N: CI red`).
 
 ***
 
-### Task 9: Phase end
+### Task 11: Phase end
 
-**Tier:** each step at the tier of what it touches · **Scenarios:** S38 to S44, S56 (all built)
+**Tier:** each step at the tier of what it touches · **Scenarios:** S38 to S44, S56 (all built), and the council rows this plan applied
 
 Read `plan-driven-development`'s `references/phase-end.md` before the first unticked box. Each step ends with its own commit, which ticks its box and sets **Now** to the next step (`**Now:** Phase end, step K: <title>.`); after a crash, the first unticked box is where this resumes. Step 10 of the reference, Dan's closing commit, is the last phase's alone (Phase 6), so it is not here.
 
@@ -4577,7 +5058,7 @@ git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-- [ ] **3. The phase-end council** on the whole branch: four read-only reviewers (goal fit and scenarios; reliability; security, with the security checklist one line per item and every task's tier re-checked, Task 5 being the only Tier 1; simplicity), each given the spec, this plan and `git merge-base main HEAD..HEAD`. Their reports are committed first, in `docs/superpowers/plans/2026-11-30-flashcards-phase-5-end-council.md`; each claim is then checked against the code or doc it cites, and each finding gets a severity and a decision (fixed in its own commit, the phase-end list, Later with a reason, or Dan).
+- [ ] **3. The phase-end council** on the whole branch: four read-only reviewers (goal fit and scenarios; reliability; security, with the security checklist one line per item and every task's tier re-checked, Task 5 being the only Tier 1; simplicity), each given the spec, this plan, the kickoff council's decisions for Phase 5 (G1, R1, R6, R9, R11, R13, R14, R23, S5, Y3, Y4, Y7, Y8, Y9, Y11, Y14, Y17) and `git merge-base main HEAD..HEAD`. Their reports are committed first, in `docs/superpowers/plans/2026-11-30-flashcards-phase-5-end-council.md`; each claim is then checked against the code or doc it cites, and each finding gets a severity and a decision (fixed in its own commit, the phase-end list, Later with a reason, or Dan).
 
 ```bash
 cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -4593,7 +5074,7 @@ git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-- [ ] **4. The phase-end list worked through.** Each row below fixed in its own commit at the tier of what it touches, or moved to the spec's *Later* with a reason. Missing docs written now: at least a line in the Guide's "how decks work" pointing to the Editor (if Phase 1's Guide has no mention), and `docs/architecture.md`'s overview diagram showing `src/ui` (with the Editor) solid.
+- [ ] **4. The phase-end list worked through.** Each row below fixed in its own commit at the tier of what it touches, or moved to the spec's *Later* with a reason. Missing docs written now: at least a line in the Guide's "how decks work" pointing to the Editor (if Phase 1's Guide has no mention), and `docs/architecture.md`'s overview diagram showing `src/ui` (with the Editor) solid, and the *Editing and saving a deck* diagram checked against the code.
 
 ```bash
 cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -4609,7 +5090,7 @@ git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-- [ ] **5. The forward look** over Phase 6's plan (`docs/superpowers/plans/2026-11-30-flashcards-phase-6.md`): rewrite its listings to fit what Phase 5 built (the `#/editor` page in the Android build, any test that counts nav entries or pages, any listing naming `src/ui/editor/`).
+- [ ] **5. The forward look** over Phase 6's plan (`docs/superpowers/plans/2026-11-30-flashcards-phase-6.md`): rewrite its listings to fit what Phase 5 built (the `#/editor` page in the Android build, Android's back button and `useLeaveGuard`, any test that counts nav entries or pages, any listing naming `src/ui/editor/`).
 
 ```bash
 cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -4649,7 +5130,7 @@ git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-- [ ] **7. A dated `CHANGELOG.md` entry** (`## <date>: Phase 5, the deck editor`: the Editor page, grid and card views, uploads, the checks, save-if-unchanged with both versions shown, renames carried into the log, new decks), and the spec's status line set to `Phase 5 PR open (#N)`, the number filled in once step 8 opens the PR.
+- [ ] **7. A dated `CHANGELOG.md` entry** (`## <date>: Phase 5, the deck editor`: the Editor page, grid and card views, uploads, the checks, save-if-unchanged with both versions shown, renames carried into the log, unsaved edits kept on the device, new decks), and the spec's status line set to `Phase 5 PR open (#N)`, the number filled in once step 8 opens the PR.
 
 ```bash
 cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'

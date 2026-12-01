@@ -11,8 +11,12 @@ phone (spec Outline row 6; S45, S46).
 8.3.1; everything else, the cards-due count included, runs in the WebView. `src/android/` counts the
 cards due at each of the next seven reminder times with Phase 2's `buildReview` over
 `loadReviewLogs`, and hands the plugin one notification per day that has any; it plans again at
-start, whenever the app is hidden or shown, and when Settings changes. CI builds a debug APK and
-keeps it as a workflow artifact, which Dan installs by hand. No tags, no releases, no store.
+start, whenever the app is hidden or shown, and when Settings changes. CI builds a debug APK (on
+`main`, by hand, and when Android files change) and keeps it as a workflow artifact, which Dan
+installs by hand. Since each CI build has its own signing key, Settings gains a clipboard backup of
+everything only the phone knows, restored through Phase 2's `importProgress`. No tags, no releases,
+no store. Three calls are Dan's at the phase start: a stable signing key, and plugins for the back
+button and for saving files.
 
 **Tech Stack:** `@capacitor/core`, `@capacitor/cli`, `@capacitor/android` 8.6.2 (2026-11-12),
 `@capacitor/local-notifications` 8.3.1 (2026-08-19); Android Gradle Plugin 8.13.0, Gradle 8.14.3,
@@ -23,7 +27,7 @@ JDK 21 (Temurin), compileSdk 36, minSdk 26; GitHub Actions `actions/setup-java` 
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 1: Capacitor config and the Android-mode web build, open.
+**Now:** Task 1: The Android shell: Capacitor config, the root build, the native project and a debug APK, open.
 
 ***
 
@@ -43,7 +47,7 @@ JDK 21 (Temurin), compileSdk 36, minSdk 26; GitHub Actions `actions/setup-java` 
   and audio may load from any `https` address"; "every library is bundled at a pinned version, with
   no runtime CDN". Phase 6 does not change the policy.
 - "**Never:** a server or accounts; AI calls inside the app (Q&A 2); analytics or tracking; any
-  computing outside the browser (D6)." The Capacitor CLI's opt-out telemetry stays off (Task 2).
+  computing outside the browser (D6)." The Capacitor CLI's opt-out telemetry stays off (Task 1).
 - S54 (Later, end): web reminders "need a push server, which the no-server rule forbids; Android
   (S46) covers it". S53 (Later, optional): "A Play Store listing … the $25 fee is spending money,
   Dan's call". Tags and GitHub releases are never-relaxed stops: none is planned.
@@ -53,52 +57,127 @@ JDK 21 (Temurin), compileSdk 36, minSdk 26; GitHub Actions `actions/setup-java` 
 - The Android build needs JDK 21 (the plugin's `jvmToolchain(21)`) and the Android SDK; this Mac
   has neither, so `make apk` is CI's, and `make check` never needs them.
 - AGENTS.md: "**Tier 1** covers any change to `src/github/`, the sanitising in `src/render/`, and
-  the Content Security Policy." Task 1 is Tier 1 because the WebView's settings are what the CSP and
-  the token rules rely on inside the app.
+  the Content Security Policy." Task 1 is Tier 1: it sets what the Android build's CSP names, and
+  the WebView settings, manifest and APK job the token rules rely on inside the app (kickoff council
+  S9). Task 5 is Tier 1 because, if wrong, it loses review history.
+- The kickoff council's rows for this phase (`docs/superpowers/specs/2026-11-30-flashcards-kickoff-council.md`,
+  *Decisions*): G7 and R2 (the backup, the speech check in Task 1, the README, three questions for
+  Dan), S9 (Task 1 Tier 1), S10 (no npm cache), S19 (no cloud backup; the README names the debug
+  build), S23 (Dependabot watches Gradle), Y12 (config tests keep only the guards), Y13 (the APK job
+  on `main`, by hand, and on Android changes). S6 needs no change: step 10 is Dan's own.
 
 ## Review Focus
 
 1. **A reminder time already past today** (Dan sets 07:00 at noon): the first reminder is tomorrow
    at 07:00, and no time in the past ever reaches the plugin, which fires a past `at` at once
-   (8.3.1's `LocalNotificationManager.kt`). Test: Task 3, "starts tomorrow when today's time has
+   (8.3.1's `LocalNotificationManager.kt`). Test: Task 2, "starts tomorrow when today's time has
    passed".
 2. **The app opened, hidden and shown many times a day:** each run replaces the week's reminders
-   by their fixed ids, and two runs never interleave, so no reminder is doubled. Tests: Task 3,
-   "replaces the plan on every run"; Task 4, "runs one sync at a time".
+   by their fixed ids, and two runs never interleave, so no reminder is doubled. Tests: Task 2,
+   "replaces the plan on every run"; Task 3, "runs one sync at a time".
 3. **Notifications refused, or switched off later in Android's settings:** nothing is scheduled, a
-   background run never shows a prompt, and Settings says how to allow them. Tests: Task 3,
-   "schedules nothing … when notifications are denied / prompt"; Task 5, "says notifications are
+   background run never shows a prompt, and Settings says how to allow them. Tests: Task 2,
+   "schedules nothing … when notifications are denied / prompt"; Task 4, "says notifications are
    blocked".
-4. **A daylight-saving change in the coming week:** every reminder fires at the set wall-clock
-   time. Test: Task 3, "keeps the set wall-clock time across a daylight-saving change".
+4. **A backup pasted twice, or before the Library has fetched the decks it names:** nothing is added
+   twice, imported decks come back from the backup itself, and Settings names the decks to refresh
+   before pasting again; a pasted text that isn't a backup changes nothing. Tests: Task 5, "carries
+   every review not on GitHub …" and "refuses text that isn't a backup". (The daylight-saving case
+   stays tested in Task 2, under `make test-dst` too.)
 5. **A day with nothing due, or no deck studied yet:** no "0 cards due" notification, and decks
-   never reviewed don't make every day's count 20. Tests: Task 3, "plans no reminder for a day with
+   never reviewed don't make every day's count 20. Tests: Task 2, "plans no reminder for a day with
    nothing due" and "counts only decks already studied".
 
 ***
 
-### Task 1: Capacitor config and the Android-mode web build
+## At Phase 6's start: three questions for Dan
+
+The kickoff council (G7, R2) left these to Dan: a signing key is a secret, and each plugin is native
+code beyond the notification plugin. They are asked at the phase start, after the listings run and
+before Task 1, by AGENTS.md's *Asking Dan* (the three listed first, then one at a time), vibed or
+not. Each answer goes on `docs/superpowers/plans/2026-11-30-flashcards-phase-6-qa.md` with Dan's
+reason in his words, committed as it is given. An answer that adds work adds a task to this plan in
+the phase start commit; none is planned until then. Whatever he answers, Task 5's backup stays: it
+is the way through an update until a stable key exists, and after a lost phone.
+
+1. **A stable signing key.** Scenario: a newer APK from CI won't install over the one on your phone,
+   because every run signs with its own throwaway debug key; each update means Copy backup,
+   uninstall, install, Restore (Task 5). What do you expect?
+   - **A. (Recommended)** You make a signing key on your Mac (`keytool`) and add it and its password
+     as repo secrets; a task makes CI's `android` job sign the APK with them, so a new build installs
+     over the old one and keeps its data. The agent never sees the key.
+   - **B.** Keep throwaway keys; each update goes through Copy backup and Restore.
+   - **C.** Build the APK on your Mac with your own key (JDK 21 and the Android SDK installed); CI's
+     APK is for checks only.
+
+   Self-review: checked against R2 (an update must not lose progress), secrets being Dan's alone,
+   and his time. A costs one setup and takes the uninstall out of every update; B relies on a backup
+   before each update; C needs a toolchain this Mac doesn't have. Nothing changed.
+2. **The back button.** Scenario: in the app, on a card in Practice, you press Android's back
+   button. What do you expect?
+   - **A. (Recommended)** It goes back a page, as in the browser, and leaves the app from the Study
+     page; a task adds `@capacitor/app` (pinned, published on or before 2026-11-16) for it.
+   - **B.** It closes the app, as Capacitor does without a plugin.
+   - **C.** Decide after using the app at Task 6.
+
+   Self-review: the app's pages are `#/` routes, so the history already holds the way back, and the
+   plugin only hands the button to it; checked against the browser-only rule, which it keeps (no
+   computing moves out of the WebView). Nothing changed.
+3. **Saving files.** Scenario: in the app you export a deck to `.xlsx`, or a deck's progress to
+   `.tsv`. What do you expect?
+   - **A.** The file goes to Android's share sheet (save to Files, Drive, email); a task adds
+     `@capacitor/filesystem` and `@capacitor/share` (pinned), used only inside the app.
+   - **B. (Recommended)** Exports stay the web app's: a task makes the app's Export buttons say
+     "Export from the web app", and progress moves through Task 5's backup.
+   - **C.** Decide after using the app at Task 6.
+
+   Self-review: checked against Dan's words for the phone app, "load the decks onto my phone to
+   practice" (Q&A, *Added during kickoff*): studying needs no file saving, and B keeps native code
+   out; A is right if he edits or exports on the phone. Nothing changed.
+
+***
+
+### Task 1: The Android shell: Capacitor config, the root build, the native project and a debug APK
 
 **Tier:** 1 · **Scenarios:** S45
 
 Listing run: at Phase 6's start (consumes code from Phases 1–5). Tried early, 2026-11-30, on a copy
-of Phase 1's plan as replayed: Step 2's failures as given, then 8 of 8 unit tests, Phase 1's 202,
-`tsc`, ESLint and all 13 e2e tests (both projects) green. A control with the bridge script moved
-after the CSP failed the bridge test, as it should.
+of Phase 1's plan as replayed. Phase 1's council-revised CSP (`contentSecurityPolicy(site)`) was
+simulated from its writer's description, since its replay wasn't redone yet. The 6 config guards,
+the 5 native guards, `tsc`, ESLint, Phase 1's suite and both e2e projects were green; the
+`android-build` project passes only with `'self'` for mode `android`. Two controls failed the
+bridge test as they should: the bridge script moved after the CSP, and a `font-src` without
+`data:`, which blocks KaTeX's inlined fonts (told to Phase 1's writer). Also green: `cap add
+android`, the trim, and `git status` as Step 10 lists it. The `android-changes` script gave the right
+answer for an Android change, a web-only change, a new branch and a run by hand. The APK itself
+wasn't built: this Mac has no JDK.
+
+**Why one task** (kickoff council S9 and G7): the WebView's settings, the manifest and the APK job
+are all Tier 1, and the first APK is built here, so `speechSynthesis` is checked on a real phone in
+this task (Step 13), not at the end of the phase.
 
 **Files:**
 - Modify: `package.json`, `package-lock.json` (the four Capacitor pins)
 - Create: `capacitor.config.ts`
-- Modify: `vite.config.ts` (base and output by mode)
-- Modify: `Makefile` (`build-android`; `e2e` builds it too)
-- Modify: `index.html` (the touch icon's URL from the base)
-- Modify: `.gitignore`, `eslint.config.js` (ignore `dist-android/` and `android/`), `tsconfig.json`
-  (include `capacitor.config.ts`)
+- Modify: `vite.config.ts` (base and output by mode), `index.html` (the touch icon's URL from the base)
+- Modify: `Makefile` (`build-android`, `apk`; `e2e` builds both sites)
+- Modify: `.gitignore` (`dist-android/`, keystores), `eslint.config.js` (ignore `dist-android/` and
+  `android/`), `tsconfig.json` (include `capacitor.config.ts`)
 - Modify: `playwright.config.ts` (an `android-build` project on its own server)
 - Create: `src/android/platform.ts`, `src/android/index.ts`
-- Test: `src/android/config.test.ts`, `e2e/android-build.spec.ts`
-- Docs: `docs/architecture.md` (the Android app in the overview, dashed; `src/android` interfaces),
-  the spec's code layout and *Build and checks*
+- Create: `android/` (generated by Capacitor 8.6.2's `cap add android`, then trimmed: every launcher
+  and splash image becomes a vector or a colour, so the leak check reads every resource; the
+  template's sample tests go), with `android/variables.gradle`, `android/app/src/main/AndroidManifest.xml`,
+  `android/gradle/wrapper/gradle-wrapper.properties` and `…/res/values/ic_launcher_background.xml`
+  edited and `…/res/drawable/ic_launcher_foreground.xml`, `…/drawable/ic_stat_flashcards.xml`,
+  `…/drawable/splash.xml`, `…/mipmap-anydpi/ic_launcher.xml` and `…/mipmap-anydpi/ic_launcher_round.xml`
+  added
+- Modify: `.github/workflows/ci.yml` (jobs `android-changes` and `android`), `.github/dependabot.yml`
+  (a `gradle` entry)
+- Test: `src/android/config.test.ts`, `e2e/android-build.spec.ts`, `src/android/native-project.test.ts`
+- Docs: `README.md` (the Android app), `AGENTS.md` (*Commands*, *Docs and security*),
+  `docs/architecture.md` (the Android app in the overview; `src/android`), the spec's code layout and
+  *Build and checks*
 
 **Interfaces:**
 - Consumes: Phase 1's `vite.config.ts` (`defineConfig` from `vitest/config`, `base: '/flashcards/'`,
@@ -106,53 +185,35 @@ after the CSP failed the bridge test, as it should.
   vite-plugin-pwa 2.0.0 with `registerType: 'autoUpdate'`, `injectRegister: 'script'`, and
   `start_url`, `scope` and `navigateFallback` under `/flashcards/`); `index.html`'s touch-icon link;
   `playwright.config.ts` (webServer `npx vite preview --port 4173 --strictPort`, baseURL
-  `http://localhost:4173/flashcards/`); `eslint.config.js`'s `globalIgnores`; the Guide's four
-  "Study this" buttons (S14).
+  `http://localhost:4173/flashcards/`); `eslint.config.js`'s `globalIgnores`; `.node-version` (24);
+  the `node_modules` target; `.github/workflows/ci.yml` (workflow-level `permissions: contents:
+  read`, `push`, `pull_request` and `workflow_dispatch` triggers, jobs `tests`, `leaks`, `shellcheck`,
+  `build`, `pages`, `setup-node` with `package-manager-cache: false`); `.github/dependabot.yml`; the
+  pinned `yaml` 2.9.1; the Guide's four "Study this" buttons (S14).
 - Produces:
   - `capacitor.config.ts`: `export default config: CapacitorConfig` with `appId:
     'io.github.chendaniely.flashcards'`, `appName: 'Flashcards'`, `webDir: 'dist-android'`.
   - `src/android/platform.ts`: `export function isAndroidApp(): boolean`.
-  - `make build-android` → `dist-android/` (base `/`).
+  - `make build-android` → `dist-android/` (base `/`); `make apk` →
+    `android/app/build/outputs/apk/debug/flashcards-debug.apk`.
+  - CI job `android`, whose artifact is that file, uploaded as is; it runs on `main`, on a run by
+    hand, and when Android files change (job `android-changes`, kickoff council Y13).
+  - The drawable `ic_stat_flashcards` (Task 3's notification icon).
 
 - [ ] **Step 0: Record the base.** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing tests.**
+- [ ] **Step 1: Write the failing tests for the web side.**
 
-`src/android/config.test.ts`:
+`src/android/config.test.ts` (guards only, kickoff council Y12):
 
 ```ts
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import type { UserConfig, UserConfigFnObject } from 'vite';
 import capacitorConfig from '../../capacitor.config';
-import viteConfig from '../../vite.config';
 import { isAndroidApp } from './platform';
 
-const resolveVite = (mode: string): UserConfig =>
-  (viteConfig as unknown as UserConfigFnObject)({ mode, command: 'build', isSsrBuild: false, isPreview: false }) as UserConfig;
-
-describe('the Android build of the same site (S45)', () => {
-  it('builds the web app for the WebView at the root, into dist-android', () => {
-    const android = resolveVite('android');
-    expect(android.base).toBe('/');
-    expect(android.build?.outDir).toBe('dist-android');
-  });
-
-  it('leaves the Pages build as it was', () => {
-    const pages = resolveVite('production');
-    expect(pages.base).toBe('/flashcards/');
-    expect(pages.build?.outDir ?? 'dist').toBe('dist');
-  });
-
-  it('packages dist-android under one fixed app id, name and origin', () => {
-    expect(capacitorConfig.appId).toBe('io.github.chendaniely.flashcards');
-    expect(capacitorConfig.appName).toBe('Flashcards');
-    expect(capacitorConfig.webDir).toBe('dist-android');
-    // The WebView's storage (decks, unsaved reviews, settings) belongs to this origin.
-    expect(capacitorConfig.server?.androidScheme).toBe('https');
-    expect(capacitorConfig.server?.hostname).toBe('localhost');
-  });
-
+// Guards: the WebView settings the CSP, the token rules and the phone's storage rely on.
+describe("the Android app's WebView settings (S45)", () => {
   it('loads only the bundled app: no remote URL, cleartext, extra hosts or mixed content', () => {
     expect(capacitorConfig.server?.url).toBeUndefined();
     expect(capacitorConfig.server?.cleartext).not.toBe(true);
@@ -169,6 +230,11 @@ describe('the Android build of the same site (S45)', () => {
     expect(capacitorConfig.loggingBehavior).toBe('none');
     expect(capacitorConfig.android?.loggingBehavior).toBeUndefined();
     expect(capacitorConfig.android?.webContentsDebuggingEnabled).toBe(false);
+  });
+
+  it("keeps the origin the phone's decks and reviews are stored under", () => {
+    expect(capacitorConfig.server?.androidScheme).toBe('https');
+    expect(capacitorConfig.server?.hostname).toBe('localhost');
   });
 });
 
@@ -234,12 +300,12 @@ test('opens and shows the Guide offline once loaded', async ({ page, context }) 
 });
 ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/android/config.test.ts`.
-  Expected: FAIL, `Error: Cannot find module '../../capacitor.config' imported from
+- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/android/config.test.ts`. Expected:
+  FAIL, `Error: Cannot find module '../../capacitor.config' imported from
   …/src/android/config.test.ts`. Then `make e2e ARGS=--project=android-build`. Expected: FAIL,
   `Error: Project(s) "android-build" not found. Available projects: "chromium"`.
 
-- [ ] **Step 3: Write the code.**
+- [ ] **Step 3: Write the web side.**
 
 Install the pins (a one-off; there is no target for adding packages):
 
@@ -276,7 +342,7 @@ const config: CapacitorConfig = {
   plugins: {
     CapacitorHttp: { enabled: false },
     CapacitorCookies: { enabled: false },
-    // android/app/src/main/res/drawable/ic_stat_flashcards.xml, added in Task 2
+    // android/app/src/main/res/drawable/ic_stat_flashcards.xml, added in Step 9
     LocalNotifications: { smallIcon: 'ic_stat_flashcards', iconColor: '#00695C' },
   },
 };
@@ -284,93 +350,31 @@ const config: CapacitorConfig = {
 export default config;
 ```
 
-`vite.config.ts`, whole (Phase 1's file, now a function of the mode; the three base-specific
-values, the manifest's `start_url` and `scope` and Workbox's `navigateFallback`, take `base`):
+`vite.config.ts`: Phase 1's `export default defineConfig({ … });` becomes a function of the mode,
+with Phase 1's keys inside it unchanged except four values. Its head, with the CSP's site moved in
+from Phase 1's `const site = process.env.APP_SITE ?? PAGES_SITE;`:
 
 ```ts
-// Vite builds the static site for GitHub Pages; Vitest reads its `test` block. `base` is the
-// Pages path, so every built URL starts with /flashcards/; `vite build --mode android` (make
-// build-android) builds the same site at the root for the Android app (Phase 6).
-import react from '@vitejs/plugin-react';
-import type { Plugin } from 'vite';
-import { VitePWA } from 'vite-plugin-pwa';
-import { defineConfig } from 'vitest/config';
-import { appIcons } from './build/icons.ts';
-import { CONTENT_SECURITY_POLICY } from './src/csp.ts';
-
-/** Puts the Content Security Policy first in <head>, in the built site only: the dev server's
- * live reload needs an inline script the policy forbids. */
-function contentSecurityPolicy(): Plugin {
-  return {
-    name: 'content-security-policy',
-    apply: 'build',
-    transformIndexHtml: () => [
-      { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: CONTENT_SECURITY_POLICY }, injectTo: 'head-prepend' },
-    ],
-  };
-}
-
 export default defineConfig(({ mode }) => {
-  // The Android app serves this same build from the APK at https://localhost/, so it lives at the
-  // root, in its own folder; GitHub Pages serves it under /flashcards/. Phase 6, Task 1.
+  // The Android app (make build-android) serves this same build from the APK at https://localhost/,
+  // its own origin, so it lives at the root, in its own folder, and its CSP names 'self'; GitHub
+  // Pages serves it under /flashcards/ and the CSP names that path (kickoff council S1). Phase 6.
   const base = mode === 'android' ? '/' : '/flashcards/';
+  const site = mode === 'android' ? "'self'" : (process.env.APP_SITE ?? PAGES_SITE);
   return {
     base,
     build: { outDir: mode === 'android' ? 'dist-android' : 'dist' },
-    plugins: [
-      react(),
-      contentSecurityPolicy(),
-      appIcons(),
-      // The offline install: a service worker that keeps the app shell (and its fonts and icons), and
-      // keeps cross-site images once shown. Decks and their relative media are in IndexedDB.
-      VitePWA({
-        registerType: 'autoUpdate',
-        injectRegister: 'script',
-        manifest: {
-          name: 'Flashcards',
-          short_name: 'Flashcards',
-          description: 'Flashcards with any number of sides, studied from plain-text decks in GitHub repos.',
-          start_url: base,
-          scope: base,
-          display: 'standalone',
-          background_color: '#e4e9f0',
-          theme_color: '#1e4f8f',
-          icons: [
-            { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
-            { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
-            { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-          ],
-        },
-        workbox: {
-          globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-          navigateFallback: `${base}index.html`,
-          cleanupOutdatedCaches: true,
-          runtimeCaching: [
-            {
-              // Images a deck names by a full address on another site, once shown. Opaque responses
-              // (status 0) count fully against storage, so the cache is capped.
-              urlPattern: ({ request, sameOrigin }) => request.destination === 'image' && !sameOrigin,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'media',
-                expiration: { maxEntries: 300 },
-                cacheableResponse: { statuses: [0, 200] },
-              },
-            },
-          ],
-        },
-      }),
-    ],
-    test: {
-      environment: 'jsdom',
-      setupFiles: ['src/test/setup.ts'],
-      include: ['src/**/*.test.{ts,tsx}', 'build/**/*.test.ts'],
-      unstubGlobals: true,
-      restoreMocks: true,
-    },
+    // …Phase 1's plugins and test block, re-indented, with these values changed:
+    //   the CSP plugin writes contentSecurityPolicy(site), as Phase 1's does;
+    //   manifest start_url: base, and scope: base;
+    //   workbox navigateFallback: `${base}index.html`.
   };
 });
 ```
+
+Phase 1 spells `/flashcards/` in exactly those three places (the manifest's `start_url` and `scope`,
+Workbox's `navigateFallback`) plus `base`; after the edit `grep -n "'/flashcards/" vite.config.ts`
+prints only the `base` line. Changing what the CSP names is Tier 1, as this task is.
 
 `index.html`: the one base-specific URL Phase 1 spells out, the Apple touch icon, takes Vite's
 `%BASE_URL%` instead (the build writes `/flashcards/icons/…` and `/icons/…`):
@@ -382,9 +386,10 @@ export default defineConfig(({ mode }) => {
 Then `grep -rn "'/flashcards/" src` must print nothing: app code takes paths from
 `document.baseURI`.
 
-`Makefile`: `.PHONY` becomes `help hooks check test test-utc lint leaks dev build build-android e2e`;
-the target goes after `build`, and `e2e` gets the second build (its help text and recipe stay as
-Phase 1 wrote them):
+`Makefile`: `.PHONY` gains `build-android` and `apk` (`apk` arrives in Step 9); the target goes after
+`build`, and `e2e` gains it as a prerequisite (Phase 1's
+`e2e` already builds its own site, with `APP_SITE=http://localhost:4173/flashcards/`, into `dist/`;
+its help text and recipe stay as Phase 1 wrote them):
 
 ```make
 build-android: node_modules ## Build the web app for the Android app: base /, output dist-android/
@@ -392,7 +397,7 @@ build-android: node_modules ## Build the web app for the Android app: base /, ou
 ```
 
 ```make
-e2e: build build-android ## Run the browser tests (Playwright, Chromium) against the built site; ARGS=<file> runs one
+e2e: <Phase 1's prerequisites> build-android ## <Phase 1's help text, unchanged>
 ```
 
 `.gitignore`, in Phase 1's *The app's build, its packages and the browser tests' output* block, after
@@ -460,50 +465,10 @@ export function isAndroidApp(): boolean {
 export { isAndroidApp } from './platform';
 ```
 
-`docs/architecture.md`, in the Overview flowchart, after the `Device` subgraph's `end` (all dashed:
-the shell is built in Task 2, the reminders in Tasks 3 and 4):
-
-```text
-  subgraph Phone["Android app (Phase 6): the same build in a WebView"]
-    WV["WebView at https://localhost/<br/>the build from make build-android<br/>(Phase 6)"]:::planned
-    ANDR["src/android: the cards-due count<br/>and reminder sync (Phase 6)"]:::planned
-    LN["local notifications plugin:<br/>alarms on the phone (Phase 6)"]:::planned
-  end
-  CI["GitHub Actions: a debug APK<br/>as a run's artifact (Phase 6)"]:::planned
-
-  CI -. "APK, installed by hand" .-> WV
-  WV -. "runs src/ui and the rest" .-> UI
-  ANDR -.-> STU & PRO & ST
-  ANDR -. "schedule, cancel" .-> LN
-```
-
-and under *Module interfaces*, after `src/convert`:
-
-````markdown
-### `src/android` (Phase 6)
-
-The Android app's own code. It runs in the WebView like the rest; the only native code it reaches
-is the local notifications plugin.
-
-```ts
-export function isAndroidApp(): boolean;                               // inside the app's WebView, not a browser
-```
-````
-
-The spec, *The site and the architecture*: a code layout row after `src/ui/`:
-
-```markdown
-| `src/android/` | the Android app's own code: the platform check, the cards-due count, reminders through the local notifications plugin | browser |
-```
-
-and in *Build and checks*, "The `Makefile` gains `dev`, `build` and `e2e`" becomes "The `Makefile`
-gains `dev`, `build`, `e2e` and, in Phase 6, `build-android` (the same build at the root, for the
-Android app)".
-
 - [ ] **Step 4: Run the checks; they pass.** `make check` (it runs `make e2e`, which now builds
-  both and runs both projects).
+  both sites and runs both projects).
 
-- [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+- [ ] **Step 5: Commit the web side.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
 ```text
 feat(android): 🤖 add the Capacitor config and the Android-mode build
@@ -525,97 +490,24 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ```bash
 git add package.json package-lock.json capacitor.config.ts vite.config.ts index.html Makefile \
-  .gitignore eslint.config.js tsconfig.json playwright.config.ts src/android/platform.ts src/android/index.ts \
-  src/android/config.test.ts e2e/android-build.spec.ts docs/architecture.md \
-  docs/superpowers/specs/2026-11-30-flashcards-design.md
+  .gitignore eslint.config.js tsconfig.json playwright.config.ts src/android/platform.ts \
+  src/android/index.ts src/android/config.test.ts e2e/android-build.spec.ts
 git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
 Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-6.md Task 1`.
 
-- [ ] **Step 6: Review, look forward, close.**
-  - **Review (Tier 1):** Matt Pocock's `code-review` from
-    `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this
-    task, S45 and the spec; plus the security checklist, one line each under `Rounds:`: secrets
-    (none in the config or tests), permissions (no native permission yet), network exposure
-    (`server.url`, `allowNavigation`, cleartext, mixed content all off), failing closed
-    (`CapacitorHttp` off, so a request can't leave the CSP), injection (the bridge runs before the
-    CSP and the CSP blocks nothing, e2e), logging (`loggingBehavior: 'none'`, no WebView
-    debugging). At most one re-review.
-  - **Forward:** Tasks 2 to 5 consume `capacitor.config.ts`, `make build-android` and
-    `src/android/index.ts`; rewrite any listing the build changed.
-  - **Docs:** the grep for every renamed name; architecture.md and the spec as in Step 3.
-  - **Close:** the plan with this task's boxes ticked and **Now** set to `Task 2: The native
-    Android project and a debug APK from CI, open.`; S45's status stays `planned` until Task 2.
-    Message:
-
-```text
-docs(plan): 🤖 close Task 1: Capacitor config and the Android-mode web build
-
-Drift: <how the build departed from the plan, and why; or "none">
-Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
-Phase-end: <findings deferred to the phase-end list, each with its severity and file; or "none">
-Forward: <later tasks the forward review changed, and how; or "none">
-Tier: 1
-Rounds: <Matt's code-review, Standards and Spec in two subagents; the security checklist's six lines; any re-review>
-Findings: <Critical n, Important n, Minor n, and what became of each>
-
-Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-6.md Task 1
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-```
-
-  `git add docs/superpowers/plans/2026-11-30-flashcards-phase-6.md` (and any doc the review
-  fixed), `git commit -F`, check the trailers; then the ledger line `Task 1: complete (commits
-  <base7>..<close7>, review clean)`; then CI green on the closing commit.
-
-***
-
-### Task 2: The native Android project and a debug APK from CI
-
-**Tier:** 2 · **Scenarios:** S45
-
-Listing run: at Phase 6's start (consumes code from Phases 1–5). Tried early on the same copy: `cap
-add android`, the trim, the files and the CI job as listed; the test's 6 of 6 green, `tsc` and
-ESLint clean, and `git status` as Step 5 lists. The APK itself wasn't built: this Mac has no JDK.
-
-**Files:**
-- Create: `android/` (generated by Capacitor 8.6.2's `cap add android`, then trimmed: every launcher
-  and splash image becomes a vector or a colour, so the leak check reads every resource; the
-  template's sample tests go)
-- Modify: `android/variables.gradle`, `android/app/src/main/AndroidManifest.xml`,
-  `android/gradle/wrapper/gradle-wrapper.properties`,
-  `android/app/src/main/res/values/ic_launcher_background.xml`
-- Create: `android/app/src/main/res/drawable/ic_launcher_foreground.xml`,
-  `…/drawable/ic_stat_flashcards.xml`, `…/drawable/splash.xml`,
-  `…/mipmap-anydpi/ic_launcher.xml`, `…/mipmap-anydpi/ic_launcher_round.xml`
-- Modify: `Makefile` (`apk`), `.github/workflows/ci.yml` (the `android` job), `.gitignore`
-  (keystores)
-- Test: `src/android/native-project.test.ts`
-- Docs: `README.md` (the Android app), `AGENTS.md` (*Commands*), `docs/architecture.md` (the
-  WebView and CI nodes solid), the spec's *Build and checks*
-
-**Interfaces:**
-- Consumes: Task 1's `capacitor.config.ts` (`appId`, `appName`, `webDir: 'dist-android'`) and
-  `make build-android`; Phase 1's `.node-version` (24), `node_modules` target and
-  `.github/workflows/ci.yml` (workflow-level `permissions: contents: read`, jobs `tests`,
-  `leaks`, `shellcheck`, `build`, `pages`); Phase 1's pinned `yaml` 2.9.1.
-- Produces: `make apk` →
-  `android/app/build/outputs/apk/debug/flashcards-debug.apk`; CI job `android`, whose artifact is
-  that file, uploaded as is; the drawable `ic_stat_flashcards` (Task 4's notification icon).
-
-- [ ] **Step 0: Record the base.** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
-
-- [ ] **Step 1: Write the failing test,** `src/android/native-project.test.ts`:
+- [ ] **Step 6: Write the failing test for the native side,** `src/android/native-project.test.ts`
+  (guards only, kickoff council Y12):
 
 ```ts
 // @vitest-environment node
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import capacitorConfig from '../../capacitor.config';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = (path: string): string => readFileSync(join(root, path), 'utf8');
@@ -625,42 +517,29 @@ const filesUnder = (dir: string): string[] =>
     return statSync(join(root, path)).isDirectory() ? filesUnder(path) : [path];
   });
 
+// Guards: what the Android app may do on the phone, and what may reach git.
 describe('the native Android project (S45)', () => {
-  it('builds the app id Capacitor packages, for Android 8.0 and later', () => {
-    const gradle = read('android/app/build.gradle');
-    expect(gradle).toContain(`applicationId "${capacitorConfig.appId}"`);
-    expect(gradle).toContain(`namespace = "${capacitorConfig.appId}"`);
-    expect(read('android/variables.gradle')).toMatch(/minSdkVersion = 26\b/);
-    expect(read('android/app/src/main/res/values/strings.xml')).toContain(
-      '<string name="app_name">Flashcards</string>',
-    );
-  });
-
-  it('asks for no exact alarms and allows no cleartext traffic', () => {
+  it('allows no cleartext traffic, no cloud backup and no exact alarms', () => {
     const manifest = read('android/app/src/main/AndroidManifest.xml');
+    expect(manifest).not.toContain('usesCleartextTraffic="true"');
+    expect(manifest).toContain('android:allowBackup="false"');
     expect(manifest).toContain(
       '<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove" />',
     );
-    expect(manifest).not.toContain('usesCleartextTraffic="true"');
   });
 
-  it('draws every icon from text resources, so the leak check reads them all', () => {
-    const res = filesUnder('android/app/src/main/res');
-    expect(res.filter((file) => /\.(png|webp|jpe?g)$/i.test(file))).toEqual([]);
-    expect(res).toContain('android/app/src/main/res/drawable/ic_stat_flashcards.xml');
-    expect(res).toContain('android/app/src/main/res/mipmap-anydpi/ic_launcher.xml');
-    expect(existsSync(join(root, 'android/app/src/main/res/drawable-v24'))).toBe(false);
+  it('keeps every resource text, so the leak check reads it all', () => {
+    const images = filesUnder('android/app/src/main/res').filter((file) => /\.(png|webp|jpe?g)$/i.test(file));
+    expect(images).toEqual([]);
   });
 
-  it('pins Gradle by checksum and never commits the copied web build or local paths', () => {
-    const wrapper = read('android/gradle/wrapper/gradle-wrapper.properties');
-    expect(wrapper).toContain('gradle-8.14.3-all.zip');
-    expect(wrapper).toContain(
+  it('pins Gradle by checksum and never commits keystores, local paths or the copied web build', () => {
+    expect(read('android/gradle/wrapper/gradle-wrapper.properties')).toContain(
       'distributionSha256Sum=ed1a8d686605fd7c23bdf62c7fc7add1c5b23b2bbc3721e661934ef4a4911d7c',
     );
-    const ignored = read('android/.gitignore');
-    expect(ignored).toMatch(/^app\/src\/main\/assets\/public$/m);
-    expect(ignored).toMatch(/^local\.properties$/m);
+    const androidIgnored = read('android/.gitignore');
+    expect(androidIgnored).toMatch(/^app\/src\/main\/assets\/public$/m);
+    expect(androidIgnored).toMatch(/^local\.properties$/m);
     expect(read('.gitignore')).toMatch(/^\*\.jks$/m);
     expect(read('.gitignore')).toMatch(/^\*\.keystore$/m);
   });
@@ -669,40 +548,44 @@ describe('the native Android project (S45)', () => {
 interface Step { uses?: string; run?: string; with?: Record<string, unknown> }
 interface Job { permissions?: unknown; steps: Step[] }
 interface Workflow { permissions?: unknown; jobs: Record<string, Job | undefined> }
+interface Update { 'package-ecosystem': string; directory: string; cooldown?: { 'default-days'?: number } }
 
-describe('CI builds the debug APK as a workflow artifact (S45)', () => {
+describe("CI's Android jobs and Dependabot (S45)", () => {
   const ci = parse(read('.github/workflows/ci.yml')) as Workflow;
-  const job = ci.jobs.android;
 
-  it('builds it with make apk and uploads the APK itself', () => {
-    const steps = job?.steps ?? [];
-    expect(steps.some((step) => step.run === 'make apk')).toBe(true);
-    const upload = steps.find((step) => step.uses?.startsWith('actions/upload-artifact@'));
-    expect(upload?.with).toMatchObject({
-      path: 'android/app/build/outputs/apk/debug/flashcards-debug.apk',
-      archive: false,
-      'if-no-files-found': 'error',
-    });
+  it('read the repo only, pin every action, cache nothing, use no secret, and check the Gradle wrapper', () => {
+    for (const name of ['android-changes', 'android']) {
+      const job = ci.jobs[name];
+      expect(job, name).toBeDefined();
+      expect(job?.permissions ?? ci.permissions).toEqual({ contents: 'read' });
+      for (const step of job?.steps ?? []) if (step.uses) expect(step.uses).toMatch(/@[0-9a-f]{40}$/);
+      expect(job?.steps.find((step) => step.uses?.startsWith('actions/checkout@'))?.with).toMatchObject({
+        'persist-credentials': false,
+      });
+      expect(JSON.stringify(job)).not.toContain('secrets.');
+    }
+    const steps = ci.jobs.android?.steps ?? [];
+    const node = steps.find((step) => step.uses?.startsWith('actions/setup-node@'));
+    expect(node?.with).toMatchObject({ 'package-manager-cache': false });
+    expect(node?.with).not.toHaveProperty('cache');
+    expect(steps.some((step) => step.uses?.startsWith('gradle/actions/wrapper-validation@'))).toBe(true);
   });
 
-  it('reads the repo only, checks the Gradle wrapper, pins every action and uses no secret', () => {
-    const steps = job?.steps ?? [];
-    expect(job?.permissions ?? ci.permissions).toEqual({ contents: 'read' });
-    for (const step of steps) if (step.uses) expect(step.uses).toMatch(/@[0-9a-f]{40}$/);
-    expect(steps.find((step) => step.uses?.startsWith('actions/checkout@'))?.with).toMatchObject({
-      'persist-credentials': false,
-    });
-    expect(steps.some((step) => step.uses?.startsWith('gradle/actions/wrapper-validation@'))).toBe(true);
-    expect(JSON.stringify(job)).not.toContain('secrets.');
+  it('lets Dependabot watch the Gradle dependencies, a week behind', () => {
+    const updates = (parse(read('.github/dependabot.yml')) as { updates: Update[] }).updates;
+    const gradle = updates.find((u) => u['package-ecosystem'] === 'gradle');
+    expect(gradle?.directory).toBe('/android');
+    expect(gradle?.cooldown?.['default-days']).toBeGreaterThanOrEqual(7);
   });
 });
 ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/android/native-project.test.ts`.
-  Expected: FAIL, `ENOENT: no such file or directory, open '…/android/app/build.gradle'`, and in
-  the CI block, `expected false to be true` (no `android` job).
+- [ ] **Step 7: Run it; watch it fail.** `make test ARGS=src/android/native-project.test.ts`.
+  Expected: FAIL, `ENOENT: no such file or directory, open
+  '…/android/app/src/main/AndroidManifest.xml'`, and in the CI block, `android-changes: expected
+  undefined not to be undefined`.
 
-- [ ] **Step 3: Generate the native project.** Build the web app first (`cap add` copies it), then
+- [ ] **Step 8: Generate the native project.** Build the web app first (`cap add` copies it), then
   generate. `CI=true` keeps the Capacitor CLI non-interactive, so its opt-out telemetry never
   switches itself on (8.6.2's `dist/telemetry.js` sends usage data only from an interactive
   terminal):
@@ -729,23 +612,24 @@ rmdir android/app/src/main/res/drawable-v24 android/app/src/main/res/drawable-la
 rm -r android/app/src/test android/app/src/androidTest
 ```
 
-- [ ] **Step 4: Write the code.**
+- [ ] **Step 9: Write the native side.**
 
 `android/variables.gradle`: `minSdkVersion = 24` becomes `minSdkVersion = 26` (Android 8.0, so the
 adaptive icons below need no image fallback); every other line as generated.
 
-`android/app/src/main/AndroidManifest.xml`: the `<manifest>` tag gains the tools namespace, and the
-plugin's exact-alarm permission is removed (reminders are inexact, Task 4):
+`android/app/src/main/AndroidManifest.xml`: the `<manifest>` tag gains the tools namespace:
 
 ```xml
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 ```
 
-and after the generated `<uses-permission android:name="android.permission.INTERNET" />`:
+the `<application>` tag's `android:allowBackup="true"` becomes `android:allowBackup="false"` (the
+token is never stored, but private decks and progress stay out of Android's cloud backup; kickoff
+council S19), and after the generated `<uses-permission android:name="android.permission.INTERNET" />`:
 
 ```xml
-    <!-- Reminders are scheduled inexact (Phase 6, Task 4): drop the plugin's exact-alarm permission. -->
+    <!-- Reminders are scheduled inexact (Phase 6, Task 3): drop the plugin's exact-alarm permission. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove" />
 ```
 
@@ -837,7 +721,7 @@ white on transparent, as Android draws it):
 *.keystore
 ```
 
-`Makefile`: add `apk` to `.PHONY`, and after `build-android`:
+`Makefile`, after `build-android`:
 
 ```make
 # CI=true keeps the Capacitor CLI non-interactive, so its opt-out telemetry never switches itself on
@@ -845,7 +729,7 @@ white on transparent, as Android draws it):
 CAP := CI=true npx cap
 APK := android/app/build/outputs/apk/debug/flashcards-debug.apk
 
-apk: build-android ## Build the Android debug APK (needs JDK 21 and the Android SDK; CI builds it on every push)
+apk: build-android ## Build the Android debug APK (needs JDK 21 and the Android SDK; CI's android job builds it)
 	@java -version 2>&1 | grep -q 'version "21' || { echo "make apk needs JDK 21 on the PATH; CI's android job builds the APK too"; exit 1; }
 	@[ -n "$$ANDROID_HOME" ] || [ -f android/local.properties ] || { echo "make apk needs the Android SDK: set ANDROID_HOME; CI's android job builds the APK too"; exit 1; }
 	$(CAP) sync android
@@ -854,12 +738,39 @@ apk: build-android ## Build the Android debug APK (needs JDK 21 and the Android 
 	@echo "built $(APK)"
 ```
 
-`.github/workflows/ci.yml`, a job after `build` (the `pages` job's `needs` stay as they are):
+`.github/workflows/ci.yml`, two jobs after `build` (the `pages` job's `needs` stay as they are):
 
 ```yaml
+  android-changes:
+    # The APK is built on main, on a run by hand, and when Android files change (kickoff council
+    # Y13): a web change that breaks the Android build shows up on main at the latest.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      android: ${{ steps.diff.outputs.android }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: diff
+        env:
+          BEFORE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo "android=true" >> "$GITHUB_OUTPUT"
+          elif git diff --name-only "$BEFORE" HEAD |
+              grep -qE '^(android/|src/android/|capacitor\.config\.ts$|package(-lock)?\.json$|\.github/workflows/ci\.yml$)'; then
+            echo "android=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "android=false" >> "$GITHUB_OUTPUT"
+          fi
+
   android:
     # Phase 6: the Android app is the same web build in Capacitor's WebView. This job builds a debug
     # APK and keeps it as this run's artifact, for installing by hand; it publishes nothing.
+    needs: android-changes
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || needs.android-changes.outputs.android == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -869,7 +780,8 @@ apk: build-android ## Build the Android debug APK (needs JDK 21 and the Android 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: npm
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -888,6 +800,21 @@ apk: build-android ## Build the Android debug APK (needs JDK 21 and the Android 
           retention-days: 30
 ```
 
+`.github/dependabot.yml`, a third entry (kickoff council S23):
+
+```yaml
+  - package-ecosystem: gradle
+    directory: /android
+    schedule:
+      interval: weekly
+      day: friday
+    open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "build(android)"
+```
+
 `README.md`, a section after *Planned*:
 
 ```markdown
@@ -902,9 +829,12 @@ phone. It isn't in the Play Store: you install it yourself.
 2. Open the file. Android asks whether your browser may install apps: allow it, then Install. Play
    Protect may warn that the developer is unknown; install anyway.
 
+It is a debug build: anyone holding your unlocked phone, with USB debugging on, can read its data
+with Android's developer tools. Android's cloud backup leaves its data out.
+
 Each CI run signs its APK with a new debug key, so Android won't install a newer build over an
-older one. Before updating, press Save in the old app (or export your progress), then uninstall
-it: uninstalling deletes the decks, unsaved reviews and settings kept on the phone.
+older one: you uninstall first, and uninstalling deletes everything the app keeps on the phone.
+Press Save before you do: reviews saved to GitHub come back when you add the repo again.
 
 To build it yourself: `make apk` (needs JDK 21 and the Android SDK).
 ```
@@ -915,22 +845,54 @@ needs JDK 21 and the Android SDK, so CI's `android` job builds it)." And *Docs a
 table gains a row:
 
 ```markdown
-| the Android build (`capacitor.config.ts`, `android/`, CI's `android` job) | the README's *The Android app*, the Overview diagram in `docs/architecture.md`; never `appId`, `hostname` or `androidScheme`, whose change starts the phone's storage empty |
+| the Android build (`capacitor.config.ts`, `android/`, CI's `android` jobs) | the README's *The Android app*, the Overview diagram in `docs/architecture.md`; never `appId`, `hostname` or `androidScheme`, whose change starts the phone's storage empty |
 ```
 
-`docs/architecture.md`: the `WV` and `CI` nodes lose `:::planned`, and their edges become solid:
-`CI -- "APK, installed by hand" --> WV` and `WV -- "runs src/ui and the rest" --> UI`.
+`docs/architecture.md`, in the Overview flowchart, after the `Device` subgraph's `end` (the shell
+and CI solid, as this task builds them; the reminders dashed until Task 3):
 
-The spec, *Build and checks*: "CI runs the tests, the leak checks, shellcheck, the build and the
-browser tests, and on `main` deploys the built app to Pages." becomes "CI runs the tests, the leak
-checks, shellcheck, the build and the browser tests, builds the Android debug APK as a run's
-artifact, and on `main` deploys the built app to Pages."
+```text
+  subgraph Phone["Android app (Phase 6): the same build in a WebView"]
+    WV["WebView at https://localhost/<br/>the build from make build-android<br/>(Phase 6)"]
+    ANDR["src/android: the cards-due count<br/>and reminder sync (Phase 6)"]:::planned
+    LN["local notifications plugin:<br/>alarms on the phone (Phase 6)"]:::planned
+  end
+  CI["GitHub Actions: a debug APK<br/>as a run's artifact (Phase 6)"]
 
-- [ ] **Step 5: Run the checks; they pass.** `make check`. This Mac has no JDK, so `make apk` stops
-  at its first line with "make apk needs JDK 21 on the PATH"; CI's `android` job builds the APK, and
-  its green run on this task's commits is the APK's proof. Before staging, `git status --short
-  --untracked-files=all android` must list exactly these, and nothing under `assets/public`,
-  `capacitor-cordova-android-plugins` or `local.properties`:
+  CI -- "APK, installed by hand" --> WV
+  WV -- "runs src/ui and the rest" --> UI
+  ANDR -.-> STU & PRO & ST
+  ANDR -. "schedule, cancel" .-> LN
+```
+
+and under *Module interfaces*, after `src/convert`:
+
+````markdown
+### `src/android` (Phase 6)
+
+The Android app's own code. It runs in the WebView like the rest; the only native code it reaches
+is the local notifications plugin.
+
+```ts
+export function isAndroidApp(): boolean;                               // inside the app's WebView, not a browser
+```
+````
+
+The spec, *The site and the architecture*: a code layout row after `src/ui/`:
+
+```markdown
+| `src/android/` | the Android app's own code: the platform check, the cards-due count, reminders through the local notifications plugin | browser |
+```
+
+and in *Build and checks*, "The `Makefile` gains `dev`, `build` and `e2e`" becomes "The `Makefile`
+gains `dev`, `build`, `e2e` and, in Phase 6, `build-android` and `apk`", and "and on `main` deploys
+the built app to Pages" becomes "builds the Android debug APK as a run's artifact (on `main`, by
+hand, and when Android files change), and on `main` deploys the built app to Pages".
+
+- [ ] **Step 10: Run the checks; they pass.** `make check`. This Mac has no JDK, so `make apk`
+  stops at its first line with "make apk needs JDK 21 on the PATH"; CI's `android` job builds the
+  APK. Before staging, `git status --short --untracked-files=all android` must list exactly these,
+  and nothing under `assets/public`, `capacitor-cordova-android-plugins` or `local.properties`:
 
 ```text
 ?? android/.gitignore
@@ -961,7 +923,7 @@ artifact, and on `main` deploys the built app to Pages."
 ?? android/variables.gradle
 ```
 
-- [ ] **Step 6: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+- [ ] **Step 11: Commit the native side.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
 ```text
 feat(android): 🤖 add the native Android project and a debug APK in CI
@@ -969,69 +931,102 @@ feat(android): 🤖 add the native Android project and a debug APK in CI
 Capacitor 8.6.2's cap add android generated android/, built against dist-android/. Trimmed so
 every resource is text the leak check can read: the launcher icon, splash and notification icon
 are vectors and a colour (minSdk 26, so no image fallback), and the template's sample tests are
-gone. The plugin's exact-alarm permission is removed, since reminders are inexact, and the Gradle
-download is pinned by checksum. `make apk` builds the debug APK; CI's new android job runs it with
-JDK 21 and the Android SDK, validates gradle-wrapper.jar (the one binary), and uploads the APK
-itself as the run's artifact. The README says how to install it, and why an update means
-uninstalling first. Keystores are git-ignored.
+gone. The manifest turns Android's cloud backup off and removes the plugin's exact-alarm
+permission, since reminders are inexact; the Gradle download is pinned by checksum. `make apk`
+builds the debug APK; CI's android job runs it with JDK 21 and the Android SDK on main, by hand,
+and when Android files change, validates gradle-wrapper.jar (the one binary), and uploads the APK
+itself as the run's artifact. Dependabot watches the Gradle dependencies. The README says how to
+install it, that it is a debug build, and why an update means saving and uninstalling first.
 
 The new test failed first: "ENOENT: no such file or directory, open
-'…/android/app/build.gradle'".
+'…/android/app/src/main/AndroidManifest.xml'".
 
-Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-6.md Task 2
+Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-6.md Task 1
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
 ```bash
-git add android Makefile .gitignore .github/workflows/ci.yml src/android/native-project.test.ts \
-  README.md AGENTS.md docs/architecture.md docs/superpowers/specs/2026-11-30-flashcards-design.md
+git add android Makefile .gitignore .github/workflows/ci.yml .github/dependabot.yml \
+  src/android/native-project.test.ts README.md AGENTS.md docs/architecture.md \
+  docs/superpowers/specs/2026-11-30-flashcards-design.md
 git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-Expected: the trailers show `Plan: … Task 2`; the pre-commit hook names
+Expected: the trailers show `Plan: … Task 1`; the pre-commit hook names
 `android/gradle/wrapper/gradle-wrapper.jar` as "not scanned (binary)", which is expected and goes in
 the PR body for Dan to check by eye.
 
-- [ ] **Step 7: Review, look forward, close.**
-  - **Review (Tier 2):** Matt Pocock's `code-review` from the task's base, Standards and Spec in two
-    subagents, given this task, S45 and the spec; fix Critical and Important; at most one
-    re-review, only if a fix changed behaviour beyond its finding.
-  - **CI:** the `android` job is green and its run lists the `flashcards-debug.apk` artifact; if
-    the build fails on a resource, fix it here (systematic debugging), with "Built differently".
-  - **Forward:** Task 4 uses the drawable `ic_stat_flashcards`; Task 6 uses the artifact's name and
-    the README's install steps.
-  - **Close:** boxes ticked; **Now** `Task 3: Reminder planning: the due count at each reminder
-    time, open.`; the spec's S45 status `built`. Message:
+- [ ] **Step 12: CI builds the first APK.** Push (the standing OK). The `android` job runs, since
+  Android files changed, and its run lists the `flashcards-debug.apk` artifact. If Gradle fails on a
+  resource, fix it here (systematic debugging), with a "Built differently" note. **Now** reads
+  `waiting on Dan: Task 1, step 13: speech in the app's WebView`.
+
+- [ ] **Step 13: [Dan, on the phone] Speech in the app's WebView** (kickoff council G7). Install the
+  APK from Step 12's run by the README's steps. In the app: Guide → the Chinese recipe's "Study this";
+  reveal a `tts:` side, or tap its play button. Tell the agent which happened: it spoke; it said
+  there's no on-device voice; or it said speech isn't supported. The agent records the answer under
+  this task, as `**Speech in the WebView** (<date>): <what Dan saw>`. If it didn't speak, the agent
+  asks Dan by *Asking Dan*: "Scenario: in the Android app you study a Chinese deck and reach a `tts:`
+  side. What do you expect?" **A. (Recommended)** A task adds an Android speech plugin, pinned and
+  published on or before 2026-11-16, using only voices that need no network unless "Allow online
+  voices" is on; **B.** The app keeps saying there is no voice, and `tts:` decks are studied in the
+  browser; **C.** Decide after Task 6's check. (Self-review: checked against the spec's *Why*, which
+  rests on Chinese decks with `tts:`, and the browser-only rule, which a native plugin reading text
+  aloud on the phone doesn't break; it is Dan's because it is native code beyond the notification
+  plugin.) His answer and reason go on `docs/superpowers/plans/2026-11-30-flashcards-phase-6-qa.md`,
+  committed; an "A" adds a task before Task 6 in that commit. Tasks 2 to 5 don't depend on it and
+  go on.
+
+- [ ] **Step 14: Review, look forward, close.**
+  - **Review (Tier 1):** Matt Pocock's `code-review` from
+    `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this
+    task, S45 and the spec; plus the security checklist, one line each under `Rounds:`: secrets
+    (none in the config, the tests, the CI jobs or the README; keystores git-ignored), permissions
+    (the manifest: INTERNET and the plugin's notification permissions, exact alarms removed, cloud
+    backup off; the CI jobs: `contents: read`), network exposure (`server.url`, `allowNavigation`,
+    cleartext, mixed content all off), failing closed (`CapacitorHttp` off, so a request can't leave
+    the CSP; `if-no-files-found: error`), injection (the bridge runs before the CSP and the CSP blocks
+    nothing, e2e), logging (`loggingBehavior: 'none'`, no WebView debugging, telemetry off). At most
+    one re-review.
+  - **Forward:** Tasks 2 to 5 consume `capacitor.config.ts`, `make build-android`,
+    `src/android/index.ts` and the drawable `ic_stat_flashcards`; Task 6 uses the artifact's name and
+    the README's install steps. Rewrite any listing the build changed.
+  - **Docs:** the grep for every renamed name; the README, AGENTS.md, architecture.md and the spec as
+    in Step 9.
+  - **Close:** the plan with this task's boxes ticked and **Now** set to `Task 2: Reminder planning:
+    the due count at each reminder time, open.`; the spec's S45 status `built`. Message:
 
 ```text
-docs(plan): 🤖 close Task 2: The native Android project and a debug APK from CI
+docs(plan): 🤖 close Task 1: The Android shell: Capacitor config, the root build, the native project and a debug APK
 
 Drift: <how the build departed from the plan, and why; or "none">
 Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
 Phase-end: <findings deferred to the phase-end list, each with its severity and file; or "none">
 Forward: <later tasks the forward review changed, and how; or "none">
-Tier: 2
-Rounds: <Matt's code-review, Standards and Spec in two subagents; any re-review>
+Tier: 1
+Rounds: <Matt's code-review, Standards and Spec in two subagents; the security checklist's six lines; any re-review; Dan's speech check>
 Findings: <Critical n, Important n, Minor n, and what became of each>
 
-Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-6.md Task 2
+Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-6.md Task 1
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-  Stage the plan and the spec by path, `git commit -F`, check the trailers; the ledger line; CI
-  green on the closing commit.
+  `git add docs/superpowers/plans/2026-11-30-flashcards-phase-6.md
+  docs/superpowers/specs/2026-11-30-flashcards-design.md` (and any doc the review fixed), `git commit
+  -F`, check the trailers; then the ledger line `Task 1: complete (commits <base7>..<close7>, review
+  clean)`; then CI green on the closing commit.
 
 ***
 
-### Task 3: Reminder planning: the due count at each reminder time
+### Task 2: Reminder planning: the due count at each reminder time
 
 **Tier:** 2 · **Scenarios:** S46
 
-Listing run: at Phase 6's start (consumes code from Phases 1–5). Tried early with stand-ins for
-Phase 2's `buildReview` and `loadReviewLogs`: `tsc` and ESLint clean; the 10 tests that don't
-depend on FSRS green (the daylight-saving test also under `TZ=America/Vancouver` and
-`TZ=Europe/London`); the 4 count tests wait for Phase 2's real `buildReview`.
+Listing run: at Phase 6's start (consumes code from Phases 1–5). Tried early on a copy of
+Phases 1 and 2 as replayed before the kickoff council: 14 of 14 green, the four FSRS counts
+included (ts-fsrs 6.0.0), and the whole suite, 359 tests, green under the local zone, `TZ=UTC`,
+`TZ=America/New_York` and `TZ=America/Vancouver`; `tsc` and ESLint clean.
 
 **Decision in this plan (agent's call, reported to the main session):** S46 says "N cards due" but
 not which decks count. N is what Review would show at the reminder time, `buildReview(…).length`
@@ -1306,7 +1301,7 @@ import type { LoadedDeck, Settings } from '../store';
 import { buildReview } from '../study';
 
 // "Cards due" reminders (S46). Everything here runs in the WebView; the Notifier is the only door
-// to the phone's notifications (Task 4 wraps @capacitor/local-notifications in it). Phase 6.
+// to the phone's notifications (Task 3 wraps @capacitor/local-notifications in it). Phase 6.
 
 /** How many days ahead are scheduled. Each run replaces them all, so a count is never older than
  * the app's last run, and days without a run still get a reminder. */
@@ -1406,10 +1401,11 @@ export * from './reminders';
 
 `docs/architecture.md`: the `src/store` `Settings` line gains `reminderTime?: string` (with the
 comment `// "HH:MM", Android reminders (Phase 6); absent means off`), and the `src/android` block
-gains Task 3's Produces above, under the comment `// N = buildReview(…).length at each time, over
+gains Task 2's Produces above, under the comment `// N = buildReview(…).length at each time, over
 decks with any review; days with none get no reminder`.
 
-- [ ] **Step 4: Run the checks; they pass.** `make check` (the suite runs again under `TZ=UTC`).
+- [ ] **Step 4: Run the checks; they pass.** `make check` (the suite runs again under `TZ=UTC`, and
+  under `TZ=America/New_York` through Phase 1's `make test-dst`).
 
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
@@ -1426,7 +1422,7 @@ reminderTime ("HH:MM"; absent means off).
 The new test failed first: "Failed to resolve import "./reminders" from
 "src/android/reminders.test.ts". Does the file exist?".
 
-Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-6.md Task 3
+Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-6.md Task 2
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
@@ -1441,13 +1437,13 @@ git log -1 --format='%(trailers)'
   - **Review (Tier 2):** Matt Pocock's `code-review` from the task's base, two axes in two
     subagents, given this task, S46 and the spec (and the decision above, for the Spec axis); fix
     Critical and Important; at most one re-review.
-  - **Forward:** Tasks 4 and 5 consume `Notifier`, `ReminderDeps`, `SyncResult`,
+  - **Forward:** Tasks 3 and 4 consume `Notifier`, `ReminderDeps`, `SyncResult`,
     `syncReminders`, `parseReminderTime`, `DEFAULT_REMINDER_TIME`.
-  - **Close:** boxes ticked; **Now** `Task 4: The notification plugin and when reminders are
+  - **Close:** boxes ticked; **Now** `Task 3: The notification plugin and when reminders are
     rescheduled, open.`. Message:
 
 ```text
-docs(plan): 🤖 close Task 3: Reminder planning: the due count at each reminder time
+docs(plan): 🤖 close Task 2: Reminder planning: the due count at each reminder time
 
 Drift: <how the build departed from the plan, and why; or "none">
 Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
@@ -1457,7 +1453,7 @@ Tier: 2
 Rounds: <Matt's code-review, Standards and Spec in two subagents; any re-review>
 Findings: <Critical n, Important n, Minor n, and what became of each>
 
-Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-6.md Task 3
+Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-6.md Task 2
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
@@ -1465,13 +1461,12 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ***
 
-### Task 4: The notification plugin and when reminders are rescheduled
+### Task 3: The notification plugin and when reminders are rescheduled
 
 **Tier:** 2 · **Scenarios:** S46
 
-Listing run: at Phase 6's start (consumes code from Phases 1–5). Tried early with stand-ins for
-Phase 2's `buildReview` and `loadReviewLogs`: both test files green (with Task 5's, 17 of 17), `tsc`
-and ESLint clean.
+Listing run: at Phase 6's start (consumes code from Phases 1–5). Tried early on the same copy of
+Phases 1 and 2: 7 of 7 and 4 of 4 green, `tsc` and ESLint clean.
 
 **Files:**
 - Create: `src/android/notifier.ts`, `src/android/sync.ts`
@@ -1480,8 +1475,8 @@ and ESLint clean.
 - Docs: `docs/architecture.md` (`src/android`; the `ANDR` and `LN` nodes solid)
 
 **Interfaces:**
-- Consumes: Task 3's `Notifier`, `NotifyPermission`, `PlannedReminder`, `ReminderDeps`,
-  `SyncResult`, `REMINDER_IDS`, `syncReminders`; Task 1's `isAndroidApp`; Task 2's drawable
+- Consumes: Task 2's `Notifier`, `NotifyPermission`, `PlannedReminder`, `ReminderDeps`,
+  `SyncResult`, `REMINDER_IDS`, `syncReminders`; Task 1's `isAndroidApp`; Task 1's drawable
   `ic_stat_flashcards`; `loadReviewLogs(decks: LoadedDeck[]): Promise<Map<string, LogEvent[]>>`
   (Phase 2, `src/progress`); `getSettings`, `listDecks` (Phase 1, `src/store`);
   `LocalNotifications` from `@capacitor/local-notifications` 8.3.1 (`checkPermissions`,
@@ -1792,7 +1787,7 @@ export { appReminderDeps, requestReminderSync, startAppReminders, startReminderS
   useEffect(() => startAppReminders(), []);
 ```
 
-`docs/architecture.md`: the `src/android` block gains Task 4's Produces; `ANDR` and `LN` lose
+`docs/architecture.md`: the `src/android` block gains Task 3's Produces; `ANDR` and `LN` lose
 `:::planned`, and their edges become solid (`ANDR --> STU & PRO & ST`, `ANDR -- "schedule,
 cancel" --> LN`).
 
@@ -1812,7 +1807,7 @@ only inside the Android app.
 The new tests failed first: "Failed to resolve import "./notifier"" and "Failed to resolve
 import "./sync"".
 
-Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-6.md Task 4
+Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-6.md Task 3
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
@@ -1827,14 +1822,14 @@ git log -1 --format='%(trailers)'
   - **Review (Tier 2):** Matt Pocock's `code-review` from the task's base, two axes in two
     subagents, given this task, S46 and the spec; fix Critical and Important; at most one
     re-review.
-  - **CI:** the `android` job is green. The APK already carries the plugin: Task 1 installed it, so
-    Task 2's generated `android/capacitor.settings.gradle` and `android/app/capacitor.build.gradle`
+  - **CI:** green. The APK already carries the plugin: Task 1 installed it before generating
+    `android/`, so `android/capacitor.settings.gradle` and `android/app/capacitor.build.gradle`
     include it, and `cap sync` in `make apk` writes them the same.
-  - **Forward:** Task 5 consumes `capacitorNotifier`, `requestReminderSync`, `isAndroidApp`.
-  - **Close:** boxes ticked; **Now** `Task 5: Reminders in Settings, open.`. Message:
+  - **Forward:** Task 4 consumes `capacitorNotifier`, `requestReminderSync`, `isAndroidApp`.
+  - **Close:** boxes ticked; **Now** `Task 4: Reminders in Settings, open.`. Message:
 
 ```text
-docs(plan): 🤖 close Task 4: The notification plugin and when reminders are rescheduled
+docs(plan): 🤖 close Task 3: The notification plugin and when reminders are rescheduled
 
 Drift: <how the build departed from the plan, and why; or "none">
 Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
@@ -1844,7 +1839,7 @@ Tier: 2
 Rounds: <Matt's code-review, Standards and Spec in two subagents; any re-review>
 Findings: <Critical n, Important n, Minor n, and what became of each>
 
-Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-6.md Task 4
+Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-6.md Task 3
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
@@ -1852,12 +1847,12 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ***
 
-### Task 5: Reminders in Settings
+### Task 4: Reminders in Settings
 
 **Tier:** 2 · **Scenarios:** S46
 
-Listing run: at Phase 6's start (consumes code from Phases 1–5). Tried early with Task 4's stand-ins:
-the test green, `tsc` and ESLint clean.
+Listing run: at Phase 6's start (consumes code from Phases 1–5). Tried early on the same copy of
+Phases 1 and 2: 6 of 6 green, `tsc` and ESLint clean, Phase 2's settings test still green.
 
 **Files:**
 - Create: `src/ui/settings/RemindersSetting.tsx`
@@ -1866,8 +1861,8 @@ the test green, `tsc` and ESLint clean.
 - Docs: the spec's *Pages* line (Settings), `README.md` (the Android section)
 
 **Interfaces:**
-- Consumes: Task 3's `Settings.reminderTime`, `parseReminderTime`, `DEFAULT_REMINDER_TIME`,
-  `REMINDER_DAYS`, `Notifier`, `SyncResult`, `PlannedReminder`; Task 4's `capacitorNotifier`,
+- Consumes: Task 2's `Settings.reminderTime`, `parseReminderTime`, `DEFAULT_REMINDER_TIME`,
+  `REMINDER_DAYS`, `Notifier`, `SyncResult`, `PlannedReminder`; Task 3's `capacitorNotifier`,
   `requestReminderSync`; Task 1's `isAndroidApp`; Phase 1's `SettingsPage`, which already has
   `const { settings, setSettings, ready } = useAppData();` and ends with the Theme `<fieldset>`.
 - Produces (`src/ui/settings/RemindersSetting.tsx`):
@@ -2004,7 +1999,7 @@ import {
 import type { Settings } from '../../store';
 
 // The reminder time, in Settings (S46). In a browser it only says where reminders live: a site
-// can't notify without a push server (S54). Phase 6, Task 5.
+// can't notify without a push server (S54). Phase 6, Task 4.
 
 export const REMINDERS_ON_WEB = 'Reminders when cards are due come with the Android app.';
 export const REMINDERS_BLOCKED =
@@ -2130,7 +2125,7 @@ browser it says reminders come with the Android app. The spec's Pages line and t
 The new test failed first: "Failed to resolve import "./RemindersSetting" from
 "src/ui/settings/RemindersSetting.test.tsx". Does the file exist?".
 
-Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-6.md Task 5
+Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-6.md Task 4
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
@@ -2145,12 +2140,13 @@ git log -1 --format='%(trailers)'
   - **Review (Tier 2):** Matt Pocock's `code-review` from the task's base, two axes in two
     subagents, given this task, S46 and the spec; fix Critical and Important; at most one
     re-review.
-  - **Forward:** Task 6's phone check uses the Settings wording above.
-  - **Close:** boxes ticked; **Now** `waiting on Dan: Task 6, step 2: install the APK on the
-    phone`; the spec's S46 status `built`. Message:
+  - **Forward:** Task 5 adds its backup setting after this one in `SettingsPage`; Task 6's phone
+    check uses the Settings wording above.
+  - **Close:** boxes ticked; **Now** `Task 5: Back up and restore progress through the clipboard,
+    open.`; the spec's S46 status `built`. Message:
 
 ```text
-docs(plan): 🤖 close Task 5: Reminders in Settings
+docs(plan): 🤖 close Task 4: Reminders in Settings
 
 Drift: <how the build departed from the plan, and why; or "none">
 Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
@@ -2160,12 +2156,520 @@ Tier: 2
 Rounds: <Matt's code-review, Standards and Spec in two subagents; any re-review>
 Findings: <Critical n, Important n, Minor n, and what became of each>
 
-Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-6.md Task 5
+Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-6.md Task 4
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
   Stage the plan and the spec by path, `git commit -F`, check the trailers; the ledger line; CI
-  green, which also builds the APK Task 6 installs.
+  green.
+
+***
+
+### Task 5: Back up and restore progress through the clipboard
+
+**Tier:** 1 · **Scenarios:** S45; kickoff council R2 and G7
+
+Listing run: at Phase 6's start (consumes code from Phases 1–5). Tried early on the same copy of
+Phases 1 and 2, with Phase 2's real `importProgress`: 4 of 4 and 5 of 5 green, `tsc` and ESLint
+clean. The council's R3 fix may change what `listUnsaved` returns (records with ids); if it does,
+`makeBackup` maps them to their events.
+
+**Why** (kickoff council R2, Critical, and G7): each CI run signs its APK with a new debug key, so
+an update means uninstalling, which deletes everything the app keeps on the phone. Reviews of decks
+whose logs aren't Dan's (recipe decks, other people's repos), decks imported to the phone, and any
+review not yet saved live only there, and Export doesn't save a file inside the WebView. A backup
+copied as text, kept in a note and pasted back, carries them across with no native code; restoring
+goes through Phase 2's `importProgress`, so it merges by union and pasting twice adds nothing. It
+is Tier 1 because, if wrong, it loses review history.
+
+**Files:**
+- Create: `src/progress/backup.ts`, `src/ui/settings/BackupSetting.tsx`
+- Modify: `src/progress/index.ts` (exports), `src/ui/settings/SettingsPage.tsx`
+- Test: `src/progress/backup.test.ts`, `src/ui/settings/BackupSetting.test.tsx`
+- Docs: `README.md` (the Android section's update paragraph), `docs/architecture.md`
+  (`src/progress`), the spec's *Pages* line (Settings)
+
+**Interfaces:**
+- Consumes: `importProgress(deck: LoadedDeck, text: string): Promise<{ added: number; problems:
+  Issue[] }>` (Phase 2, `src/progress/transfer.ts`); `writeLog(events: LogEvent[]): string`
+  (Phase 2, `src/progress/log.ts`); `listUnsaved(deckId: string): Promise<LogEvent[]>`, `addUnsaved`
+  (Phase 2, `src/store`); `listDecks`, `getDeck`, `putDeck`, `listRepos`, `saveRepos`, `resetDb`
+  (Phase 1, `src/store`); `parseDeck`, `writeDeck`, `Deck` (Phase 1, `src/format`); `RepoRef`
+  (`src/github`); `useAppData().reloadDecks()` (Phase 1, `src/ui/AppData.tsx`).
+- Produces (`src/progress/backup.ts`, exported from `src/progress`):
+
+```ts
+export const BACKUP_FORMAT = 'flashcards-progress-backup';
+export const NOT_A_BACKUP: string;
+export class BackupFormatError extends Error {}
+export interface BackupSummary { text: string; reviews: number; decks: number }
+export interface RestoreResult { added: number; decks: number; missing: string[]; problems: string[] }
+export function makeBackup(now: Date): Promise<BackupSummary>;
+export function restoreBackup(text: string, now: Date): Promise<RestoreResult>;
+```
+
+  and `src/ui/settings/BackupSetting.tsx`: `BackupSettingProps`, `describeRestore(r: RestoreResult):
+  string`, `BackupSetting(props)`.
+
+- [ ] **Step 0: Record the base.** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
+
+- [ ] **Step 1: Write the failing tests.**
+
+`src/progress/backup.test.ts`:
+
+```ts
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Deck } from '../format';
+import type { RepoRef } from '../github';
+import { addUnsaved, getDeck, listRepos, listUnsaved, putDeck, saveRepos, type LoadedDeck } from '../store';
+import { resetDb } from '../store/db';
+import { BackupFormatError, NOT_A_BACKUP, makeBackup, restoreBackup } from './backup';
+import type { LogEvent } from './index';
+
+const NOW = new Date('2026-12-01T09:00:00.000Z');
+const theirs: RepoRef = { owner: 'someone', repo: 'vocab', branch: 'main' };
+
+function deck(id: string, name: string, repo: RepoRef | null, path: string): LoadedDeck {
+  const d: Deck = {
+    format: 'table',
+    settings: { deck: name, sides: ['Hanzi', 'English'], key: 'Hanzi', directions: [{ prompt: 'Hanzi', reveal: ['English'] }] },
+    cards: [{ values: { Hanzi: '茶', English: 'tea' }, tags: [] }],
+    table: { separator: '|', html: false, headerLines: true },
+  };
+  return { id, repo, path, url: `https://example.org/${path}`, sha: null, deck: d, fetchedAt: NOW.toISOString() };
+}
+
+const vocab = deck('someone/vocab@main:hsk.txt', 'Vocab', theirs, 'hsk.txt');
+const phone = deck('local:phone.txt', 'Phone words', null, 'phone.txt');
+const review = (time: string): LogEvent => ({ time, key: '茶', event: 'review', direction: 'Hanzi>English', grade: 'good' });
+const onVocab = review('2026-11-30T08:00:00.000Z');
+const onPhone = review('2026-11-30T08:05:00.000Z');
+
+beforeEach(async () => {
+  await resetDb();
+});
+
+describe('backing up progress (R2)', () => {
+  it('carries every review not on GitHub, and the imported decks, to an empty device', async () => {
+    await saveRepos([theirs]);
+    await putDeck(vocab);
+    await putDeck(phone);
+    await addUnsaved(vocab.id, onVocab);
+    await addUnsaved(phone.id, onPhone);
+    const backup = await makeBackup(NOW);
+    expect(backup).toMatchObject({ reviews: 2, decks: 2 });
+
+    await resetDb(); // uninstalling deletes everything the app kept
+    expect(await restoreBackup(backup.text, NOW)).toEqual({ added: 1, decks: 1, missing: ['Vocab'], problems: [] });
+    expect(await listRepos()).toEqual([theirs]);
+    expect((await getDeck(phone.id))?.deck.cards).toEqual(phone.deck.cards);
+    expect(await listUnsaved(phone.id)).toEqual([onPhone]);
+
+    await putDeck(vocab); // the Library refreshed the repo
+    expect(await restoreBackup(backup.text, NOW)).toEqual({ added: 1, decks: 1, missing: [], problems: [] });
+    expect(await listUnsaved(vocab.id)).toEqual([onVocab]);
+
+    expect(await restoreBackup(backup.text, NOW)).toEqual({ added: 0, decks: 0, missing: [], problems: [] });
+    expect(await listUnsaved(vocab.id)).toEqual([onVocab]);
+  });
+
+  it('leaves out decks with nothing at risk', async () => {
+    await putDeck(vocab);
+    expect(await makeBackup(NOW)).toMatchObject({ reviews: 0, decks: 0 });
+  });
+
+  it("refuses text that isn't a backup, and changes nothing", async () => {
+    await saveRepos([theirs]);
+    const notBackups = ['', 'hello', '{"format":"something else"}', JSON.stringify({ format: 'flashcards-progress-backup', version: 2, repos: [], decks: [] })];
+    for (const text of notBackups) {
+      await expect(restoreBackup(text, NOW)).rejects.toThrow(NOT_A_BACKUP);
+    }
+    await expect(restoreBackup('hello', NOW)).rejects.toBeInstanceOf(BackupFormatError);
+    expect(await listRepos()).toEqual([theirs]);
+  });
+
+  it('never replaces a deck from a repo with deck text from a backup', async () => {
+    const forged = JSON.stringify({
+      format: 'flashcards-progress-backup',
+      version: 1,
+      createdAt: NOW.toISOString(),
+      repos: [],
+      decks: [{ id: vocab.id, name: 'Vocab', progress: '', local: { path: 'hsk.txt', url: 'x', text: '#columns:A\nforged\n' } }],
+    });
+    expect(await restoreBackup(forged, NOW)).toEqual({ added: 0, decks: 0, missing: ['Vocab'], problems: [] });
+    expect(await getDeck(vocab.id)).toBeUndefined();
+  });
+});
+```
+
+`src/ui/settings/BackupSetting.test.tsx`:
+
+```tsx
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { BackupFormatError, NOT_A_BACKUP, type BackupSummary, type RestoreResult } from '../../progress';
+import { BackupSetting, type BackupSettingProps } from './BackupSetting';
+
+const TEXT = '{"format":"flashcards-progress-backup"}';
+
+function setup(over: Partial<BackupSettingProps> = {}) {
+  const props: BackupSettingProps = {
+    backup: vi.fn(async (): Promise<BackupSummary> => ({ text: TEXT, reviews: 12, decks: 2 })),
+    restore: vi.fn(async (): Promise<RestoreResult> => ({ added: 12, decks: 2, missing: [], problems: [] })),
+    copy: vi.fn(async () => undefined),
+    ...over,
+  };
+  render(<BackupSetting {...props} />);
+  return props;
+}
+
+describe('backing up progress in Settings (R2)', () => {
+  it('copies a backup and says what it holds', async () => {
+    const props = setup();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Copy backup' }));
+    expect(props.copy).toHaveBeenCalledWith(TEXT);
+    expect(
+      await screen.findByText('Copied a backup of 12 reviews from 2 decks. Keep it somewhere safe, such as a note, until the app is installed again.'),
+    ).toBeTruthy();
+  });
+
+  it('says so when nothing needs a backup', async () => {
+    const props = setup({ backup: vi.fn(async () => ({ text: TEXT, reviews: 0, decks: 0 })) });
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Copy backup' }));
+    expect(await screen.findByText('Nothing to back up: every review is saved to GitHub.')).toBeTruthy();
+    expect(props.copy).not.toHaveBeenCalled();
+  });
+
+  it('shows the text to copy by hand when the clipboard refuses', async () => {
+    setup({ copy: vi.fn(async () => Promise.reject(new Error('denied'))) });
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Copy backup' }));
+    expect(await screen.findByText("Couldn't copy it: select the text below and copy it yourself.")).toBeTruthy();
+    expect((screen.getByLabelText('Backup text') as HTMLTextAreaElement).value).toBe(TEXT);
+  });
+
+  it('restores a pasted backup and names the decks not on this device yet', async () => {
+    const props = setup({ restore: vi.fn(async () => ({ added: 3, decks: 1, missing: ['Vocab'], problems: [] })) });
+    const user = userEvent.setup();
+    await user.click(screen.getByLabelText('Paste a backup'));
+    await user.paste(TEXT);
+    await user.click(screen.getByRole('button', { name: 'Restore' }));
+    expect(props.restore).toHaveBeenCalledWith(TEXT);
+    expect(
+      await screen.findByText('Restored 3 reviews into 1 deck. Not on this device yet: Vocab. Refresh the Library, then restore again: nothing is added twice.'),
+    ).toBeTruthy();
+  });
+
+  it("says what's wrong with a pasted text that isn't a backup", async () => {
+    setup({ restore: vi.fn(async () => Promise.reject(new BackupFormatError(NOT_A_BACKUP))) });
+    const user = userEvent.setup();
+    await user.click(screen.getByLabelText('Paste a backup'));
+    await user.paste('hello');
+    await user.click(screen.getByRole('button', { name: 'Restore' }));
+    expect(await screen.findByText(NOT_A_BACKUP)).toBeTruthy();
+  });
+});
+```
+
+- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/progress/backup.test.ts`, then `make
+  test ARGS=src/ui/settings/BackupSetting.test.tsx`. Expected: FAIL, `Failed to resolve import
+  "./backup" from "src/progress/backup.test.ts". Does the file exist?` and `Failed to resolve import
+  "./BackupSetting" from "src/ui/settings/BackupSetting.test.tsx". Does the file exist?`.
+
+- [ ] **Step 3: Write the code.**
+
+`src/progress/backup.ts`:
+
+```ts
+import { parseDeck, writeDeck } from '../format';
+import type { RepoRef } from '../github';
+import { getDeck, listDecks, listRepos, listUnsaved, putDeck, saveRepos, type LoadedDeck } from '../store';
+import { writeLog } from './log';
+import { importProgress } from './transfer';
+
+// One text holding what only this device knows (kickoff council R2 and G7): each deck's reviews not
+// yet committed to GitHub, the decks imported to this device only (as deck text), and the Library's
+// repos. Copied before the Android app is reinstalled and pasted back after; restoring merges by
+// union through importProgress, so pasting it twice adds nothing. No native code. Phase 6.
+
+export const BACKUP_FORMAT = 'flashcards-progress-backup';
+export const NOT_A_BACKUP = "That isn't a Flashcards backup: paste the whole text that Copy backup made.";
+
+interface LocalDeckText { path: string; url: string; text: string }
+interface BackupDeck { id: string; name: string; progress: string; local?: LocalDeckText }
+interface ProgressBackup { format: typeof BACKUP_FORMAT; version: 1; createdAt: string; repos: RepoRef[]; decks: BackupDeck[] }
+
+export interface BackupSummary { text: string; reviews: number; decks: number }
+export interface RestoreResult { added: number; decks: number; missing: string[]; problems: string[] }
+export class BackupFormatError extends Error {}
+
+export async function makeBackup(now: Date): Promise<BackupSummary> {
+  const decks: BackupDeck[] = [];
+  let reviews = 0;
+  for (const deck of await listDecks()) {
+    const events = await listUnsaved(deck.id);
+    const local = deck.repo === null ? { path: deck.path, url: deck.url, text: writeDeck(deck.deck) } : undefined;
+    if (events.length === 0 && !local) continue;
+    reviews += events.filter((e) => e.event === 'review').length;
+    decks.push({ id: deck.id, name: deck.deck.settings.deck, progress: writeLog(events), ...(local ? { local } : {}) });
+  }
+  const backup: ProgressBackup = { format: BACKUP_FORMAT, version: 1, createdAt: now.toISOString(), repos: await listRepos(), decks };
+  return { text: JSON.stringify(backup), reviews, decks: decks.length };
+}
+
+function readBackup(text: string): ProgressBackup {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw new BackupFormatError(NOT_A_BACKUP);
+  }
+  const b = value as Partial<ProgressBackup> | null;
+  const ok =
+    !!b &&
+    b.format === BACKUP_FORMAT &&
+    b.version === 1 &&
+    Array.isArray(b.repos) &&
+    Array.isArray(b.decks) &&
+    b.repos.every((r) => typeof r?.owner === 'string' && typeof r?.repo === 'string') &&
+    b.decks.every((d) => typeof d?.id === 'string' && typeof d?.name === 'string' && typeof d?.progress === 'string');
+  if (!ok) throw new BackupFormatError(NOT_A_BACKUP);
+  return b as ProgressBackup;
+}
+
+const repoKey = (r: RepoRef): string => `${r.owner}/${r.repo}@${r.branch ?? ''}:${r.folder ?? ''}`;
+
+/** An imported deck comes back from its text, read like any deck file; only `local:` ids, so a
+ * backup can never replace a deck from a repo. */
+async function restoreLocal(entry: BackupDeck, now: Date, result: RestoreResult): Promise<LoadedDeck | undefined> {
+  if (!entry.local || !entry.id.startsWith('local:')) return undefined;
+  const parsed = parseDeck(entry.local.text, entry.local.path.split('/').pop() ?? entry.local.path);
+  if (!parsed.ok) {
+    result.problems.push(`${entry.name}: ${parsed.errors.map((e) => e.message).join(' ')}`);
+    return undefined;
+  }
+  const deck: LoadedDeck = { id: entry.id, repo: null, path: entry.local.path, url: entry.local.url, sha: null, deck: parsed.deck, fetchedAt: now.toISOString() };
+  await putDeck(deck);
+  return deck;
+}
+
+export async function restoreBackup(text: string, now: Date): Promise<RestoreResult> {
+  const backup = readBackup(text);
+  const repos = await listRepos();
+  const known = new Set(repos.map(repoKey));
+  await saveRepos([...repos, ...backup.repos.filter((r) => !known.has(repoKey(r)))]);
+  const result: RestoreResult = { added: 0, decks: 0, missing: [], problems: [] };
+  for (const entry of backup.decks) {
+    const deck = (await getDeck(entry.id)) ?? (await restoreLocal(entry, now, result));
+    if (!deck) {
+      result.missing.push(entry.name);
+      continue;
+    }
+    const { added, problems } = await importProgress(deck, entry.progress);
+    result.added += added;
+    if (added > 0) result.decks += 1;
+    result.problems.push(...problems.map((p) => `${entry.name}, line ${p.line}: ${p.message}`));
+  }
+  return result;
+}
+```
+
+`src/progress/index.ts`, at the end:
+
+```ts
+export { BACKUP_FORMAT, BackupFormatError, NOT_A_BACKUP, makeBackup, restoreBackup } from './backup';
+export type { BackupSummary, RestoreResult } from './backup';
+```
+
+`src/ui/settings/BackupSetting.tsx`:
+
+```tsx
+import { useState } from 'react';
+import { BackupFormatError, type BackupSummary, type RestoreResult } from '../../progress';
+
+// Back up and restore progress (kickoff council R2 and G7): everything only this device knows, as
+// one text through the clipboard, so reinstalling the Android app loses nothing. Phase 6, Task 5.
+
+export interface BackupSettingProps {
+  backup: () => Promise<BackupSummary>;
+  restore: (text: string) => Promise<RestoreResult>;
+  copy: (text: string) => Promise<void>;
+}
+
+const count = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+const reason = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+export function describeRestore(r: RestoreResult): string {
+  const parts = [`Restored ${count(r.added, 'review')} into ${count(r.decks, 'deck')}.`];
+  if (r.missing.length > 0) {
+    parts.push(`Not on this device yet: ${r.missing.join(', ')}. Refresh the Library, then restore again: nothing is added twice.`);
+  }
+  if (r.problems.length > 0) parts.push(`Skipped: ${r.problems.join('; ')}.`);
+  return parts.join(' ');
+}
+
+export function BackupSetting({ backup, restore, copy }: BackupSettingProps) {
+  const [message, setMessage] = useState('');
+  const [manual, setManual] = useState('');
+  const [pasted, setPasted] = useState('');
+
+  async function copyBackup(): Promise<void> {
+    setManual('');
+    let summary: BackupSummary;
+    try {
+      summary = await backup();
+    } catch (err) {
+      setMessage(`Couldn't make a backup: ${reason(err)}`);
+      return;
+    }
+    if (summary.decks === 0) {
+      setMessage('Nothing to back up: every review is saved to GitHub.');
+      return;
+    }
+    try {
+      await copy(summary.text);
+      setMessage(
+        `Copied a backup of ${count(summary.reviews, 'review')} from ${count(summary.decks, 'deck')}. Keep it somewhere safe, such as a note, until the app is installed again.`,
+      );
+    } catch {
+      setManual(summary.text);
+      setMessage("Couldn't copy it: select the text below and copy it yourself.");
+    }
+  }
+
+  async function restorePasted(): Promise<void> {
+    try {
+      setMessage(describeRestore(await restore(pasted)));
+      setPasted('');
+    } catch (err) {
+      setMessage(err instanceof BackupFormatError ? err.message : `Couldn't restore: ${reason(err)}`);
+    }
+  }
+
+  return (
+    <fieldset>
+      <legend>Back up progress</legend>
+      <p className="note">
+        Reviews not yet saved to GitHub live only on this device: recipe decks, other people's repos, decks imported
+        here, and anything unsaved. Copy a backup before reinstalling the Android app, and paste it back after.
+      </p>
+      <button type="button" onClick={() => void copyBackup()}>
+        Copy backup
+      </button>
+      {manual && <textarea readOnly aria-label="Backup text" value={manual} />}
+      <label>
+        Paste a backup
+        <textarea value={pasted} onChange={(event) => setPasted(event.target.value)} />
+      </label>
+      <button type="button" disabled={pasted.trim() === ''} onClick={() => void restorePasted()}>
+        Restore
+      </button>
+      <p role="status">{message}</p>
+    </fieldset>
+  );
+}
+```
+
+`src/ui/settings/SettingsPage.tsx`: the imports gain
+
+```tsx
+import { makeBackup, restoreBackup } from '../../progress';
+import { BackupSetting } from './BackupSetting';
+```
+
+`const { settings, setSettings, ready } = useAppData();` becomes
+`const { settings, setSettings, ready, reloadDecks } = useAppData();`, and after Task 4's
+`<RemindersSetting … />`:
+
+```tsx
+      <BackupSetting
+        backup={() => makeBackup(new Date())}
+        restore={async (text) => {
+          const result = await restoreBackup(text, new Date());
+          await reloadDecks();
+          return result;
+        }}
+        copy={(text) => navigator.clipboard.writeText(text)}
+      />
+```
+
+`README.md`, the Android section: "Press Save before you do: reviews saved to GitHub come back when
+you add the repo again." becomes "Before you do, press Save, then Settings → Back up progress → Copy
+backup, and keep the text in a note. After installing, paste it into Settings → Paste a backup →
+Restore; refresh the Library and restore again for decks from repos, as Settings says. Restoring
+twice adds nothing."
+
+`docs/architecture.md`, `src/progress`, after `refreshLogs`:
+
+```ts
+// Phase 6 (kickoff council R2): what only this device knows (unsaved events, imported decks, the
+// Library's repos) as one JSON text for the clipboard; restoring merges through importProgress.
+export function makeBackup(now: Date): Promise<{ text: string; reviews: number; decks: number }>;
+export function restoreBackup(text: string, now: Date): Promise<{ added: number; decks: number; missing: string[]; problems: string[] }>;
+```
+
+The spec, *Pages*: Settings' list gains "back up and restore progress".
+
+- [ ] **Step 4: Run the checks; they pass.** `make check`.
+
+- [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+
+```text
+feat(progress): 🤖 back up and restore progress through the clipboard
+
+Each CI run signs the APK with a new debug key, so updating the Android app means uninstalling,
+which deletes everything it keeps on the phone (kickoff council R2). Settings gains Back up
+progress: Copy backup puts one text on the clipboard with every review not yet on GitHub, the decks
+imported to this device as deck text, and the Library's repos; Restore takes it back through
+importProgress, so it merges by union and pasting twice adds nothing. Decks from repos come back
+with the Library; Restore names any not there yet. A backup can't replace a repo's deck. The
+README's update steps use it.
+
+New tests failed first: "Failed to resolve import "./backup" from "src/progress/backup.test.ts".
+Does the file exist?" and "Failed to resolve import "./BackupSetting" from
+"src/ui/settings/BackupSetting.test.tsx". Does the file exist?".
+
+Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-6.md Task 5
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+```
+
+```bash
+git add src/progress/backup.ts src/progress/backup.test.ts src/progress/index.ts \
+  src/ui/settings/BackupSetting.tsx src/ui/settings/BackupSetting.test.tsx \
+  src/ui/settings/SettingsPage.tsx README.md docs/architecture.md \
+  docs/superpowers/specs/2026-11-30-flashcards-design.md
+git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
+git log -1 --format='%(trailers)'
+```
+
+- [ ] **Step 6: Review, look forward, close.**
+  - **Review (Tier 1):** Matt Pocock's `code-review` from the task's base, Standards and Spec in two
+    subagents, given this task, S45, council R2 and G7 and the spec; plus the security checklist, one
+    line each under `Rounds:`: secrets (the backup holds deck text, review events and repo names,
+    never the token, which no store holds), permissions (a clipboard write on a tap; restore reads a
+    text box, not the clipboard), network exposure (none), failing closed (a text that isn't a backup
+    changes nothing; a backup can't replace a repo's deck), injection (restored deck text goes
+    through `parseDeck` and is drawn like any deck), logging (none). At most one re-review.
+  - **Forward:** Task 6's phone check runs Copy backup, a reinstall and Restore.
+  - **Close:** boxes ticked; **Now** `waiting on Dan: Task 6, step 1: build the APK by hand`.
+    Message:
+
+```text
+docs(plan): 🤖 close Task 5: Back up and restore progress through the clipboard
+
+Drift: <how the build departed from the plan, and why; or "none">
+Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
+Phase-end: <findings deferred to the phase-end list, each with its severity and file; or "none">
+Forward: <later tasks the forward review changed, and how; or "none">
+Tier: 1
+Rounds: <Matt's code-review, Standards and Spec in two subagents; the security checklist's six lines; any re-review>
+Findings: <Critical n, Important n, Minor n, and what became of each>
+
+Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-6.md Task 5
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+```
+
+  Stage the plan by path, `git commit -F`, check the trailers; the ledger line; CI green.
 
 ***
 
@@ -2176,49 +2680,56 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Listing run: at Phase 6's start (consumes code from Phases 1–5). Nothing to run: this task is a
 manual check of the built app, and its proof is Dan's report.
 
-Ask by AGENTS.md's *Asking Dan*: list Steps 2 to 4 first, then one at a time, showing the list
-again after each. Known before the check, from Capacitor 8.6.2's source, so Dan is told up front
-and each is recorded rather than fixed here (no native code beyond the notification plugin): the
-app has no download handler, so exports may not save; the back button closes the app instead of
-going back; Android's WebView may have no `tts:` voice, which the app then says.
+Ask by AGENTS.md's *Asking Dan*: list Steps 1 to 5 first, then one at a time, showing the list
+again after each. Told to Dan up front: speech was checked in Task 1, and the back button and file
+saving behave as his phase-start answers chose (without the plugins, back closes the app and
+exports don't save a file, since Capacitor 8.6.2 has no download handler).
 
 **Files:**
 - Modify: this plan (a "Checked by Dan" line under this task), the spec (S45 and S46 statuses)
 
 **Interfaces:**
-- Consumes: CI's `android` job artifact `flashcards-debug.apk` from the newest green run on
-  `phase-6`; the README's install steps; Task 5's Settings wording.
+- Consumes: CI's `android` job artifact `flashcards-debug.apk` from a run by hand on `phase-6`;
+  the README's install steps; Task 4's and Task 5's Settings wording.
 - Produces: Dan's results, recorded; any gap on the phase-end list.
 
 - [ ] **Step 0: Record the base.** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: (agent, on the Mac) Find the run.** `gh run list --branch phase-6 --workflow ci.yml
-  --status success --limit 1`, and give Dan that run's URL. **Now** reads `waiting on Dan: Task 6,
-  step 2: install the APK on the phone`.
+- [ ] **Step 1: [Dan, on GitHub] Build the APK by hand.** Tasks 4 and 5 changed no Android files, so
+  the newest APK on `phase-6` predates their Settings (kickoff council Y13). In the repo's Actions tab: *ci* → *Run workflow*
+  → branch `phase-6`. The agent waits for it (`gh run list --branch phase-6 --workflow ci.yml
+  --event workflow_dispatch --limit 1`) and gives Dan the run's URL once the `android` job is green.
+  **Now** reads `waiting on Dan: Task 6, step 2: install the APK on the phone`.
 
 - [ ] **Step 2: [Dan, on the phone] Install it.** Signed in to GitHub in the phone's browser, open
-  the run's page, and under Artifacts tap `flashcards-debug.apk`. Open the download; allow the
-  browser to install apps when Android asks; tap Install; if Play Protect warns of an unknown
-  developer, install anyway. An older Flashcards build already installed: press Save in it first,
-  then uninstall it (Android refuses an update signed by another run's debug key).
+  the run's page, and under Artifacts tap `flashcards-debug.apk`. Uninstall Task 1's build first
+  (Android refuses an update signed by another run's key; it held only the speech check). Open the
+  download; allow the browser to install apps when Android asks; tap Install; if Play Protect warns
+  of an unknown developer, install anyway.
 
 - [ ] **Step 3: [Dan, on the phone] S45: it studies offline like the web app.** In the app: add a
   deck repo in the Library (sign in with the password manager if it's private) and refresh; run a
-  Review and a Practice; look at a `tts:`, an image, a `smiles:` and a formula side. Then switch on
-  airplane mode, swipe the app away, open it again: the decks are there, Review and Practice work,
-  and images that showed before still show. Tell the agent what worked and what didn't, including
-  the three known gaps above.
+  Review and a Practice, and study a recipe deck too; look at an image, a `smiles:` and a formula
+  side. Then switch on airplane mode, swipe the app away, open it again: the decks are there, Review
+  and Practice work, and images that showed before still show. Tell the agent what worked and what
+  didn't.
 
-- [ ] **Step 4: [Dan, on the phone] S46: a notification "N cards due".** With at least one deck
-  reviewed in step 3: Settings → Reminders → switch on, allow notifications, set the time about
-  three minutes ahead; the line under it reads "Reminders are on. Next: N cards due, …". Leave the
-  app (home button) and wait. A notification "N cards due" arrives at about that time (reminders
-  are inexact: a few minutes late is expected), and tapping it opens the app. Tell the agent N,
-  the time it arrived, and whether N matched the Review queue's length.
+- [ ] **Step 4: [Dan, on the phone] An update keeps the phone's progress (R2).** With reviews from
+  Step 3 not yet saved (the recipe deck's are never saved): Settings → Back up progress → Copy
+  backup, and paste the text into a note. Uninstall the app, install the same APK again, refresh the
+  Library, then Settings → Paste a backup → Restore. Review shows the same due cards as before, and
+  restoring a second time says it restored nothing. Tell the agent what Settings said each time.
 
-- [ ] **Step 5: (agent) Record and close.** Under this task, a line
-  `**Checked by Dan** (<date>): S45 <what he saw>; S46 <N, the time, whether it matched>.` Each
-  problem he saw becomes a phase-end list row (severity by AGENTS.md *Reviews*). The spec: S45 and
+- [ ] **Step 5: [Dan, on the phone] S46: a notification "N cards due".** With at least one deck
+  reviewed: Settings → Reminders → switch on, allow notifications, set the time about three minutes
+  ahead; the line under it reads "Reminders are on. Next: N cards due, …". Leave the app (home
+  button) and wait. A notification "N cards due" arrives at about that time (reminders are inexact:
+  a few minutes late is expected), and tapping it opens the app. Tell the agent N, the time it
+  arrived, and whether N matched the Review queue's length.
+
+- [ ] **Step 6: (agent) Record and close.** Under this task, a line
+  `**Checked by Dan** (<date>): S45 <what he saw>; backup <what Settings said>; S46 <N, the time,
+  whether it matched>.` Each problem he saw becomes a phase-end list row (severity by AGENTS.md *Reviews*). The spec: S45 and
   S46 `verified` if he saw them work, otherwise left `built` with the row named. **Now**
   `Phase end, step 1: The final whole-branch review.` Message:
 
@@ -2230,7 +2741,7 @@ Rulings: <each ruling, or "none">
 Phase-end: <each gap Dan saw, with its severity and file; or "none">
 Forward: none
 Tier: 3
-Rounds: Dan's phone check (S45, S46), recorded under Task 6
+Rounds: Dan's phone check (S45, the backup, S46), recorded under Task 6
 Findings: <Critical n, Important n, Minor n, and what became of each>
 
 Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-6.md Task 6
@@ -2243,8 +2754,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ### Task 7: Phase end
 
-**Tier:** each step at the tier of what it touches (the final review covers Task 1's Tier 1
-work) · **Scenarios:** S45, S46
+**Tier:** each step at the tier of what it touches (the final review covers Tasks 1 and 5, Tier 1)
+· **Scenarios:** S45, S46
 
 Listing run: at Phase 6's start (consumes code from Phases 1–5).
 
@@ -2257,7 +2768,7 @@ the same trailer.
 
 - [ ] **1. The final whole-branch review.** superpowers' final review, run as Matt Pocock's
   two-axis `code-review` from `git merge-base main HEAD`, with the security checklist over the
-  Capacitor config, the manifest and the `android` CI job; then one fix dispatch and one scoped
+  Capacitor config, the manifest, the `android` CI jobs and the backup; then one fix dispatch and one scoped
   re-review (`re-review-prompt.md`), each fix its own commit; a ruling on whatever is left.
 
 - [ ] **2. The rest of the ledger copied into the plan:** whatever
@@ -2279,12 +2790,10 @@ the same trailer.
   offered to Dan by *Asking Dan* (list first, then one at a time): plan it, keep it optional, or
   drop it. The rows: S47 (iOS app), S48 (multiple choice), S49 (recording), S50 (Anki review
   history), S51 (a log per learner), S52 (running code in cards), S53 (Play Store listing), S54
-  (web reminders, `end`), and the rows this phase proposes, each a new Later row only if Dan keeps
-  it: a stable signing key, kept as a repo secret Dan adds, so a new APK installs over the old one;
-  exports in the app (a download handler or a share sheet: native code); the back button going
-  back (`@capacitor/app`); and on-device speech for `tts:` if Task 6 found the WebView has no
-  voice. Each answer goes on `docs/superpowers/plans/2026-11-30-flashcards-phase-6-qa.md` with
-  Dan's reason in his words, committed as it is given.
+  (web reminders, `end`), and any of the phase-start questions or Task 1's speech question Dan
+  answered "decide after Task 6", each a new Later row only if he keeps it. Each answer goes on
+  `docs/superpowers/plans/2026-11-30-flashcards-phase-6-qa.md` with Dan's reason in his words,
+  committed as it is given.
 
 - [ ] **6. The retro,** `docs/superpowers/plans/2026-11-30-flashcards-phase-6-retro.md`: departures
   (each Built differently note and ruling), items carried forward, metrics per tier from the
