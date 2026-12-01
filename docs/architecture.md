@@ -1,0 +1,210 @@
+# flashcards: architecture
+
+Every diagram for the project lives here; other docs link to this page. Built parts are drawn
+solid; planned parts are dashed and labelled with the phase that brings them. Nothing is built yet,
+so everything below is dashed. The spec is
+[`docs/superpowers/specs/2026-11-30-flashcards-design.md`](superpowers/specs/2026-11-30-flashcards-design.md).
+
+## Overview
+
+The whole app runs in the browser. GitHub Pages serves it; GitHub's API is the only place it talks
+to; everything else is on the device.
+
+```mermaid
+flowchart LR
+  classDef planned stroke-dasharray: 5 5
+
+  subgraph Device["Browser on a laptop or phone"]
+    UI["src/ui: React screens<br/>(Phase 1–5)"]:::planned
+    FMT["src/format: read and write decks<br/>(Phase 1)"]:::planned
+    REN["src/render: cleaned Markdown, KaTeX,<br/>code, SMILES, Hanzi grid, speech<br/>(Phase 1)"]:::planned
+    STU["src/study: practice, FSRS review,<br/>typed answers (Phase 1–2)"]:::planned
+    PRO["src/progress: review log<br/>(Phase 2)"]:::planned
+    CON["src/convert: CSV, xlsx, Anki text,<br/>.apkg via sql.js WASM (Phase 3–4)"]:::planned
+    GH["src/github: the only network code;<br/>token in memory (Phase 1–2)"]:::planned
+    ST[("src/store: IndexedDB<br/>decks, media, unsaved reviews<br/>(Phase 1–2)")]:::planned
+    SW["service worker: offline shell<br/>(Phase 1)"]:::planned
+  end
+
+  PAGES["GitHub Pages<br/>chendaniely.github.io/flashcards"]:::planned
+  API["api.github.com<br/>deck repos: decks, media,<br/>*.reviews.tsv logs"]:::planned
+  MEDIA["any https host<br/>images and audio by URL"]:::planned
+
+  PAGES -. "app files" .-> SW
+  UI -.-> FMT & REN & STU & CON
+  STU -.-> PRO
+  UI -.-> ST
+  UI -.-> GH
+  GH -. "list, read, commit<br/>(token only here)" .-> API
+  REN -. "img and audio tags" .-> MEDIA
+```
+
+## Studying and saving progress
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant L as Library (src/ui)
+  participant G as src/github
+  participant S as src/store
+  participant R as Review (src/study)
+  participant P as src/progress
+  Note over L,P: all dashed: planned, Phase 1 (Library) and Phase 2 (Review, saving)
+  L->>G: listFiles(repo), readFile(path)
+  G-->>L: deck text, sha
+  L->>S: putDeck(parsed deck), putMedia(...)
+  R->>S: getDeck(id), unsaved events
+  R->>P: replay(log + unsaved) → due items
+  R->>S: addUnsaved(review event)
+  P->>G: commit log (expected sha)
+  alt the log changed on GitHub
+    G-->>P: ConflictError
+    P->>G: readFile(log), mergeLogs, commit again
+  end
+  G-->>S: saved: clear unsaved events
+```
+
+## Module interfaces
+
+The names and types every phase builds against. A phase may add to a module; it changes an existing
+signature only with a forward rewrite of every later plan that uses it (AGENTS.md, *Each task's
+loop*, step 4).
+
+### `src/format` (Phase 1)
+
+```ts
+export type DeckFormat = 'table' | 'blocks';
+export interface Direction { prompt: string; reveal: string[] }
+export interface DeckSettings {
+  deck: string;                 // display name; defaults to the file name without extension
+  sides: string[];              // ordered side names (table: #columns; blocks: sides)
+  key: string;                  // defaults to sides[0]
+  tts?: string;                 // BCP 47 tag, e.g. "zh-CN"
+  directions: Direction[];      // defaults to [{ prompt: sides[0], reveal: sides.slice(1) }]
+  tagsColumn?: number;          // table only: Anki's "#tags column:" (1-based)
+}
+export interface Card { values: Record<string, string>; tags: string[] }
+export interface TableLayout { separator: string; html: boolean; headerLines: boolean }
+export interface Deck { format: DeckFormat; settings: DeckSettings; cards: Card[]; table?: TableLayout }
+export interface Issue { line: number; message: string }
+export type ParseResult =
+  | { ok: true; deck: Deck; warnings: Issue[] }
+  | { ok: false; errors: Issue[] };
+
+export function parseDeck(text: string, fileName: string): ParseResult;
+export function writeDeck(deck: Deck, format?: DeckFormat): string;   // stable: write(read(write(d))) === write(d)
+export function validateDeck(deck: Deck): Issue[];                     // empty or duplicate keys; unknown sides in directions
+export function cardKey(deck: Deck, card: Card): string;               // card.values[deck.settings.key]
+```
+
+### `src/render` (Phase 1)
+
+```ts
+export type ValueKind = 'tts' | 'sound' | 'smiles' | 'hanzi' | 'markdown';
+export function classifyValue(value: string): ValueKind;
+export function resolveUrl(url: string, deckUrl: string): string;      // relative URLs against the deck file's URL
+export function renderMarkdown(md: string, deckUrl: string): string;   // KaTeX (trust: false), highlight.js, then DOMPurify
+export function speak(text: string, lang: string): 'spoken' | 'no-voice' | 'unsupported';
+// React: <SideValue value={string} deck={LoadedDeck} /> draws any value by its kind
+```
+
+### `src/github` (Phase 1 public reads; Phase 2 the token and commits)
+
+```ts
+export interface RepoRef { owner: string; repo: string; branch?: string; folder?: string }
+export interface RepoFile { path: string; sha: string; size: number }
+export class RateLimitError extends Error { resetAt: Date }
+export class NotFoundError extends Error {}
+export class AuthRequiredError extends Error {}                        // Phase 2
+export class ConflictError extends Error {}                            // Phase 2
+export class HostRefusedError extends Error {}                         // Phase 2
+
+export function listFiles(ref: RepoRef): Promise<RepoFile[]>;
+export function readText(ref: RepoRef, path: string): Promise<{ text: string; sha: string }>;
+export function readBytes(ref: RepoRef, path: string): Promise<{ bytes: Uint8Array; sha: string }>;
+// Phase 2
+export function signIn(login: string, token: string): Promise<{ login: string }>;  // checks GET /user
+export function signOut(): void;
+export function signedIn(): string | null;                             // the login, never the token
+export interface FileChange { path: string; content: string | Uint8Array | null; expectedSha?: string }
+export function commitFiles(ref: RepoRef, changes: FileChange[], message: string): Promise<{ commitSha: string }>;
+export function canWrite(ref: RepoRef): Promise<boolean>;
+```
+
+### `src/store` (Phase 1; Phase 2 adds unsaved reviews)
+
+```ts
+export interface LoadedDeck {
+  id: string;                   // `${owner}/${repo}@${branch}:${path}`, or `local:${name}`
+  repo: RepoRef | null;         // null for a deck imported to this device only
+  path: string;
+  url: string;                  // base for relative URLs
+  sha: string | null;
+  deck: Deck;
+  fetchedAt: string;            // ISO 8601
+}
+export function putDeck(d: LoadedDeck): Promise<void>;
+export function getDeck(id: string): Promise<LoadedDeck | undefined>;
+export function listDecks(): Promise<LoadedDeck[]>;
+export function removeDeck(id: string): Promise<void>;
+export function putMedia(url: string, blob: Blob): Promise<void>;
+export function getMedia(url: string): Promise<Blob | undefined>;
+export function listRepos(): Promise<RepoRef[]>;
+export function saveRepos(repos: RepoRef[]): Promise<void>;
+export interface Settings { newPerDay: number; retention: number; autoplay: boolean; theme: 'system' | 'light' | 'dark'; autoSave: boolean }
+export function getSettings(): Promise<Settings>;
+export function saveSettings(s: Settings): Promise<void>;
+// Phase 2
+export function addUnsaved(deckId: string, e: LogEvent): Promise<void>;
+export function listUnsaved(deckId: string): Promise<LogEvent[]>;
+export function clearUnsaved(deckId: string, upTo: string): Promise<void>; // events with time <= upTo
+```
+
+### `src/study` (Phase 1 practice and typing; Phase 2 review)
+
+```ts
+export interface StudyItem { deckId: string; key: string; prompt: string; reveal: string[] }
+export type StartSide = { kind: 'random' } | { kind: 'first' } | { kind: 'side'; side: string };
+export interface PracticeOptions { start: StartSide; hidden: string[]; order: 'shuffle' | 'deck' }
+export function buildPractice(decks: LoadedDeck[], opts: PracticeOptions, rand: () => number): StudyItem[];
+export function requeueAgain(queue: StudyItem[], index: number): StudyItem[];   // re-inserts at index + 4
+export function pinyinFromNumbers(input: string): string;                       // "cha2" → "chá"
+export type Suggestion = 'again' | 'hard' | 'good';
+export function checkTyped(typed: string, expected: string): { suggestion: Suggestion; shown: string };
+// Phase 2
+export type Grade = 'again' | 'hard' | 'good' | 'easy';
+export function buildReview(decks: LoadedDeck[], logs: Map<string, LogEvent[]>, now: Date, s: Settings): StudyItem[];
+```
+
+### `src/progress` (Phase 2)
+
+```ts
+export type LogEvent =
+  | { time: string; key: string; event: 'review'; direction: string; grade: Grade; typed?: string }
+  | { time: string; key: string; event: 'rename'; newKey: string };
+export function logPath(deckPath: string): string;                     // "a/b.txt" → "a/b.reviews.tsv"
+export function parseLog(text: string): LogEvent[];
+export function writeLog(events: LogEvent[]): string;
+export function mergeLogs(a: LogEvent[], b: LogEvent[]): LogEvent[];   // union, duplicates dropped, by time
+export function directionId(d: Direction): string;                     // "English>Hanzi,Pinyin"
+export function replay(events: LogEvent[], now: Date, retention: number): Map<string, ScheduleState>; // key "card␟direction"
+export function saveProgress(deck: LoadedDeck): Promise<'saved' | 'nothing' | 'local-only'>;
+```
+
+### `src/convert` (Phase 3 and 4)
+
+```ts
+// Phase 3
+export function readSpreadsheet(file: File): Promise<ParseResult>;      // .csv, .tsv, .xlsx, plain header-row sheets
+export function writeCsv(deck: Deck, separator: ',' | '\t'): string;    // starts with U+FEFF
+export function writeXlsx(deck: Deck): Promise<Blob>;                   // sheet 1 cards, sheet 2 "settings"
+export function readAnkiText(text: string, fileName: string): ParseResult;
+export function writeAnkiText(deck: Deck): string;
+// Phase 4
+export interface ImportedDeck { deck: Deck; media: Map<string, Uint8Array>; suggestedPath: string }
+export function readApkg(bytes: Uint8Array): Promise<ImportedDeck[]>;
+export function writeApkg(decks: { deck: Deck; media: Map<string, Uint8Array> }[]): Promise<Uint8Array>;
+export function htmlToMarkdown(html: string): string;
+export function markdownToHtml(md: string): string;
+export function ankiGuid(deckName: string, key: string): string;        // stable across exports
+```
