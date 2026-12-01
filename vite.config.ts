@@ -56,14 +56,17 @@ export default defineConfig({
         clientsClaim: true,
         runtimeCaching: [
           {
-            // Images a deck names by a full address on another site, once shown. Opaque responses
-            // (status 0) count fully against storage, so the cache is capped.
+            // Images a deck names by a full address on another site, once shown. Each is an opaque
+            // response (status 0), which Chromium charges about 7 MB against the quota, whatever its
+            // size (council security F4: ten 70-byte images took 70.4 MB), and every Pages site on
+            // this origin shares that quota. So the cache keeps 100 images, and is emptied rather
+            // than failing when storage is full.
             urlPattern: ({ request, sameOrigin }) => request.destination === 'image' && !sameOrigin,
             handler: 'CacheFirst',
             options: {
               cacheName: 'flashcards-media', // prefixed: other Pages sites share this origin's caches
               // No age limit: an image is kept once shown, and review intervals can be months.
-              expiration: { maxEntries: 300 },
+              expiration: { maxEntries: 100, purgeOnQuotaError: true },
               cacheableResponse: { statuses: [0, 200] },
             },
           },

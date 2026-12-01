@@ -22,7 +22,7 @@ flowchart LR
     CON["src/convert: CSV, xlsx, Anki text,<br/>.apkg via sql.js WASM (Phase 3–4)"]:::planned
     GH["src/github: the only network code<br/>(Phase 1 public reads, built;<br/>Phase 2 token and commits)"]
     ST[("src/store: IndexedDB<br/>decks, media, unsaved reviews<br/>(Phase 1; unsaved reviews Phase 2)")]
-    SW["service worker: offline shell<br/>(Phase 1, built)<br/>caches app files and cross-site images once shown<br/>(CacheFirst, flashcards-media, 300 entries, no age limit);<br/>never an API response"]
+    SW["service worker: offline shell<br/>(Phase 1, built)<br/>caches app files and cross-site images once shown<br/>(CacheFirst, flashcards-media, 100 entries,<br/>emptied when storage is full, no age limit);<br/>never an API response"]
   end
 
   PAGES["GitHub Pages<br/>chendaniely.github.io/flashcards"]:::planned

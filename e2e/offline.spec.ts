@@ -2,6 +2,7 @@
 // a picture beside a deck that was shown while online is there offline, and one never shown isn't.
 // The service worker stays on here (it is what makes offline work).
 import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { fakeGitHub } from './fake-github';
 
 const svg = (fill: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30" fill="${fill}"/></svg>`;
@@ -76,4 +77,13 @@ test('the manifest offers an installable app with icons', async ({ page, request
     expect(response.ok()).toBe(true);
     expect(response.headers()['content-type']).toBe('image/png');
   }
+});
+
+// Council security F4, reliability 6: Chromium charges each opaque copy about 7 MB of the quota the
+// origin's Pages sites share, whatever its size. The built worker (make e2e builds it first) keeps
+// at most 100 cross-site images, and empties the cache rather than failing when storage is full.
+test('F4: the cross-site image cache keeps at most 100 images, and is emptied when storage is full', () => {
+  const worker = readFileSync('dist/sw.js', 'utf8');
+  const options = /cacheName:"flashcards-media"[^]*?ExpirationPlugin\(\{([^}]*)\}\)/.exec(worker)?.[1] ?? '';
+  expect(options.split(',').sort()).toEqual(['maxEntries:100', 'purgeOnQuotaError:!0']);
 });

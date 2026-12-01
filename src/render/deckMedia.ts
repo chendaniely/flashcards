@@ -54,6 +54,14 @@ export async function getDeckMedia(deck: LoadedDeck, ref: string): Promise<Blob 
 
 const failures = new Map<string, string>();
 
+const STORAGE_FULL = "This device's storage for the app is full, so no more pictures or sounds are kept this visit.";
+/**
+ * Set once the browser refuses to keep a file for lack of space: no file is fetched again this
+ * session, since none could be kept, and each fetch spends one of GitHub's hourly requests (council
+ * reliability 6).
+ */
+let storageFull = false;
+
 /** Why a file was refused earlier this session (it is not fetched again), or undefined. */
 export function mediaFailure(key: string): string | undefined {
   return failures.get(key);
@@ -66,6 +74,7 @@ const pending = new Map<string, Promise<Blob | undefined>>();
 export function forgetMediaFailures(): void {
   failures.clear();
   pending.clear();
+  storageFull = false;
 }
 
 /**
@@ -89,6 +98,10 @@ async function lookUpDeckMedia(deck: LoadedDeck, ref: DeckMediaRef): Promise<Blo
   const branch = deck.repo?.branch;
   if (!deck.repo || !branch || deck.media?.[ref.path] === undefined) return undefined;
   if (failures.has(ref.key)) return undefined;
+  if (storageFull) {
+    failures.set(ref.key, STORAGE_FULL);
+    return undefined;
+  }
   if (globalThis.navigator?.onLine === false) return undefined;
   try {
     const { bytes } = await readBytes({ ...deck.repo, branch }, ref.path);
@@ -100,6 +113,10 @@ async function lookUpDeckMedia(deck: LoadedDeck, ref: DeckMediaRef): Promise<Blo
   } catch (error) {
     // A refusal that would repeat is remembered; GitHub being unreachable or rate limited is not.
     if (error instanceof MediaTypeError || error instanceof FileTooLargeError || error instanceof NotFoundError) failures.set(ref.key, error.message);
+    else if ((error as { name?: unknown } | null)?.name === 'QuotaExceededError') {
+      storageFull = true;
+      failures.set(ref.key, STORAGE_FULL);
+    }
     return undefined;
   }
 }

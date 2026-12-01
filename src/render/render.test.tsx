@@ -9,6 +9,11 @@ import { getMedia, mediaKey, putMedia, resetDb, type LoadedDeck } from '../store
 import { forgetMediaFailures } from './deckMedia';
 import { SideValue } from './SideValue';
 
+vi.mock('../store', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../store')>();
+  return { ...actual, putMedia: vi.fn(actual.putMedia) };
+});
+
 vi.mock('./smiles', () => ({
   drawSmiles: vi.fn(async (code: string) => {
     if (code === 'not-smiles') throw new Error('bad');
@@ -204,6 +209,22 @@ describe('S06: SideValue draws each kind of value', () => {
     const second = render(<SideValue value="![a dot](media/dot.svg)" deck={withSvg} />);
     await waitFor(() => expect(second.container.querySelector('img')?.getAttribute('src')).toMatch(/^data:/));
     expect(fake.requests).toEqual(['/repos/learner/decks/contents/hsk1/media/dot.svg?ref=main']);
+  });
+
+  it('R6: once the browser has no room to keep a file, no file is fetched again this session, and each says why', async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>';
+    const fake = new FakeGitHub({ repos: [{ owner: 'learner', repo: 'decks', branch: 'main', files: [{ path: 'hsk1/media/a.svg', text: svg }, { path: 'hsk1/media/b.svg', text: svg }] }] });
+    vi.stubGlobal('fetch', fake.fetch);
+    vi.mocked(putMedia).mockRejectedValueOnce(new DOMException('The quota has been exceeded.', 'QuotaExceededError'));
+    const full = { ...loaded, media: { 'hsk1/media/a.svg': 'asha', 'hsk1/media/b.svg': 'bsha' } };
+    for (const value of ['![a](media/a.svg)', '![a](media/a.svg)', '![b](media/b.svg)']) {
+      const shown = render(<SideValue value={value} deck={full} />);
+      const img = shown.getByRole('img');
+      await waitFor(() => expect(img.classList.contains('media-missing')).toBe(true));
+      expect(img.title).toBe("This device's storage for the app is full, so no more pictures or sounds are kept this visit.");
+      shown.unmount();
+    }
+    expect(fake.requests).toEqual(['/repos/learner/decks/contents/hsk1/media/a.svg?ref=main']);
   });
 
   it('a file refused by its bytes is not fetched again this session, and says why', async () => {

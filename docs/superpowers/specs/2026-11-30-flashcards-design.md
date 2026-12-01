@@ -445,8 +445,10 @@ site.
 - **Phones clearing web storage:** iOS may clear a site's storage after days without use. Committed
   progress is safe; unsaved reviews are at risk, so the app shows the unsaved count and saves often.
 - **Cross-site media:** images and audio from other sites display without special headers. Images
-  are kept for offline use once shown, as opaque copies that count fully against storage; audio at
-  a full URL isn't kept, so it plays only online. The Guide says to put audio beside the deck (S12).
+  are kept for offline use once shown, as opaque copies, which Chromium charges about 7 MB each
+  against the storage every Pages site on the host shares; so at most 100 are kept, and the cache is
+  emptied when storage is full (phase 1 end council, security F4). Audio at a full URL isn't kept,
+  so it plays only online. The Guide says to put audio beside the deck (S12).
 - **Speech:** `tts:` needs a voice for the language on the device; without one the app says so.
 - **No framing protection:** a `<meta>` policy can't stop other sites framing the app. Low risk:
   the token is never stored.
