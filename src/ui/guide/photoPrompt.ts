@@ -16,8 +16,8 @@ Then one line per word on the sheet, in the sheet's order:
 - English: a short English meaning.
 - Hanzi: the word in simplified Chinese characters, as printed.
 - Pinyin: the pinyin with tone marks (nǐ hǎo), not tone numbers, with the syllables of one word written together.
-- Audio: tts: followed by the Hanzi, for example tts:你好. If a word's sound differs from its Hanzi alone, give the Hanzi in a phrase that fixes the reading, for example tts:一行字 for 行 háng.
+- Audio: tts: followed by the Hanzi, for example tts:你好
 
 Rules: no | inside a cell. A word the sheet gives twice with different readings (行 xíng, 行 háng) is two lines; the same word with the same reading is one. Leave out anything that isn't a word to learn (page numbers, headings). If a character is hard to read, give your best guess and add (?) to its English.
 
-Reply with the deck file only, in one code block, so it can be pasted into the app's "Paste a deck" box (in the Library) or saved as a .txt file.`;
+Reply with the deck file only, in one code block, so it can be pasted into the app's "Paste a deck" box or saved as a .txt file.`;
