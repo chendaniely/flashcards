@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 1: CI: the app scaffold, its checks and the Pages deploy, open.
+**Now:** Task 2: Docs: the deck format spec and the README, open.
 
 ***
 
@@ -111,9 +111,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 - Consumes: nothing: the first task.
 - Produces: `App(): JSX.Element` in `src/ui/App.tsx` (a heading "Flashcards" for now); the Make targets `test`, `test-utc` and `test-dst` (`TZ=America/New_York`; `ARGS=<file>` passes through to Vitest), `lint`, `dev`, `build`, `e2e` (builds with `APP_SITE=http://localhost:4173/flashcards/`, then Playwright; `ARGS` to Playwright) and `check` (`test test-utc test-dst lint leaks e2e`); `export npm_config_ignore_scripts := true` in the Makefile, so no npm install script runs through make (council S8); Vitest with jsdom and `src/test/setup.ts`; Playwright against `vite preview` at `http://localhost:4173/flashcards/`; CI jobs `tests`, `leaks`, `shellcheck`, `build`, `pages`, every `npm ci` with `--ignore-scripts`; ESLint's network rule: `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource` and `navigator.sendBeacon` refused outside `src/github/` and tests (council S20).
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** The toolchain first (no app code yet), then the first tests. `package.json` holds no scripts: the Makefile is the front door. Every `npm install` in this plan carries `--ignore-scripts`; through make, `npm_config_ignore_scripts` does the same. (Council S8 asked for this in a repo-root npm config file; on this machine the secrets guard refuses any command that names that file, so the setting lives in the Makefile and on each command instead, and a later task never needs the file.)
+- [x] **Step 1: Write the failing test.** The toolchain first (no app code yet), then the first tests. `package.json` holds no scripts: the Makefile is the front door. Every `npm install` in this plan carries `--ignore-scripts`; through make, `npm_config_ignore_scripts` does the same. (Council S8 asked for this in a repo-root npm config file; on this machine the secrets guard refuses any command that names that file, so the setting lives in the Makefile and on each command instead, and a later task never needs the file.)
 
   Create `.node-version`:
 
@@ -424,9 +424,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test`. Expected: FAIL, `Failed to resolve import "./App"` (the network-rule test already passes: the rule is in the ESLint config above). The kickoff run printed: `Error: Failed to resolve import "./App" from "src/ui/App.test.tsx". Does the file exist?`
+- [x] **Step 2: Run it; watch it fail.** `make test`. Expected: FAIL, `Failed to resolve import "./App"` (the network-rule test already passes: the rule is in the ESLint config above). The kickoff run printed: `Error: Failed to resolve import "./App" from "src/ui/App.test.tsx". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** The page, the app, the browser smoke test, and CI. `ci.yml` is the template with the real commands: the `tests`, `leaks` and `shellcheck` jobs keep their pinned actions, and the Quarto `site` and `pages` jobs become `build` (the browser tests against a build, then on `main` the `dist/` upload) and `pages` (deploy, `main` only, after every other job; the only job with Pages permissions). The tests job drops `setup-uv` (nothing in it uses uv), adds `actions/setup-node` v7.1.0 pinned by SHA with no package cache, installs with `npm ci --ignore-scripts`, and runs the suite in UTC and in a daylight-saving zone (council R15). Task 3 makes the build job build the deployed site separately. Dependabot gains an npm entry with the same week-long cooldown.
+- [x] **Step 3: Write the code.** The page, the app, the browser smoke test, and CI. `ci.yml` is the template with the real commands: the `tests`, `leaks` and `shellcheck` jobs keep their pinned actions, and the Quarto `site` and `pages` jobs become `build` (the browser tests against a build, then on `main` the `dist/` upload) and `pages` (deploy, `main` only, after every other job; the only job with Pages permissions). The tests job drops `setup-uv` (nothing in it uses uv), adds `actions/setup-node` v7.1.0 pinned by SHA with no package cache, installs with `npm ci --ignore-scripts`, and runs the suite in UTC and in a daylight-saving zone (council R15). Task 3 makes the build job build the deployed site separately. Dependabot gains an npm entry with the same week-long cooldown.
 
   Create `index.html`:
 
@@ -651,9 +651,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
         prefix: "build(deps)"
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests. The first `make e2e` downloads Chromium for Playwright (about 100 MB), once per machine.
+- [x] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests. The first `make e2e` downloads Chromium for Playwright (about 100 MB), once per machine.
 
-- [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
+- [x] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -681,7 +681,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist reads `ci.yml` line by line: every `actions/checkout` keeps `persist-credentials: false`; workflow permissions stay `contents: read`; only `pages` has `pages: write` and `id-token: write`; `pages` needs `tests`, `leaks`, `shellcheck` and `build` and runs on `main` only; the leak jobs are the template's, byte for byte (a weakened leak or publish job is a never-relaxed stop); no cache is restored from another run; every `npm ci` has `--ignore-scripts`. `actionlint` (`uv run --with actionlint-py actionlint .github/workflows/ci.yml`) passes. The network rule's test proves the rule fires. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; the spec status line set to `Phase 1 in progress on phase-1`; **Now** set to `**Now:** Task 2: Docs: the deck format spec and the README, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S16 set to "Phase 1, Task 1" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [x] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist reads `ci.yml` line by line: every `actions/checkout` keeps `persist-credentials: false`; workflow permissions stay `contents: read`; only `pages` has `pages: write` and `id-token: write`; `pages` needs `tests`, `leaks`, `shellcheck` and `build` and runs on `main` only; the leak jobs are the template's, byte for byte (a weakened leak or publish job is a never-relaxed stop); no cache is restored from another run; every `npm ci` has `--ignore-scripts`. `actionlint` (`uv run --with actionlint-py actionlint .github/workflows/ci.yml`) passes. The network rule's test proves the rule fires. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; the spec status line set to `Phase 1 in progress on phase-1`; **Now** set to `**Now:** Task 2: Docs: the deck format spec and the README, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S16 set to "Phase 1, Task 1" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 1: CI: the app scaffold, its checks and the Pages deploy
