@@ -152,8 +152,10 @@ export function renderMarkdown(md: string, deckUrl: string, holdMedia?: (url: st
     deckUrlForHook = deckUrl;
     const clean = purify.sanitize(html, { FORBID_TAGS, FORBID_ATTR, ALLOW_DATA_ATTR: false, SANITIZE_NAMED_PROPS: true, RETURN_DOM_FRAGMENT: true });
     putFormulasIn(clean, current);
-    const box = document.createElement('div');
-    box.append(clean);
+    // A template's content belongs to an inert document, so no image here is requested before the
+    // page shows the HTML (a div would adopt the nodes into the live document, which loads them: N2).
+    const box = document.createElement('template');
+    box.content.append(clean);
     return box.innerHTML;
   } finally {
     slots = null;
