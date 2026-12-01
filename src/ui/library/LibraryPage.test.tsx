@@ -264,6 +264,11 @@ describe('fencedDeck', () => {
     expect(fencedDeck('#deck:SQL\n#columns:Task|SQL\n"Count"|"\n```sql\nSELECT 1;\n```\n"\n')).toBeNull();
   });
 
+  it('rereview 4b Minor 2: a deck that starts with a byte-order mark is still a deck, read whole', () => {
+    expect(fencedDeck('\uFEFF---\ndeck: SQL\nsides: [Task, SQL]\n---\nTask: Count\n\nSQL:\n```sql\nSELECT 1;\n```\n\n---\n')).toBeNull();
+    expect(fencedDeck('\uFEFF#columns:Task|SQL\n"Count"|"\n```sql\nSELECT 1;\n```\n"\n')).toBeNull();
+  });
+
   it('reads nothing from text with no code block, two of them, an unclosed one, or a deck holding one', () => {
     for (const text of [
       'a|b\n',

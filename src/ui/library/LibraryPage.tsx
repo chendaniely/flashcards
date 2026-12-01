@@ -34,7 +34,8 @@ export function parseRepoInput(text: string): (Pick<RepoRef, 'owner' | 'repo'> &
  * line starts a deck (front matter, or a header line such as #columns:): that block is a card's code.
  */
 export function fencedDeck(text: string): string | null {
-  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  // Both deck readers drop a leading byte-order mark, so the first line is read here as they read it.
+  const lines = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
   const blocks: { start: number; end: number }[] = [];
   let open: { start: number; fence: string } | null = null;
   for (const [index, line] of lines.entries()) {
