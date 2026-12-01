@@ -7,6 +7,7 @@ import { FakeGitHub } from '../../test/fake-github';
 import { App } from '../App';
 import { PHOTO_PROMPT } from '../guide/photoPrompt';
 import { fencedDeck, parseRepoInput } from './LibraryPage';
+import { refreshRepo } from './refresh';
 
 beforeEach(async () => {
   await resetDb();
@@ -65,8 +66,11 @@ describe('Add', () => {
 });
 
 describe('Remove', () => {
-  it('R5: Remove right after Add, while its refresh is reading, leaves no deck of the repo behind', async () => {
-    const fake = new FakeGitHub({ repos: [{ owner: 'learner', repo: 'race', branch: 'main', files: [{ path: 'a.txt', text: '#columns:A|B\nx|y\n' }, { path: 'b.txt', text: '#columns:A|B\nz|w\n' }] }] });
+  const deckFile = (cell: string) => ({ path: `${cell}.txt`, text: `#columns:A|B\n${cell}|y\n` });
+
+  /** A fake GitHub whose answer for `heldPath` waits until release(): a refresh still reading. */
+  function heldGitHub(repos: { repo: string; files: string[] }[], heldPath: string) {
+    const fake = new FakeGitHub({ repos: repos.map(({ repo, files }) => ({ owner: 'learner', repo, branch: 'main', files: files.map(deckFile) })) });
     let release: () => void = () => {};
     const held = new Promise<void>((resolve) => {
       release = resolve;
@@ -74,23 +78,64 @@ describe('Remove', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        if (new Request(input).url.includes('/contents/b.txt')) await held;
+        if (new Request(input).url.includes(heldPath)) await held;
         return fake.fetch(input, init);
       }),
     );
-    render(<App />);
-    await userEvent.type(await screen.findByLabelText('Repo'), 'learner/race');
+    return { fake, release };
+  }
+
+  async function addRepo(name: string) {
+    await userEvent.type(await screen.findByLabelText('Repo'), `learner/${name}`);
     await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+  }
+
+  /** Lets the last writes land. */
+  const settle = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+  it('R5: Remove right after Add, while its refresh is reading, leaves no deck of the repo behind', async () => {
+    const { release } = heldGitHub([{ repo: 'race', files: ['a', 'b'] }], '/race/contents/b.txt');
+    render(<App />);
+    await addRepo('race');
     await waitFor(async () => expect(await getDeck('learner/race@main:a.txt')).toBeTruthy());
     const repo = screen.getByRole('article', { name: 'learner/race decks' });
     await userEvent.click(within(repo).getByRole('button', { name: 'Remove' }));
     release();
     await waitFor(() => expect(screen.queryByRole('article', { name: 'learner/race decks' })).toBeNull());
     await waitFor(async () => expect(await listRepos()).toEqual([]));
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    });
+    await settle();
     expect(await listDecks()).toEqual([]);
+  });
+
+  it('I1: while a Remove waits for its refresh, a repo added is kept and another removed stays removed', async () => {
+    const { release } = heldGitHub(
+      [
+        { repo: 'slow', files: ['a', 'b'] },
+        { repo: 'quick', files: ['q'] },
+        { repo: 'other', files: ['o'] },
+      ],
+      '/slow/contents/b.txt',
+    );
+    await saveRepos([{ owner: 'learner', repo: 'other' }]);
+    await refreshRepo({ owner: 'learner', repo: 'other' });
+    render(<App />);
+    await addRepo('slow');
+    await waitFor(async () => expect(await getDeck('learner/slow@main:a.txt')).toBeTruthy());
+    await userEvent.click(within(screen.getByRole('article', { name: 'learner/slow decks' })).getByRole('button', { name: 'Remove' }));
+    // The Remove of slow now waits for its refresh. Meanwhile: quick is added, and other removed.
+    await addRepo('quick');
+    await waitFor(async () => expect(await getDeck('learner/quick@main:q.txt')).toBeTruthy());
+    await userEvent.click(within(screen.getByRole('article', { name: 'learner/other decks' })).getByRole('button', { name: 'Remove' }));
+    await waitFor(async () => expect(await getDeck('learner/other@main:o.txt')).toBeUndefined());
+    release();
+    await waitFor(() => expect(screen.queryByRole('article', { name: 'learner/slow decks' })).toBeNull());
+    await settle();
+    expect(await listRepos()).toEqual([{ owner: 'learner', repo: 'quick' }]);
+    expect((await listDecks()).map((loaded) => loaded.id)).toEqual(['learner/quick@main:q.txt']);
+    expect(screen.getAllByRole('article', { name: /^learner\// }).map((article) => article.getAttribute('aria-label'))).toEqual(['learner/quick decks']);
   });
 });
 

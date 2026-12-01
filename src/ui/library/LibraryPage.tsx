@@ -223,7 +223,14 @@ type Status = { busy: true } | { busy: false; report?: RefreshReport; error?: st
 
 export function LibraryPage() {
   const { decks, reloadDecks } = useAppData();
-  const [repos, setRepos] = useState<RepoRef[] | null>(null);
+  const [repos, setReposState] = useState<RepoRef[] | null>(null);
+  // The list as it is now, for a Remove that waited for a refresh: its own click's copy may be stale
+  // by then (standards I1).
+  const reposNow = useRef<RepoRef[]>([]);
+  const setRepos = (next: RepoRef[]) => {
+    reposNow.current = next;
+    setReposState(next);
+  };
   const [status, setStatus] = useState<Record<string, Status>>({});
   const [input, setInput] = useState({ repo: '', branch: '', folder: '' });
   const [formError, setFormError] = useState('');
@@ -233,10 +240,12 @@ export function LibraryPage() {
   useEffect(() => {
     let cancelled = false;
     // Storage refused: no repos are kept, and the banner says so.
-    void listRepos().then(
-      (saved) => !cancelled && setRepos(saved),
-      () => !cancelled && setRepos([]),
-    );
+    const show = (saved: RepoRef[]) => {
+      if (cancelled) return;
+      reposNow.current = saved;
+      setReposState(saved);
+    };
+    void listRepos().then(show, () => show([]));
     return () => {
       cancelled = true;
     };
@@ -291,29 +300,30 @@ export function LibraryPage() {
       setFormError("That is this app's own repo, and its decks are already here, built in.");
       return;
     }
-    if ((repos ?? []).some((known) => repoKey(known) === repoKey(ref))) {
+    if (reposNow.current.some((known) => repoKey(known) === repoKey(ref))) {
       setFormError(`${repoLabel(ref)} is in the Library already.`);
       return;
     }
     setFormError('');
-    const next = [...(repos ?? []), ref];
+    const next = [...reposNow.current, ref];
     setRepos(next);
     setInput({ repo: '', branch: '', folder: '' });
     await refresh(ref, () => saveRepos(next));
   };
 
   const remove = async (ref: RepoRef) => {
-    const next = (repos ?? []).filter((known) => repoKey(known) !== repoKey(ref));
+    const next = reposNow.current.filter((known) => repoKey(known) !== repoKey(ref));
     setRepos(next);
+    await saveRepos(next);
     // A refresh of this entry stops before its next write, and Remove waits for it, so no deck it
-    // reads comes back once the entry is forgotten.
+    // reads comes back once the entry is forgotten. The entries spared are those listed after the
+    // wait: one added meanwhile keeps its decks, and one removed meanwhile isn't saved back.
     const running = refreshing.current.get(repoKey(ref));
     if (running) {
       running.controller.abort();
       await running.done.catch(() => undefined);
     }
-    await saveRepos(next);
-    await forgetRepo(ref, next);
+    await forgetRepo(ref, reposNow.current);
     await reloadDecks();
   };
 
