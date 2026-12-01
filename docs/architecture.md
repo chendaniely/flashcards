@@ -1,8 +1,8 @@
 # flashcards: architecture
 
 Every diagram for the project lives here; other docs link to this page. Built parts are drawn
-solid; planned parts are dashed and labelled with the phase that brings them. Nothing is built yet,
-so everything below is dashed. The spec is
+solid; planned parts are dashed and labelled with the phase that brings them. In `src/format` the
+readers are built (Phase 1, Tasks 4 to 7); everything else below is planned, so dashed. The spec is
 [`docs/superpowers/specs/2026-11-30-flashcards-design.md`](superpowers/specs/2026-11-30-flashcards-design.md).
 
 ## Overview
@@ -16,7 +16,7 @@ flowchart LR
 
   subgraph Device["Browser on a laptop or phone"]
     UI["src/ui: React screens<br/>(Phase 1–5)"]:::planned
-    FMT["src/format: read and write decks<br/>(Phase 1)"]:::planned
+    FMT["src/format: read and write decks<br/>(Phase 1: readers built; writer Task 8)"]
     REN["src/render: cleaned Markdown, KaTeX,<br/>code, SMILES, Hanzi grid, speech<br/>(Phase 1)"]:::planned
     STU["src/study: practice, FSRS review,<br/>typed answers (Phase 1–2)"]:::planned
     PRO["src/progress: review log<br/>(Phase 2)"]:::planned

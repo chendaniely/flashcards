@@ -257,7 +257,7 @@ A card whose key is empty (any of its key sides blank), or repeats another card'
 leaves that card out until the key is fixed (a key of two sides often is the fix).
 
 A deck whose two directions share both a prompt side and the first side they reveal is flagged the
-same way: the Library shows the line of the second, and Practice still studies the deck. A
+same way: the Library shows the line of the `directions` setting, and Practice still studies the deck. A
 direction's review history is tied to that pair, so change one of the two to tell them apart.
 
 ```text file=duplicate-key.txt cards=2 key=Hanzi sides=English,Hanzi flagged-line=4

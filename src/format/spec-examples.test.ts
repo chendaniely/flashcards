@@ -89,6 +89,8 @@ describe('S15: the examples in docs/deck-format.md', () => {
   it('escapes.md reads back as the doc says, each escape losing one backslash', () => {
     const escapes = all.find((example) => example.file === 'escapes.md');
     const result = parseDeck(escapes?.text ?? '', 'escapes.md');
-    expect(result.ok && result.deck.cards[0].values.Steps).toBe('1. Mix.\n---\nName: this line belongs to Steps\n\\---');
+    expect(result).toMatchObject({ ok: true });
+    if (!result.ok) return;
+    expect(result.deck.cards[0].values.Steps).toBe('1. Mix.\n---\nName: this line belongs to Steps\n\\---');
   });
 });

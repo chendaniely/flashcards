@@ -1,5 +1,5 @@
 // The entry points every other module uses: readDeck and parseDeck read either format, and
-// parseDeck also checks it (Task 8 adds the writer).
+// parseDeck also checks it.
 import { readBlocks } from './blocks';
 import { extensionOf } from './settings';
 import { readTable } from './table';
@@ -35,10 +35,13 @@ export function readDeck(text: string, fileName: string): ReadResult {
  */
 export function checkRead(read: ReadResult): ParseResult {
   if (!read.ok) return read;
+  const lineOf = (issue: Issue): number => {
+    const line = issue.card !== undefined ? read.lines.cards[issue.card] : issue.setting && read.lines.settings[issue.setting];
+    return line || 1;
+  };
   const placed: Issue[] = validateDeck(read.deck).map((issue) => {
-    const line =
-      issue.card !== undefined ? (read.lines.cards[issue.card] ?? 0) : (issue.setting && read.lines.settings[issue.setting]) || 1;
-    return { ...issue, line, message: line > 0 ? `Line ${line}: ${issue.message}` : issue.message };
+    const line = lineOf(issue);
+    return { ...issue, line, message: `Line ${line}: ${issue.message}` };
   });
   const errors = placed.filter((issue) => !issue.flag).sort((a, b) => a.line - b.line);
   if (errors.length > 0) return { ok: false, errors };

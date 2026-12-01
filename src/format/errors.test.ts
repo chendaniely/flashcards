@@ -185,6 +185,23 @@ describe('parseDeck errors', () => {
     }
   });
 
+  it('S57: the same clash in a table deck is flagged at the #directions line, and the deck is still read', () => {
+    const text = '#columns:Hanzi|English|Pinyin\n#directions:Hanzi>English; Hanzi>English,Pinyin\n茶|tea|chá\n';
+    const result = parseDeck(text, 'hsk.txt');
+    expect(result).toMatchObject({ ok: true });
+    if (result.ok) {
+      expect(result.deck.cards).toHaveLength(1);
+      expect(result.flagged).toEqual([
+        {
+          line: 2,
+          setting: 'directions',
+          flag: true,
+          message: 'Line 2: Two directions start Hanzi>English; a prompt side and the first side it reveals may lead only one direction.',
+        },
+      ]);
+    }
+  });
+
   it('S05: a file whose extension holds no deck is refused by name', () => {
     expect(parseDeck('{}', 'decks/notes.json')).toEqual({
       ok: false,
