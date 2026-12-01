@@ -102,9 +102,10 @@ Every side's value is Markdown: text, lists, emphasis, inline code and fenced co
 
 A URL is a full `https` address or a path relative to the deck file (Q&A 5). Values are never
 inserted as raw HTML: Markdown is rendered, then cleaned (D3). A Markdown value longer than 20,000
-characters, or nested more than 50 levels deep (quote markers, list levels, `{` braces), shows as
-plain text with the reason, as does one that fails to draw (phase 1 end council, reliability 1 and
-2).
+characters, or nested more than 50 levels deep (leading indentation at two spaces a level, quote
+and list markers, `{` braces anywhere), shows as plain text with the reason, as does one that fails
+to draw (phase 1 end council, reliability 1 and 2). A `smiles:` value over 400 characters, or over
+20 ring-closure digits in a molecule (60 in a whole reaction), shows as text with the reason.
 
 ### The table format
 

@@ -62,8 +62,11 @@ text, with a short reason. In a reaction (with `>`) the 20 digits are for each m
 for the whole reaction.
 
 Any other value is Markdown, with a budget: a value longer than 20,000 characters, or nested more
-than 50 levels deep (quote markers `>`, list levels, or `{` braces), shows as plain text with the
-reason, and so does one the app fails to draw. A hostile side can't freeze or blank the app.
+than 50 levels deep, shows as plain text with the reason, and so does one the app fails to draw.
+A line's depth is its leading indentation at two spaces a level (a tab counts as four spaces),
+plus each quote marker `>` and list marker before its text; `{` braces count by how deeply they
+nest anywhere in the value, code included (an escaped `\{` doesn't count). A hostile side can't
+blank the app, and the time one side takes to draw is bounded.
 
 A **URL** is a full `https://` address, or a path relative to the deck file: `media/cat.png`
 beside `animals.txt`, or `../shared/bell.mp3`. A value that starts with `//` (or `\\`) isn't a
@@ -78,7 +81,7 @@ work offline. Put sounds beside the deck to study them anywhere.
 
 **Values are never raw HTML.** HTML inside a value is cleaned: tags that can run code, and every
 event attribute, are removed before anything is shown. Only a link (`<a>`, or `[text](url)`) keeps
-an address, and it opens in a new tab; a `#fragment` link shows as its text. `style`, `autoplay`
+a link target (`href`), and it opens in a new tab; a `#fragment` link shows as its text. `style`, `autoplay`
 and `popover` are dropped: a sound plays as Settings' autoplay says.
 
 Leading and trailing spaces and blank lines around a value are dropped, in both formats.
