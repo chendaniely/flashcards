@@ -37,6 +37,7 @@ export function builtinDecks(): { decks: LoadedDeck[]; skipped: SkippedFile[] } 
       url: new URL(`${import.meta.env.BASE_URL}${path}`, window.location.origin).href,
       sha: null,
       deck: result.deck,
+      flagged: result.flagged,
       fetchedAt: new Date().toISOString(),
     });
   }
@@ -53,7 +54,8 @@ export async function syncBuiltinDecks(): Promise<void> {
   const { decks } = builtinDecks();
   for (const loaded of decks) {
     const old = await getDeck(loaded.id);
-    if (!old || old.url !== loaded.url || JSON.stringify(old.deck) !== JSON.stringify(loaded.deck)) await putDeck(loaded);
+    const same = old && old.url === loaded.url && JSON.stringify([old.deck, old.flagged]) === JSON.stringify([loaded.deck, loaded.flagged]);
+    if (!same) await putDeck(loaded);
   }
   const ids = new Set(decks.map((loaded) => loaded.id));
   for (const old of await listDecks()) if (isBuiltin(old) && !ids.has(old.id)) await removeDeck(old.id);

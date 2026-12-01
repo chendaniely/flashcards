@@ -52,6 +52,8 @@ describe('refreshRepo', () => {
     const report = await refreshRepo({ owner: 'learner', repo: 'dupes' });
     expect(report.decks).toHaveLength(1);
     expect(validateDeck(report.decks[0].deck).map((issue) => issue.message)).toEqual(['Card 2 repeats the key "行" of card 1.']);
+    // S05: the deck keeps the flag with its line in the file, for the Library to show.
+    expect((await getDeck(report.decks[0].id))?.flagged?.map((issue) => issue.message)).toEqual(['Line 4: Card 2 repeats the key "行" of card 1.']);
   });
 
   it('fetches only what changed, and drops a deck deleted from the repo', async () => {

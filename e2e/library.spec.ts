@@ -42,7 +42,7 @@ test('S11: a public repo with a folder: its decks listed, other files skipped, d
   await expect(repo.getByText('other/deck.txt')).toHaveCount(0);
   // G12: a deck whose cards repeat a key is listed, flagged, and still studied in Practice.
   await expect(repo.getByRole('link', { name: 'Homographs' })).toBeVisible();
-  await expect(repo.getByText('Flagged: Card 2 repeats the key "行" of card 1. Practice still studies the deck; Review leaves the card out.')).toBeVisible();
+  await expect(repo.getByText('Flagged: Line 5: Card 2 repeats the key "行" of card 1. Practice still studies the deck; Review leaves the card out.')).toBeVisible();
 
   // Kept on the device: after a reload the deck is listed with no new request.
   const before = github.requests.length;

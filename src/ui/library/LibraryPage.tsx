@@ -27,26 +27,31 @@ export function parseRepoInput(text: string): (Pick<RepoRef, 'owner' | 'repo'> &
   return { owner, repo, ...(branch ? { branch } : {}), ...(folder ? { folder } : {}) };
 }
 
+/** A deck's flags, each with its line in the file (S05, S57), and what Practice and Review do about it. */
+function Flags({ loaded }: { loaded: LoadedDeck }) {
+  // A deck kept before its flags were stored is checked again, without lines.
+  const flagged = loaded.flagged ?? validateDeck(loaded.deck).filter((issue) => issue.flag);
+  if (flagged.length === 0) return null;
+  return (
+    <ul className="flagged">
+      {flagged.map((issue) => (
+        <li key={issue.message}>{`Flagged: ${issue.message} Practice still studies the deck; Review leaves ${issue.card === undefined ? 'out the clashing directions' : 'the card out'}.`}</li>
+      ))}
+    </ul>
+  );
+}
+
 function DeckList({ decks }: { decks: LoadedDeck[] }) {
   if (decks.length === 0) return <p className="note">No decks yet.</p>;
   return (
     <ul>
-      {decks.map((loaded) => {
-        const flagged = validateDeck(loaded.deck).filter((issue) => issue.flag);
-        return (
-          <li key={loaded.id}>
-            <a href={href(`/study?deck=${encodeURIComponent(loaded.id)}`)}>{loaded.deck.settings.deck}</a>
-            <span className="note">{` · ${loaded.deck.cards.length} cards · ${loaded.path}`}</span>
-            {flagged.length > 0 && (
-              <ul className="flagged">
-                {flagged.map((issue) => (
-                  <li key={issue.message}>{`Flagged: ${issue.message} Practice still studies the deck; Review leaves ${issue.card === undefined ? 'out the clashing directions' : 'the card out'}.`}</li>
-                ))}
-              </ul>
-            )}
-          </li>
-        );
-      })}
+      {decks.map((loaded) => (
+        <li key={loaded.id}>
+          <a href={href(`/study?deck=${encodeURIComponent(loaded.id)}`)}>{loaded.deck.settings.deck}</a>
+          <span className="note">{` · ${loaded.deck.cards.length} cards · ${loaded.path}`}</span>
+          <Flags loaded={loaded} />
+        </li>
+      ))}
     </ul>
   );
 }
@@ -94,7 +99,7 @@ function PasteDeck({ onSaved }: { onSaved(deck: LoadedDeck): Promise<void> }) {
     setErrors([]);
     const id = `local:${fileName}`;
     if ((await getDeck(id)) && !window.confirm(`${fileName} is already on this device. Replace it?`)) return;
-    await onSaved({ id, repo: null, path: fileName, url: localDeckUrl(id, fileName), sha: null, deck: result.deck, fetchedAt: new Date().toISOString() });
+    await onSaved({ id, repo: null, path: fileName, url: localDeckUrl(id, fileName), sha: null, deck: result.deck, flagged: result.flagged, fetchedAt: new Date().toISOString() });
   };
   return (
     <form className="panel paste" aria-label="Paste a deck" onSubmit={(event) => void submit(event)}>
@@ -252,6 +257,7 @@ export function LibraryPage() {
                 <button type="button" className="btn small" onClick={() => void removeDeck(loaded.id).then(reloadDecks)}>
                   Remove
                 </button>
+                <Flags loaded={loaded} />
               </li>
             ))}
           </ul>

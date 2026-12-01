@@ -194,6 +194,7 @@ export interface LoadedDeck {
   sha: string | null;
   media?: Record<string, string>; // relative media the repo holds: repo path → blob sha, from the last refresh
   deck: Deck;
+  flagged?: Issue[];            // parseDeck's flags when read, each "Line N: …", for the Library; absent: the Library re-checks, without lines
   fetchedAt: string;            // ISO 8601
 }
 export function putDeck(d: LoadedDeck): Promise<void>;

@@ -105,7 +105,7 @@ export async function refreshRepo(ref: RepoRef): Promise<RefreshReport> {
       }
       delete memos[file.path];
       const { id, url } = await deckLocation(pinned, file.path);
-      loaded = { id, repo: pinned, path: file.path, url, sha: read.sha, deck: result.deck, fetchedAt: new Date().toISOString() };
+      loaded = { id, repo: pinned, path: file.path, url, sha: read.sha, deck: result.deck, flagged: result.flagged, fetchedAt: new Date().toISOString() };
     }
     const media = mediaShas(loaded.deck, loaded.url, pinned, shas);
     if (readNow || !same(media, loaded.media ?? {})) {

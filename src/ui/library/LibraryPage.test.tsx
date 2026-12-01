@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseDeck } from '../../format';
@@ -73,6 +73,7 @@ describe('Flags on a deck', () => {
       url: 'https://raw.githubusercontent.com/learner/d/main/d.txt',
       sha: 'x',
       deck: result.deck,
+      flagged: result.flagged,
       fetchedAt: '2026-01-01T00:00:00.000Z',
     };
   };
@@ -82,7 +83,7 @@ describe('Flags on a deck', () => {
     await putDeck(stored('#columns:Hanzi|English|Pinyin\n#directions:Hanzi>English; Hanzi>English,Pinyin\n茶|tea|chá\n'));
     render(<App />);
     const repo = await screen.findByRole('article', { name: 'learner/d decks' });
-    const flag = await within(repo).findByText(/^Flagged: Two directions start Hanzi>English;/);
+    const flag = await within(repo).findByText(/^Flagged: Line 2: Two directions start Hanzi>English;/);
     expect(flag.textContent).toMatch(/ Practice still studies the deck; Review leaves out the clashing directions\.$/);
   });
 
@@ -91,7 +92,7 @@ describe('Flags on a deck', () => {
     await putDeck(stored('#columns:English|Hanzi\n#key:Hanzi\nOK|行\nrow|行\n'));
     render(<App />);
     const repo = await screen.findByRole('article', { name: 'learner/d decks' });
-    const flag = await within(repo).findByText(/^Flagged: Card 2 repeats/);
+    const flag = await within(repo).findByText(/^Flagged: Line 4: Card 2 repeats/);
     expect(flag.textContent).toMatch(/ Practice still studies the deck; Review leaves the card out\.$/);
   });
 });
@@ -115,6 +116,21 @@ describe('Paste a deck', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Study this deck' }));
     await waitFor(async () => expect((await getDeck('local:pasted.txt'))?.deck.cards[0].values.English).toBe('milk'));
     confirm.mockRestore();
+  });
+
+  it("S63, S05: a pasted deck's flags show under On this device, with their lines", async () => {
+    render(<App />);
+    const box = await screen.findByRole('form', { name: 'Paste a deck' });
+    await userEvent.type(box.querySelector('textarea') as HTMLTextAreaElement, '#columns:English|Hanzi{enter}#key:Hanzi{enter}OK|行{enter}row|行{enter}');
+    await userEvent.click(screen.getByRole('button', { name: 'Study this deck' }));
+    await waitFor(() => expect(window.location.hash).toContain('study'));
+    await act(async () => {
+      window.location.hash = '#/library';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    const device = await screen.findByRole('article', { name: 'On this device' });
+    const flag = await within(device).findByText(/^Flagged: Line 4: Card 2 repeats the key "行" of card 1\./);
+    expect(flag.textContent).toMatch(/ Practice still studies the deck; Review leaves the card out\.$/);
   });
 
   it('G6: studies a pasted table on this device, and names the line of a mistake', async () => {
