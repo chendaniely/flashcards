@@ -4,23 +4,34 @@
 // even when the code under test swallows the error (council security F8).
 import 'fake-indexeddb/auto';
 import { cleanup } from '@testing-library/react';
-import { afterEach, beforeEach, expect, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, expect } from 'vitest';
 
 let unstubbed: string[] = [];
 
+/** fetch while no test has stubbed its own: it rejects, naming the fake, and records the request. */
+const guard = Object.assign(
+  async (input: RequestInfo | URL): Promise<Response> => {
+    const url = input instanceof Request ? input.url : String(input);
+    unstubbed.push(url);
+    throw new Error(`A unit test reached for the network (${url}): stub fetch with the fake GitHub (src/test/fake-github.ts).`);
+  },
+  { unitTestGuard: true as const },
+);
+
+// In place before anything in the file runs, so its module scope and beforeAll are covered too (a
+// per-test stub started only at the first beforeEach); vitest's unstubGlobals puts back what it
+// found here, the guard, before each test, after a test's own stub.
+globalThis.fetch = guard as typeof fetch;
+
 beforeEach(() => {
   unstubbed = [];
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (input: RequestInfo | URL) => {
-      const url = input instanceof Request ? input.url : String(input);
-      unstubbed.push(url);
-      throw new Error(`A unit test reached for the network (${url}): stub fetch with the fake GitHub (src/test/fake-github.ts).`);
-    }),
-  );
 });
 
 afterEach(() => {
   cleanup();
   expect(unstubbed, 'requests made with no fetch stubbed (use the fake GitHub)').toEqual([]);
+});
+
+afterAll(() => {
+  expect(unstubbed, 'requests made after the last test with no fetch stubbed (use the fake GitHub)').toEqual([]);
 });
