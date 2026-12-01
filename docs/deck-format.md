@@ -65,8 +65,9 @@ Any other value is Markdown, with a budget: a value longer than 20,000 character
 than 50 levels deep, shows as plain text with the reason, and so does one the app fails to draw.
 A line's depth is its leading indentation at two spaces a level (a tab counts as four spaces),
 plus each quote marker `>` and list marker before its text; `{` braces count by how deeply they
-nest anywhere in the value, code included (an escaped `\{` doesn't count). A hostile side can't
-blank the app, and the time one side takes to draw is bounded.
+nest anywhere in the value, code included (an escaped `\{` doesn't count). A value with more than
+500 formulas draws the first 500, and shows the rest as their TeX, with the reason. A hostile side
+can't blank the app, and the time one side takes to draw is bounded.
 
 A **URL** is a full `https://` address, or a path relative to the deck file: `media/cat.png`
 beside `animals.txt`, or `../shared/bell.mp3`. A value that starts with `//` (or `\\`) isn't a

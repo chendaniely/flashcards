@@ -82,6 +82,37 @@ describe("a side's budget (council reliability 2, security F1)", () => {
     box.innerHTML = renderMarkdown(md, DECK);
     return { note: box.querySelector('p.note')?.textContent ?? null, text: box.querySelector('.plain')?.textContent ?? null, box };
   }
+
+  describe('a side with more than 500 formulas', () => {
+    const MANY = 'This side has more than 500 formulas, so those after the 500th show as their TeX.';
+
+    it('draws the first 500 with KaTeX, and shows the rest as their TeX, with the reason', () => {
+      const draw = vi.spyOn(katex, 'renderToString');
+      const md = Array.from({ length: 600 }, (_, i) => `$x_{${i}}$`).join(' ');
+      const { note, box } = shown(md);
+      expect(draw).toHaveBeenCalledTimes(500);
+      expect(note).toBe(MANY);
+      expect(box.querySelectorAll('span.math')).toHaveLength(500);
+      expect(box.textContent).toContain('x_{500} x_{501}');
+      expect(box.textContent).toMatch(/x_\{599\}\s*$/);
+    });
+
+    it('a side of short $$ formulas up to the 20,000-character cap stops at 500 KaTeX calls', () => {
+      const draw = vi.spyOn(katex, 'renderToString');
+      const md = '$$a$$\n'.repeat(3_300);
+      expect(md.length).toBeLessThanOrEqual(20_000);
+      expect(shown(md).note).toBe(MANY);
+      expect(draw).toHaveBeenCalledTimes(500);
+    });
+
+    it('500 formulas are all drawn, with no note', () => {
+      const draw = vi.spyOn(katex, 'renderToString');
+      const { note, box } = shown('$a$ '.repeat(500));
+      expect(draw).toHaveBeenCalledTimes(500);
+      expect(note).toBeNull();
+      expect(box.querySelectorAll('span.math')).toHaveLength(500);
+    });
+  });
   const LONG = 'This side is over 20,000 characters, so it shows as plain text.';
   const DEEP = 'This side nests more than 50 levels deep, so it shows as plain text.';
 

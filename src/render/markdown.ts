@@ -29,14 +29,27 @@ function renderMath(tex: string, displayMode: boolean): string {
 }
 
 /**
+ * How many formulas one side draws with KaTeX; the rest show as their TeX. KaTeX is most of a long
+ * side's drawing time: about 3,300 short `$$a$$` formulas fit under the character cap.
+ */
+export const MAX_SIDE_FORMULAS = 500;
+
+/** The formulas of a render: each one's KaTeX HTML (null past MAX_SIDE_FORMULAS: shown as its TeX) and its TeX. */
+interface Formulas {
+  nonce: string;
+  html: (string | null)[];
+  tex: string[];
+}
+
+/**
  * The formulas of the render in progress. Each becomes a placeholder word the cleaning leaves
  * alone; the word carries a random nonce, so deck text can't name a slot.
  */
-let slots: { nonce: string; html: string[]; tex: string[] } | null = null;
+let slots: Formulas | null = null;
 
 function slot(tex: string, displayMode: boolean): string {
   if (!slots) return '';
-  slots.html.push(renderMath(tex, displayMode));
+  slots.html.push(slots.html.length < MAX_SIDE_FORMULAS ? renderMath(tex, displayMode) : null);
   slots.tex.push(tex);
   return `MATHSLOT${slots.nonce}N${slots.html.length - 1}X`;
 }
@@ -292,6 +305,12 @@ function draw(md: string, deckUrl: string, holdMedia?: (url: string) => { key: s
     // A template's content belongs to an inert document, so no image here is requested before the
     // page shows the HTML (a div would adopt the nodes into the live document, which loads them: N2).
     const box = document.createElement('template');
+    if (current.html.length > MAX_SIDE_FORMULAS) {
+      const said = document.createElement('p');
+      said.className = 'note';
+      said.textContent = `This side has more than ${MAX_SIDE_FORMULAS} formulas, so those after the ${MAX_SIDE_FORMULAS}th show as their TeX.`;
+      box.content.append(said);
+    }
     box.content.append(clean);
     return box.innerHTML;
   } finally {
@@ -323,10 +342,10 @@ function formulaFits(parent: Node | null): boolean {
 
 /**
  * Formulas go only into text nodes: each placeholder in a text node is replaced by KaTeX's nodes,
- * wrapped in an app-made span.math, where that markup fits (formulaFits); anywhere else by its TeX
- * as plain text. A placeholder with no formula behind it becomes nothing.
+ * wrapped in an app-made span.math, where that markup fits (formulaFits); anywhere else, or past
+ * MAX_SIDE_FORMULAS, by its TeX as plain text. A placeholder with no formula behind it becomes nothing.
  */
-function putFormulasIn(fragment: DocumentFragment, current: { nonce: string; html: string[]; tex: string[] }): void {
+function putFormulasIn(fragment: DocumentFragment, current: Formulas): void {
   const pattern = new RegExp(`MATHSLOT${current.nonce}N(\\d+)X`, 'g');
   const walker = document.createTreeWalker(fragment, NodeFilter.SHOW_TEXT);
   const texts: Text[] = [];
@@ -340,7 +359,7 @@ function putFormulasIn(fragment: DocumentFragment, current: { nonce: string; htm
     for (const match of value.matchAll(pattern)) {
       parts.push(value.slice(last, match.index));
       const html = current.html[Number(match[1])];
-      if (html !== undefined && !markupFits) {
+      if (html === null || (html !== undefined && !markupFits)) {
         parts.push(current.tex[Number(match[1])] ?? '');
       } else if (html !== undefined) {
         const wrapper = document.createElement('span');
