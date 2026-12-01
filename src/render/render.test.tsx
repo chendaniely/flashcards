@@ -277,6 +277,40 @@ describe('S06: SideValue draws each kind of value', () => {
     expect(played).toEqual(['blob:https://app/1', 'blob:https://app/2']);
   });
 
+  it('wave 4a: a held sound already showing plays once when autoplay turns on, its URL kept', async () => {
+    await putMedia(mediaKey(repo, 'hsk1/audio/nihao.mp3', 'mp3sha'), new Blob([new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0])]));
+    let made = 0;
+    Object.defineProperty(URL, 'createObjectURL', { value: vi.fn(() => `blob:https://app/${(made += 1)}`), configurable: true });
+    const played: (string | null)[] = [];
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (this: HTMLMediaElement) {
+      played.push(this.getAttribute('src'));
+      return Promise.resolve();
+    });
+    // Practice draws the card with autoplay off, and turns it on at the first tap.
+    const { container, rerender } = render(<SideValue value="[sound:audio/nihao.mp3]" deck={loaded} />);
+    await waitFor(() => expect(container.querySelector('audio')?.getAttribute('src')).toBe('blob:https://app/1'));
+    rerender(<SideValue value="[sound:audio/nihao.mp3]" deck={loaded} autoplay />);
+    await new Promise((resolve) => setTimeout(resolve, 50)); // time for a second play to arrive, if one would
+    expect(played).toEqual(['blob:https://app/1']);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    expect(container.querySelector('audio')?.getAttribute('src')).toBe('blob:https://app/1');
+  });
+
+  it('wave 4a: a held sound whose copy arrives after autoplay turned on plays once, when it arrives', async () => {
+    await putMedia(mediaKey(repo, 'hsk1/audio/nihao.mp3', 'mp3sha'), new Blob([new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0])]));
+    const played: (string | null)[] = [];
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (this: HTMLMediaElement) {
+      played.push(this.getAttribute('src'));
+      return Promise.resolve();
+    });
+    const { container, rerender } = render(<SideValue value="[sound:audio/nihao.mp3]" deck={loaded} />);
+    expect(container.querySelector('audio')?.getAttribute('src')).toBeNull();
+    rerender(<SideValue value="[sound:audio/nihao.mp3]" deck={loaded} autoplay />);
+    await waitFor(() => expect(played).toEqual(['blob:https://app/1']));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(played).toEqual(['blob:https://app/1']);
+  });
+
   it('T15: an object URL made after the side is gone is revoked, not left behind', async () => {
     await putMedia(mediaKey(repo, 'hsk1/media/cat.png', 'catsha'), new Blob([PNG]));
     let unmount = () => {};

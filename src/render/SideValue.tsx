@@ -38,6 +38,12 @@ function currentTheme(): 'light' | 'dark' {
 
 /** Puts a URL to the device's copy into every held media element; marks the ones it can't have yet. */
 function useDeckMedia(box: React.RefObject<HTMLElement | null>, deck: LoadedDeck, key: string, autoplay: boolean) {
+  // Read when a sound's copy arrives, so autoplay turning on (Practice's first tap) doesn't fetch
+  // the media again and play a sound that is already there a second time; DrawnValue plays that one.
+  const autoplaying = useRef(autoplay);
+  useEffect(() => {
+    autoplaying.current = autoplay;
+  }, [autoplay]);
   useEffect(() => {
     const root = box.current;
     if (!root) return;
@@ -61,14 +67,14 @@ function useDeckMedia(box: React.RefObject<HTMLElement | null>, deck: LoadedDeck
         if (shown.revoke) made.push(shown.url);
         element.setAttribute('src', shown.url);
         // The deck's own sound has no src until now, so autoplay starts here.
-        if (autoplay && element instanceof HTMLAudioElement) void element.play().catch(() => undefined);
+        if (autoplaying.current && element instanceof HTMLAudioElement) void element.play().catch(() => undefined);
       });
     }
     return () => {
       cancelled = true;
       for (const url of made) URL.revokeObjectURL(url);
     };
-  }, [box, deck, key, autoplay]);
+  }, [box, deck, key]);
 }
 
 interface SpeechProps {
