@@ -62,8 +62,8 @@ export default defineConfig({
             handler: 'CacheFirst',
             options: {
               cacheName: 'flashcards-media', // prefixed: other Pages sites share this origin's caches
-              // Aged out too, so a cached opaque error isn't kept forever.
-              expiration: { maxEntries: 300, maxAgeSeconds: 30 * 24 * 60 * 60 },
+              // No age limit: an image is kept once shown, and review intervals can be months.
+              expiration: { maxEntries: 300 },
               cacheableResponse: { statuses: [0, 200] },
             },
           },
