@@ -161,6 +161,18 @@ describe('refreshRepo: what a second refresh need not read', () => {
   });
 });
 
+describe('refreshRepo: the memo follows the bytes read', () => {
+  it("N1: a file that changed between the tree and its read is remembered by the SHA that was read", async () => {
+    const fake = github('race', [{ path: 'README.md', text: '# Notes\n' }]);
+    fake.answer('/repos/learner/race/git/trees/main', { status: 200, body: { truncated: false, tree: [{ path: 'README.md', type: 'blob', sha: 'stale-sha', size: 8 }] } });
+    await refreshRepo({ owner: 'learner', repo: 'race' });
+    const before = fake.requests.length;
+    const report = await refreshRepo({ owner: 'learner', repo: 'race' });
+    expect(report.fetched).toBe(0);
+    expect(fake.requests.length - before).toBe(1); // the tree only
+  });
+});
+
 describe('refreshRepo: media SHAs', () => {
   const RAW = 'https://raw.githubusercontent.com/learner/media';
 

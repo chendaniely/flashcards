@@ -97,7 +97,7 @@ export async function refreshRepo(ref: RepoRef): Promise<RefreshReport> {
       readNow = true;
       const result = parseDeck(read.text, file.path);
       if (!result.ok) {
-        memos[file.path] = { sha: file.sha, reason: result.errors[0].message };
+        memos[file.path] = { sha: read.sha, reason: result.errors[0].message };
         // A deck that no longer reads keeps its last good copy, flagged (council R8).
         report.skipped.push({ path: file.path, reason: result.errors[0].message, kept: !!loaded });
         if (loaded) report.decks.push(loaded);

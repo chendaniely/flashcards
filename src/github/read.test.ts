@@ -52,6 +52,18 @@ describe('listFiles', () => {
   });
 });
 
+describe('listTree sizes', () => {
+  it('S16: a tree entry with a missing or non-numeric size is Infinity, so a size cap refuses it', async () => {
+    const fake = github({ owner: 'learner', repo: 'sizes', branch: 'main', files: [] });
+    fake.answer('/repos/learner/sizes/git/trees/main', {
+      status: 200,
+      body: { truncated: false, tree: [{ path: 'a.txt', type: 'blob', sha: 's1' }, { path: 'b.txt', type: 'blob', sha: 's2', size: '3' }, { path: 'c.txt', type: 'blob', sha: 's3', size: 3 }] },
+    });
+    const { files } = await listTree({ owner: 'learner', repo: 'sizes', branch: 'main' });
+    expect(files.map((file) => file.size)).toEqual([Infinity, Infinity, 3]);
+  });
+});
+
 describe('readText and readBytes', () => {
   it('decode a UTF-8 file from the contents API, with its sha', async () => {
     const fake = github({ owner: 'learner', repo: 'decks', branch: 'main', files: [{ path: 'hsk1/chapter 1.txt', text: '#columns:English|Hanzi\nhello|你好\n' }] });
