@@ -164,3 +164,4 @@ Two of the council's items are Dan's to decide; S1 is answered.
 | # | Question | Answer | Dan's words |
 |---|---|---|---|
 | P1 | The app's web address (council S1) | **Stay, with mitigations** (2026-11-30): `chendaniely.github.io/flashcards`, the path-scoped CSP, the risk accepted on the open items. Recommended was its own origin through a free GitHub organisation. | Chose "Stay, with mitigations". |
+| P2 | A license for the code and the example decks | **MIT for the code, CC BY 4.0 for the example decks** (2026-11-30). `LICENSE` (MIT, held by the GitHub handle `chendaniely`) is added at kickoff; the decks' CC BY 4.0 note comes with Phase 1's recipe decks. | Chose "MIT code, CC BY 4.0 decks (Recommended)". |

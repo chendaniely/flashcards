@@ -34,3 +34,7 @@ will be at <https://chendaniely.github.io/flashcards/>.
   words.
 - [How we work](AGENTS.md): the rules every session follows.
 - [Changelog](CHANGELOG.md).
+
+## License
+
+The code is MIT-licensed (`LICENSE`). The example decks in `decks/` are CC BY 4.0.
