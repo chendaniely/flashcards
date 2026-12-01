@@ -6,7 +6,7 @@ import 'katex/dist/katex.min.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LoadedDeck } from '../store';
 import { classifyValue, resolveUrl, valueBody } from './classify';
-import { deckMediaRef, displayUrl, fetchDeckMedia } from './deckMedia';
+import { deckMediaRef, displayUrl, fetchDeckMedia, mediaFailure } from './deckMedia';
 import { renderMarkdown } from './markdown';
 import { drawSmiles } from './smiles';
 import { speak, type SpeakResult } from './speech';
@@ -32,7 +32,7 @@ function currentTheme(): 'light' | 'dark' {
 }
 
 /** Puts a URL to the device's copy into every held media element; marks the ones it can't have yet. */
-function useDeckMedia(box: React.RefObject<HTMLElement | null>, deck: LoadedDeck, key: string) {
+function useDeckMedia(box: React.RefObject<HTMLElement | null>, deck: LoadedDeck, key: string, autoplay: boolean) {
   useEffect(() => {
     const root = box.current;
     if (!root) return;
@@ -44,19 +44,22 @@ function useDeckMedia(box: React.RefObject<HTMLElement | null>, deck: LoadedDeck
         if (cancelled) return;
         if (!blob) {
           element.classList.add('media-missing');
-          element.title = 'Not on this device yet: it is kept the first time it shows while online.';
+          element.title = mediaFailure(ref.key) ?? 'Not on this device yet: it is kept the first time it shows while online.';
           return;
         }
         const shown = await displayUrl(blob);
         if (shown.revoke) made.push(shown.url);
-        if (!cancelled) element.setAttribute('src', shown.url);
+        if (cancelled) return;
+        element.setAttribute('src', shown.url);
+        // The deck's own sound has no src until now, so autoplay starts here.
+        if (autoplay && element instanceof HTMLAudioElement) void element.play().catch(() => undefined);
       });
     }
     return () => {
       cancelled = true;
       for (const url of made) URL.revokeObjectURL(url);
     };
-  }, [box, deck, key]);
+  }, [box, deck, key, autoplay]);
 }
 
 function Speech({ text, lang, autoplay, allowOnlineVoices }: { text: string; lang: string; autoplay: boolean; allowOnlineVoices: boolean }) {
@@ -126,11 +129,13 @@ export function SideValue({ value, deck, autoplay = false, allowOnlineVoices = f
   const markup = useMemo(() => ({ __html: html }), [html]);
   const soundUrl = kind === 'sound' ? resolveUrl(body, deck.url) : '';
   const soundRef = soundUrl ? deckMediaRef(deck, soundUrl) : null;
-  useDeckMedia(box, deck, `${kind}:${html}:${soundUrl}`);
+  useDeckMedia(box, deck, `${kind}:${html}:${soundUrl}`, autoplay);
 
   useEffect(() => {
     if (!autoplay || kind !== 'sound') return;
-    void box.current?.querySelector('audio')?.play().catch(() => undefined);
+    // A held sound has no src yet; useDeckMedia plays it once the device copy arrives.
+    const audio = box.current?.querySelector('audio');
+    if (audio?.hasAttribute('src')) void audio.play().catch(() => undefined);
   }, [autoplay, kind, soundUrl]);
 
   return (

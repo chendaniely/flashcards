@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Deck } from '../format';
 import { FakeGitHub } from '../test/fake-github';
 import { getMedia, mediaKey, putMedia, resetDb, type LoadedDeck } from '../store';
+import { forgetMediaFailures } from './deckMedia';
 import { SideValue } from './SideValue';
 
 vi.mock('./smiles', () => ({
@@ -36,6 +37,7 @@ const loaded: LoadedDeck = {
 
 beforeEach(async () => {
   await resetDb();
+  forgetMediaFailures();
   Object.defineProperty(URL, 'createObjectURL', { value: vi.fn(() => 'blob:https://app/1'), configurable: true });
   Object.defineProperty(URL, 'revokeObjectURL', { value: vi.fn(), configurable: true });
 });
@@ -119,5 +121,45 @@ describe('S06: SideValue draws each kind of value', () => {
     const img = screen.getByRole('img', { name: 'elsewhere' });
     expect(img.dataset.mediaKey).toBeUndefined();
     expect(img.getAttribute('src')).toBe('https://raw.githubusercontent.com/other/repo/main/cat.png');
+  });
+
+  it('S12: a kept [sound:] file gets its device URL, and plays once it arrives when autoplay is on', async () => {
+    await putMedia(mediaKey(repo, 'hsk1/audio/nihao.mp3', 'mp3sha'), new Blob([new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0])]));
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    const quiet = render(<SideValue value="[sound:audio/nihao.mp3]" deck={loaded} />);
+    await waitFor(() => expect(quiet.container.querySelector('audio')?.getAttribute('src')).toBe('blob:https://app/1'));
+    expect(play).not.toHaveBeenCalled();
+    quiet.unmount();
+    const loud = render(<SideValue value="[sound:audio/nihao.mp3]" deck={loaded} autoplay />);
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+    expect(loud.container.querySelector('audio')?.getAttribute('src')).toBe('blob:https://app/1');
+    play.mockRestore();
+  });
+
+  it('a file that changed since the refresh is kept under the sha the deck names, and not fetched again', async () => {
+    const fake = new FakeGitHub({ repos: [{ owner: 'learner', repo: 'decks', branch: 'main', files: [{ path: 'hsk1/media/dot.svg', text: '<svg xmlns="http://www.w3.org/2000/svg"/>' }] }] });
+    vi.stubGlobal('fetch', fake.fetch);
+    const stale = { ...loaded, media: { 'hsk1/media/dot.svg': 'oldsha' } };
+    const first = render(<SideValue value="![a dot](media/dot.svg)" deck={stale} />);
+    await waitFor(() => expect(first.container.querySelector('img')?.getAttribute('src')).toMatch(/^data:/));
+    first.unmount();
+    const second = render(<SideValue value="![a dot](media/dot.svg)" deck={stale} />);
+    await waitFor(() => expect(second.container.querySelector('img')?.getAttribute('src')).toMatch(/^data:/));
+    expect(fake.requests).toHaveLength(1);
+    expect(await getMedia(mediaKey(repo, 'hsk1/media/dot.svg', 'oldsha'))).toBeTruthy();
+  });
+
+  it('a file refused by its bytes is not fetched again this session, and says why', async () => {
+    const fake = new FakeGitHub({ repos: [{ owner: 'learner', repo: 'decks', branch: 'main', files: [{ path: 'hsk1/media/bad.png', text: '<html>not a picture</html>' }] }] });
+    vi.stubGlobal('fetch', fake.fetch);
+    const bad = { ...loaded, media: { 'hsk1/media/bad.png': 'badsha' } };
+    for (let i = 0; i < 2; i++) {
+      const shown = render(<SideValue value="![bad](media/bad.png)" deck={bad} />);
+      await waitFor(() => expect(shown.getByRole('img', { name: 'bad' }).classList.contains('media-missing')).toBe(true));
+      expect(shown.getByRole('img', { name: 'bad' }).title).toContain("isn't a picture or sound");
+      expect(shown.getByRole('img', { name: 'bad' }).getAttribute('src')).toBeNull();
+      shown.unmount();
+    }
+    expect(fake.requests).toHaveLength(1);
   });
 });

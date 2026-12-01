@@ -1,8 +1,8 @@
 // A deck's own media: the files its relative links name, beside the deck. They are fetched through
 // GitHub's API the first time a card shows them, kept on the device under their media key, and
 // shown from there, online or not (council G8, S3). Media at a full address is left to the browser.
-import { readBytes, repoPathFromRawUrl } from '../github';
-import { getMedia, mediaKey, putMedia, type LoadedDeck } from '../store';
+import { FileTooLargeError, NotFoundError, readBytes, repoPathFromRawUrl } from '../github';
+import { getMedia, mediaKey, MediaTypeError, putMedia, type LoadedDeck } from '../store';
 import { resolveUrl } from './classify';
 
 /** The URL root of decks kept on this device only. `.invalid` never resolves, and SideValue never lets it load. */
@@ -52,6 +52,18 @@ export async function getDeckMedia(deck: LoadedDeck, ref: string): Promise<Blob 
   return found ? getMedia(found.key) : undefined;
 }
 
+const failures = new Map<string, string>();
+
+/** Why a file was refused earlier this session (it is not fetched again), or undefined. */
+export function mediaFailure(key: string): string | undefined {
+  return failures.get(key);
+}
+
+/** Forgets the session's refusals (tests). */
+export function forgetMediaFailures(): void {
+  failures.clear();
+}
+
 /**
  * The deck's media file: from the device if it's kept, otherwise (a repo deck, online, a file the
  * last refresh saw) fetched through the API, checked by its bytes, kept, and returned. Undefined
@@ -62,14 +74,19 @@ export async function fetchDeckMedia(deck: LoadedDeck, ref: DeckMediaRef): Promi
   if (kept) return kept;
   const branch = deck.repo?.branch;
   if (!deck.repo || !branch || deck.media?.[ref.path] === undefined) return undefined;
+  if (failures.has(ref.key)) return undefined;
   if (globalThis.navigator?.onLine === false) return undefined;
   try {
-    const { bytes, sha } = await readBytes({ ...deck.repo, branch }, ref.path);
-    const key = mediaKey(deck.repo, ref.path, sha);
+    const { bytes } = await readBytes({ ...deck.repo, branch }, ref.path);
+    // Kept under the SHA the deck names, the one a showing looks up, so a file that changed since
+    // the refresh is found next time rather than fetched on every showing.
+    const key = mediaKey(deck.repo, ref.path, deck.media[ref.path] ?? null);
     await putMedia(key, new Blob([bytes as Uint8Array<ArrayBuffer>]));
     return await getMedia(key);
-  } catch {
-    return undefined; // over the size cap, not an allowed type, or GitHub unreachable
+  } catch (error) {
+    // A refusal that would repeat is remembered; GitHub being unreachable or rate limited is not.
+    if (error instanceof MediaTypeError || error instanceof FileTooLargeError || error instanceof NotFoundError) failures.set(ref.key, error.message);
+    return undefined;
   }
 }
 
