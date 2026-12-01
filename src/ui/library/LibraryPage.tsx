@@ -57,7 +57,8 @@ export function fencedDeck(text: string): string | null {
   const first = lines.findIndex((line) => line.trim() !== '');
   const rule = (line: string) => /^---\s*$/.test(line);
   const frontMatter = rule(lines[first]) && lines.slice(first + 1, start).some(rule);
-  if (first < start && (frontMatter || isHeaderLine(lines[first]))) return null;
+  // A header line as Anki writes it has no space after the #: "# Deck: …" is a heading.
+  if (first < start && (frontMatter || (/^#\S/.test(lines[first]) && isHeaderLine(lines[first])))) return null;
   return lines.slice(start + 1, end).join('\n');
 }
 

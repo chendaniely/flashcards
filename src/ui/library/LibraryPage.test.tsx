@@ -257,6 +257,13 @@ describe('fencedDeck', () => {
     expect(fencedDeck('### Sheet 1: vocabulary\n```\na|b\n```')).toBe('a|b');
   });
 
+  it('rereview 4b Minor 1: a "# Deck: …" heading first is the answer\'s, not a header line', () => {
+    expect(fencedDeck('# Deck: HSK 1\n\n```text\na|b\n```')).toBe('a|b');
+    expect(fencedDeck('# Columns: English and Hanzi\n```\na|b\n```')).toBe('a|b');
+    // A header line as Anki writes it, with no space after #, still starts a deck read whole.
+    expect(fencedDeck('#deck:SQL\n#columns:Task|SQL\n"Count"|"\n```sql\nSELECT 1;\n```\n"\n')).toBeNull();
+  });
+
   it('reads nothing from text with no code block, two of them, an unclosed one, or a deck holding one', () => {
     for (const text of [
       'a|b\n',

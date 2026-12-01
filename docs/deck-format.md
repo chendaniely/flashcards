@@ -163,8 +163,9 @@ Permission is hereby granted, free of charge, to any person obtaining a copy
 **A pasted deck** (the Library's "Paste a deck") is read as a file is, with one addition for an AI
 chat's answer: text holding exactly one code block fenced with backticks, with sentences before or
 after it, is read from inside that block, and the page says so. A `---` rule or a heading above the
-block is part of the answer. Text whose first line starts a deck (front matter, or a header line
-such as `#columns:`) is read whole: the block is a card's code.
+block is part of the answer, `# Deck: …` included. Text whose first line starts a deck (front
+matter, or a header line such as `#columns:`, with no space after the `#`) is read whole: the block
+is a card's code.
 
 **Tags** live in a side named by `#tags column:`, space-separated, as Anki writes them:
 
