@@ -257,6 +257,39 @@ describe('Study: Practice', () => {
       expect((screen.getByLabelText('Start each card from') as HTMLSelectElement).value).toBe('random');
       expect(checked('Shuffle the cards')).toBe(true);
     });
+
+    it('standards M3: a visit from an address naming a deck changes nothing the next visit opens on', async () => {
+      const kept = { deckIds: ['hsk'], start: { kind: 'side', side: 'Hanzi' }, hidden: [], order: 'deck', reveal: 'all', typed: ['Pinyin'] } as const;
+      await savePracticeChoices({ ...kept, deckIds: [...kept.deckIds], hidden: [], typed: [...kept.typed] });
+      window.location.hash = '#/study?deck=rx';
+      render(<App />);
+      await screen.findByText('Study settings');
+      await userEvent.click(screen.getByRole('radio', { name: 'Deck order' }));
+      await userEvent.click(screen.getByRole('checkbox', { name: /HSK 1/ }));
+      expect(checked(/HSK 1/)).toBe(true);
+      await new Promise((resolve) => setTimeout(resolve, 50)); // time for a save to land, if one would
+      expect(await getPracticeChoices()).toEqual(kept);
+    });
+
+    it('standards M2: kept decks that are all gone give every deck', async () => {
+      await savePracticeChoices({ deckIds: ['gone'], start: { kind: 'random' }, hidden: [], order: 'deck', reveal: 'one', typed: [] });
+      render(<App />);
+      await screen.findByText('Study settings');
+      expect(checked(/HSK 1/)).toBe(true);
+      expect(checked(/Named reactions/)).toBe(true);
+      expect(screen.queryByRole('heading', { name: 'No cards to study' })).toBeNull();
+    });
+
+    it('standards M2: a kept start side that no ticked deck has is dropped quietly', async () => {
+      await savePracticeChoices({ deckIds: ['rx'], start: { kind: 'side', side: 'Hanzi' }, hidden: [], order: 'deck', reveal: 'one', typed: [] });
+      render(<App />);
+      await screen.findByText('Study settings');
+      expect((screen.getByLabelText('Start each card from') as HTMLSelectElement).value).toBe('random');
+      expect(screen.queryByText(/has no Hanzi side/)).toBeNull();
+      expect(screen.getByText(/^1 deck · random side · in order$/)).toBeTruthy();
+      await userEvent.click(screen.getByRole('radio', { name: 'Shuffle the cards' }));
+      await waitFor(async () => expect(await getPracticeChoices()).toMatchObject({ deckIds: ['rx'], start: { kind: 'random' }, order: 'shuffle' }));
+    });
   });
 
   it('says there is nothing to study when no deck is ticked', async () => {

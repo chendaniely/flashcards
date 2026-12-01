@@ -241,9 +241,12 @@ R, Python or anything else write to (D1). A test reads every example in it and c
   first side or a random side (a deck without the named side starts from its first side, and the
   settings say so); sides in play; shuffle or deck order; one side or all per tap; Again brings a
   card back three cards later. Practice leaves the schedule alone and writes nothing to the review
-  log (agent's call). It keeps its last choices on the device, and opens on them when the address
-  names no deck, leaving out a deck no longer there (phase 1 end council, goal F2). Its answers are Again and Got it, on keys 1 and 2, as in the spike (council G15): a typed
-  answer that Review would suggest Good or Hard for suggests Got it, and anything else Again.
+  log (agent's call). With no deck in the address, it keeps the choices made on the device and
+  opens on them next time, quietly leaving out what no longer fits: a deck no longer there (every
+  deck, if none is), or a start side no ticked deck has. An address naming a deck (the Guide's
+  Study this) opens that deck alone and changes nothing kept (phase 1 end council, goal F2). Its
+  answers are Again and Got it, on keys 1 and 2, as in the spike (council G15): a typed answer that
+  Review would suggest Good or Hard for suggests Got it, and anything else Again.
 - **Review** is scheduled: the cards due today across the ticked decks, then new cards up to a
   daily limit (20 by default). Each direction is scheduled on its own, as Anki schedules each card
   type.

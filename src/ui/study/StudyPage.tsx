@@ -6,7 +6,7 @@ import { getPracticeChoices, savePracticeChoices, type LoadedDeck, type Practice
 import { notify } from '../notices';
 import { typeable, type Grade } from '../../study';
 import { CardView, PRACTICE_GRADES } from './CardView';
-import { PracticeSettings, type StudyChoices } from './PracticeSettings';
+import { PracticeSettings, unionSides, type StudyChoices } from './PracticeSettings';
 import { usePractice } from './usePractice';
 
 interface SessionProps {
@@ -104,8 +104,9 @@ function PracticeSession({ decks, choices, autoplay, allowOnlineVoices, onOnline
 const FIRST_CHOICES: PracticeChoices = { deckIds: null, start: { kind: 'random' }, hidden: [], order: 'shuffle', reveal: 'one', typed: [] };
 
 /**
- * Practice with its study settings; a new address (Guide's "Study this") starts it afresh. With no
- * deck in the address it opens on the last choices made, kept on the device (goal F2).
+ * Practice with its study settings; a new address (Guide's "Study this") starts it afresh, with that
+ * deck alone. With no deck in the address it opens on the last choices made there, kept on the
+ * device (goal F2).
  */
 function Practice({ only }: { only: string | null }) {
   const { decks, settings, setSettings, ready } = useAppData();
@@ -127,16 +128,21 @@ function Practice({ only }: { only: string | null }) {
       cancelled = true;
     };
   }, [only]);
-  // A ticked deck that is no longer on the device drops out.
-  const deckIds = choices.deckIds?.filter((id) => decks.some((loaded) => loaded.id === id)) ?? (only ? [only] : decks.map((loaded) => loaded.id));
-  const full: StudyChoices = { ...choices, deckIds };
+  // Choices that no longer fit drop out quietly (standards M2): a ticked deck that is no longer on
+  // the device, every deck when none of the ticked ones is left, and a start side no ticked deck has.
+  const here = choices.deckIds?.filter((id) => decks.some((loaded) => loaded.id === id));
+  const allGone = here !== undefined && here.length === 0 && (choices.deckIds?.length ?? 0) > 0;
+  const deckIds = here && !allGone ? here : only ? [only] : decks.map((loaded) => loaded.id);
   const ticked = decks.filter((loaded) => deckIds.includes(loaded.id));
+  const start = choices.start.kind === 'side' && !unionSides(ticked).includes(choices.start.side) ? FIRST_CHOICES.start : choices.start;
+  const full: StudyChoices = { ...choices, deckIds, start };
   const change = (next: StudyChoices) => {
     const sameDecks = next.deckIds.length === deckIds.length && next.deckIds.every((id) => deckIds.includes(id));
-    const changed = { ...next, deckIds: sameDecks && choices.deckIds === null ? null : next.deckIds };
+    const changed = { ...next, deckIds: sameDecks && (choices.deckIds === null || allGone) ? null : next.deckIds };
     setChoices(changed);
-    // Kept for the next visit; the deck an address named is kept as the one ticked.
-    void savePracticeChoices({ ...changed, deckIds: changed.deckIds ?? (only ? [only] : null) }).catch(() => notify('storage-failed'));
+    // Kept for the next visit with no deck in the address; a visit an address opened changes only
+    // itself (standards M3).
+    if (only === null) void savePracticeChoices(changed).catch(() => notify('storage-failed'));
   };
 
   // A deck the address names that is here already (a bundled one) studies before the store answers.
