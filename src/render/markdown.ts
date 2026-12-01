@@ -194,3 +194,11 @@ function putFormulasIn(fragment: DocumentFragment, current: { nonce: string; htm
     text.replaceWith(...parts);
   }
 }
+
+/**
+ * Cleans an SVG the app drew from deck text (a SMILES drawing): SVG only, no scripts, event
+ * attributes or <style> elements (the drawing's fonts are in the app's own CSS).
+ */
+export function cleanSvg(svg: Element): string {
+  return purify.sanitize(svg.outerHTML, { USE_PROFILES: { svg: true }, FORBID_TAGS });
+}
