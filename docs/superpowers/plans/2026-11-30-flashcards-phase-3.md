@@ -41,7 +41,7 @@ Every task's requirements include these. Quotes are verbatim from the spec or `A
 - Addresses are `#/…`. The page is `#/import-export`.
 - Commit messages to deck repos follow the spec's style (`flashcards: 23 reviews of hsk1/chapter-3`). An import commits as `flashcards: import chinese/hsk-1.txt (120 cards)`.
 - Every command goes through `make`: `make test ARGS=<file>`, `make e2e ARGS=<spec>`, `make check`, `make anki-check`.
-- Tests under `src/convert/`, and the import and export action tests, start with `// @vitest-environment node`. Under Phase 1's default jsdom, typed arrays from two realms meet inside fflate (both `.xlsx` libraries zip with it), its `instanceof Uint8Array` checks fail, and workbooks come out empty. This was checked in a scratch run of Vitest 5.1.0 with jsdom 31.0.1. The code under test is pure, and a browser has only one realm. For the same reason, `src/ui/import-export` imports from `src/render/classify` and `src/render/deckMedia`, never the `src/render` barrel, which loads DOMPurify and needs a `window`.
+- Tests under `src/convert/`, and the import and export action tests, start with `// @vitest-environment node`. Under Phase 1's default jsdom, typed arrays from two realms meet inside fflate (both `.xlsx` libraries zip with it), its `instanceof Uint8Array` checks fail, and workbooks come out empty. This was checked in a scratch run of Vitest 5.1.0 with jsdom 31.0.1. The code under test is pure, and a browser has only one realm. For the same reason, `src/convert` and `src/ui/import-export` take the value helpers (`classifyValue`, `mediaRefs`) from the `src/format` barrel, where Phase 2's Task 0 moved them from `src/render/classify`, and `localDeckUrl` from `src/render/deckMedia`, never from the `src/render` barrel, which loads DOMPurify and needs a `window`.
 - **How the listings were run:** on 2026-11-30, after the council, every listing ran against the Phase 1 plan writer's post-council working build of Phase 1 (`src/format`, `src/store`, `src/render`, `src/ui`, `src/csp.ts`, Vite, Playwright). Phase 2's `src/github` exports and e2e helpers were stubbed as plan-phase-2 gave them.
   - All 78 Phase 3 unit tests passed, also under `TZ=UTC`, and `tsc` and ESLint were clean on Phase 3's files.
   - On the built site, 7 browser tests passed. Task 9's large-spreadsheet test failed before its change and passed after it.
@@ -71,6 +71,8 @@ Every task's requirements include these. Quotes are verbatim from the spec or `A
 
 **Tier:** 2 · **Scenarios:** S28, S29
 
+> **Forward (Phase 1 end):** Step 1 adds the libraries through `make add` (Phase 1's target: pinned exactly, no install scripts; end council security F3), not a bare `npm install`. Phase 1's `checkRead` marks each flagged issue `flag: true` (its Task 4 ruling), so `ParseResult`'s `flagged` is required and the duplicate-key test expects the mark.
+
 Listing run: at Phase 3's start (consumes code from Phases 1–2). On 2026-11-30 against Phase 1's post-council build: `xlsx.test.ts` 8 passed, also under `TZ=UTC`.
 
 **Files:**
@@ -80,7 +82,7 @@ Listing run: at Phase 3's start (consumes code from Phases 1–2). On 2026-11-30
 
 **Interfaces:**
 - Consumes (Phase 1, `src/format`'s barrel):
-  - `type Deck, Issue, ParseResult`, where `ParseResult`'s ok side carries `flagged?: Issue[]` (council G1);
+  - `type Deck, Issue, ParseResult`, where `ParseResult`'s ok side carries `flagged: Issue[]` (council G1), each flagged issue marked `flag: true`;
   - `deckFromRows(headerLines: Record<string, string>, rows: string[][], fileName: string): ReadResult`. Header keys are `separator`, `columns`, `deck`, `key` (comma-joined, `Hanzi,Pinyin`), `tts`, `directions` and `tags column`. Phase 3 always passes `separator: 'Tab'` and `columns` (the side names, tab-joined), so `rows` are the cards. Card lines are 1-based indexes into the `rows` passed, empty rows counted. It trims values and skips all-empty rows;
   - `checkRead(read: ReadResult): ParseResult`. A deck-level issue becomes an error; an empty or repeated key goes into `flagged`, and the deck is still studied. It puts "Line N: " before each, with N from `read.lines.cards`;
   - `formatDirection(d: Direction): string`, giving `Hanzi>English,Pinyin`;
@@ -96,7 +98,7 @@ Listing run: at Phase 3's start (consumes code from Phases 1–2). On 2026-11-30
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
-- [ ] **Step 1: Add the libraries,** pinned exactly: `npm install --save-exact read-excel-file@9.3.17 write-excel-file@4.1.1`. Both packages have no root export, so the code imports `read-excel-file/universal` and `write-excel-file/universal`. These take and return a `Blob` or an `ArrayBuffer`, the same way in the browser and in Node. Then `npm ls fflate` must show a single `fflate@0.8.3`, deduped.
+- [ ] **Step 1: Add the libraries,** pinned exactly and with no install scripts: `make add PKGS="read-excel-file@9.3.17 write-excel-file@4.1.1"`. Both packages have no root export, so the code imports `read-excel-file/universal` and `write-excel-file/universal`. These take and return a `Blob` or an `ArrayBuffer`, the same way in the browser and in Node. Then `npm ls fflate` must show a single `fflate@0.8.3`, deduped.
 
 - [ ] **Step 2: Write the failing tests.** `src/convert/test-decks.ts`:
 
@@ -204,7 +206,7 @@ describe('readXlsx', () => {
       { sheet: 'cards', data: [['Hanzi', 'English'], ['你好', 'hello'], [null, null], ['谢谢', 'thanks'], ['你好', 'hi']] },
     ]);
     const read = await readXlsx(bytes, 'dup.xlsx');
-    expect(read.ok && read.flagged).toEqual([{ line: 5, card: 2, message: 'Row 5: Card 3 repeats the key "你好" of card 1.' }]);
+    expect(read.ok && read.flagged).toEqual([{ line: 5, card: 2, flag: true, message: 'Row 5: Card 3 repeats the key "你好" of card 1.' }]);
   });
 
   it('refuses a column with values but no side name, naming its letter and row', async () => {
@@ -641,6 +643,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S29
 
+> **Forward (Phase 1 end):** the duplicate-key test expects Phase 1's `flag: true` on the flagged issue, which `parseDeck` now returns. Phase 1's table reader also refuses a headerless sheet whose first row names one side (ruling R3: "a deck needs at least two"); every sheet these tests read names two or more.
+
 Listing run: at Phase 3's start (consumes code from Phases 1–2). On 2026-11-30 against Phase 1's post-council build: `csv.test.ts` 8 passed. The Excel tolerances are Phase 1's (council Y1), so its `table.test.ts` holds their unit tests. These tests prove they reach Import.
 
 **Files:**
@@ -723,7 +727,7 @@ describe('readSpreadsheet with CSV and TSV', () => {
   it('flags a duplicate key by its file line, counting a quoted line break', async () => {
     const text = 'Hanzi,English\n你好,"hello\nthere"\n谢谢,thanks\n你好,hi\n';
     const read = await readSpreadsheet(file(text, 'dup.csv'));
-    expect(read.ok && read.flagged).toEqual([{ line: 5, card: 2, message: 'Line 5: Card 3 repeats the key "你好" of card 1.' }]);
+    expect(read.ok && read.flagged).toEqual([{ line: 5, card: 2, flag: true, message: 'Line 5: Card 3 repeats the key "你好" of card 1.' }]);
   });
 
   it('refuses text that is not UTF-8, saying how to save it', async () => {
@@ -868,6 +872,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S31
 
+> **Forward (Phase 1 end):** Step 1 adds the libraries through `make add` (`DEV=1` for the types), not a bare `npm install` (end council security F3).
+
 Listing run: 2026-11-30, with `turndown` 7.2.5, `marked` 18.2.1 and Vitest 5.1.0: 12 passed, also inside Phase 1's post-council build. It consumes no code from Phases 1–2. Rerun it at Phase 3's start.
 
 `docs/architecture.md` lists `htmlToMarkdown` and `markdownToHtml` under Phase 4. They move to Phase 3 because Anki's plain-text export writes `#html:true` fields. Phase 4's plan consumes them, with `ttsToAnki`, `ttsFromAnki` and `exportTarget`, and agrees to the move.
@@ -888,7 +894,7 @@ Listing run: 2026-11-30, with `turndown` 7.2.5, `marked` 18.2.1 and Vitest 5.1.0
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
-- [ ] **Step 1: Add the library:** `npm install --save-exact turndown@7.2.5` and `npm install --save-exact --save-dev @types/turndown@5.0.6`. In the browser, turndown parses the HTML with `DOMParser`, into an inert document where nothing runs or loads. Under Node it uses domino.
+- [ ] **Step 1: Add the library,** pinned exactly and with no install scripts: `make add PKGS="turndown@7.2.5"` and `make add DEV=1 PKGS="@types/turndown@5.0.6"`. In the browser, turndown parses the HTML with `DOMParser`, into an inert document where nothing runs or loads. Under Node it uses domino.
 
 - [ ] **Step 2: Write the failing test,** `src/convert/html.test.ts`:
 
@@ -1180,6 +1186,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S31
 
+> **Forward (Phase 1 end):** `readRows` still throws on an unclosed quote, with a line counted from the text it was given (Phase 1's Task 5 Minor; wave 4a: "Phase 3's callers must catch it"). `readAnkiText` is its first caller, and hands it the notes without the header lines, so it now catches the throw and returns the error with the file's own line; one test more (`anki-text.test.ts`: 11). `classifyValue` comes from the `src/format` barrel: Phase 2's Task 0 moves `src/render/classify.ts` to `src/format/values.ts`.
+
 Listing run: at Phase 3's start (consumes code from Phases 1–2). On 2026-11-30 against Phase 1's post-council build:
 - `paths.test.ts` 2, `anki-key.test.ts` 4, `anki-text.test.ts` 10 and `anki-sample.test.ts` 1 passed;
 - `make anki-check`'s chain ran with uv and `anki` 26.9.4, on files written by Phase 1's real writer. Both sample files imported as 4 notes each, note type Basic, deck "flashcards Anki check", with no field holding an app header, and the check exited 0;
@@ -1201,7 +1209,7 @@ Anki's own source decides what the export writes. `rslib/src/import_export/text/
 
 **Interfaces:**
 - Consumes:
-  - from Phase 1, `readRows(text: string, separator: string): { cells: string[][]; lines: number[] }`, which splits with Anki's quoting, trims, skips blank rows and treats no `#` row specially. Also `deckFromRows`, `checkRead`, `formatDirection`, and `classifyValue` from `src/render/classify`;
+  - from Phase 1, `readRows(text: string, separator: string): { cells: string[][]; lines: number[] }`, which splits with Anki's quoting, trims, skips blank rows and treats no `#` row specially. It throws an `Error` whose message starts `Line N opens a quoted cell that never closes.`, N counted from the first line of the text it was given. Also `deckFromRows`, `checkRead` and `formatDirection`, and `classifyValue` (Phase 1's, in `src/format` since Phase 2's Task 0 moved it there from `src/render/classify`), all from the `src/format` barrel;
   - from Task 4, `htmlToMarkdown`, `markdownToHtml`, `ttsToAnki` and `ttsFromAnki`.
 - Produces:
   - `src/convert/types.ts`:
@@ -1388,6 +1396,13 @@ describe('readAnkiText', () => {
     const read = readAnkiText('#separator:tab\n#html:false\n#notetype:Basic\n# a comment\n"#tag"\tone\n', 'c.txt');
     expect(read.ok && read.decks[0]?.deck.cards.map((c) => c.values.Front)).toEqual(['#tag']);
   });
+
+  it('refuses a note whose quoted field never closes, naming its line in the file', () => {
+    expect(readAnkiText('#separator:tab\n#html:false\nhello\tworld\nbye\t"see you\n', 'open.txt')).toEqual({
+      ok: false,
+      errors: [{ line: 4, message: 'Line 4 opens a quoted cell that never closes.' }],
+    });
+  });
 });
 
 describe('writeAnkiText', () => {
@@ -1555,8 +1570,7 @@ export function chooseAnkiKey(fields: string[], notes: Record<string, string>[],
 // #tags column:N". Anki's text import reads every leading "#" line as a header and ignores keys it
 // doesn't know, and skips any later row starting with "#" as a comment; `make anki-check` imports
 // this module's output with Anki's own code (scripts/anki_check.py) to prove it.
-import { checkRead, deckFromRows, formatDirection, readRows, type Deck, type Issue } from '../format';
-import { classifyValue } from '../render/classify';
+import { checkRead, classifyValue, deckFromRows, formatDirection, readRows, type Deck, type Issue } from '../format';
 import { chooseAnkiKey } from './anki-key';
 import { htmlToMarkdown, markdownToHtml, ttsFromAnki, ttsToAnki } from './html';
 import { suggestedPath } from './paths';
@@ -1653,6 +1667,23 @@ function blankComments(body: string): string {
     .join('\n');
 }
 
+/**
+ * src/format's readRows, with what it throws (an unclosed quote, text after a closing quote) given
+ * back as an error on the file's own line: readRows counts lines from the start of the text it is
+ * given, which here starts `offset` lines into the file, after the header lines.
+ */
+function rowsOf(body: string, separator: string, offset: number): { cells: string[][]; lines: number[] } | { error: Issue } {
+  try {
+    return readRows(body, separator);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const at = /^Line (\d+)/.exec(message);
+    if (!at) return { error: { line: 0, message } };
+    const line = Number(at[1]) + offset;
+    return { error: { line, message: `Line ${line}${message.slice(at[0].length)}` } };
+  }
+}
+
 const MEDIA_FILE = /<img[^>]*\ssrc=["']?(?!https?:)[^"'\s>]+|\[sound:(?!https?:)[^\]]+\]/gi;
 
 interface Note {
@@ -1665,7 +1696,8 @@ export function readAnkiText(text: string, fileName: string): ImportResult {
   const lines = text.replace(/^\uFEFF/, '').split('\n');
   const { header, count } = readHeader(lines);
   const separator = header.separator ?? '\t';
-  const read = readRows(blankComments(lines.slice(count).join('\n')), separator);
+  const read = rowsOf(blankComments(lines.slice(count).join('\n')), separator, count);
+  if ('error' in read) return { ok: false, errors: [read.error] };
   const notes: Note[] = read.cells.map((cells, i) => ({ cells, line: (read.lines[i] ?? 0) + count }));
   if (notes.length === 0) return { ok: false, errors: [{ line: 0, message: `${fileName} has no notes.` }] };
 
@@ -2211,6 +2243,12 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S32
 
+> **Forward (Phase 1 end):**
+> - `localDeck` sets `LoadedDeck.flagged`, which Phase 2's Task 0 makes required: the flagged issues among the import's warnings (Phase 1 marks each `flag: true`), so the Library shows them as it does a pasted deck's. One test more (`importActions.test.ts`: 14).
+> - A local deck's id and media key come from Phase 2's Task 0 homes: `localDeckId` (`src/github`) and `localMediaKey(deckId, path)` (`src/store`), since `mediaKey` now takes a repo only.
+> - The unit test's `vi.mock('../../github')` keeps the real module under its four stand-ins: the store and `src/render/deckMedia` now take Task 0's path and id helpers from `src/github`, and a factory that returned only the four would leave them undefined.
+> - The Guide's photo-prompt paragraph is quoted as Phase 1 left it (ruling R3: Paste reads the deck from the answer's code block).
+
 Listing run: at Phase 3's start (consumes code from Phases 1–2). On 2026-11-30 against Phase 1's post-council build, with `src/github` mocked in the unit test:
 - `importActions.test.ts`: 13 passed;
 - `e2e/import.spec.ts` on the built site: 4 of 6 passed. They covered the preview and "Study on this device" (with the Study page showing the deck ticked), the `.xlsx` row flagged, the signed-out message, and the page's lazy chunk (`ImportExportPanels-<hash>.js`) loading only when the page opens;
@@ -2233,14 +2271,16 @@ The tier is 2 because this task changes nothing in `src/github`. It commits thro
 - Consumes:
   - Phase 1:
     - `src/store`:
-      - `LoadedDeck`, `putDeck`, `getDeck`, `getMedia`, `listRepos` and `resetDb`;
-      - `mediaKey(repo: RepoRef | null, path: string, sha: string | null, deckId?: string): string`, giving `local:${deckId}:${path}` for a local deck, with `path` taken from the deck's root;
+      - `LoadedDeck`, whose `flagged: Issue[]` Phase 2's Task 0 makes required, `putDeck`, `getDeck`, `getMedia`, `listRepos` and `resetDb`;
       - `putMedia(key, blob)`, which refuses off-list bytes with `MediaTypeError` and stores the sniffed type;
-      - `sniffMediaType(bytes: Uint8Array): string | null`, the one allowlist (council S5).
+      - `sniffMediaType(bytes: Uint8Array): MediaType | null`, the one allowlist (council S5).
     - `localDeckUrl(deckId: string, path: string): string` (`src/render/deckMedia`; `https://local.invalid/<id>/<path>`).
     - `listFiles(ref: RepoRef): Promise<RepoFile[]>`, `RateLimitError` (`resetAt: Date`) and `APP_REPO: RepoRef` (`src/github`).
     - `useAppData(): { decks; reloadDecks(): Promise<void>; … }`, `href(path)` and `PAGES`.
-    - The Guide's photo-prompt paragraph.
+    - The Guide's photo-prompt paragraph, as Phase 1's ruling R3 left it.
+  - Phase 2's Task 0 (one home for ids, keys and paths):
+    - `localDeckId(fileName: string): string` (`src/github`), the id of a deck on this device only, `local:<fileName>`;
+    - `localMediaKey(deckId: string, path: string): string` (`src/store`), the media key of a device-only deck's file, with `path` taken from the deck's root (`mediaKey` takes a repo only).
   - Phase 2:
     - `signedIn(): string | null`, `canWrite(ref): Promise<boolean>`, `ConflictError`;
     - `commitFiles(ref, changes: FileChange[], message): Promise<{ commitSha: string; shas: Record<string, string> }>`, where `expectedSha: null` means the file must not exist yet and a string means the blob sha it must still have;
@@ -2285,7 +2325,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ImportedDeck } from '../../convert';
 import { content, sampleDeck } from '../../convert/test-decks';
 import { parseDeck } from '../../format';
-import { getDeck, getMedia, mediaKey, resetDb } from '../../store';
+import { getDeck, getMedia, localMediaKey, resetDb } from '../../store';
 import { deckFilePath, IMPORT_PAUSE_MS, importChanges, localDeck, SaveError, saveToRepo, studyHere } from './importActions';
 
 const github = vi.hoisted(() => {
@@ -2297,7 +2337,9 @@ const github = vi.hoisted(() => {
   }
   return { ConflictError, RateLimitError, listFiles: vi.fn(), commitFiles: vi.fn() };
 });
-vi.mock('../../github', () => github);
+// The real module under the four stand-ins: the store and src/render/deckMedia use its id and path
+// helpers (Phase 2's Task 0), which must stay real.
+vi.mock('../../github', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../github')>()), ...github }));
 
 const NOW = new Date('2026-12-01T09:30:00Z');
 const REF = { owner: 'deck-owner', repo: 'decks', branch: 'main' };
@@ -2322,6 +2364,12 @@ describe('studyHere', () => {
     expect((await getDeck('local:hsk-1-first-words.txt'))?.deck).toEqual(sampleDeck());
   });
 
+  it("keeps the import's flagged issues as the deck's flags, and its other warnings out of them", () => {
+    const flag = { line: 5, card: 2, flag: true as const, message: 'Line 5: Card 3 repeats the key "你好" of card 1.' };
+    expect(localDeck(imported(), NOW).flagged).toEqual([]);
+    expect(localDeck({ ...imported(), warnings: [{ line: 0, message: 'a note' }, flag] }, NOW).flagged).toEqual([flag]);
+  });
+
   it('asks before replacing a deck already on this device at the same path (R21)', async () => {
     await studyHere([imported()], NOW);
     expect(await studyHere([imported()], NOW)).toEqual({ kind: 'exists', names: ['HSK 1 · first words'] });
@@ -2333,7 +2381,7 @@ describe('studyHere', () => {
     expect(result.kind === 'studied' && result.warnings.map((w) => w.message)).toEqual([
       "media/x.html isn't a picture or sound this app keeps (PNG, JPEG, GIF, WebP, SVG, MP3, M4A, Ogg or WAV), so it was left out.",
     ]);
-    const stored = await getMedia(mediaKey(null, 'languages/media/a.png', null, 'local:languages/chinese.txt'));
+    const stored = await getMedia(localMediaKey('local:languages/chinese.txt', 'languages/media/a.png'));
     expect(stored?.type).toBe('image/png');
   });
 });
@@ -2531,9 +2579,9 @@ test('a file already in the repo is replaced only after asking', async ({ page }
 // in the repo, waits for Replace, and Replace commits only over the version that was shown.
 import { convertDeck, ConvertError, writeCsv, type ImportedDeck } from '../../convert';
 import type { Issue } from '../../format';
-import { commitFiles, ConflictError, listFiles, RateLimitError, type FileChange, type RepoRef } from '../../github';
+import { commitFiles, ConflictError, listFiles, localDeckId, RateLimitError, type FileChange, type RepoRef } from '../../github';
 import { localDeckUrl } from '../../render/deckMedia';
-import { getDeck, mediaKey, putDeck, putMedia, sniffMediaType, type LoadedDeck } from '../../store';
+import { getDeck, localMediaKey, putDeck, putMedia, sniffMediaType, type LoadedDeck } from '../../store';
 
 export type SaveFormat = 'table' | 'blocks' | 'csv' | 'tsv';
 export const SAVE_FORMATS: { format: SaveFormat; label: string }[] = [
@@ -2587,10 +2635,11 @@ const dirname = (path: string) => (path.includes('/') ? path.slice(0, path.lastI
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const skipped = (name: string): Issue => ({ line: 0, message: `${name} isn't a picture or sound this app keeps (PNG, JPEG, GIF, WebP, SVG, MP3, M4A, Ogg or WAV), so it was left out.` });
 
-/** A deck imported to this device only: id `local:<path>`, its url Phase 1's localDeckUrl. */
+/** A deck imported to this device only: id `local:<path>`, its url Phase 1's localDeckUrl, and its
+ * flags the import's flagged issues (an empty or repeated key), for the Library to show. */
 export function localDeck(imported: ImportedDeck, now: Date): LoadedDeck {
   const path = imported.suggestedPath;
-  const id = `local:${path}`;
+  const id = localDeckId(path);
   return {
     id,
     repo: null,
@@ -2598,6 +2647,7 @@ export function localDeck(imported: ImportedDeck, now: Date): LoadedDeck {
     url: localDeckUrl(id, path),
     sha: null,
     deck: imported.deck,
+    flagged: imported.warnings.filter((issue) => issue.flag === true),
     fetchedAt: now.toISOString(),
   };
 }
@@ -2619,7 +2669,7 @@ export async function studyHere(decks: ImportedDeck[], now: Date, replace = fals
       if (type === null) warnings.push(skipped(rel));
       // Keyed by the path from the deck's root, as a repo path would be: "media/x.mp3" beside
       // "languages/chinese.txt" is "languages/media/x.mp3".
-      else await putMedia(mediaKey(null, join(dirname(deck.path), rel), null, deck.id), new Blob([bytes.slice()], { type }));
+      else await putMedia(localMediaKey(deck.id, join(dirname(deck.path), rel)), new Blob([bytes.slice()], { type }));
     }
     await putDeck(deck);
   }
@@ -3023,7 +3073,7 @@ import { ImportExportPage } from './import-export/ImportExportPage';
   { path: '/import-export', label: 'Import / Export', nav: true, Component: ImportExportPage },
 ```
 
-In `src/ui/guide/GuidePage.tsx` (council G6, unconditional), the paragraph above the photo prompt reads "Take a photo of a vocabulary sheet. Paste this prompt, with the photo, into an AI chat. Paste its answer into the Library's "Paste a deck" box to study it on this device, or save it as a .txt file in your deck repo and refresh the Library. The app itself never sends anything to an AI." Its second-to-last sentence becomes: "Paste its answer into the Library's "Paste a deck" box to study it on this device, or save it as a `.txt` file and open it in <a href={href('/import-export')}>Import / Export</a>, which can also commit it to a deck repo." Update Phase 1's `e2e/guide.spec.ts` if it pins the old sentence.
+In `src/ui/guide/GuidePage.tsx` (council G6, unconditional), the paragraph above the photo prompt reads, as Phase 1 left it (ruling R3): "Take a photo of a vocabulary sheet. Paste this prompt, with the photo, into an AI chat. Paste its answer into the Library's "Paste a deck" box to study it on this device: a sentence before or after its code block is fine, as the deck is read from the block. Or save the block's text as a .txt file in your deck repo and refresh the Library. The app itself never sends anything to an AI." Its second-to-last sentence, "Or save the block's text as a .txt file in your deck repo and refresh the Library.", becomes: "Or save the block's text as a `.txt` file and open it in <a href={href('/import-export')}>Import / Export</a>, which can also commit it to a deck repo." The Paste sentence stays as it is. `href` is already imported from `'../router'`. Update Phase 1's `e2e/guide.spec.ts` if it pins the old sentence (at Phase 1's end it pins only the prompt's first words).
 
 - [ ] **Step 4: Update the docs.** In `docs/architecture.md`, add one line after the `src/convert` block (council Y7: UI-internal modules get a line, not their internals):
 
@@ -3097,6 +3147,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S29, S30, S31
 
+> **Forward (Phase 1 end):** Phase 2's Task 8a keeps only per-deck summaries in `useAppData().decks` (`DeckSummary`: `name`, no `deck`) and loads whole decks with `useAppData().loadDecks(ids)`, bundled ones from memory (Phase 1's ruling R6). So `ExportPanel` lists the summaries, names each deck by `name`, loads the ticked decks whole for an option's `Settings` (Phase 4's card type picker reads their directions), and loads them again when Export is pressed, so a file holds the decks as they are then. The test fixture sets `LoadedDeck.flagged`, required since Phase 2's Task 0.
+
 Listing run: at Phase 3's start (consumes code from Phases 1–2). On 2026-11-30 against Phase 1's post-council build, with Phase 2's `downloadBlob` stood in: `exportFormats.test.ts` 10 passed, and `e2e/export.spec.ts` passed 3 on the built site.
 
 **Files:**
@@ -3105,7 +3157,7 @@ Listing run: at Phase 3's start (consumes code from Phases 1–2). On 2026-11-30
 
 **Interfaces:**
 - Consumes:
-  - Phase 1's `LoadedDeck` and `useAppData().decks`;
+  - Phase 1's `LoadedDeck`; Phase 2's Task 8a `useAppData().decks` (`DeckSummary[]`: each deck's `id`, `repo`, `path` and `name`, without its cards) and `useAppData().loadDecks(ids: string[]): Promise<LoadedDeck[]>` (whole decks, bundled ones from memory; a stable callback, as `reloadDecks` is);
   - Phase 2's `downloadBlob(name: string, blob: Blob): void` (`src/ui/download.ts`, council Y11);
   - `convertDeck`, `ConvertError`, `writeCsv`, `writeXlsx`, `writeAnkiText`, `fileBase` and `readImport`;
   - Task 7's `IssueList` and panels.
@@ -3138,7 +3190,7 @@ import { EXPORT_OPTIONS, exportNames, formulaWarnings } from './exportFormats';
 
 const loaded = (name = 'HSK 1 · first words'): LoadedDeck => {
   const deck = sampleDeck();
-  return { id: `local:${name}`, repo: null, path: 'x.txt', url: 'https://example.org/x.txt', sha: null, fetchedAt: '2026-12-01T00:00:00Z', deck: { ...deck, settings: { ...deck.settings, deck: name } } };
+  return { id: `local:${name}`, repo: null, path: 'x.txt', url: 'https://example.org/x.txt', sha: null, fetchedAt: '2026-12-01T00:00:00Z', flagged: [], deck: { ...deck, settings: { ...deck.settings, deck: name } } };
 };
 
 describe('EXPORT_OPTIONS', () => {
@@ -3373,44 +3425,66 @@ export const EXPORT_OPTIONS: ExportOption[] = [
 
 ```tsx
 // Export: any deck, or several, in any format; one file per deck (Phase 4's .apkg: one for all).
-// downloadBlob is Phase 2's (src/ui/download.ts).
-import { useState } from 'react';
+// downloadBlob is Phase 2's (src/ui/download.ts). The deck list holds summaries (Phase 2's Task 8a):
+// the ticked decks are loaded whole for the option's Settings, and again when Export is pressed.
+import { useEffect, useState } from 'react';
 import type { Issue } from '../../format';
+import type { LoadedDeck } from '../../store';
 import { useAppData } from '../AppData';
 import { downloadBlob } from '../download';
 import { EXPORT_OPTIONS, ExportError } from './exportFormats';
 import { IssueList } from './IssueList';
 
+const issuesOf = (error: unknown): Issue[] =>
+  error instanceof ExportError ? error.issues : [{ line: 0, message: error instanceof Error ? error.message : String(error) }];
+
 export function ExportPanel() {
-  const { decks } = useAppData();
-  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const { decks, loadDecks } = useAppData();
+  // The ticked decks' ids, in the list's order, so files come out in the order the decks are listed.
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [picked, setPicked] = useState<LoadedDeck[]>([]);
   const [formatId, setFormatId] = useState(EXPORT_OPTIONS[0]?.id ?? '');
   const [issues, setIssues] = useState<Issue[]>([]);
   const [notes, setNotes] = useState<Issue[]>([]);
   const [busy, setBusy] = useState(false);
   const [settings, setSettings] = useState<unknown>(undefined);
   const option = EXPORT_OPTIONS.find((o) => o.id === formatId);
-  const picked = decks.filter((d) => chosen.has(d.id));
+
+  // The ticked decks, whole, for the option's Settings; an answer for an earlier choice is dropped.
+  useEffect(() => {
+    let current = true;
+    loadDecks(chosen).then(
+      (loaded) => {
+        if (current) setPicked(loaded);
+      },
+      (error: unknown) => {
+        if (current) setIssues(issuesOf(error));
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [chosen, loadDecks]);
 
   function toggle(id: string) {
-    const next = new Set(chosen);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setChosen(next);
+    const ticked = new Set(chosen);
+    if (ticked.has(id)) ticked.delete(id);
+    else ticked.add(id);
+    setChosen(decks.flatMap((d) => (ticked.has(d.id) ? [d.id] : [])));
     setSettings(undefined);
   }
 
   async function run() {
-    if (!option || picked.length === 0) return;
+    if (!option || chosen.length === 0) return;
     setBusy(true);
     setIssues([]);
     setNotes([]);
     try {
-      const files = await option.build(picked, settings);
+      const files = await option.build(await loadDecks(chosen), settings);
       for (const file of files) downloadBlob(file.name, file.blob);
       setNotes(files.flatMap((f) => (f.warnings ?? []).map((w) => ({ line: 0, message: `${f.name}: ${w.message}` }))));
     } catch (error) {
-      setIssues(error instanceof ExportError ? error.issues : [{ line: 0, message: error instanceof Error ? error.message : String(error) }]);
+      setIssues(issuesOf(error));
     } finally {
       setBusy(false);
     }
@@ -3423,8 +3497,8 @@ export function ExportPanel() {
         {decks.length === 0 && <p>No decks on this device yet.</p>}
         {decks.map((d) => (
           <label key={d.id}>
-            <input type="checkbox" checked={chosen.has(d.id)} onChange={() => toggle(d.id)} />
-            {d.deck.settings.deck} <span className="source">({d.repo ? `${d.repo.owner}/${d.repo.repo}` : 'this device'})</span>
+            <input type="checkbox" checked={chosen.includes(d.id)} onChange={() => toggle(d.id)} />
+            {d.name} <span className="source">({d.repo ? `${d.repo.owner}/${d.repo.repo}` : 'this device'})</span>
           </label>
         ))}
       </fieldset>
@@ -3445,7 +3519,7 @@ export function ExportPanel() {
       </label>
       <p id="export-hint" className="hint">{option?.hint ?? ''}</p>
       {option?.Settings && <option.Settings decks={picked} value={settings} onChange={setSettings} />}
-      <button type="button" onClick={() => void run()} disabled={busy || chosen.size === 0}>
+      <button type="button" onClick={() => void run()} disabled={busy || chosen.length === 0}>
         Export
       </button>
       <IssueList issues={issues} label="Export errors" />
@@ -3540,6 +3614,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 1 · **Scenarios:** S28, S29 (Review Focus 1)
 
+> **Forward (Phase 1 end):** Phase 1's `src/csp.ts` builds the policy with `contentSecurityPolicy(site)` from a directive list, its `worker-src` entry `` `worker-src ${site}` `` (council S1), and `cspDirectives(policy)` takes the policy; there is no `CONTENT_SECURITY_POLICY` constant. Consumes, Produces and Step 3 name them. The e2e test uses Phase 1's shared `cspViolations(page)` (`e2e/csp-violations.ts`, wave 4b) rather than a listener of its own.
+
 Listing run: at Phase 3's start (consumes code from Phases 1–2).
 
 The thresholds were checked on 2026-11-30 in fflate's `esm/browser.js`, version 0.8.2 and again in 0.8.3, the one copy both libraries resolve (council R20):
@@ -3561,10 +3637,11 @@ On 2026-11-30, against Phase 1's post-council build:
 
 **Interfaces:**
 - Consumes:
-  - Phase 1's `src/csp.ts`: `export const CONTENT_SECURITY_POLICY`, an array of directives joined with `'; '`, with a `worker-src` entry; its sources name the app's own path (council S1);
-  - `cspDirectives(policy?): Map<string, string[]>`, and `src/csp.test.ts`'s `const csp = cspDirectives()`;
+  - Phase 1's `src/csp.ts`: `contentSecurityPolicy(site: string): string`, a list of directives joined with `'; '`, whose `worker-src` entry is `` `worker-src ${site}` ``; its sources name the app's own path (council S1), `PAGES_SITE` in the built site and the test server's under `make e2e`;
+  - `cspDirectives(policy: string): Map<string, string[]>`, and `src/csp.test.ts`'s `const csp = cspDirectives(contentSecurityPolicy(SITE))`, none of whose tests pins `worker-src`;
+  - Phase 1's `cspViolations(page: Page): string[]` (`e2e/csp-violations.ts`), the policy violations a page reports in its console;
   - Tasks 7–8's page.
-- Produces: `CONTENT_SECURITY_POLICY` whose `worker-src` also allows `blob:`.
+- Produces: `contentSecurityPolicy(site)` whose `worker-src` also allows `blob:`.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
@@ -3585,16 +3662,13 @@ On 2026-11-30, against Phase 1's post-council build:
 // (unzip) thresholds. Run against the built site, so the real Content Security Policy applies.
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { cspViolations } from './csp-violations';
 
 const CARDS = 6000;
 
 test('a 6,000-card deck goes out to .xlsx and back in under the CSP', async ({ page }) => {
   test.setTimeout(120_000);
-  await page.addInitScript(() => {
-    const seen: string[] = [];
-    (window as unknown as { cspViolations: string[] }).cspViolations = seen;
-    document.addEventListener('securitypolicyviolation', (e) => seen.push(`${e.effectiveDirective} ${e.blockedURI}`));
-  });
+  const violations = cspViolations(page);
   const rows = ['English,Hanzi,Pinyin', ...Array.from({ length: CARDS }, (_, i) => `word ${i},字${i},zì ${i}`)];
   await page.goto('#/import-export');
   await page.getByLabel('Choose a file').setInputFiles({ name: 'big.csv', mimeType: 'text/csv', buffer: Buffer.from(rows.join('\n')) });
@@ -3614,13 +3688,13 @@ test('a 6,000-card deck goes out to .xlsx and back in under the CSP', async ({ p
     buffer: bytes,
   });
   await expect(page.getByRole('article', { name: 'Preview of big' })).toContainText(`${CARDS} cards`);
-  expect(await page.evaluate(() => (window as unknown as { cspViolations: string[] }).cspViolations)).toEqual([]);
+  expect(violations).toEqual([]);
 });
 ```
 
 - [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/csp.test.ts`. Expected: the new test FAILs with `expected [ … ] to include 'blob:'`, the brackets holding `worker-src`'s current sources. Then `make e2e ARGS=e2e/large-spreadsheet.spec.ts`. Expected: FAIL with `page.waitForEvent: Test timeout of 120000ms exceeded … waiting for event "download"`. The Export button stays disabled, because fflate waits on a worker the policy blocked.
 
-- [ ] **Step 3: Write the code.** In `src/csp.ts`, append ` blob:` to the `worker-src` entry of `CONTENT_SECURITY_POLICY`, keeping its other sources. Add these lines to the comment above the constant:
+- [ ] **Step 3: Write the code.** In `src/csp.ts`, `contentSecurityPolicy`'s `worker-src` entry, `` `worker-src ${site}` ``, becomes `` `worker-src ${site} blob:` ``, keeping the site. Add these lines to the comment at the top of the file, above `PAGES_SITE`:
 
 ```ts
 // worker-src also allows blob:, because read-excel-file and write-excel-file zip through fflate, which

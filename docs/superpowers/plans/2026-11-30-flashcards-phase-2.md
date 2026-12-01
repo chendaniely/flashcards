@@ -14,7 +14,9 @@ commit and retry helper that saving and Phase 5's editor share. `src/store/` kee
 a cache of each committed log and the public-repo answers in IndexedDB, so Review works signed out
 and offline. `src/study/review.ts` builds Review's queue; `src/ui/` adds the sign-in page, the
 Review screen with its save bar, the settings, each deck's progress line, the progress left behind
-by removed decks, and the one download helper.
+by removed decks, and the one download helper. First, `src/github/ref.ts` becomes the one home for
+repo ids, keys and paths (Task 0), and the device keeps a summary beside each deck, so start-up lists
+summaries and a session loads the cards it studies (Task 8a).
 
 **Tech Stack:** TypeScript 6.0.3, React 19.1.10, Vite 8.3.8, Vitest 5.1.0 with jsdom 31.0.1 and
 fake-indexeddb 6.2.8, Playwright 1.65.1, idb 8.0.4 (all pinned by Phase 1); new in this phase:
@@ -23,7 +25,7 @@ fake-indexeddb 6.2.8, Playwright 1.65.1, idb 8.0.4 (all pinned by Phase 1); new 
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 1: The shared GitHub fake, open.
+**Now:** Task 0: One home for repo ids, keys and paths, open.
 
 ***
 
@@ -120,9 +122,1712 @@ files exactly as quoted. The results:
 Each task's line gives its own files' counts. Every listing is run again at Phase 2's start,
 against Phase 1 as merged, because it consumes Phase 1's code.
 
+> **Forward (Phase 1 end):** Phase 1's end (step 5, the forward look) rewrote this plan against
+> `phase-1` at f905bd5, after the phase-end fix waves. Two tasks are new: **Task 0** (one home for
+> repo ids, keys and paths; end council simplicity 2) comes first, and **Task 8a** (storage that's
+> bounded and shown; end council reliability 6, 7, 8) follows Task 8. They are numbered 0 and 8a, so
+> the other tasks keep the numbers this plan's own lines, the ledger and Phases 3–6 cite. Their
+> listings, and every listing a `> **Forward (Phase 1 end):**` line says it rewrote, were written
+> from the code and have **not** run: they run first at Phase 2's start, and any departure is drift
+> with a "Built differently" note. The names they change for later phases (media keys,
+> `src/format/values.ts`, `useAppData().decks` as summaries) were sent to Phases 3–6's forward look.
+> `make check` runs the suite three times (local, `TZ=UTC`, `America/New_York`), as Phase 1 left it.
+
+***
+
+### Task 0: One home for repo ids, keys and paths
+
+> **Forward (Phase 1 end):** new, from the end council's simplicity 2 (with simplicity 4, 5, 6, 7,
+> 10 and 11), security F5 and rereview 4a's Minor 2, as the Decisions table sends them to Phase 2's
+> first task. Not yet run: written against `phase-1` at f905bd5.
+
+**Tier:** 1 · **Scenarios:** S05 and S57 (the Library's flags, now always stored), S07 (deck HTML
+keeps only the classes the app draws with) · **Council:** end council simplicity 2, 4, 5, 6, 7, 10,
+11; security F5; reliability 5 (the ghost decks left by closing the app during Remove's wait)
+
+Tier 1, not the Tier 2 the forward look's brief proposed: this task changes `src/github/` (`ref.ts`,
+`raw.ts`, `repo.ts`) and the sanitising in `src/render/`, and AGENTS.md puts any change to either at
+Tier 1.
+
+Phase 1 builds `owner/repo@branch:` by hand in four places and percent-encodes it in a fifth, keys
+Library entries a sixth way, compares repos twice (once in each case rule), and encodes and decodes
+paths with three copies and three segment rules (simplicity 2). Phase 2's listings would add three
+more (`sameRepo` in Task 9, the keys in Tasks 9 and 10), and Tasks 3 and 4 two more API paths. This
+task gives them one home, `src/github/ref.ts`, and moves Phase 1's copies into it. With it, in four
+green steps, each its own commit:
+- **the module:** ids, entry keys, media keys, the API's repo path, and one path encoder, decoder
+  and segment rule. Owner and repo stay as written in ids (simplicity 2: keep ids as GitHub returns
+  them); `sameRepo`, `repoKey` and `entryKey` read them in any case, as GitHub does (final M8);
+- **Phase 1's copies moved in,** and the Minors that go with them: `mediaKey` takes a repo and
+  `localMediaKey` a device-only deck (simplicity 10), and `putMedia` gives the typed Blob back, so a
+  first showing doesn't read it again; `hasMedia` (dead) goes; `LoadedDeck.flagged` is required and
+  the Library's fallback goes (simplicity 4); `RefreshReport.decks`, which only tests read, goes
+  (simplicity 5), and with it the deck copies each entry's last report kept at module scope (wave
+  4a's Minor); the two UI copies are shared (simplicity 11); the barrels export only what crosses a
+  module (simplicity 7), with one `studySides`; and `src/render/classify.ts` moves to
+  `src/format/values.ts`, as the spec's *Code layout* gives `src/format` "values" (simplicity 6);
+- **a Remove the app closed during is finished at the next start** (rereview 4a, Minor 2: the
+  ghost decks). Remove marks the entry in the meta store (key `'removing'`) before its wait and
+  clears the mark once the entry's decks and media are gone; as the app starts, each mark left
+  behind deletes the decks it covers that no saved entry covers, and the repo's media and memos
+  unless a saved entry names the repo, then goes. Removal-based, not a sweep of every uncovered
+  deck: Phase 5's editor can save a new deck to a repo the Library doesn't list (S43), and that
+  deck stays. It never runs on a list it can't trust: none ever saved, or a record that isn't a
+  list of repos;
+- **deck HTML keeps only the classes the app draws with** (`hljs…`, a highlighter sub-scope's
+  `name_`, `language-…`, `math-display`), before sign-in exists (security F5), so a card can't wear
+  the app's buttons or notices.
+
+`client.ts`'s `unsafePath` stays as the request's own last guard (simplicity 2). Later phases keep
+`deckLocation` (`src/ui/library/location.ts`) and `localDeckUrl` (`src/render/deckMedia.ts`) as they
+are; Phases 3–5's `mediaKey(null, path, null, id)` calls become `localMediaKey(id, path)`, and their
+imports from `src/render/classify` come from `src/format` (sent to their forward look).
+
+**Files:**
+- Create: `src/github/ref.ts`, `src/github/ref.test.ts`, `src/ui/library/removals.test.tsx`
+- Move: `src/render/classify.ts` → `src/format/values.ts`, `src/render/classify.test.ts` →
+  `src/format/values.test.ts`
+- Modify: `src/github/raw.ts` (whole file), `src/github/repo.ts`, `src/github/index.ts`,
+  `src/store/types.ts`, `src/store/media.ts`, `src/store/skipped.ts`, `src/store/settings.ts`,
+  `src/store/db.ts` (the `'removing'` meta key), `src/store/index.ts`, `src/render/deckMedia.ts`, `src/render/markdown.ts`,
+  `src/render/SideValue.tsx`, `src/render/index.ts` (whole file), `src/format/settings.ts`,
+  `src/format/validate.ts`, `src/format/index.ts` (whole file), `src/study/typing.ts`,
+  `src/ui/library/location.ts` (whole file), `src/ui/library/builtin.ts`,
+  `src/ui/library/refresh.ts` (whole file), `src/ui/library/LibraryPage.tsx`,
+  `src/ui/study/usePractice.ts`, `src/ui/study/StudyPage.tsx`, `src/ui/AppData.tsx`,
+  `docs/deck-format.md`
+- Test (changed): `src/store/store.test.ts`, `src/ui/library/refresh.test.ts`,
+  `src/ui/library/refreshes.test.ts`, `src/ui/library/LibraryPage.test.tsx`,
+  `src/render/sanitize.test.ts`, `src/recipes.test.ts`, and the
+  `LoadedDeck` fixtures in `src/study/practice.test.ts`, `src/ui/study/StudyPage.test.tsx`,
+  `src/ui/AppData.test.tsx`, `src/ui/start.test.tsx`, `src/render/render.test.tsx`,
+  `e2e/containment.spec.ts`
+
+**Interfaces:**
+- Consumes: Phase 1's `RepoRef`, `APP_REPO`, `defaultBranch`, `rawUrl`, `repoPathFromRawUrl`,
+  `deckLocation`, `covers`, `inFolder`, `refreshRepo(ref, signal?)`, `forgetRepo(ref, remaining?)`,
+  `mediaKey`, `putMedia`, `getMedia`, `forgetMedia`, `forgetSkipped`, `listRepos`, `saveRepos`,
+  `LoadedDeck`, `isBuiltin`, `builtinId`, the Library's `DeckList` and `Flags`, `usePractice`'s
+  `itemId`, and `renderMarkdown`'s DOMPurify hooks.
+- Produces (Tasks 3, 4, 9, 10, 13 and 14, and Phases 3–6, use these):
+  - From the `src/github` barrel (`src/github/ref.ts`): `repoName(ref): string` ("owner/repo" as
+    written), `repoKey(ref): string` (lower case), `sameRepo(a, b): boolean`,
+    `repoApiPath(ref): string` ("/repos/owner/repo", encoded), `repoPrefix(ref, branch): string`,
+    `deckId(ref, branch, path): string`, `localDeckId(fileName): string`, `deckPathOf(id): string`,
+    `entryKey(ref: RepoRef): string` (a Library entry: repo in any case, branch, folder),
+    `encodePath(path): string`, `decodePath(encoded): string | null`, `safeSegments(path): boolean`,
+    `mediaKey(repo: RepoRef, path, sha: string | null): string`,
+    `localMediaKey(deckId, path): string`, `mediaPrefixes(repo: RepoRef): string[]`.
+  - `src/store` re-exports `mediaKey` and `localMediaKey`; `putMedia(key, blob): Promise<Blob>`;
+    `getSavedRepos(): Promise<RepoRef[] | null>`; `hasMedia` is gone. `LoadedDeck.flagged: Issue[]`.
+  - **The meta key `'removing'`** (Phase 5's plan is checked against it): a `RepoRef[]` of the
+    Library entries whose Remove began and hasn't finished, one per `entryKey`. `src/store`:
+    `markRemoval(ref): Promise<void>`, `clearRemoval(ref): Promise<void>`,
+    `listRemovals(): Promise<RepoRef[]>`. `src/ui/library/refresh.ts`:
+    `finishRemovals(): Promise<number>` (run as the app starts, before the decks are listed; it
+    returns the Removes it finished). A repo deck no entry covers and no mark names stays.
+  - `RefreshReport` is `{ skipped; fetched; limited?; truncated }`; `forgetSkipped(ref)` takes a ref;
+    `covers(ref, loaded: Pick<LoadedDeck, 'repo' | 'path'>)`; `repoPrefix` moves from
+    `location.ts` to `src/github`.
+  - `src/format` exports `classifyValue`, `mediaRefs`, `resolveUrl`, `valueBody`, `ValueKind`
+    (from `values.ts`), and no longer `readBlocks`, `writeBlocks`, `readTable`, `writeTable`,
+    `DECK_EXTENSIONS`, `defaultDirections`, `KEY_JOINER`, `normalValue`, `parseDirections`,
+    `parseKey`; `studySides(deck: { settings })` is the one, from `./settings`, re-exported by
+    `./validate`. `src/render` no longer exports `fetchDeckMedia`, `displayUrl`, `deckMediaRef`,
+    `LOCAL_MEDIA_ROOT`, `loadVoices`, `pickVoice`, `whenVoicesReady`, `drawSmiles` or classify's
+    names; `src/github` no longer exports `rawPrefix`. `itemId` is exported from `usePractice.ts`.
+
+- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [ ] **Step 1: Write the failing test,** `src/github/ref.test.ts`:
+
+  ```ts
+  import { describe, expect, it } from 'vitest';
+  import {
+    decodePath,
+    deckId,
+    deckPathOf,
+    encodePath,
+    entryKey,
+    localDeckId,
+    localMediaKey,
+    mediaKey,
+    mediaPrefixes,
+    repoApiPath,
+    repoKey,
+    repoName,
+    repoPrefix,
+    safeSegments,
+    sameRepo,
+  } from './ref';
+
+  describe('one home for repo ids, keys and paths (phase 1 end council, simplicity 2)', () => {
+    it('names a repo as written, compares it in any case, and keys answers by it in lower case', () => {
+      expect(repoName({ owner: 'Deck-Owner', repo: 'Decks' })).toBe('Deck-Owner/Decks');
+      expect(repoKey({ owner: 'Deck-Owner', repo: 'Decks' })).toBe('deck-owner/decks');
+      expect(sameRepo({ owner: 'Deck-Owner', repo: 'Decks' }, { owner: 'deck-owner', repo: 'decks', branch: 'main' })).toBe(true);
+      expect(sameRepo({ owner: 'deck-owner', repo: 'decks' }, { owner: 'deck-owner', repo: 'decks-2' })).toBe(false);
+      expect(repoApiPath({ owner: 'deck-owner', repo: 'my decks' })).toBe('/repos/deck-owner/my%20decks');
+    });
+
+    it("builds deck ids as written, and reads an id's path back", () => {
+      const ref = { owner: 'Learner', repo: 'chinese' };
+      expect(repoPrefix(ref, 'main')).toBe('Learner/chinese@main:');
+      expect(deckId(ref, 'feature/x', 'hsk1/ch3.txt')).toBe('Learner/chinese@feature/x:hsk1/ch3.txt');
+      expect(localDeckId('words.csv')).toBe('local:words.csv');
+      expect(deckPathOf('Learner/chinese@feature/x:hsk1/ch3.txt')).toBe('hsk1/ch3.txt');
+      expect(deckPathOf('local:words.csv')).toBe('words.csv');
+    });
+
+    it('keys a Library entry by its repo in any case, and its branch and folder as typed', () => {
+      expect(entryKey({ owner: 'Learner', repo: 'Chinese', branch: 'main', folder: 'hsk1' })).toBe('learner/chinese@main:hsk1');
+      expect(entryKey({ owner: 'learner', repo: 'chinese' })).toBe('learner/chinese@:');
+      expect(entryKey({ owner: 'learner', repo: 'chinese', branch: 'Main' })).not.toBe(entryKey({ owner: 'learner', repo: 'chinese', branch: 'main' }));
+    });
+
+    it("keys media by repo, branch, path and sha, or by local deck, and gives a repo's key ranges", () => {
+      const repo = { owner: 'learner', repo: 'decks', branch: 'main' };
+      expect(mediaKey(repo, 'hsk1/a b.mp3', 'abc')).toBe('learner/decks@main:hsk1/a%20b.mp3#abc');
+      expect(mediaKey(repo, 'a.png', null)).toBe('learner/decks@main:a.png');
+      expect(localMediaKey('local:pasted.txt', 'media/cat.png')).toBe('local:local:pasted.txt:media/cat.png');
+      expect(mediaPrefixes(repo)).toEqual(['learner/decks@main:']);
+      expect(mediaPrefixes({ owner: 'learner', repo: 'decks' })).toEqual(['learner/decks:', 'learner/decks@']);
+    });
+
+    it('encodes a path segment by segment, and decodes one back only when no segment climbs', () => {
+      expect(encodePath('hsk 1/猫.svg')).toBe('hsk%201/%E7%8C%AB.svg');
+      expect(decodePath('hsk%201/%E7%8C%AB.svg?raw=1#top')).toBe('hsk 1/猫.svg');
+      for (const climbing of ['../x', 'a/%2e%2e/x', 'a//b', '', 'a/./b', 'a%5Cb', '%E0%A4%A']) expect(decodePath(climbing)).toBeNull();
+    });
+
+    it('one rule for a path a learner types: no empty, . or .. segment, backslash or control character', () => {
+      expect(safeSegments('hsk1/chapter-3')).toBe(true);
+      expect(safeSegments('feature/x')).toBe(true);
+      for (const bad of ['', 'a//b', './a', 'a/..', 'a\\b', 'a\tb', 'a\u007fb']) expect(safeSegments(bad)).toBe(false);
+    });
+  });
+  ```
+
+- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/github/ref.test.ts`. Expected: FAIL,
+  `Error: Cannot find module './ref' imported from …/src/github/ref.test.ts`.
+- [ ] **Step 3: Write the code.** `src/github/ref.ts`:
+
+  ```ts
+  // One home for what names a repo, a deck and a file (phase 1 end council, simplicity 2): store ids,
+  // the Library's entry keys, media keys, the API's repo path, and how a path is encoded into a URL
+  // and read back. Every other module builds these here, so a deck has one id however it was reached
+  // and a key one shape wherever it is made. Owner and repo stay as written in ids (GitHub's answer,
+  // or the learner's typing); repoKey, sameRepo and entryKey read them in any case, as GitHub does.
+  // Pure: no requests.
+  import type { RepoRef } from './types';
+
+  type RepoName = Pick<RepoRef, 'owner' | 'repo'>;
+
+  /** "owner/repo", as written: a label, and the name the public-repo answer is kept under. */
+  export function repoName(ref: RepoName): string {
+    return `${ref.owner}/${ref.repo}`;
+  }
+
+  /** "owner/repo" in lower case: the key for answers kept per repo, since GitHub's names ignore case. */
+  export function repoKey(ref: RepoName): string {
+    return repoName(ref).toLowerCase();
+  }
+
+  /** True when two refs name one repo, in any case. */
+  export function sameRepo(a: RepoName, b: RepoName): boolean {
+    return repoKey(a) === repoKey(b);
+  }
+
+  /** The API's path for a repo: "/repos/owner/repo", each name percent-encoded. */
+  export function repoApiPath(ref: RepoName): string {
+    return `/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}`;
+  }
+
+  /** The store-id prefix of a repo's decks on a branch: "owner/repo@branch:". */
+  export function repoPrefix(ref: RepoName, branch: string): string {
+    return `${repoName(ref)}@${branch}:`;
+  }
+
+  /** A repo deck's id in the store: "owner/repo@branch:hsk1/ch3.txt". */
+  export function deckId(ref: RepoName, branch: string, path: string): string {
+    return `${repoPrefix(ref, branch)}${path}`;
+  }
+
+  /** The id of a deck kept on this device only: "local:words.txt". */
+  export function localDeckId(fileName: string): string {
+    return `local:${fileName}`;
+  }
+
+  /** A deck id's path: "owner/repo@main:hsk1/ch3.txt" → "hsk1/ch3.txt"; "local:words.csv" → "words.csv". No owner, repo or branch name holds a ":". */
+  export function deckPathOf(id: string): string {
+    return id.slice(id.indexOf(':') + 1);
+  }
+
+  /** A Library entry's key: its repo in any case, its branch and its folder as typed. Two entries with one key are one entry. */
+  export function entryKey(ref: RepoRef): string {
+    return `${repoKey(ref)}@${ref.branch ?? ''}:${ref.folder ?? ''}`;
+  }
+
+  /** A path with each segment percent-encoded and its slashes kept: for a URL, or a key no two paths share. */
+  export function encodePath(path: string): string {
+    return path.split('/').map(encodeURIComponent).join('/');
+  }
+
+  /** True when every segment of a path is a name: none empty, "." or "..", and no backslash or control character anywhere. */
+  export function safeSegments(path: string): boolean {
+    for (const char of path) {
+      const code = char.charCodeAt(0);
+      if (char === '\\' || code < 0x20 || code === 0x7f) return false;
+    }
+    return path.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..');
+  }
+
+  /**
+   * A relative path read back from the encoded end of a URL (any ?query or #fragment cut off): null
+   * when a % escape is malformed or the decoded path fails safeSegments, so it can't climb out of
+   * the place it was found in (council S3).
+   */
+  export function decodePath(encoded: string): string | null {
+    try {
+      const path = encoded.split(/[?#]/)[0].split('/').map(decodeURIComponent).join('/');
+      return safeSegments(path) ? path : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * The media key of a repo's file: `owner/repo@branch:path#sha`, every part percent-encoded (the
+   * path's slashes kept), so no two files share one (council S3). No `#…` when the SHA isn't known
+   * yet; no `@…` when the ref names no branch, which mediaPrefixes uses for every branch at once.
+   */
+  export function mediaKey(repo: RepoRef, path: string, sha: string | null): string {
+    const branch = repo.branch === undefined ? '' : `@${encodeURIComponent(repo.branch)}`;
+    return `${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}${branch}:${encodePath(path)}${sha ? `#${encodeURIComponent(sha)}` : ''}`;
+  }
+
+  /** The media key of a file beside a deck kept on this device only: `local:<deck id>:<path>`. */
+  export function localMediaKey(deckId: string, path: string): string {
+    return `local:${deckId}:${encodePath(path)}`;
+  }
+
+  /** The key prefixes of a repo's media: on the ref's branch, or on every branch when it names none. */
+  export function mediaPrefixes(repo: RepoRef): string[] {
+    const repoOnly = mediaKey({ owner: repo.owner, repo: repo.repo }, '', null); // "owner/repo:"
+    return repo.branch === undefined ? [repoOnly, `${repoOnly.slice(0, -1)}@`] : [mediaKey(repo, '', null)];
+  }
+  ```
+
+  Add to the end of `src/github/index.ts`:
+
+  ```ts
+  export { decodePath, deckId, deckPathOf, encodePath, entryKey, localDeckId, localMediaKey, mediaKey, mediaPrefixes, repoApiPath, repoKey, repoName, repoPrefix, safeSegments, sameRepo } from './ref';
+  ```
+
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+
+  ```text
+  feat(github): 🤖 one home for repo ids, deck ids, media keys and paths
+
+  src/github/ref.ts builds every name the app gives a repo, a deck and a file: store ids as
+  written, Library entry keys and per-repo keys in any case, media keys, the API's repo path, and
+  one path encoder, decoder and segment rule. Phase 1 built these by hand in eight places with
+  three segment rules, and Phase 2's listings would have added more (phase 1 end council,
+  simplicity 2); the next step moves those copies here.
+
+  New test failed first with: Error: Cannot find module './ref' imported from
+  src/github/ref.test.ts
+
+  Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-2.md Task 0
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+  ```
+
+  Then `git add src/github/ref.ts src/github/ref.test.ts src/github/index.ts`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
+  `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
+- [ ] **Step 6: Write the failing tests for the moves.** In `src/store/store.test.ts`, in its
+  import list from `'.'`, delete the line `  hasMedia,` and add `  localMediaKey,` after
+  `  listRepos,`; in the `LoadedDeck` it builds, replace
+
+  ```ts
+    fetchedAt: '2026-11-30T12:00:00.000Z',
+  ```
+
+  with
+
+  ```ts
+    flagged: [],
+    fetchedAt: '2026-11-30T12:00:00.000Z',
+  ```
+
+  then replace
+
+  ```ts
+      expect(mediaKey(null, 'media/cat.png', null, 'local:pasted.txt')).toBe('local:local:pasted.txt:media/cat.png');
+  ```
+
+  with
+
+  ```ts
+      expect(localMediaKey('local:pasted.txt', 'media/cat.png')).toBe('local:local:pasted.txt:media/cat.png');
+  ```
+
+  then replace
+
+  ```ts
+      expect(await hasMedia(key)).toBe(false);
+      await putMedia(key, new Blob([MP3], { type: 'text/html' }));
+      const blob = await getMedia(key);
+      expect(blob?.type).toBe('audio/mpeg');
+      expect([...new Uint8Array(await blob!.arrayBuffer())]).toEqual([...MP3]);
+      expect(await hasMedia(key)).toBe(true);
+  ```
+
+  with
+
+  ```ts
+      expect(await getMedia(key)).toBeUndefined();
+      // Given back typed, so a first showing needn't read it again (simplicity 10).
+      expect((await putMedia(key, new Blob([MP3], { type: 'text/html' }))).type).toBe('audio/mpeg');
+      const blob = await getMedia(key);
+      expect(blob?.type).toBe('audio/mpeg');
+      expect([...new Uint8Array(await blob!.arrayBuffer())]).toEqual([...MP3]);
+  ```
+
+  and
+
+  ```ts
+      expect(await hasMedia('k')).toBe(false);
+  ```
+
+  with
+
+  ```ts
+      expect(await getMedia('k')).toBeUndefined();
+  ```
+
+  In `src/ui/library/refresh.test.ts` (the report no longer carries the decks: each check reads the
+  store, which is what the Library shows), replace
+
+  ```ts
+  import { getDeck, getSkipped, hasMedia, listDecks, mediaKey, putMedia, resetDb } from '../../store';
+  ```
+
+  with
+
+  ```ts
+  import { getDeck, getMedia, getSkipped, listDecks, mediaKey, putMedia, resetDb } from '../../store';
+  ```
+
+  and then each line on the left with the one on the right (the one at `report.decks.map((loaded) =>
+  loaded.path)).toEqual(['a.txt'])` occurs twice; replace both):
+
+  | Replace | With |
+  |---|---|
+  | `    expect(report.decks.map((loaded) => [loaded.id, loaded.deck.settings.deck])).toEqual([['learner/chinese@main:hsk1/chapter-1.txt', 'Chapter 1']]);` | `    expect((await listDecks()).map((loaded) => [loaded.id, loaded.deck.settings.deck])).toEqual([['learner/chinese@main:hsk1/chapter-1.txt', 'Chapter 1']]);` |
+  | ``    expect(await hasMedia(`learner/chinese@main:hsk1/media/cat.svg#${stored?.media?.['hsk1/media/cat.svg']}`)).toBe(false);`` | ``    expect(await getMedia(`learner/chinese@main:hsk1/media/cat.svg#${stored?.media?.['hsk1/media/cat.svg']}`)).toBeUndefined();`` |
+  | `    expect(report.decks.map((loaded) => loaded.path)).toEqual(['words.txt']);` | `    expect((await listDecks()).map((loaded) => loaded.path)).toEqual(['words.txt']);` |
+  | `    expect(report.decks.map((loaded) => loaded.path)).toEqual(['a.txt']);` | `    expect((await listDecks()).map((loaded) => loaded.path)).toEqual(['a.txt']);` |
+  | `    expect((await refreshRepo({ owner: 'learner', repo: 'huge', folder: 'none' })).decks).toEqual([]);` | `    expect((await refreshRepo({ owner: 'learner', repo: 'huge', folder: 'none' })).fetched).toBe(0);` |
+  | `    expect(second.decks.map((loaded) => loaded.path)).toEqual(['z.txt']);` | `    expect((await listDecks()).map((loaded) => loaded.path)).toEqual(['z.txt']);` |
+  | `    const report = await refreshRepo({ owner: 'learner', repo: 'lots' });` | `    await refreshRepo({ owner: 'learner', repo: 'lots' });` |
+  | `    expect(Object.keys(report.decks[0].media ?? {})).toHaveLength(100);` | `    expect(Object.keys((await listDecks())[0].media ?? {})).toHaveLength(100);` |
+  | `    expect(report.decks).toEqual([]);` | `    expect(await listDecks()).toEqual([]);` |
+  | `    expect(report.decks.map((loaded) => loaded.path)).toEqual(['a.txt', 'z.txt']);` | `    expect((await listDecks()).map((loaded) => loaded.path)).toEqual(['a.txt', 'z.txt']);` |
+  | `    expect(report.decks.map((loaded) => loaded.deck.cards[0].values.B)).toEqual(['y']);` | `    expect((await listDecks()).map((loaded) => loaded.deck.cards[0].values.B)).toEqual(['y']);` |
+  | `    const kept = async () => (await Promise.all(keys.map(hasMedia))).map((has, index) => (has ? keys[index] : null)).filter(Boolean);` | `    const kept = async () => (await Promise.all(keys.map(async (media) => (await getMedia(media)) !== undefined))).map((has, index) => (has ? keys[index] : null)).filter(Boolean);` |
+
+  and these two blocks: replace
+
+  ```ts
+      const report = await refreshRepo({ owner: 'learner', repo: 'dupes' });
+      expect(report.decks).toHaveLength(1);
+      expect(validateDeck(report.decks[0].deck).map((issue) => issue.message)).toEqual(['Card 2 repeats the key "行" of card 1.']);
+      // S05: the deck keeps the flag with its line in the file, for the Library to show.
+      expect((await getDeck(report.decks[0].id))?.flagged?.map((issue) => issue.message)).toEqual(['Line 4: Card 2 repeats the key "行" of card 1.']);
+  ```
+
+  with
+
+  ```ts
+      await refreshRepo({ owner: 'learner', repo: 'dupes' });
+      const stored = await listDecks();
+      expect(stored).toHaveLength(1);
+      expect(validateDeck(stored[0].deck).map((issue) => issue.message)).toEqual(['Card 2 repeats the key "行" of card 1.']);
+      // S05: the deck keeps the flag with its line in the file, for the Library to show.
+      expect((await getDeck(stored[0].id))?.flagged.map((issue) => issue.message)).toEqual(['Line 4: Card 2 repeats the key "行" of card 1.']);
+  ```
+
+  and
+
+  ```ts
+      const report = await refreshRepo({ owner: 'learner', repo: 'shared', folder: 'hsk1' });
+      expect(report.decks.map((loaded) => loaded.path)).toEqual(['hsk1/a.txt']);
+      expect(report.decks[0].media).toEqual({ 'shared/x.svg': fake.sha('learner', 'shared', 'shared/x.svg') });
+  ```
+
+  with
+
+  ```ts
+      await refreshRepo({ owner: 'learner', repo: 'shared', folder: 'hsk1' });
+      const stored = await listDecks();
+      expect(stored.map((loaded) => loaded.path)).toEqual(['hsk1/a.txt']);
+      expect(stored[0].media).toEqual({ 'shared/x.svg': fake.sha('learner', 'shared', 'shared/x.svg') });
+  ```
+
+  In `src/ui/library/refreshes.test.ts`, replace
+
+  ```ts
+  const REPORT: RefreshReport = { decks: [], skipped: [], fetched: 1, truncated: false };
+  ```
+
+  with
+
+  ```ts
+  const REPORT: RefreshReport = { skipped: [], fetched: 1, truncated: false };
+  ```
+
+  Every `LoadedDeck` a test builds now says what was flagged (simplicity 4): in each line on the
+  left, the right adds `flagged`:
+
+  | File | Replace | With |
+  |---|---|---|
+  | `src/study/practice.test.ts` | ``  return { id, repo: null, path: `${id}.txt`, url: `https://example.org/${id}.txt`, sha: null, deck, fetchedAt: '2026-11-30T00:00:00Z' };`` | ``  return { id, repo: null, path: `${id}.txt`, url: `https://example.org/${id}.txt`, sha: null, deck, flagged: [], fetchedAt: '2026-11-30T00:00:00Z' };`` |
+  | `src/ui/study/StudyPage.test.tsx` | ``  return { id, repo: null, path: fileName, url: `https://example.org/${fileName}`, sha: null, deck: result.deck, fetchedAt: '2026-11-30T00:00:00Z' };`` | ``  return { id, repo: null, path: fileName, url: `https://example.org/${fileName}`, sha: null, deck: result.deck, flagged: result.flagged, fetchedAt: '2026-11-30T00:00:00Z' };`` |
+  | `src/ui/AppData.test.tsx` | `    await putDeck({ id: 'local:mine.txt', repo: null, path: 'mine.txt', url: 'https://local.invalid/mine.txt', sha: null, deck: read.deck, fetchedAt: '2026-12-01T00:00:00.000Z' });` | `    await putDeck({ id: 'local:mine.txt', repo: null, path: 'mine.txt', url: 'https://local.invalid/mine.txt', sha: null, deck: read.deck, flagged: read.flagged, fetchedAt: '2026-12-01T00:00:00.000Z' });` |
+  | `src/ui/start.test.tsx` | `      decks.settle([{ id: 'local:mine.txt', repo: null, path: 'mine.txt', url: 'https://local.invalid/mine.txt', sha: null, deck: read.deck, fetchedAt: '2026-12-01T00:00:00.000Z' }]);` | `      decks.settle([{ id: 'local:mine.txt', repo: null, path: 'mine.txt', url: 'https://local.invalid/mine.txt', sha: null, deck: read.deck, flagged: read.flagged, fetchedAt: '2026-12-01T00:00:00.000Z' }]);` |
+  | `src/render/render.test.tsx` | `  fetchedAt: '2026-11-30T00:00:00Z',` | `  flagged: [],` then `  fetchedAt: '2026-11-30T00:00:00Z',` |
+  | `e2e/containment.spec.ts` | `  const loaded = { id: 'attack', repo: null, path: 'attack.txt', url: 'https://example.org/attack.txt', sha: null, deck: parsed.deck, fetchedAt: '2026-11-30T00:00:00Z' };` | `  const loaded = { id: 'attack', repo: null, path: 'attack.txt', url: 'https://example.org/attack.txt', sha: null, deck: parsed.deck, flagged: parsed.flagged, fetchedAt: '2026-11-30T00:00:00Z' };` |
+
+  The classify tests move with their file: `git mv src/render/classify.test.ts src/format/values.test.ts`,
+  then in it replace `import { classifyValue, mediaRefs, resolveUrl, valueBody } from './classify';`
+  with `import { classifyValue, mediaRefs, resolveUrl, valueBody } from './values';`. In
+  `src/recipes.test.ts`, replace
+
+  ```ts
+  import { parseDeck, studySides, validateDeck, type Deck } from './format';
+  import { classifyValue, valueBody } from './render/classify';
+  ```
+
+  with
+
+  ```ts
+  import { classifyValue, parseDeck, studySides, validateDeck, valueBody, type Deck } from './format';
+  ```
+
+- [ ] **Step 7: Run them; watch them fail.** `make test ARGS=src/store/store.test.ts`. Expected:
+  FAIL, `TypeError: localMediaKey is not a function`, and `TypeError: Cannot read properties of
+  undefined (reading 'type')` (putMedia gives nothing back yet). The other edits pass on the old
+  code too; `make test ARGS=src/format/values.test.ts` fails, `Error: Cannot find module './values'`,
+  until the next step moves the file.
+- [ ] **Step 8: Write the code.** The module's file moves first:
+  `git mv src/render/classify.ts src/format/values.ts` (its content is unchanged: it was pure).
+
+  `src/github/raw.ts`, the whole file after this task:
+
+  ```ts
+  // Where a repo's files live on raw.githubusercontent.com. Only names are built here: the app never
+  // fetches these URLs (relative media goes through the API, readBytes); they are the URLs a deck's
+  // relative links resolve against, and the keys media is stored under come from them.
+  import { decodePath, encodePath } from './ref';
+  import type { RepoRef } from './types';
+
+  /** "https://raw.githubusercontent.com/{owner}/{repo}/{branch}/": the root of a branch's files. */
+  export function rawPrefix(ref: RepoRef & { branch: string }): string {
+    return `https://raw.githubusercontent.com/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}/${encodePath(ref.branch)}/`;
+  }
+
+  /** The raw URL of a file in a branch. */
+  export function rawUrl(ref: RepoRef & { branch: string }, path: string): string {
+    return `${rawPrefix(ref)}${encodePath(path)}`;
+  }
+
+  /**
+   * The repo path an absolute URL names, when it lies inside this branch's files; null for anything
+   * else (another repo, another branch, a path that climbs out, or a malformed % escape).
+   */
+  export function repoPathFromRawUrl(url: string, ref: RepoRef & { branch: string }): string | null {
+    const prefix = rawPrefix(ref);
+    return url.startsWith(prefix) ? decodePath(url.slice(prefix.length)) : null;
+  }
+  ```
+
+  In `src/github/repo.ts`, replace
+
+  ```ts
+  import type { RepoFile, RepoRef } from './types';
+  ```
+
+  with
+
+  ```ts
+  import { encodePath, repoApiPath as repoPath, repoKey } from './ref';
+  import type { RepoFile, RepoRef } from './types';
+  ```
+
+  delete
+
+  ```ts
+  const repoPath = (ref: RepoRef): string => `/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}`;
+  const encodePath = (path: string): string => path.split('/').map(encodeURIComponent).join('/');
+
+  ```
+
+  and replace
+
+  ```ts
+    const key = `${ref.owner}/${ref.repo}`.toLowerCase();
+  ```
+
+  with
+
+  ```ts
+    const key = repoKey(ref);
+  ```
+
+  (`repoPath` keeps its name, so Task 3's edits to `defaultBranch` still find their text.) In
+  `src/github/index.ts`, replace
+
+  ```ts
+  export { rawPrefix, rawUrl, repoPathFromRawUrl } from './raw';
+  ```
+
+  with
+
+  ```ts
+  export { rawUrl, repoPathFromRawUrl } from './raw';
+  ```
+
+  In `src/store/types.ts`, replace
+
+  ```ts
+    /**
+     * What parseDeck flagged when the file was read (an empty or repeated key, two directions with one
+     * start), each message starting "Line N:", for the Library to show. Absent on a deck kept before
+     * flags were stored: the Library then checks the deck again, without lines.
+     */
+    flagged?: Issue[];
+  ```
+
+  with
+
+  ```ts
+    /**
+     * What parseDeck flagged when the file was read (an empty or repeated key, two directions with one
+     * start), each message starting "Line N:", for the Library to show; empty when nothing was. No
+     * build before this one shipped a deck without it (simplicity 4).
+     */
+    flagged: Issue[];
+  ```
+
+  In `src/store/media.ts`, replace
+
+  ```ts
+  import type { RepoRef } from '../github';
+  ```
+
+  with
+
+  ```ts
+  import { mediaPrefixes, type RepoRef } from '../github';
+  ```
+
+  and everything from the comment `/**` above `export function mediaKey` to the end of the file with:
+
+  ```ts
+  /** Keeps a media file under its key (src/github's mediaKey or localMediaKey), typed by its bytes, and gives it back so typed; MediaTypeError for anything else. */
+  export async function putMedia(key: string, blob: Blob): Promise<Blob> {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const type = sniffMediaType(bytes);
+    if (!type) throw new MediaTypeError(key);
+    await (await openDb()).put('media', { url: key, type, bytes });
+    return new Blob([bytes], { type });
+  }
+
+  export async function getMedia(key: string): Promise<Blob | undefined> {
+    const record = await (await openDb()).get('media', key);
+    return record ? new Blob([record.bytes as Uint8Array<ArrayBuffer>], { type: record.type }) : undefined;
+  }
+
+  /** Deletes the media kept for a repo, by key range: on the ref's branch, or on every branch when it names none. */
+  export async function forgetMedia(repo: RepoRef): Promise<void> {
+    const db = await openDb();
+    for (const prefix of mediaPrefixes(repo)) await db.delete('media', IDBKeyRange.bound(prefix, `${prefix}￿`));
+  }
+  ```
+
+  In `src/store/skipped.ts`, replace
+
+  ```ts
+  import { openDb } from './db';
+  ```
+
+  with
+
+  ```ts
+  import { repoName, type RepoRef } from '../github';
+  import { openDb } from './db';
+  ```
+
+  and
+
+  ```ts
+  export async function forgetSkipped(owner: string, repo: string): Promise<void> {
+    const db = await openDb();
+    for (const stored of await db.getAllKeys('meta')) {
+      if (typeof stored === 'string' && stored.startsWith(`skipped:${owner}/${repo}@`)) await db.delete('meta', stored);
+    }
+  }
+  ```
+
+  with
+
+  ```ts
+  export async function forgetSkipped(ref: Pick<RepoRef, 'owner' | 'repo'>): Promise<void> {
+    const db = await openDb();
+    for (const stored of await db.getAllKeys('meta')) {
+      if (typeof stored === 'string' && stored.startsWith(`skipped:${repoName(ref)}@`)) await db.delete('meta', stored);
+    }
+  }
+  ```
+
+  In `src/store/index.ts`, replace
+
+  ```ts
+  export { forgetMedia, getMedia, hasMedia, MEDIA_TYPES, mediaKey, MediaTypeError, putMedia, sniffMediaType } from './media';
+  ```
+
+  with
+
+  ```ts
+  export { forgetMedia, getMedia, MEDIA_TYPES, MediaTypeError, putMedia, sniffMediaType } from './media';
+  // Media keys are built with every other id, in src/github/ref.ts; the store's callers take them from here.
+  export { localMediaKey, mediaKey } from '../github';
+  ```
+
+  In `src/render/deckMedia.ts`, replace
+
+  ```ts
+  import { FileTooLargeError, NotFoundError, readBytes, repoPathFromRawUrl } from '../github';
+  import { getMedia, mediaKey, MediaTypeError, putMedia, type LoadedDeck } from '../store';
+  import { resolveUrl } from './classify';
+  ```
+
+  with
+
+  ```ts
+  import { resolveUrl } from '../format';
+  import { decodePath, encodePath, FileTooLargeError, localMediaKey, mediaKey, NotFoundError, readBytes, repoPathFromRawUrl } from '../github';
+  import { getMedia, MediaTypeError, putMedia, type LoadedDeck } from '../store';
+  ```
+
+  then
+
+  ```ts
+    return `${LOCAL_MEDIA_ROOT}${encodeURIComponent(deckId)}/${path.split('/').map(encodeURIComponent).join('/')}`;
+  ```
+
+  with
+
+  ```ts
+    return `${LOCAL_MEDIA_ROOT}${encodeURIComponent(deckId)}/${encodePath(path)}`;
+  ```
+
+  delete (src/github's `decodePath` takes its place, with the same refusals and the one segment rule)
+
+  ```ts
+  function decodePath(rest: string): string | null {
+    try {
+      const path = rest.split(/[?#]/)[0].split('/').map(decodeURIComponent).join('/');
+      return path && !path.split('/').some((segment) => segment === '..' || segment === '.' || segment === '') ? path : null;
+    } catch {
+      return null; // a malformed % escape skips this one reference (council S3)
+    }
+  }
+
+  ```
+
+  then
+
+  ```ts
+    return path ? { path, key: mediaKey(null, path, null, deck.id) } : null;
+  ```
+
+  with
+
+  ```ts
+    return path ? { path, key: localMediaKey(deck.id, path) } : null;
+  ```
+
+  and
+
+  ```ts
+      // Kept under the SHA the deck names, the one a showing looks up, so a file that changed since
+      // the refresh is found next time rather than fetched on every showing.
+      const key = mediaKey(deck.repo, ref.path, deck.media[ref.path] ?? null);
+      await putMedia(key, new Blob([bytes as Uint8Array<ArrayBuffer>]));
+      return await getMedia(key);
+  ```
+
+  with
+
+  ```ts
+      // Kept under the key a showing looks up (the SHA the deck names), so a file that changed since
+      // the refresh is found next time rather than fetched on every showing; putMedia gives it back
+      // typed, so it isn't read again (simplicity 10).
+      return await putMedia(ref.key, new Blob([bytes as Uint8Array<ArrayBuffer>]));
+  ```
+
+  The moved module's importers: in `src/render/markdown.ts`, replace
+  `import { resolveUrl } from './classify';` with `import { resolveUrl } from '../format';`; in
+  `src/render/SideValue.tsx`, replace `import { classifyValue, resolveUrl, valueBody } from './classify';`
+  with `import { classifyValue, resolveUrl, valueBody } from '../format';`; in `src/study/typing.ts`,
+  replace `import { classifyValue } from '../render/classify';` with
+  `import { classifyValue } from '../format';`.
+
+  `src/render/index.ts`, the whole file after this task:
+
+  ```ts
+  // src/render: deck values to what the page shows. Importing this barrel loads DOMPurify, which
+  // needs a DOM; what kind a value is, and where its URLs point, is src/format's (values.ts), for
+  // code without one. The barrel exports what other modules use (simplicity 7).
+  export { getDeckMedia, localDeckUrl, type DeckMediaRef } from './deckMedia';
+  export { ErrorBoundary } from './ErrorBoundary';
+  export { renderMarkdown } from './markdown';
+  export { speak, type SpeakResult } from './speech';
+  export { SideValue, type SideValueProps } from './SideValue';
+  ```
+
+  `src/format/index.ts`, the whole file after this task:
+
+  ```ts
+  // src/format: both deck formats, and what kind each value is. Pure: no DOM, no network. The barrel
+  // exports what other modules use, now or in a written plan (simplicity 7); the rest is imported
+  // from its own file.
+  export type { Card, Deck, DeckFormat, DeckSettings, Direction, Issue, ParseResult, ReadResult, SettingName, SourceLines, TableLayout } from './types';
+  export { checkRead, formatOf, parseDeck, readDeck, readsBack, writeDeck } from './deck';
+  export { deckFromRows, isHeaderLine, newTableLayout, readRows } from './table';
+  export { cardKey, studySides, validateDeck } from './validate';
+  export { formatDirection, nameFromFile } from './settings';
+  export { classifyValue, mediaRefs, resolveUrl, valueBody, type ValueKind } from './values';
+  ```
+
+  One `studySides` (simplicity 7). In `src/format/settings.ts`, replace
+
+  ```ts
+  /** The side names that are studied: every side but the tags side. */
+  export function studiedSides(settings: Pick<DeckSettings, 'sides' | 'tags'>): string[] {
+    return settings.sides.filter((side) => side !== settings.tags);
+  }
+  ```
+
+  with
+
+  ```ts
+  /** The sides that are studied: every side but the tags side. Takes a deck, or anything with its settings. */
+  export function studySides(deck: { settings: Pick<DeckSettings, 'sides' | 'tags'> }): string[] {
+    return deck.settings.sides.filter((side) => side !== deck.settings.tags);
+  }
+  ```
+
+  and `  const [first, ...rest] = studiedSides(settings);` with
+  `  const [first, ...rest] = studySides({ settings });`. In `src/format/validate.ts`, replace
+
+  ```ts
+  import { formatDirection, KEY_JOINER, SIDE_NAME_FORBIDDEN, SIDE_NAME_FORBIDDEN_START, studiedSides } from './settings';
+  import type { Card, Deck, Issue } from './types';
+
+  /** The sides that are studied: settings.sides without the tags side. */
+  export function studySides(deck: Deck): string[] {
+    return studiedSides(deck.settings);
+  }
+  ```
+
+  with
+
+  ```ts
+  import { formatDirection, KEY_JOINER, SIDE_NAME_FORBIDDEN, SIDE_NAME_FORBIDDEN_START, studySides } from './settings';
+  import type { Card, Deck, Issue } from './types';
+
+  // The one studySides lives in ./settings; the barrel and the editor (Phase 5) import it from here.
+  export { studySides };
+  ```
+
+  and `  const studied = studiedSides(settings);` with `  const studied = studySides({ settings });`.
+
+  `src/ui/library/location.ts`, the whole file after this task:
+
+  ```ts
+  // Where a repo deck lives: its id in the store and the URL its relative media resolve against.
+  // The Library and the editor both use this, so a deck has one id however it was opened; the id's
+  // shape is src/github's deckId.
+  import { deckId, defaultBranch, rawUrl, sameRepo, type RepoRef } from '../../github';
+  import type { LoadedDeck } from '../../store';
+
+  export async function deckLocation(ref: RepoRef, path: string): Promise<{ id: string; url: string; branch: string }> {
+    const branch = ref.branch ?? (await defaultBranch(ref));
+    return { id: deckId(ref, branch, path), url: rawUrl({ ...ref, branch }, path), branch };
+  }
+
+  /** True when a repo path is inside the ref's folder (or the ref names no folder). */
+  export function inFolder(ref: RepoRef, path: string): boolean {
+    const folder = ref.folder?.replace(/^\/+|\/+$/g, '');
+    return !folder || path.startsWith(`${folder}/`);
+  }
+
+  /** True when a Library entry covers a stored deck: the same repo in any case, its branch (any, when the entry names none), inside its folder. */
+  export function covers(ref: RepoRef, loaded: Pick<LoadedDeck, 'repo' | 'path'>): boolean {
+    return loaded.repo !== null && sameRepo(ref, loaded.repo) && (!ref.branch || loaded.repo.branch === ref.branch) && inFolder(ref, loaded.path);
+  }
+  ```
+
+  In `src/ui/library/builtin.ts`, replace `import { APP_REPO } from '../../github';` with
+  `import { APP_REPO, deckId, repoPrefix } from '../../github';`, then
+
+  ```ts
+  const PREFIX = `${APP_REPO.owner}/${APP_REPO.repo}@${APP_REPO.branch}:`;
+  ```
+
+  with
+
+  ```ts
+  const BRANCH = APP_REPO.branch ?? 'main';
+  const PREFIX = repoPrefix(APP_REPO, BRANCH);
+  ```
+
+  then, in `builtinId`, `  return \`${PREFIX}${path}\`;` with `  return deckId(APP_REPO, BRANCH, path);`,
+  and `export function isBuiltin(loaded: LoadedDeck): boolean {` with
+  `export function isBuiltin(loaded: Pick<LoadedDeck, 'id'>): boolean {`.
+
+  `src/ui/library/refresh.ts`, the whole file after this step (the report keeps no decks; ids,
+  branches and repos come from src/github):
+
+  ```ts
+  // Refresh: reads a repo's deck files into the store, fetching only files whose git SHA changed
+  // since last time ("Refresh fetches what changed"). Media is not fetched here: each deck records
+  // the SHAs of the media files it names, and a card fetches one the first time it shows it
+  // (council G8). The hourly limit stops a refresh partway, keeping what it read.
+  import { formatOf, mediaRefs, parseDeck, resolveUrl, type Deck } from '../../format';
+  import { defaultBranch, FileTooLargeError, listTree, NotFoundError, RateLimitError, readText, repoPathFromRawUrl, repoPrefix, sameRepo, StatusError, type RepoRef } from '../../github';
+  import { forgetMedia, forgetSkipped, getSkipped, listDecks, putDeck, removeDeck, saveSkipped } from '../../store';
+  import { covers, deckLocation, inFolder } from './location';
+
+  export interface SkippedFile {
+    path: string;
+    reason: string;
+    /** True when an earlier, readable copy of this deck stays on the device (council R8). */
+    kept?: boolean;
+  }
+
+  /** What a refresh did, for the Library to say. The decks it read are in the store, which is what the Library shows (simplicity 5). */
+  export interface RefreshReport {
+    skipped: SkippedFile[];
+    /** Deck files read again because their SHA changed (or were new). */
+    fetched: number;
+    /** Set when GitHub's hourly limit stopped the refresh: when it resets, and how many deck files are left to read. */
+    limited?: { resetAt: Date; unread: number };
+    /** GitHub listed only part of a very large repo: no deck was removed (council R19). */
+    truncated: boolean;
+  }
+
+  /** Deck files larger than this are skipped, with the reason (council S16). */
+  export const MAX_DECK_BYTES = 2_000_000;
+
+  /** A file the Library tries to read as a deck: a deck extension, and not a review log. */
+  export function isDeckCandidate(path: string): boolean {
+    return formatOf(path) !== null && !path.endsWith('.reviews.tsv');
+  }
+
+  /** The blob SHA of each media file the deck names inside its own repo and branch, relative or a full raw link, by repo path. */
+  export function mediaShas(deck: Deck, deckUrl: string, ref: RepoRef & { branch: string }, shas: Map<string, string>): Record<string, string> {
+    const found: Record<string, string> = {};
+    for (const raw of new Set(deck.cards.flatMap((card) => Object.values(card.values).flatMap(mediaRefs)))) {
+      const path = repoPathFromRawUrl(resolveUrl(raw, deckUrl), ref);
+      const sha = path ? shas.get(path) : undefined;
+      if (path && sha) found[path] = sha;
+    }
+    return found;
+  }
+
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+  /**
+   * True for a read failure that is the file's own: GitHub has nothing there, or it isn't a file
+   * (a link, a submodule), it is too large, GitHub refused it with another 4xx, or its answer won't
+   * decode (not JSON, or base64 that isn't). Anything else, GitHub failing (5xx) or refusing (401,
+   * 403, 429), the network or a timeout, isn't about this file, and every file after it would fail
+   * the same way.
+   */
+  function fileOwnFailure(error: unknown): boolean {
+    if (error instanceof NotFoundError || error instanceof FileTooLargeError) return true;
+    if (error instanceof StatusError) return error.status >= 400 && error.status < 500 && ![401, 403, 429].includes(error.status);
+    // atob's DOMException is checked by name: a test environment and the browser have their own class.
+    if ((error as { name?: unknown } | null)?.name === 'InvalidCharacterError') return true;
+    return error instanceof Error && error.cause instanceof SyntaxError;
+  }
+
+  /**
+   * Reads the repo's decks into the store; drops decks deleted from the repo (unless the list was
+   * partial). Once `signal` aborts (the Library removed the repo), it rejects before its next read or
+   * write, so nothing it reads comes back after the repo is forgotten (council reliability 5).
+   */
+  export async function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<RefreshReport> {
+    const stopIfAborted = () => signal?.throwIfAborted();
+    const branch = ref.branch ?? (await defaultBranch(ref));
+    const pinned = { ...ref, branch };
+    // The whole branch, one request: a deck's media may sit beside its folder ("../shared/x.mp3").
+    const { files, truncated } = await listTree({ ...pinned, folder: undefined });
+    const shas = new Map(files.map((file) => [file.path, file.sha]));
+    const prefix = repoPrefix(ref, branch);
+    const stored = new Map(
+      (await listDecks()).filter((loaded) => loaded.id.startsWith(prefix) && inFolder(ref, loaded.path)).map((loaded) => [loaded.path, loaded]),
+    );
+    const report: RefreshReport = { skipped: [], fetched: 0, truncated };
+    const candidates = files.filter((candidate) => isDeckCandidate(candidate.path) && inFolder(ref, candidate.path));
+    const memos = await getSkipped(prefix);
+    const before = JSON.stringify(memos);
+    const remember = () => {
+      stopIfAborted();
+      return JSON.stringify(memos) === before ? Promise.resolve() : saveSkipped(prefix, memos);
+    };
+
+    for (const [index, file] of candidates.entries()) {
+      stopIfAborted();
+      let loaded = stored.get(file.path);
+      let readNow = false;
+      stored.delete(file.path);
+      if (file.size > MAX_DECK_BYTES) {
+        const reason = Number.isFinite(file.size) ? `It is ${(file.size / 1_000_000).toFixed(1)} MB; decks can be up to 2 MB.` : "GitHub didn't say how large it is, and decks can be up to 2 MB.";
+        report.skipped.push({ path: file.path, reason, kept: !!loaded });
+        continue;
+      }
+      if (!loaded || loaded.sha !== file.sha) {
+        const memo = memos[file.path];
+        if (memo?.sha === file.sha) {
+          // Already read at this SHA and found not to be a deck: say so again without fetching.
+          report.skipped.push({ path: file.path, reason: memo.reason, kept: !!loaded });
+          continue;
+        }
+        let read: { text: string; sha: string };
+        try {
+          read = await readText(pinned, file.path);
+        } catch (error) {
+          if (error instanceof RateLimitError) {
+            // Keep everything not yet read as it is, and say when the rest can be read.
+            report.limited = { resetAt: error.resetAt, unread: candidates.length - index };
+            await remember();
+            return report;
+          }
+          // GitHub failing or refusing, the connection, or Remove: the refresh stops here, once, keeping
+          // what it stored, rather than spending a request on every file left (wave 4a's review, M1).
+          if (!fileOwnFailure(error) || signal?.aborted) throw error;
+          // This file only: it is skipped with the reason, read again next time, and the rest carry on
+          // (council reliability 13).
+          report.skipped.push({ path: file.path, reason: `Couldn't read it: ${error instanceof Error ? error.message : String(error)}`, kept: !!loaded });
+          continue;
+        }
+        report.fetched += 1;
+        readNow = true;
+        let result: ReturnType<typeof parseDeck>;
+        try {
+          result = parseDeck(read.text, file.path);
+        } catch (error) {
+          // A reader that throws is a bug: the file is skipped, not remembered, so a fixed app reads it again.
+          report.skipped.push({ path: file.path, reason: `Couldn't read it as a deck: ${error instanceof Error ? error.message : String(error)}`, kept: !!loaded });
+          continue;
+        }
+        if (!result.ok) {
+          memos[file.path] = { sha: read.sha, reason: result.errors[0].message };
+          // A deck that no longer reads keeps its last good copy, flagged (council R8).
+          report.skipped.push({ path: file.path, reason: result.errors[0].message, kept: !!loaded });
+          continue;
+        }
+        delete memos[file.path];
+        const { id, url } = await deckLocation(pinned, file.path);
+        loaded = { id, repo: pinned, path: file.path, url, sha: read.sha, deck: result.deck, flagged: result.flagged, fetchedAt: new Date().toISOString() };
+      }
+      const media = mediaShas(loaded.deck, loaded.url, pinned, shas);
+      if (readNow || !same(media, loaded.media ?? {})) {
+        stopIfAborted();
+        await putDeck({ ...loaded, media });
+      }
+    }
+    // Decks deleted from the repo since the last refresh; with a partial list, none is removed.
+    if (!truncated) {
+      for (const gone of stored.values()) {
+        stopIfAborted();
+        await removeDeck(gone.id);
+      }
+      const listed = new Set(candidates.map((candidate) => candidate.path));
+      for (const path of Object.keys(memos)) if (!listed.has(path) && inFolder(ref, path)) delete memos[path];
+    }
+    await remember();
+    return report;
+  }
+
+  /**
+   * Removes a repo's decks from the device when the Library forgets the entry, except those one of the
+   * `remaining` entries covers (the same repo with another folder, say). The repo's media (by key
+   * range) and skipped-file memos go too, unless a remaining entry names the same repo, in any case
+   * (council reliability 5, 6).
+   */
+  export async function forgetRepo(ref: RepoRef, remaining: RepoRef[] = []): Promise<void> {
+    for (const loaded of await listDecks()) {
+      if (covers(ref, loaded) && !remaining.some((other) => covers(other, loaded))) await removeDeck(loaded.id);
+    }
+    if (remaining.some((other) => sameRepo(other, ref))) return;
+    await forgetMedia(ref);
+    await forgetSkipped(ref);
+  }
+  ```
+
+  In `src/ui/library/LibraryPage.tsx`, replace
+
+  ```tsx
+  import { isHeaderLine, nameFromFile, parseDeck, validateDeck } from '../../format';
+  import { APP_REPO, type RepoRef } from '../../github';
+  ```
+
+  with
+
+  ```tsx
+  import { isHeaderLine, nameFromFile, parseDeck } from '../../format';
+  import { APP_REPO, entryKey, localDeckId, safeSegments, sameRepo, type RepoRef } from '../../github';
+  ```
+
+  delete
+
+  ```tsx
+  const repoKey = (ref: RepoRef) => `${ref.owner}/${ref.repo}@${ref.branch ?? ''}:${ref.folder ?? ''}`;
+  ```
+
+  then replace
+
+  ```tsx
+    const dotted = (part: string | undefined) => part !== undefined && part.split('/').some((segment) => segment === '.' || segment === '..' || segment === '');
+    if (trimmed.includes('\\') || repo === '.' || repo === '..' || dotted(branch) || dotted(folder)) return null;
+  ```
+
+  with
+
+  ```tsx
+    // One segment rule for everything a learner types (simplicity 2); the owner and repo patterns admit no backslash.
+    const unsafe = (part: string | undefined) => part !== undefined && !safeSegments(part);
+    if (repo === '.' || repo === '..' || unsafe(branch) || unsafe(folder)) return null;
+  ```
+
+  then `    if (!(await getDeck(\`local:${name(n)}\`))) return name(n);` with
+  `    if (!(await getDeck(localDeckId(name(n))))) return name(n);`; then
+
+  ```tsx
+    // A deck kept before its flags were stored is checked again, without lines.
+    const flagged = loaded.flagged ?? validateDeck(loaded.deck).filter((issue) => issue.flag);
+    if (flagged.length === 0) return null;
+    return (
+      <ul className="flagged">
+        {flagged.map((issue) => (
+  ```
+
+  with
+
+  ```tsx
+    if (loaded.flagged.length === 0) return null;
+    return (
+      <ul className="flagged">
+        {loaded.flagged.map((issue) => (
+  ```
+
+  then
+
+  ```tsx
+  function DeckList({ decks }: { decks: LoadedDeck[] }) {
+    if (decks.length === 0) return <p className="note">No decks yet.</p>;
+    return (
+      <ul>
+        {decks.map((loaded) => (
+          <li key={loaded.id}>
+            <a href={href(`/study?deck=${encodeURIComponent(loaded.id)}`)}>{loaded.deck.settings.deck}</a>
+            <span className="note">{` · ${loaded.deck.cards.length} cards · ${loaded.path}`}</span>
+            <Flags loaded={loaded} />
+  ```
+
+  with
+
+  ```tsx
+  /** Decks, each linked to Study; with `onRemove`, each has a Remove button (the decks on this device; simplicity 11). */
+  function DeckList({ decks, onRemove }: { decks: LoadedDeck[]; onRemove?(loaded: LoadedDeck): void }) {
+    if (decks.length === 0) return <p className="note">No decks yet.</p>;
+    return (
+      <ul>
+        {decks.map((loaded) => (
+          <li key={loaded.id}>
+            <a href={href(`/study?deck=${encodeURIComponent(loaded.id)}`)}>{loaded.deck.settings.deck}</a>
+            <span className="note">{` · ${loaded.deck.cards.length} cards · ${loaded.path}`}</span>
+            {onRemove && (
+              <>
+                {' '}
+                <button type="button" className="btn small" onClick={() => onRemove(loaded)}>
+                  Remove
+                </button>
+              </>
+            )}
+            <Flags loaded={loaded} />
+  ```
+
+  then `    const id = \`local:${fileName}\`;` with `    const id = localDeckId(fileName);`; then
+  `      repoKey(ref),` (in `refresh`) with `      entryKey(ref),`; then
+
+  ```tsx
+      if (!parsed || folder.includes('\\') || folder.split('/').some((segment) => segment === '.' || segment === '..')) {
+  ```
+
+  with
+
+  ```tsx
+      if (!parsed || (folder !== '' && !safeSegments(folder))) {
+  ```
+
+  then
+
+  ```tsx
+      if (typedBranch && ([...typedBranch].some((char) => char === '\\' || char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) || typedBranch.split('/').some((segment) => segment === '.' || segment === '..' || segment === ''))) {
+  ```
+
+  with
+
+  ```tsx
+      if (typedBranch && !safeSegments(typedBranch)) {
+  ```
+
+  then
+
+  ```tsx
+      if (`${parsed.owner}/${parsed.repo}`.toLowerCase() === `${APP_REPO.owner}/${APP_REPO.repo}`.toLowerCase()) {
+  ```
+
+  with
+
+  ```tsx
+      if (sameRepo(parsed, APP_REPO)) {
+  ```
+
+  then each of `    if (reposNow.current.some((known) => repoKey(known) === repoKey(ref))) {`,
+  `    const next = reposNow.current.filter((known) => repoKey(known) !== repoKey(ref));`,
+  `    await stopRefresh(repoKey(ref));` and `        const key = repoKey(ref);` with the same line
+  calling `entryKey` in place of `repoKey`; and the "On this device" list,
+
+  ```tsx
+            <ul>
+              {local.map((loaded) => (
+                <li key={loaded.id}>
+                  <a href={href(`/study?deck=${encodeURIComponent(loaded.id)}`)}>{loaded.deck.settings.deck}</a>
+                  <span className="note">{` · ${loaded.deck.cards.length} cards · ${loaded.path} `}</span>
+                  <button type="button" className="btn small" onClick={() => void removeDeck(loaded.id).then(reloadDecks)}>
+                    Remove
+                  </button>
+                  <Flags loaded={loaded} />
+                </li>
+              ))}
+            </ul>
+  ```
+
+  with
+
+  ```tsx
+            <DeckList decks={local} onRemove={(loaded) => void removeDeck(loaded.id).then(reloadDecks)} />
+  ```
+
+  In `src/ui/study/usePractice.ts`, replace
+
+  ```ts
+  const itemId = (item: StudyItem) => `${item.deckId}␟${item.cardIndex}`;
+  ```
+
+  with
+
+  ```ts
+  /** A card's place in a session, the same for the copy an Again adds (simplicity 11: StudyPage uses it too). */
+  export const itemId = (item: StudyItem) => `${item.deckId}␟${item.cardIndex}`;
+  ```
+
+  In `src/ui/study/StudyPage.tsx`, replace `import { usePractice } from './usePractice';` with
+  `import { itemId, usePractice } from './usePractice';`, and
+
+  ```tsx
+            again={state.againIds.includes(`${item.deckId}␟${item.cardIndex}`)}
+  ```
+
+  with
+
+  ```tsx
+            again={state.againIds.includes(itemId(item))}
+  ```
+
+- [ ] **Step 9: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests. Then `grep -rn "studiedSides\|hasMedia\|rawPrefix\|render/classify\|repoKey(known)" src e2e` should find `rawPrefix` in `src/github/raw.ts` and `read.test.ts` only; fix any comment it finds besides.
+- [ ] **Step 10: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+
+  ```text
+  refactor: 🤖 build every id, key and path in one place, keep flags always, trim the barrels
+
+  Phase 1's hand-built ids, keys, repo comparisons and path rules now come from
+  src/github/ref.ts: deck ids, the bundled decks' prefix, skipped-file memos, media keys and their
+  ranges, the Library's entry keys (now in any case, so one repo typed twice is one entry), and one
+  segment rule for the Library's form, raw URLs and local media (simplicity 2). mediaKey takes a
+  repo and localMediaKey a device-only deck, and putMedia gives the typed Blob back, so a first
+  showing doesn't read it again (simplicity 10); hasMedia, dead, goes. Every stored deck says what
+  was flagged, so the Library's fallback goes (simplicity 4). A refresh's report keeps no decks,
+  which only tests read and each entry's last report held at module scope (simplicity 5, wave 4a's
+  Minor). The Library's two deck lists are one, and StudyPage uses usePractice's itemId (simplicity
+  11). The barrels export only what crosses a module, with one studySides (simplicity 7), and
+  src/render/classify.ts is src/format/values.ts, as the spec's layout gives src/format values
+  (simplicity 6).
+
+  New test failed first with: TypeError: localMediaKey is not a function
+
+  Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-2.md Task 0
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+  ```
+
+  Then `git add src/github/raw.ts src/github/repo.ts src/github/index.ts src/store/types.ts src/store/media.ts src/store/skipped.ts src/store/index.ts src/render/deckMedia.ts src/render/markdown.ts src/render/SideValue.tsx src/render/index.ts src/format/values.ts src/format/values.test.ts src/format/settings.ts src/format/validate.ts src/format/index.ts src/study/typing.ts src/ui/library/location.ts src/ui/library/builtin.ts src/ui/library/refresh.ts src/ui/library/LibraryPage.tsx src/ui/study/usePractice.ts src/ui/study/StudyPage.tsx src/store/store.test.ts src/ui/library/refresh.test.ts src/ui/library/refreshes.test.ts src/recipes.test.ts src/study/practice.test.ts src/ui/study/StudyPage.test.tsx src/ui/AppData.test.tsx src/ui/start.test.tsx src/render/render.test.tsx e2e/containment.spec.ts` (the moves' old paths are staged by `git mv`), `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
+  `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
+- [ ] **Step 11: Write the failing tests,** `src/ui/library/removals.test.tsx` (rereview 4a, Minor 2):
+
+  ```tsx
+  import { render, screen } from '@testing-library/react';
+  import { beforeEach, describe, expect, it } from 'vitest';
+  import { parseDeck } from '../../format';
+  import { getMedia, listDecks, listRemovals, markRemoval, mediaKey, openDb, putDeck, putMedia, resetDb, saveRepos, type LoadedDeck } from '../../store';
+  import { AppDataProvider, useAppData } from '../AppData';
+  import { finishRemovals } from './refresh';
+
+  const read = parseDeck('#columns:A|B\nx|y\n', 'a.txt');
+  if (!read.ok) throw new Error('fixture does not read');
+  const stored = (id: string, repo: LoadedDeck['repo'], path: string): LoadedDeck => ({
+    id, repo, path, url: `https://example.org/${path}`, sha: null, deck: read.deck, flagged: [], fetchedAt: '2026-12-01T00:00:00.000Z',
+  });
+  const kept = stored('learner/kept@main:a.txt', { owner: 'learner', repo: 'kept', branch: 'main' }, 'a.txt');
+  const gone = stored('learner/gone@main:hsk1/a.txt', { owner: 'learner', repo: 'gone', branch: 'main' }, 'hsk1/a.txt');
+  // A new deck Phase 5's editor saved to a repo the Library doesn't list (S43).
+  const unlisted = stored('learner/new-decks@main:words.txt', { owner: 'learner', repo: 'new-decks', branch: 'main' }, 'words.txt');
+  const pasted = stored('local:pasted-1.txt', null, 'pasted-1.txt');
+  const goneMedia = mediaKey({ owner: 'learner', repo: 'gone', branch: 'main' }, 'hsk1/m.svg', 's1');
+  const ids = async () => (await listDecks()).map((loaded) => loaded.id).sort();
+
+  /** The ids of the decks the app lists, less the bundled ones, once the store has answered. */
+  function ListedIds() {
+    const { decks, ready } = useAppData();
+    return ready ? <p>{decks.filter((loaded) => !loaded.id.startsWith('chendaniely/')).map((loaded) => loaded.id).join(' ')}</p> : null;
+  }
+
+  beforeEach(async () => {
+    await resetDb();
+    for (const deck of [kept, gone, unlisted, pasted]) await putDeck(deck);
+    await putMedia(goneMedia, new Blob(['<svg xmlns="http://www.w3.org/2000/svg"/>']));
+    await saveRepos([{ owner: 'learner', repo: 'kept' }]);
+  });
+
+  describe('a Remove the app closed during (rereview 4a, Minor 2)', () => {
+    it('is finished at the next start: its decks and media go, and so does its mark', async () => {
+      await markRemoval({ owner: 'learner', repo: 'gone' });
+      expect(await finishRemovals()).toBe(1);
+      expect(await ids()).toEqual([kept.id, unlisted.id, pasted.id].sort());
+      expect(await getMedia(goneMedia)).toBeUndefined();
+      expect(await listRemovals()).toEqual([]);
+    });
+
+    it('leaves a deck saved for a repo the Library does not list, at every start (S43)', async () => {
+      expect(await finishRemovals()).toBe(0);
+      expect(await ids()).toEqual([kept.id, gone.id, unlisted.id, pasted.id].sort());
+    });
+
+    it('keeps the decks of a marked entry the saved list still names, and clears the mark', async () => {
+      await markRemoval({ owner: 'learner', repo: 'kept' });
+      await finishRemovals();
+      expect(await ids()).toContain(kept.id);
+      expect(await listRemovals()).toEqual([]);
+    });
+
+    it("never runs on a list it can't read: nothing goes, and the mark stays", async () => {
+      await markRemoval({ owner: 'learner', repo: 'gone' });
+      await (await openDb()).put('meta', [{ owner: 'learner' }] as never, 'repos');
+      expect(await finishRemovals()).toBe(0);
+      expect(await ids()).toHaveLength(4);
+      expect(await listRemovals()).toEqual([{ owner: 'learner', repo: 'gone' }]);
+    });
+
+    it('runs as the app starts, before it lists the decks', async () => {
+      await markRemoval({ owner: 'learner', repo: 'gone' });
+      render(
+        <AppDataProvider>
+          <ListedIds />
+        </AppDataProvider>,
+      );
+      expect((await screen.findByText(/local:pasted-1\.txt/)).textContent).toBe([kept.id, unlisted.id, pasted.id].sort().join(' '));
+    });
+  });
+  ```
+
+  In `src/ui/library/LibraryPage.test.tsx`, replace
+
+  ```tsx
+  import { getDeck, listDecks, listRepos, putDeck, resetDb, saveRepos, type LoadedDeck } from '../../store';
+  ```
+
+  with
+
+  ```tsx
+  import { getDeck, listDecks, listRemovals, listRepos, putDeck, resetDb, saveRepos, type LoadedDeck } from '../../store';
+  ```
+
+  and add, before the test `'R5: Remove right after Add, while its refresh is reading, leaves no deck of the repo behind'`:
+
+  ```tsx
+    it('rereview 4a Minor 2: Remove marks the entry before its wait, and clears the mark once its decks are gone', async () => {
+      const { release } = heldGitHub([{ repo: 'marked', files: ['a', 'b'] }], '/marked/contents/b.txt');
+      render(<App />);
+      await addRepo('marked');
+      await waitFor(async () => expect(await getDeck('learner/marked@main:a.txt')).toBeTruthy());
+      await userEvent.click(within(screen.getByRole('article', { name: 'learner/marked decks' })).getByRole('button', { name: 'Remove' }));
+      // The app closed now would leave the mark, and its next start would finish the Remove.
+      await waitFor(async () => expect(await listRemovals()).toEqual([{ owner: 'learner', repo: 'marked' }]));
+      release();
+      await waitFor(async () => expect(await listRemovals()).toEqual([]));
+      expect(await listDecks()).toEqual([]);
+    });
+
+  ```
+
+- [ ] **Step 12: Run them; watch them fail.** `make test ARGS=src/ui/library/removals.test.tsx`,
+  then `make test ARGS=src/ui/library/LibraryPage.test.tsx`. Expected: FAIL, `TypeError:
+  markRemoval is not a function`, and in the Library, `TypeError: listRemovals is not a function`.
+- [ ] **Step 13: Write the code.** In `src/store/db.ts`, the meta store's key gains `'removing'`
+  (its value is a `RepoRef[]`, which the union already holds); replace
+
+  ```ts
+    meta: { key: 'settings' | 'practice' | 'repos' | `skipped:${string}`; value: Settings | PracticeChoices | RepoRef[] | Record<string, { sha: string; reason: string }> };
+  ```
+
+  with
+
+  ```ts
+    meta: { key: 'settings' | 'practice' | 'repos' | 'removing' | `skipped:${string}`; value: Settings | PracticeChoices | RepoRef[] | Record<string, { sha: string; reason: string }> };
+  ```
+
+  In `src/store/settings.ts`, replace
+
+  ```ts
+  import type { RepoRef } from '../github';
+  ```
+
+  with
+
+  ```ts
+  import { entryKey, type RepoRef } from '../github';
+  ```
+
+  and add to its end:
+
+  ```ts
+  /** The saved list as kept, for finishing Removes at start-up: null when none was ever saved, or the record isn't a list of repos. */
+  export async function getSavedRepos(): Promise<RepoRef[] | null> {
+    const saved: unknown = await (await openDb()).get('meta', 'repos');
+    const isRef = (ref: unknown) => typeof ref === 'object' && ref !== null && typeof (ref as RepoRef).owner === 'string' && typeof (ref as RepoRef).repo === 'string';
+    return Array.isArray(saved) && saved.every(isRef) ? (saved as RepoRef[]) : null;
+  }
+
+  /**
+   * The Library entries whose Remove began and hasn't finished (meta key 'removing'), one per
+   * entryKey: the app closed during its wait, and the next start finishes it (rereview 4a, Minor 2).
+   */
+  export async function listRemovals(): Promise<RepoRef[]> {
+    return ((await (await openDb()).get('meta', 'removing')) as RepoRef[] | undefined) ?? [];
+  }
+
+  /** Marks an entry as being removed: Remove calls it before it saves the list and waits. */
+  export async function markRemoval(ref: RepoRef): Promise<void> {
+    const tx = (await openDb()).transaction('meta', 'readwrite');
+    const marks = ((await tx.store.get('removing')) as RepoRef[] | undefined) ?? [];
+    if (!marks.some((mark) => entryKey(mark) === entryKey(ref))) await tx.store.put([...marks, ref], 'removing');
+    await tx.done;
+  }
+
+  /** Clears an entry's mark, once its decks, media and memos are gone. */
+  export async function clearRemoval(ref: RepoRef): Promise<void> {
+    const tx = (await openDb()).transaction('meta', 'readwrite');
+    const marks = ((await tx.store.get('removing')) as RepoRef[] | undefined) ?? [];
+    await tx.store.put(marks.filter((mark) => entryKey(mark) !== entryKey(ref)), 'removing');
+    await tx.done;
+  }
+  ```
+
+  In `src/store/index.ts`, replace
+
+  ```ts
+  export { DEFAULT_SETTINGS, getPracticeChoices, getSettings, listRepos, savePracticeChoices, saveRepos, saveSettings } from './settings';
+  ```
+
+  with
+
+  ```ts
+  export { clearRemoval, DEFAULT_SETTINGS, getPracticeChoices, getSavedRepos, getSettings, listRemovals, listRepos, markRemoval, savePracticeChoices, saveRepos, saveSettings } from './settings';
+  ```
+
+  In `src/ui/library/refresh.ts`, replace
+
+  ```ts
+  import { forgetMedia, forgetSkipped, getSkipped, listDecks, putDeck, removeDeck, saveSkipped } from '../../store';
+  ```
+
+  with
+
+  ```ts
+  import { clearRemoval, forgetMedia, forgetSkipped, getSavedRepos, getSkipped, listDecks, listRemovals, putDeck, removeDeck, saveSkipped } from '../../store';
+  ```
+
+  and add to its end:
+
+  ```ts
+  /**
+   * Finishes each Remove the app closed during (rereview 4a, Minor 2): an entry marked when its
+   * Remove began loses the decks it covers that no saved entry covers, and its repo's media and memos
+   * unless a saved entry names the repo (forgetRepo); then its mark goes. Removal-based: a repo deck
+   * that no entry covers and no mark names stays (Phase 5's editor saves a new deck to a repo the
+   * Library doesn't list). The list is read after the marks, and a list never saved, or one that
+   * isn't a list of repos, finishes nothing and keeps every mark. Returns the Removes it finished.
+   */
+  export async function finishRemovals(): Promise<number> {
+    const marks = await listRemovals();
+    if (marks.length === 0) return 0;
+    const entries = await getSavedRepos();
+    if (entries === null) return 0;
+    for (const mark of marks) {
+      await forgetRepo(mark, entries);
+      await clearRemoval(mark);
+    }
+    return marks.length;
+  }
+  ```
+
+  In `src/ui/library/LibraryPage.tsx`, replace
+
+  ```tsx
+  import { getDeck, listRepos, putDeck, removeDeck, saveRepos, type LoadedDeck } from '../../store';
+  ```
+
+  with
+
+  ```tsx
+  import { clearRemoval, getDeck, listRepos, markRemoval, putDeck, removeDeck, saveRepos, type LoadedDeck } from '../../store';
+  ```
+
+  then, in `remove`,
+
+  ```tsx
+      setRepos(next);
+      await saveRepos(next);
+  ```
+
+  with
+
+  ```tsx
+      setRepos(next);
+      // Marked before the list is saved: an app closed from here on finishes this Remove at its next
+      // start (finishRemovals), rather than keeping the entry's decks with no entry to remove them.
+      await markRemoval(ref);
+      await saveRepos(next);
+  ```
+
+  and
+
+  ```tsx
+      await forgetRepo(ref, remaining);
+      await reloadDecks();
+  ```
+
+  with
+
+  ```tsx
+      await forgetRepo(ref, remaining);
+      await clearRemoval(ref);
+      await reloadDecks();
+  ```
+
+  In `src/ui/AppData.tsx`, replace
+
+  ```tsx
+  import { withBuiltinDecks } from './library/builtin';
+  ```
+
+  with
+
+  ```tsx
+  import { withBuiltinDecks } from './library/builtin';
+  import { finishRemovals } from './library/refresh';
+  ```
+
+  and
+
+  ```tsx
+      Promise.all([getSettings(), listDecks()]).then(
+  ```
+
+  with
+
+  ```tsx
+      // A Remove the app closed during is finished before the first list (rereview 4a, Minor 2); if
+      // finishing fails, its marks stay for the next start, and the list is read either way.
+      const listed = finishRemovals().then(listDecks, listDecks);
+      Promise.all([getSettings(), listed]).then(
+  ```
+
+- [ ] **Step 14: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [ ] **Step 15: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+
+  ```text
+  fix(library): 🤖 a Remove the app closed during is finished at its next start
+
+  Closing the app while Remove waited for a refresh left the entry's decks stored with no entry
+  to remove them from (rereview 4a, Minor 2). Remove now marks the entry in the meta store
+  ('removing') before it saves the list and waits, and clears the mark once the decks and media are
+  gone. As the app starts, before it lists the decks, each mark left behind deletes the decks it
+  covers that no saved entry covers, and the repo's media and memos unless a saved entry names the
+  repo, then goes. A repo deck no mark names stays, as Phase 5's editor needs for a new deck in a
+  repo the Library doesn't list; a list never saved, or not a list of repos, finishes nothing.
+
+  New test failed first with: TypeError: markRemoval is not a function
+
+  Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-2.md Task 0
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+  ```
+
+  Then `git add src/store/db.ts src/store/settings.ts src/store/index.ts src/ui/library/refresh.ts src/ui/library/LibraryPage.tsx src/ui/library/removals.test.tsx src/ui/library/LibraryPage.test.tsx src/ui/AppData.tsx`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
+  `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
+- [ ] **Step 16: Write the failing test.** Add to the end of `src/render/sanitize.test.ts`:
+
+  ```ts
+  describe('security F5: deck HTML keeps only the classes the app draws with', () => {
+    it("drops a class a deck writes, so a card can't wear the app's buttons or notices", () => {
+      const box = render('<a class="btn primary" href="https://example.org/">Sign in again</a> <span class="notice error visually-hidden">Session expired</span>');
+      expect(box.querySelector('a')?.getAttribute('class')).toBeNull();
+      expect(box.querySelector('span')?.getAttribute('class')).toBeNull();
+      expect(box.textContent).toContain('Session expired');
+    });
+
+    it("keeps the highlighter's classes, a sub-scope's name_ included, and drops the rest", () => {
+      const box = render('```javascript\nclass A extends B {}\n```');
+      expect(box.querySelector('code')?.className).toBe('hljs language-javascript');
+      expect(box.querySelector('.hljs-keyword')).toBeTruthy();
+      expect(box.querySelector('.hljs-title.class_')).toBeTruthy();
+      expect(render('<code class="language-r btn">x</code>').querySelector('code')?.className).toBe('language-r');
+    });
+  });
+  ```
+
+  (`markdown.test.ts` already pins a display formula's `div.math-display`.)
+- [ ] **Step 17: Run it; watch it fail.** `make test ARGS=src/render/sanitize.test.ts`. Expected:
+  FAIL, `expected 'btn primary' to be null`.
+- [ ] **Step 18: Write the code.** In `src/render/markdown.ts`, replace
+
+  ```ts
+  // After DOMPurify has removed every dangerous attribute: resolve each URL attribute against the
+  ```
+
+  with
+
+  ```ts
+  // A class survives only as a name the app's own drawing gives: the highlighter's hljs, hljs-… and a
+  // sub-scope's trailing-underscore name (class_, inherited__), a code block's language-…, and a
+  // display formula's math-display. A deck's own class could dress its HTML as the app's buttons or
+  // notices inside a card (council security F5).
+  const RENDERER_CLASS = /^(hljs(-[\w-]+)?|[a-z]+_+|language-[\w+#.-]+|math-display)$/;
+  purify.addHook('uponSanitizeAttribute', (_node, event) => {
+    if (event.attrName !== 'class') return;
+    const kept = event.attrValue.split(/\s+/).filter((name) => RENDERER_CLASS.test(name));
+    if (kept.length === 0) event.keepAttr = false;
+    else event.attrValue = kept.join(' ');
+  });
+
+  // After DOMPurify has removed every dangerous attribute: resolve each URL attribute against the
+  ```
+
+  In `docs/deck-format.md`, replace
+
+  ```markdown
+  and `popover` are dropped: a sound plays as Settings' autoplay says.
+  ```
+
+  with
+
+  ```markdown
+  and `popover` are dropped: a sound plays as Settings' autoplay says. A `class` keeps only the names
+  the app's own drawing gives (`hljs…` and `language-…` on code, `math-display` on a formula), so
+  deck HTML can't wear the app's buttons or notices.
+  ```
+
+- [ ] **Step 19: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [ ] **Step 20: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+
+  ```text
+  fix(render): 🤖 deck HTML keeps only the classes the app's own drawing gives
+
+  A deck could write class="btn primary" or "notice error" and draw a fake button or banner
+  inside a card, a step toward a fake "Sign in again" once sign-in exists (phase 1 end council,
+  security F5). A class now keeps only the highlighter's names, a code block's language-… and a
+  display formula's box; deck-format.md says so.
+
+  New test failed first with: expected 'btn primary' to be null
+
+  Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-2.md Task 0
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+  ```
+
+  Then `git add src/render/markdown.ts src/render/sanitize.test.ts docs/deck-format.md`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
+  `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
+- [ ] **Step 21: Review, look forward, close.**
+
+  Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `TASK_BASE`, its two axes (Standards, Spec) in two subagents, given this task, the end council's simplicity findings 2, 4, 5, 6, 7, 10 and 11 and security F5 (`docs/superpowers/plans/2026-11-30-flashcards-phase-1-end-council.md`), its scenario rows and the spec; plus the security checklist below; at most one re-review (superpowers' `re-review-prompt.md`). Say at dispatch: "Tier 1; two-axis code-review plus the security checklist; one re-review at most."
+
+  Security checklist, one line each in the review and under `Rounds:`:
+  - **Secrets:** none handled; no id, key or message gains a header or token.
+  - **Permissions:** no request changes; `repoApiPath` encodes each name exactly as `repo.ts` did.
+  - **Network exposure:** none added; `client.ts`'s `unsafePath` is untouched and still guards every request.
+  - **Failing closed:** `decodePath` refuses a malformed escape and every empty, `.` or `..` segment (now also a backslash or control character); the form's three checks are one rule, no looser for any of the three; finishing a Remove deletes only what a `'removing'` mark covers and no saved entry covers, never a deck no mark names (S43's new deck, test), and nothing on a list never saved or not a list of repos, keeping the mark (test); Remove writes its mark before it saves the list.
+  - **Injection:** the class filter runs inside DOMPurify's attribute hook, before the value is kept; a class that keeps none of the app's names is dropped whole (test).
+  - **Logging:** none added.
+
+  Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Grep the docs for every name this task renamed or removed (`studiedSides`, `hasMedia`, `rawPrefix`, `src/render/classify`, `mediaKey(null`, `RefreshReport.decks`, `repoPrefix` in `location.ts`), and for "not yet", "planned", "unverified" where it touched.
+
+  Forward: Tasks 3, 4, 9, 10, 13 and 14 build ids, keys and API paths with this module (their listings already do: `repoKey`, `repoApiPath`, `encodePath`, `sameRepo`, `repoName`, `deckId`, `entryKey`, `deckPathOf`); Task 8a's summaries carry `flagged`; Phases 3–5 use `localMediaKey` and `src/format`'s value names, and Phase 5's editor, which can save a deck to a repo the Library doesn't list (S43), relies on finishing Removes by `'removing'` marks only (all sent to their forward look). Check each listing still matches what was built.
+
+  Docs: `docs/architecture.md`: `src/github` lists `ref.ts`'s names; `src/store`'s `mediaKey` moves there with `localMediaKey`, and `hasMedia` goes; `src/format` gains `values.ts` (and `src/render` loses `classify.ts`); `LoadedDeck.flagged` required; `RefreshReport` without `decks`; `src/store`'s meta key `'removing'` (`markRemoval`, `clearRemoval`, `listRemovals`) and `finishRemovals` at start-up, in the Library's Remove sequence. The spec's *Constraints* line on deck HTML (no style attributes) adds the class rule.
+
+  Close, in its own commit: tick this task's boxes, set **Now** to the next task, add any "Built differently" note and "Ruling:" lines, put deferred findings on the phase-end list, fill this task's scenarios in the spec's Phase and task column and set their status to `built`. The message:
+
+  ```text
+  docs(plan): 🤖 close Task 0: One home for repo ids, keys and paths
+
+  Drift: <how the build departed from the plan, and why; or "none">
+  Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
+  Phase-end: <findings deferred to the phase-end list, each with its severity and file; or "none">
+  Forward: <later tasks or phases the forward review changed, and how; or "none">
+  Tier: 1
+  Rounds: <the reviews and re-reviews run; "self-review (no subagent tool)" when so>
+  Findings: <Critical n, Important n, Minor n, and what became of each>
+
+  Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-2.md Task 0
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+  ```
+
+  Then the ledger line `Task 0: complete (commits <base7>..<close7>, review clean)` (or `, <K> parked`) in `.superpowers/sdd/2026-11-30-flashcards-phase-2/progress.md`. CI: the task is closed once a run on its closing commit, or a later one on the branch, is green; a red run reopens it (`docs(plan): 🤖 reopen Task 0: CI red`).
+
+  Carried here from Phase 1's per-task Minors, on files this task touches (fix now if cheap, else the phase-end list): Task 22's "skipped-file memos carry no parser version, so a file a later parser accepts stays hidden until it changes" (`src/store/skipped.ts`); Task 22's "non-deck-extension files aren't listed as skipped; a truncated refresh's report omits stored decks not in the partial list" (`refresh.ts`; the second half goes with `RefreshReport.decks`); Task 23's "Remove on 'On this device' has no failure path" (`LibraryPage.tsx`, now `DeckList`'s `onRemove`); Task 10's spec Minor "holdMedia has no test of its own" and Task 15's "M4's in-flight dedupe and blob-by-sha helper" (`deckMedia.ts`; the dedupe was built in Phase 1's step 1); Task 9's spec Minors "mediaRefs misses 'title'/(title) image forms and URLs containing )" and "HTML_SRC matches data-src", and its Standards M3–M6 (`task-9-review-standards.md`; now `src/format/values.ts`), with wave 4b's "classify.test.ts's 'stays fast on a value built to make a regex backtrack' is still wall-clock" (now `values.test.ts`); Task 15's Standards M1–M3, M5–M8, M10, M11 (`task-15-review-standards.md`; `SideValue.tsx`, `deckMedia.ts`); Task 4's "validateDeck is long" (`validate.ts`); Task 22's "a bundled deck's relative media points at nothing served; no bundled deck has media yet" (`builtin.ts`); wave 4b's concern 1, "a pasted plain CSV whose quoted cell starts with a fenced code block on its own line reads from that block" (`LibraryPage.tsx`'s `fencedDeck`); Task 13's "test that a %2F slashed branch passes, and check the real API accepts it" (`repo.ts`).
+
 ***
 
 ### Task 1: The shared GitHub fake: sign-in, private repos and commits
+
+> **Forward (Phase 1 end):** checked against `phase-1` at f905bd5: Phase 1's parts of both files
+> match this listing, except `e2e/fake-github.ts`'s header, which now says the offline spec keeps
+> the worker; the listing keeps that sentence.
 
 **Tier:** 3 · **Scenarios:** none of its own; it is the GitHub that S17, S19, S21, S23–S26, S55 and
 S60's tests run against (Tier 3: test-only code) · **Council:** Y5
@@ -549,7 +2254,7 @@ request's CORS preflight itself (checked in a scratch probe: the route handler n
   // browser tests and the unit tests see the same GitHub: public and private repos, the sign-in, and
   // commits through the Git Data API (a commit changes what later reads return). Phase 1's
   // `fakeGitHub(page, repos)` keeps working. Specs that route the API set
-  // `test.use({ serviceWorkers: 'block' })`.
+  // `test.use({ serviceWorkers: 'block' })`, except the offline spec, which needs the worker.
   import { expect, type Page } from '@playwright/test';
   import { FakeGitHub, type FakeRepo } from '../src/test/fake-github';
 
@@ -597,7 +2302,7 @@ request's CORS preflight itself (checked in a scratch probe: the route handler n
   }
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
@@ -646,9 +2351,24 @@ request's CORS preflight itself (checked in a scratch probe: the route handler n
 
   Then the ledger line `Task 1: complete (commits <base7>..<close7>, review clean)` (or `, <K> parked`) in `.superpowers/sdd/2026-11-30-flashcards-phase-2/progress.md`. CI: the task is closed once a run on its closing commit, or a later one on the branch, is green; a red run reopens it (`docs(plan): 🤖 reopen Task 1: CI red`).
 
+  Carried here from Phase 1's per-task Minors, on files this task touches (fix now if cheap, else the phase-end list): Task 13's Standards M6–M14 that concern `src/test/fake-github.ts` (`task-13-review-standards.md`).
+
 ***
 
 ### Task 2: The memory-only token, sent only to api.github.com
+
+> **Forward (Phase 1 end):** rewritten against `phase-1` at f905bd5 (wave 4a's review, I1); not
+> yet run. The `RateLimitError` replace quotes Phase 1's constructor as it is now (the reset time in
+> the device's local time, wave 4a item 9), and the secondary limit's sentence uses local time too.
+> The whole-file `client.ts` listing keeps what Phase 1 added after this plan was written: the idle
+> deadline, restarted as each part of a body arrives (`readBody`, `arrived`; the final fix wave's
+> item 5), and the refusal's body is read under it too; a 403 or 429 with no requests left and no
+> reset time is the hourly limit, reset within the hour (wave 4a item 9); and the error classes
+> refresh's stop-on-error rule reads (edc190e): a body that isn't JSON still throws an `Error`
+> whose `cause` is the `SyntaxError` (one file's failure), a body cut off partway one whose cause is
+> the reader's `TypeError` (stops the refresh). Phase 1's `REFUSED` sentence is
+> `HostRefusedError`'s default, so its tests still read it. Phase 1's refresh test "M1: GitHub
+> answering 401 …" now expects `AuthRequiredError`'s sentence for the 401: its edit is below.
 
 **Tier:** 1 · **Scenarios:** S17 (the unit part), S18, S27 (the error) · **Council:** S7, S17,
 S18 (the detection), R11 and R17 (GitHub's sentence and the secondary limit)
@@ -658,13 +2378,19 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
 **Files:**
 - Create: `src/github/token.ts` (the token's only home), `src/github/auth.ts` (sign-in)
 - Modify: `src/github/errors.ts` (Phase 1's `RateLimitError` and `StatusError` extended; three
-  errors added), `src/github/client.ts` (the whole file below), `src/github/index.ts`
+  errors added), `src/github/client.ts` (the whole file below), `src/github/index.ts`,
+  `src/ui/library/refresh.test.ts` (Phase 1's M1 test: a 401 is now `AuthRequiredError`)
 - Test: `src/github/token.test.ts`, `src/github/client.test.ts`
 
 **Interfaces:**
-- Consumes: Phase 1's `request(path, init?)` (with its 30-second timeout and `RequestTimeoutError`,
-  council R10), `requestJson`, `API_ORIGIN`, `RateLimitError`, `NotFoundError`, `StatusError`,
-  `readText(ref, path)`; Task 1's `FakeGitHub`, `fakeToken`.
+- Consumes: Phase 1's `request(path, init?)` (with its 30-second idle deadline, restarted as each
+  part of a body arrives, and `RequestTimeoutError`; council R10, Phase 1's final fix wave item 5),
+  `requestJson`, `API_ORIGIN`, `RateLimitError` (its message in local time; a spent limit with no
+  reset time resets within the hour), `NotFoundError`, `StatusError`, `readText(ref, path)`, and
+  `refresh.ts`'s stop-on-error rule (`fileOwnFailure`: a `NotFoundError`, `FileTooLargeError`, other
+  4xx `StatusError`, bad base64 or a JSON `SyntaxError` cause is one file's; anything else, Phase
+  2's `AuthRequiredError` and `HostRefusedError` included, stops the refresh); Task 1's
+  `FakeGitHub`, `fakeToken`.
 - Produces:
   - From the `src/github` barrel: `signIn(login: string, token: string): Promise<{ login: string; classic: boolean }>`
     (checks `GET /user`; refuses a token that belongs to another login; `classic` when GitHub
@@ -961,7 +2687,8 @@ What changes in `request()`:
     readonly resetAt: Date;
 
     constructor(resetAt: Date) {
-      super(`GitHub's hourly request limit is used up; it resets at ${resetAt.toISOString()}.`);
+      // The reset time in the device's own time, as the Library says it.
+      super(`GitHub's hourly request limit is used up; it resets at ${resetAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`);
       this.name = 'RateLimitError';
       this.resetAt = resetAt;
     }
@@ -977,11 +2704,9 @@ What changes in `request()`:
     readonly secondary: boolean;
 
     constructor(resetAt: Date, secondary = false) {
-      super(
-        secondary
-          ? `GitHub asked this app to slow down; try again after ${resetAt.toISOString()}.`
-          : `GitHub's hourly request limit is used up; it resets at ${resetAt.toISOString()}.`,
-      );
+      // The time in the device's own time, as the Library says it.
+      const time = resetAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      super(secondary ? `GitHub asked this app to slow down; try again after ${time}.` : `GitHub's hourly request limit is used up; it resets at ${time}.`);
       this.name = 'RateLimitError';
       this.resetAt = resetAt;
       this.secondary = secondary;
@@ -1100,7 +2825,8 @@ What changes in `request()`:
   }
   ```
 
-  `src/github/client.ts`, the whole file after this task (Phase 1's timeout lines are Phase 1's):
+  `src/github/client.ts`, the whole file after this task (Phase 1's idle deadline, `readBody` and
+  its rate-limit rules are Phase 1's, kept as they are):
 
   ```ts
   // The only code in the app that makes network requests. Every request goes through request(),
@@ -1109,8 +2835,15 @@ What changes in `request()`:
   import { tokenFor } from './token';
 
   export const API_ORIGIN = 'https://api.github.com';
-  /** How long a request may wait for GitHub's answer before it is abandoned. */
+  /**
+   * How long a request may go with nothing from GitHub before it is abandoned: first for the
+   * headers, then between parts of the body. An idle deadline, not a total one, so a 10 MB file on a
+   * slow but steady link is read in full.
+   */
   export const REQUEST_TIMEOUT_MS = 30_000;
+
+  /** GitHub's rate-limit window: a limit with no reset time resets within this. */
+  const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
 
   /** True when a path would leave the API's own paths: a // start, a backslash, or a . or .. segment. */
   function unsafePath(path: string): boolean {
@@ -1143,39 +2876,35 @@ What changes in `request()`:
     }
   }
 
-  /** GitHub's own sentence from a refused request's body, if it sent one: one line, at most 300 characters. */
-  async function githubMessage(response: Response): Promise<string | undefined> {
-    try {
-      const body = (await response.json()) as { message?: unknown };
-      return typeof body.message === 'string' ? body.message.replace(/\s+/g, ' ').trim().slice(0, 300) : undefined;
-    } catch {
-      return undefined;
-    }
-  }
-
   /**
    * Sends one request to GitHub's API. `path` starts with "/" and may carry a query; anything that
    * could leave the API's paths is refused before it is sent. No cookies, no referrer, and at most
-   * REQUEST_TIMEOUT_MS for the whole exchange, the body included (a stalled body is abandoned too).
-   * The token (the third argument, or by default the one held
-   * for the owner the normalised path names) goes in `Authorization: Bearer …`; with it, no redirect
-   * is followed and nothing is kept in the browser's cache (`no-store`, council S7); without it,
-   * every answer is revalidated (`no-cache`), so a save never works from a stale copy. Errors: an
+   * REQUEST_TIMEOUT_MS with nothing from GitHub. The token (the third argument, or by default the one
+   * held for the owner the normalised path names) goes in `Authorization: Bearer …`; with it, no
+   * redirect is followed and nothing is kept in the browser's cache (`no-store`, council S7); without
+   * it, every answer is revalidated (`no-cache`), so a save never works from a stale copy. Errors: an
    * unsafe path or another origin is HostRefusedError; a 404 is NotFoundError; a 401 is
-   * AuthRequiredError; a 403 or 429 for the rate limit is RateLimitError (`secondary` when GitHub
-   * says when to retry, council R17); a timeout is RequestTimeoutError; any other failure is
-   * StatusError, with GitHub's own sentence (council R11), never a header.
+   * AuthRequiredError; a 403 or 429 for the rate limit (no requests left, or a retry-after) is
+   * RateLimitError (`secondary` when GitHub says when to retry, council R17); a timeout is
+   * RequestTimeoutError; any other failure is StatusError, with GitHub's own sentence (council R11),
+   * never a header.
    */
   export async function request(path: string, init: RequestInit = {}, token?: string): Promise<Response> {
     return send(path, init, token, async (response) => response);
   }
 
   /**
-   * One request, with the deadline running until `read` has finished with the response, and over
-   * the reading of a refusal's body (githubMessage) too, so a body that stalls after its headers is
-   * abandoned (Task 13's review, I2). `read` runs only for an OK answer.
+   * One request, with an idle deadline running until `read` has finished with the response: it starts
+   * again whenever `read` calls `arrived` for a part of the body, so a body that stalls after its
+   * headers is abandoned too, and one that keeps arriving is not. A refusal's body (GitHub's sentence)
+   * is read under the same deadline. `read` runs only for an OK answer.
    */
-  async function send<T>(path: string, init: RequestInit, token: string | undefined, read: (response: Response, pathname: string) => Promise<T>): Promise<T> {
+  async function send<T>(
+    path: string,
+    init: RequestInit,
+    token: string | undefined,
+    read: (response: Response, path: string, arrived: () => void) => Promise<T>,
+  ): Promise<T> {
     if (unsafePath(path)) throw new HostRefusedError();
     const url = new URL(path, API_ORIGIN);
     if (url.origin !== API_ORIGIN) throw new HostRefusedError();
@@ -1185,7 +2914,14 @@ What changes in `request()`:
     if (auth !== undefined) headers.set('Authorization', `Bearer ${auth}`);
 
     const timeout = new AbortController();
-    const timer = setTimeout(() => timeout.abort(new RequestTimeoutError()), REQUEST_TIMEOUT_MS);
+    const expire = () => timeout.abort(new RequestTimeoutError());
+    let timer = setTimeout(expire, REQUEST_TIMEOUT_MS);
+    /** Something came from GitHub: the deadline starts again. */
+    const arrived = (): void => {
+      if (timeout.signal.aborted) return;
+      clearTimeout(timer);
+      timer = setTimeout(expire, REQUEST_TIMEOUT_MS);
+    };
     const outer = init.signal;
     if (outer) {
       if (outer.aborted) timeout.abort(outer.reason);
@@ -1199,7 +2935,7 @@ What changes in `request()`:
     });
     aborted.catch(() => undefined);
     try {
-      return await Promise.race([exchange(url, init, headers, auth, timeout.signal, read), aborted]);
+      return await Promise.race([exchange(url, init, headers, auth, timeout.signal, arrived, (response, pathname) => read(response, pathname, arrived)), aborted]);
     } finally {
       clearTimeout(timer);
     }
@@ -1211,7 +2947,8 @@ What changes in `request()`:
     headers: Headers,
     auth: string | undefined,
     signal: AbortSignal,
-    read: (response: Response, pathname: string) => Promise<T>,
+    arrived: () => void,
+    read: (response: Response, path: string) => Promise<T>,
   ): Promise<T> {
     const response = await fetch(url, {
       ...init,
@@ -1235,21 +2972,65 @@ What changes in `request()`:
       const retryAfter = Number(response.headers.get('retry-after'));
       if (remaining === '0' && reset > 0) throw new RateLimitError(new Date(reset * 1000));
       if (retryAfter > 0) throw new RateLimitError(new Date(Date.now() + retryAfter * 1000), true);
+      // No requests left and no reset time: GitHub's window is an hour, so that is the latest it resets.
+      if (remaining === '0') throw new RateLimitError(new Date(Date.now() + RATE_LIMIT_WINDOW_MS));
     }
-    throw new StatusError(response.status, url.pathname, await githubMessage(response));
+    throw new StatusError(response.status, url.pathname, await githubMessage(response, arrived));
   }
 
-  /** request(), then the body as JSON, all within the deadline. A body that isn't JSON gets a fixed sentence, never a quote of it (Task 13's review, M3). */
+  /** The body as text, read part by part, calling `arrived` as each part comes. */
+  async function readBody(response: Response, arrived: () => void): Promise<string> {
+    if (!response.body) return response.text();
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let text = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return text + decoder.decode();
+      arrived();
+      text += decoder.decode(value, { stream: true });
+    }
+  }
+
+  /** GitHub's own sentence from a refused request's body, if it sent one: one line, at most 300 characters. */
+  async function githubMessage(response: Response, arrived: () => void): Promise<string | undefined> {
+    try {
+      const body = JSON.parse(await readBody(response, arrived)) as { message?: unknown };
+      return typeof body.message === 'string' ? body.message.replace(/\s+/g, ' ').trim().slice(0, 300) : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * request(), then the body as JSON, under the idle deadline. A body that isn't JSON gets a fixed
+   * sentence, never a quote of it; its `cause` is the parser's SyntaxError (one file's failure, to a
+   * refresh), or the reader's TypeError when the body was cut off (the connection's).
+   */
   export async function requestJson<T>(path: string, init: RequestInit = {}, token?: string): Promise<T> {
-    return send(path, init, token, async (response, pathname) => {
+    return send(path, init, token, async (response, pathname, arrived) => {
       try {
-        return (await response.json()) as T;
+        return JSON.parse(await readBody(response, arrived)) as T;
       } catch (error) {
         if (error instanceof RequestTimeoutError) throw error;
         throw new Error(`GitHub's answer (${response.status}) for ${pathname} wasn't valid JSON.`, { cause: error });
       }
     });
   }
+  ```
+
+  In `src/ui/library/refresh.test.ts` (Phase 1's "M1: GitHub answering %i stops the refresh …"),
+  a 401 now says what to do about it; replace
+
+  ```ts
+        expect(errorMessage(error)).toBe(`GitHub answered ${status} for /repos/learner/${repo}/contents/b.txt.`);
+  ```
+
+  with
+
+  ```ts
+        // A 401 is AuthRequiredError from Phase 2 on; it still stops the refresh (not one file's failure).
+        expect(errorMessage(error)).toBe(status === 401 ? "GitHub refused the token. Sign in again with one that hasn't expired." : `GitHub answered ${status} for /repos/learner/${repo}/contents/b.txt.`);
   ```
 
   `src/github/auth.ts`:
@@ -1314,7 +3095,7 @@ What changes in `request()`:
   export { onAuthChange, signIn, signOut, signedIn } from './auth';
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
@@ -1334,7 +3115,7 @@ What changes in `request()`:
   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
   ```
 
-  Then `git add src/github/token.ts src/github/auth.ts src/github/errors.ts src/github/client.ts src/github/index.ts src/github/token.test.ts src/github/client.test.ts`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
+  Then `git add src/github/token.ts src/github/auth.ts src/github/errors.ts src/github/client.ts src/github/index.ts src/github/token.test.ts src/github/client.test.ts src/ui/library/refresh.test.ts`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
 - [ ] **Step 6: Review, look forward, close.**
 
@@ -1373,9 +3154,15 @@ What changes in `request()`:
 
   Then the ledger line `Task 2: complete (commits <base7>..<close7>, review clean)` (or `, <K> parked`) in `.superpowers/sdd/2026-11-30-flashcards-phase-2/progress.md`. CI: the task is closed once a run on its closing commit, or a later one on the branch, is green; a red run reopens it (`docs(plan): 🤖 reopen Task 2: CI red`).
 
+  Carried here from Phase 1, on files this task touches (fix now if cheap, else the phase-end list): Task 13's "the outer abort listener is never removed" and rereview 4a's note that a body cut off partway reads "GitHub's answer (200) … wasn't valid JSON", which misnames the cause (`client.ts`; the refresh still stops rightly); phase end step 1's "the hard-coded '30 seconds'" in `RequestTimeoutError`'s sentence (`errors.ts`, beside `REQUEST_TIMEOUT_MS`); Task 13's Standards M6–M14 that concern `src/github` (`task-13-review-standards.md`).
+
 ***
 
 ### Task 3: Private repos, write access, and whether a repo is public
+
+> **Forward (Phase 1 end):** `access.ts` keys its answers with Task 0's `repoKey` and asks for
+> `repoApiPath(ref)`, rather than a fourth hand-built copy of each; not yet run. Its edits to
+> `repo.ts` still find their text after Task 0 (which kept the name `repoPath`).
 
 **Tier:** 1 · **Scenarios:** S19 (the unit part); S60 (whether a repo is public) · **Council:** G3
 
@@ -1497,6 +3284,7 @@ on it then and log the ruling.
   ```ts
   import { requestJson } from './client';
   import { NotFoundError } from './errors';
+  import { repoApiPath, repoKey } from './ref';
   import type { RepoRef } from './types';
   import { onTokenChange, tokenFor } from './token';
 
@@ -1505,12 +3293,10 @@ on it then and log the ruling.
   onTokenChange(() => answers.clear());
 
   function repoAccess(ref: RepoRef): Promise<{ push: boolean; public: boolean }> {
-    const key = `${ref.owner}/${ref.repo}`.toLowerCase();
+    const key = repoKey(ref);
     let answer = answers.get(key);
     if (!answer) {
-      answer = requestJson<{ private?: boolean; permissions?: { push?: boolean } }>(
-        `/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}`,
-      ).then(
+      answer = requestJson<{ private?: boolean; permissions?: { push?: boolean } }>(repoApiPath(ref)).then(
         (repo) => ({ push: repo.permissions?.push === true, public: repo.private === false }),
         (error: unknown) => {
           if (error instanceof NotFoundError) return { push: false, public: false };
@@ -1621,7 +3407,7 @@ on it then and log the ruling.
   export { canWrite, isPublicRepo } from './access';
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
@@ -1650,7 +3436,7 @@ on it then and log the ruling.
   - **Permissions:** `canWrite` answers only for the token's owner; any other owner is false with no request; the cache empties on every sign-in and sign-out (test).
   - **Network exposure:** one `GET /repos/{owner}/{repo}` per repo per sign-in, through `request()`.
   - **Failing closed:** a 404 is "can't write" and "not public"; any other failure (offline, the rate limit) propagates rather than answering yes.
-  - **Injection:** owner and repo are `encodeURIComponent`-ed into the path.
+  - **Injection:** owner and repo are `encodeURIComponent`-ed into the path, by Task 0's `repoApiPath`.
   - **Logging:** none added; the message names the repo only.
 
   Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Grep the docs for every name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
@@ -1681,6 +3467,9 @@ on it then and log the ruling.
 ***
 
 ### Task 4: Commits through the Git Data API
+
+> **Forward (Phase 1 end):** `commit.ts` builds its API path, branch segments and repo name with
+> Task 0's `repoApiPath`, `encodePath` and `repoName`, not by hand; not yet run.
 
 **Tier:** 1 · **Scenarios:** S24 (the check that never overwrites; Task 10 adds fetch, merge, retry)
 · **Council:** R11 (only a refused fast-forward is a conflict), Y9 (`ConflictError.path`)
@@ -1862,6 +3651,7 @@ change has an `expectedSha` or deletes] → `POST git/blobs` per written file �
   ```ts
   import { request, requestJson } from './client';
   import { AuthRequiredError, ConflictError, StatusError } from './errors';
+  import { encodePath, repoApiPath, repoName } from './ref';
   import { defaultBranch } from './repo';
   import type { RepoRef } from './types';
   import { tokenFor } from './token';
@@ -1871,8 +3661,6 @@ change has an `expectedSha` or deletes] → `POST git/blobs` per written file �
    * null, the file must not exist yet; a sha, the file must still have that blob sha.
    */
   export interface FileChange { path: string; content: string | Uint8Array | null; expectedSha?: string | null }
-
-  const enc = encodeURIComponent;
 
   function toBase64(content: string | Uint8Array): string {
     const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content;
@@ -1898,18 +3686,18 @@ change has an `expectedSha` or deletes] → `POST git/blobs` per written file �
     changes: FileChange[],
     message: string,
   ): Promise<{ commitSha: string; shas: Record<string, string> }> {
-    const repoName = `${ref.owner}/${ref.repo}`;
-    if (tokenFor(ref.owner) === undefined) throw new AuthRequiredError(`Sign in to save to ${repoName}.`);
+    const name = repoName(ref);
+    if (tokenFor(ref.owner) === undefined) throw new AuthRequiredError(`Sign in to save to ${name}.`);
     if (new Set(changes.map((c) => c.path)).size !== changes.length) throw new Error('A commit changes each path once.');
-    const base = `/repos/${enc(ref.owner)}/${enc(ref.repo)}`;
-    const branch = (ref.branch ?? (await defaultBranch(ref))).split('/').map(enc).join('/');
+    const base = repoApiPath(ref);
+    const branch = encodePath(ref.branch ?? (await defaultBranch(ref)));
 
     let head: string;
     try {
       head = (await requestJson<{ object: { sha: string } }>(`${base}/git/ref/heads/${branch}`)).object.sha;
     } catch (e) {
       if (e instanceof StatusError && e.status === 409) {
-        throw new Error(`${repoName} has no commits yet: add a README on GitHub first, then save again.`, { cause: e });
+        throw new Error(`${name} has no commits yet: add a README on GitHub first, then save again.`, { cause: e });
       }
       throw e;
     }
@@ -1924,7 +3712,7 @@ change has an `expectedSha` or deletes] → `POST git/blobs` per written file �
       for (const c of changes) {
         if (c.expectedSha === undefined && c.content !== null) continue;
         const sha = current.get(c.path) ?? null;
-        if (sha === null && tree.truncated) throw new Error(`${repoName} is too large to check ${c.path} before saving.`);
+        if (sha === null && tree.truncated) throw new Error(`${name} is too large to check ${c.path} before saving.`);
         if (c.expectedSha !== undefined && sha !== c.expectedSha) {
           throw new ConflictError(`${c.path} changed on GitHub since it was loaded.`, { path: c.path });
         }
@@ -1952,7 +3740,7 @@ change has an `expectedSha` or deletes] → `POST git/blobs` per written file �
       // Only a refused fast-forward means the branch moved; any other refusal (a protected branch,
       // a deleted one) is GitHub's to explain, and retrying wouldn't help.
       if (e instanceof StatusError && e.status === 422 && /not a fast.?forward/i.test(e.detail ?? '')) {
-        throw new ConflictError(`${repoName} changed on GitHub while saving.`, { cause: e });
+        throw new ConflictError(`${name} changed on GitHub while saving.`, { cause: e });
       }
       throw e;
     }
@@ -1966,7 +3754,7 @@ change has an `expectedSha` or deletes] → `POST git/blobs` per written file �
   export { commitFiles, type FileChange } from './commit';
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
@@ -2028,6 +3816,11 @@ change has an `expectedSha` or deletes] → `POST git/blobs` per written file �
 
 ### Task 5: The sign-in page, Forget token, and private repos in the Library
 
+> **Forward (Phase 1 end):** checked against `phase-1` at f905bd5: `messages.ts`, `pages.tsx`,
+> `Header.tsx` and `e2e/library.spec.ts` still hold the text this task replaces. Added: Phase 1's
+> refresh test "says what went wrong in a sentence" (wave 4a item 9) pins the signed-out limit
+> sentence, so it gains "Signing in raises it to 5,000." here; not yet run.
+
 **Tier:** 1 · **Scenarios:** S17 (the browser part), S19 (the browser part), S27 (the message) ·
 **Council:** S11, S18 (the warning), S21, R17 (the sentence)
 
@@ -2038,7 +3831,8 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
   `src/ui/signin/SignInStatus.tsx`, `e2e/signin.spec.ts`, `e2e/private-repo.spec.ts`
 - Modify: `src/ui/pages.tsx` (the `/signin` page, off the nav), `src/ui/Header.tsx` (the
   `header-end` slot), `src/ui/library/messages.ts` (the 404 and rate-limit sentences, now that
-  sign-in exists), `e2e/library.spec.ts` (Phase 1's "a repo GitHub does not have" expectation)
+  sign-in exists), `e2e/library.spec.ts` (Phase 1's "a repo GitHub does not have" expectation),
+  `src/ui/library/refresh.test.ts` (Phase 1's limit sentence)
 - Test: `src/ui/signin/SignIn.test.tsx`, `src/ui/library/messages.test.ts`
 
 **Interfaces:**
@@ -2551,6 +4345,18 @@ correct the detection in `signIn` if not.
       return "GitHub can't find that repo, branch or folder. Check the spelling, and that your token covers a private repo.";
   ```
 
+  In `src/ui/library/refresh.test.ts`, replace
+
+  ```ts
+      expect(errorMessage(new RateLimitError(resetAt))).toBe(`GitHub's hourly limit for this device (60 requests without sign-in) is used up. It resets at ${local}.`);
+  ```
+
+  with
+
+  ```ts
+      expect(errorMessage(new RateLimitError(resetAt))).toBe(`GitHub's hourly limit for this device (60 requests without sign-in) is used up. It resets at ${local}. Signing in raises it to 5,000.`);
+  ```
+
   In `e2e/library.spec.ts`, replace
 
   ```ts
@@ -2565,7 +4371,7 @@ correct the detection in `signIn` if not.
     await expect(page.getByRole('alert')).toHaveText("learner/no-such-repo wasn't found. If it's private, sign in to read this repo.");
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
@@ -2586,7 +4392,7 @@ correct the detection in `signIn` if not.
   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
   ```
 
-  Then `git add src/ui/signin/useSignedIn.ts src/ui/signin/SignInPage.tsx src/ui/signin/SignInStatus.tsx src/ui/signin/SignIn.test.tsx src/ui/pages.tsx src/ui/Header.tsx src/ui/library/messages.ts src/ui/library/messages.test.ts e2e/signin.spec.ts e2e/private-repo.spec.ts e2e/library.spec.ts`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
+  Then `git add src/ui/signin/useSignedIn.ts src/ui/signin/SignInPage.tsx src/ui/signin/SignInStatus.tsx src/ui/signin/SignIn.test.tsx src/ui/pages.tsx src/ui/Header.tsx src/ui/library/messages.ts src/ui/library/messages.test.ts src/ui/library/refresh.test.ts e2e/signin.spec.ts e2e/private-repo.spec.ts e2e/library.spec.ts`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
 - [ ] **Step 6: Review, look forward, close.**
 
@@ -2998,7 +4804,7 @@ there is one; a tab, a line break or a backslash inside a field is escaped (Revi
     `docs/deck-format.md` gives the layout in full.
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
@@ -3051,6 +4857,10 @@ there is one; a tab, a line break or a backslash inside a field is escaped (Revi
 ***
 
 ### Task 7: Replay through FSRS
+
+> **Forward (Phase 1 end):** the package goes in through Phase 1's `make add`, not a bare
+> `npm install` (end council security F3, f905bd5). `ts-fsrs` 6.0.0 needs Node 24 or later: Phase 1's
+> CI runs Node 24 and local checks Node 25 (end council reliability 10).
 
 **Tier:** 2 · **Scenarios:** S56 (the log part), S22 (the same schedule on both devices) ·
 **Council:** G9 (a direction is its prompt and first revealed side), R9 (aliases; merging, never
@@ -3105,9 +4915,10 @@ FSRS in time order.
     rename onto one of them).
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
-- [ ] **Step 1: Add the scheduler package.** `npm install --save-exact --ignore-scripts ts-fsrs@6.0.0`
-  (council S8: no install scripts run; the Makefile also exports `npm_config_ignore_scripts`); check
-  `package.json` gains `"ts-fsrs": "6.0.0"` under `dependencies` and nothing else changes.
+- [ ] **Step 1: Add the scheduler package.** `make add PKGS="ts-fsrs@6.0.0"` (Phase 1's front door
+  for every new package: `npm install --save-exact --ignore-scripts`, so no install script runs;
+  council S8, end council security F3); check `package.json` gains `"ts-fsrs": "6.0.0"` under
+  `dependencies` and nothing else changes.
 - [ ] **Step 2: Write the failing test,** `src/progress/replay.test.ts`:
 
   ```ts
@@ -3542,7 +5353,7 @@ FSRS in time order.
   export { applyReview, directionId, directionIdOf, keysWithHistory, replay, schedulerFor, stateKey, unmatchedCards, unmatchedHistory, type FsrsCard, type ScheduleState } from './replay';
   ```
 
-- [ ] **Step 5: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [ ] **Step 5: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
 - [ ] **Step 6: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
@@ -3598,6 +5409,15 @@ FSRS in time order.
 
 ### Task 8: Unsaved reviews, the cached log and the public-repo answer on the device
 
+> **Forward (Phase 1 end):** rewritten against `phase-1` at f905bd5; not yet run. `db.ts`'s meta
+> store now also holds Practice's kept choices (`'practice'`, `PracticeChoices`; wave 4b, R4) and
+> Task 0's `'removing'` marks, so the edit quotes that line as it is and keeps both. Phase 1 also
+> added a superseded flag (wave 4a item 4, 29687dd): a Phase 1 tab that gives way to version 2
+> rejects its later opens with `SupersededError` and shows "A newer version … Reload", never
+> "storage refused", which this upgrade fits as it is. Added (end council reliability 4): a test
+> that a version-1 connection with no `blocking` handler holds the upgrade, and the app still draws
+> at once, with the "close other tabs" notice.
+
 **Tier:** 2 · **Scenarios:** S25 and S55 (the device side: a device-only log lives here), S60 (the
 remembered answer) · **Council:** R3 (delete by id), R4 (the two-tab upgrade), R8 (which decks
 have progress), G3
@@ -3607,12 +5427,14 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
 **Files:**
 - Create: `src/store/reviews.ts`
 - Modify: `src/store/db.ts` (version 2: `unsaved` and `logs`; `publicLogs` in `meta`), `src/store/index.ts`
-- Test: `src/store/reviews.test.ts`
+- Test: `src/store/reviews.test.ts`, `src/ui/upgrade.test.tsx` (the upgrade held by an older tab)
 
 **Interfaces:**
-- Consumes: Phase 1's `openDb()`, `resetDb()`, `FlashcardsDB`, the `if (oldVersion < 1)` upgrade
-  and its `blocking` handler (council R4: an older tab closes its connection when a newer version
-  opens); Task 6's `LogEvent`.
+- Consumes: Phase 1's `openDb()`, `resetDb()`, `FlashcardsDB` (its meta store also keyed
+  `'practice'` and Task 0's `'removing'`), the `if (oldVersion < 1)` upgrade and its `blocking`
+  handler (council R4: an older tab closes its connection when a newer version opens, then rejects
+  each later open with `SupersededError`), the `blocked` trouble and its "close other tabs" notice,
+  `startApp` (`src/ui/start.tsx`: the app draws before the store answers); Task 6's `LogEvent`.
 - Produces: `addUnsaved(deckId: string, e: LogEvent): Promise<void>`,
   `listUnsaved(deckId: string): Promise<LogEvent[]>` (in the order added),
   `putLog(deckId: string, events: LogEvent[], sha: string | null): Promise<void>`,
@@ -3744,8 +5566,59 @@ are the user's own (Tasks 9 and 10), so a cached log on the device is the record
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/store/reviews.test.ts`. Expected:
-  FAIL, `Error: Cannot find module './reviews' imported from …/src/store/reviews.test.ts`.
+  `src/ui/upgrade.test.tsx` (council R4; end council reliability 4: an older tab whose connection
+  doesn't give way, as a version-1 tab with no `blocking` handler, holds the upgrade):
+
+  ```tsx
+  // DB_VERSION 2 opens while another tab holds version 1 and never closes it. The open waits; the app
+  // still draws at once, with the bundled decks, and the notice asks to close the other tab.
+  import { act, screen } from '@testing-library/react';
+  import { openDB } from 'idb';
+  import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+  import { DB_VERSION, resetDb } from '../store';
+  import { NOTICE_TEXT, notify } from './notices';
+  import { startApp } from './start';
+
+  let stop: () => void = () => {};
+  beforeEach(async () => {
+    notify(null);
+    await resetDb();
+    window.location.hash = '#/library';
+  });
+  afterEach(() => {
+    act(() => stop());
+    document.body.replaceChildren();
+  });
+
+  describe('the version 2 upgrade with an older tab open (end council reliability 4)', () => {
+    it('draws at once with the bundled decks, and asks for the other tab to close', async () => {
+      // An older tab's connection with no blocking handler: it never gives way.
+      const v1 = await openDB('flashcards', 1, {
+        upgrade(db) {
+          db.createObjectStore('decks', { keyPath: 'id' });
+          db.createObjectStore('media', { keyPath: 'url' });
+          db.createObjectStore('meta');
+        },
+      });
+      try {
+        expect(DB_VERSION).toBe(2);
+        const root = document.body.appendChild(document.createElement('div'));
+        act(() => {
+          stop = startApp(root);
+        });
+        expect(await screen.findByRole('article', { name: 'chendaniely/flashcards decks' })).toBeTruthy();
+        expect((await screen.findByRole('alert')).textContent).toContain(NOTICE_TEXT['close-other-tabs']);
+      } finally {
+        v1.close();
+      }
+    });
+  });
+  ```
+
+- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/store/reviews.test.ts`. Expected:
+  FAIL, `Error: Cannot find module './reviews' imported from …/src/store/reviews.test.ts`. Then
+  `make test ARGS=src/ui/upgrade.test.tsx`: FAIL, `expected 1 to be 2` (with version 1 nothing
+  waits; the rest of the test pins the start-up Phase 1 built).
 - [ ] **Step 3: Write the code.**
 
   In `src/store/db.ts`, replace
@@ -3767,7 +5640,7 @@ are the user's own (Tasks 9 and 10), so a cached log on the device is the record
   export interface FlashcardsDB extends DBSchema {
     decks: { key: string; value: LoadedDeck };
     media: { key: string; value: MediaRecord };
-    meta: { key: 'settings' | 'repos' | `skipped:${string}`; value: Settings | RepoRef[] | Record<string, { sha: string; reason: string }> };
+    meta: { key: 'settings' | 'practice' | 'repos' | 'removing' | `skipped:${string}`; value: Settings | PracticeChoices | RepoRef[] | Record<string, { sha: string; reason: string }> };
   }
   ```
 
@@ -3791,22 +5664,13 @@ are the user's own (Tasks 9 and 10), so a cached log on the device is the record
   export interface FlashcardsDB extends DBSchema {
     decks: { key: string; value: LoadedDeck };
     media: { key: string; value: MediaRecord };
-    meta: { key: 'settings' | 'repos' | `skipped:${string}`; value: Settings | RepoRef[] | Record<string, { sha: string; reason: string }> };
+    meta: {
+      key: 'settings' | 'practice' | 'repos' | 'removing' | 'publicLogs' | `skipped:${string}`;
+      value: Settings | PracticeChoices | RepoRef[] | Record<string, { sha: string; reason: string }> | Record<string, 'commit' | 'device'>;
+    };
     unsaved: { key: number; value: UnsavedRecord; indexes: { deckId: string } };
     logs: { key: string; value: LogRecord };
   }
-  ```
-
-  then
-
-  ```ts
-    meta: { key: 'settings' | 'repos' | `skipped:${string}`; value: Settings | RepoRef[] | Record<string, { sha: string; reason: string }> };
-  ```
-
-  with
-
-  ```ts
-    meta: { key: 'settings' | 'repos' | `skipped:${string}` | 'publicLogs'; value: Settings | RepoRef[] | Record<string, { sha: string; reason: string }> | Record<string, 'commit' | 'device'> };
   ```
 
   and, in `upgrade`,
@@ -3909,7 +5773,7 @@ are the user's own (Tasks 9 and 10), so a cached log on the device is the record
   export { addUnsaved, deleteUnsaved, getLog, getRepoChoice, listUnsaved, listUnsavedRecords, progressDeckIds, putLog, setRepoChoice, type RepoChoice } from './reviews';
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
@@ -3920,7 +5784,8 @@ are the user's own (Tasks 9 and 10), so a cached log on the device is the record
   (council R3); and a cache of each committed log with its blob sha, so Review works signed out and
   offline. The answer to "commit to this public repo?" is kept per repo (council G3), and the Library
   can list every deck the device holds progress for (council R8). The upgrade keeps every stored deck,
-  also while an older tab still holds version 1 open (council R4).
+  also while an older tab still holds version 1 open (council R4); one that never gives way holds
+  the upgrade, and the app still draws at once and asks for it to close (end council reliability 4).
 
   New test failed first with: Error: Cannot find module './reviews' imported from
   src/store/reviews.test.ts
@@ -3929,7 +5794,7 @@ are the user's own (Tasks 9 and 10), so a cached log on the device is the record
   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
   ```
 
-  Then `git add src/store/db.ts src/store/reviews.ts src/store/reviews.test.ts src/store/index.ts`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
+  Then `git add src/store/db.ts src/store/reviews.ts src/store/reviews.test.ts src/store/index.ts src/ui/upgrade.test.tsx`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
 - [ ] **Step 6: Review, look forward, close.**
 
@@ -3960,9 +5825,1281 @@ are the user's own (Tasks 9 and 10), so a cached log on the device is the record
 
   Then the ledger line `Task 8: complete (commits <base7>..<close7>, review clean)` (or `, <K> parked`) in `.superpowers/sdd/2026-11-30-flashcards-phase-2/progress.md`. CI: the task is closed once a run on its closing commit, or a later one on the branch, is green; a red run reopens it (`docs(plan): 🤖 reopen Task 8: CI red`).
 
+  Carried here from Phase 1, on the file this task touches (fix now if cheap, else the phase-end list): Task 14's "blocking() clears `opening` without a guard" and "R4's failed-open is tested only for a synchronous throw, and `blocked` can't be tested until DB_VERSION 2" (this task's `upgrade.test.tsx` now tests `blocked`); wave 4a's concern 2, "a store call that already held the connection when `blocking` fired fails with `InvalidStateError`, not `SupersededError`, so `reloadDecks` falls back to the bundled decks in that window" (`db.ts`).
+
+***
+
+### Task 8a: Storage that's bounded and shown
+
+> **Forward (Phase 1 end):** new, from the end council's reliability 6, 7 and 8, as the Decisions
+> table sends them to Phase 2 ("per-deck summaries, cards loaded when a session starts, a folder
+> suggested for large repos"; "media no stored deck names deleted on a full refresh; usage in
+> Settings"; 8 "with media cleanup"). It follows Task 8 because its summaries join DB_VERSION 2's
+> upgrade, which nothing has shipped yet. Not yet run: written against `phase-1` at f905bd5 and this
+> plan's Tasks 0 and 8.
+
+**Tier:** 2 · **Scenarios:** none of its own; S61 (a refresh costs only the decks) and S12 (offline
+study of what was shown) must still hold · **Council:** end council reliability 6, 7, 8
+
+Phase 1 loads every card of every deck into memory at every start (`listDecks()` in AppData): a
+data-science course repo of forty 2 MB CSV files is about 1 GB, loaded before Study shows, and a
+phone tab can run out of memory on each start (reliability 7, measured). Nothing deletes media but
+Remove, so an old copy of every changed file stays, and a renamed default branch keeps a second copy
+of every deck for good (reliability 6, 8). Four green steps, each its own commit:
+- **summaries at start-up:** each deck's summary (its name, sides, card count and flags, with its
+  id, repo, path and sha) is kept beside it, in a `summaries` store that joins DB_VERSION 2's upgrade
+  (a version-1 device's decks get theirs as it upgrades). AppData lists summaries, and a session
+  loads the cards of the decks it studies (`loadDecks`);
+- **a large repo asks for a folder:** the first refresh of a whole repo that holds more than 20 deck
+  files, or more than 10 MB of them, reads none and says so, with "Read them all";
+- **a full refresh prunes:** the repo's decks on another branch, when the entry follows the default
+  branch and no saved entry names that branch (a renamed default branch's old copies), and the
+  repo's media that no stored deck names, on any branch; a file kept under no SHA stays;
+- **Settings shows the storage used** (`navigator.storage.estimate()`), when the browser says.
+
+Practice still studies whatever is ticked, and Study still waits for the store only as Phase 1 does;
+a session now shows "Loading decks…" for the moment its decks' cards take to load.
+
+**Files:**
+- Create: `src/store/summary.ts`, `src/store/summaries.test.ts`, `src/ui/settings/StorageUse.test.tsx`
+- Modify: `src/store/types.ts` (`DeckSummary`), `src/store/decks.ts` (whole file), `src/store/db.ts`
+  (the `summaries` store, in version 2's upgrade), `src/store/media.ts` (`pruneMedia`),
+  `src/store/index.ts`, `src/study/practice.ts`, `src/ui/library/builtin.ts`, `src/ui/AppData.tsx`,
+  `src/ui/study/StudyPage.tsx`, `src/ui/study/PracticeSettings.tsx`, `src/ui/library/refresh.ts`,
+  `src/ui/library/LibraryPage.tsx`, `src/ui/settings/SettingsPage.tsx`, `e2e/containment.spec.ts`
+  (its seeded deck gets its summary)
+- Test (changed): `src/study/practice.test.ts`, `src/ui/start.test.tsx`,
+  `src/ui/study/StudyPage.test.tsx`, `src/ui/library/refresh.test.ts`,
+  `src/ui/library/LibraryPage.test.tsx`
+
+**Interfaces:**
+- Consumes: Task 0's `mediaKey`, `mediaPrefixes`, `sameRepo`, `covers`, `refreshRepo`'s whole file,
+  `finishRemovals`, `LoadedDeck.flagged`; Task 8's `DB_VERSION = 2` upgrade block; Phase 1's
+  `studySides`, `builtinDecks`, `isBuiltin`, `useAppData`, `PracticeSettings`, `unionSides`,
+  `decksMissingSide`, `getDeck`, `listDecks`, `putDeck`, `removeDeck`, `listRepos`.
+- Produces (Tasks 12–14 and Phases 3–6 use these; sent to Phases 3–6's forward look):
+  - `src/store`: `interface DeckSummary extends Omit<LoadedDeck, 'deck' | 'media'> { name: string;
+    sides: string[]; cards: number }`; `summarise(loaded: LoadedDeck): DeckSummary`;
+    `listDeckSummaries(): Promise<DeckSummary[]>` (by id); `putDeck` and `removeDeck` keep the summary
+    in step, in one transaction; `listDecks()` stays, for work that needs every card;
+    `pruneMedia(repo, keep: Set<string>): Promise<number>`.
+  - `useAppData()`: `decks: DeckSummary[]`; **added** `loadDecks(ids: string[]): Promise<LoadedDeck[]>`
+    (the bundled decks from memory, the rest from the device; one it can't read is left out), also
+    exported from `src/ui/library/builtin.ts`; `withBuiltinDecks(stored: DeckSummary[]): DeckSummary[]`.
+  - `unionSides(decks: DeckSummary[])`, `decksMissingSide(decks: DeckSummary[], side)`,
+    `PracticeSettings`' `decks: DeckSummary[]`; the Library's `DeckList` and `Flags` take summaries.
+  - `refreshRepo(ref, signal?, opts?: RefreshOptions)`, with `interface RefreshOptions { all?: boolean;
+    entries?: RepoRef[] }`; `RefreshReport` gains `large?: { files: number; bytes: number }`;
+    `LARGE_REPO_FILES = 20`, `LARGE_REPO_BYTES = 10_000_000`. The Library's button "Read them all".
+  - Settings' sentence "The app keeps N MB on this device, of about M GB the browser allows it. …".
+
+- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [ ] **Step 1: Write the failing test,** `src/store/summaries.test.ts` (reliability 7):
+
+  ```ts
+  import { openDB } from 'idb';
+  import { beforeEach, describe, expect, it } from 'vitest';
+  import { parseDeck } from '../format';
+  import { openDb, resetDb } from './db';
+  import { getDeck, listDeckSummaries, putDeck, removeDeck } from './decks';
+  import type { LoadedDeck } from './types';
+
+  const read = parseDeck('#deck:Words\n#columns:English|Hanzi\n#key:Hanzi\ntea|茶\nhello|你好\n', 'words.txt');
+  if (!read.ok) throw new Error('fixture does not read');
+  const words: LoadedDeck = {
+    id: 'learner/decks@main:words.txt', repo: { owner: 'learner', repo: 'decks', branch: 'main' }, path: 'words.txt',
+    url: 'https://raw.githubusercontent.com/learner/decks/main/words.txt', sha: 'b1', media: { 'm/a.png': 's1' },
+    deck: read.deck, flagged: [], fetchedAt: '2026-12-01T00:00:00.000Z',
+  };
+  const summary = {
+    id: words.id, repo: words.repo, path: words.path, url: words.url, sha: 'b1', flagged: [], fetchedAt: words.fetchedAt,
+    name: 'Words', sides: ['English', 'Hanzi'], cards: 2,
+  };
+
+  beforeEach(async () => {
+    await resetDb();
+  });
+
+  describe("each deck's summary (end council reliability 7)", () => {
+    it('is kept beside the deck, without its cards, and goes with it', async () => {
+      await putDeck(words);
+      expect(await listDeckSummaries()).toEqual([summary]);
+      expect((await getDeck(words.id))?.deck.cards).toHaveLength(2);
+      await removeDeck(words.id);
+      expect(await listDeckSummaries()).toEqual([]);
+    });
+
+    it("is made for each deck a version-1 device keeps, as the database upgrades; a record that isn't a deck is left as it was", async () => {
+      const v1 = await openDB('flashcards', 1, {
+        upgrade(db) {
+          db.createObjectStore('decks', { keyPath: 'id' });
+          db.createObjectStore('media', { keyPath: 'url' });
+          db.createObjectStore('meta');
+        },
+      });
+      await v1.put('decks', words);
+      await v1.put('decks', { id: 'not-a-deck' });
+      v1.close();
+      expect(await listDeckSummaries()).toEqual([summary]);
+      expect(await (await openDb()).get('decks', 'not-a-deck')).toEqual({ id: 'not-a-deck' });
+    });
+  });
+  ```
+
+- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/store/summaries.test.ts`. Expected:
+  FAIL, `TypeError: listDeckSummaries is not a function`.
+- [ ] **Step 3: Write the code.** Add to the end of `src/store/types.ts`:
+
+  ```ts
+  /**
+   * What the lists need of a deck, without its cards: kept beside each deck, it is what start-up
+   * reads, and a session loads the cards of the decks it studies (phase 1 end council, reliability 7).
+   */
+  export interface DeckSummary extends Omit<LoadedDeck, 'deck' | 'media'> {
+    /** The deck's name, its `deck` setting. */
+    name: string;
+    /** Its studied sides, in order (studySides). */
+    sides: string[];
+    /** How many cards it holds. */
+    cards: number;
+  }
+  ```
+
+  `src/store/summary.ts`:
+
+  ```ts
+  // A deck's summary: what the lists need of it, without its cards (phase 1 end council, reliability 7).
+  import { studySides } from '../format';
+  import type { DeckSummary, LoadedDeck } from './types';
+
+  export function summarise(loaded: LoadedDeck): DeckSummary {
+    return {
+      id: loaded.id,
+      repo: loaded.repo,
+      path: loaded.path,
+      url: loaded.url,
+      sha: loaded.sha,
+      flagged: loaded.flagged,
+      fetchedAt: loaded.fetchedAt,
+      name: loaded.deck.settings.deck,
+      sides: studySides(loaded.deck),
+      cards: loaded.deck.cards.length,
+    };
+  }
+  ```
+
+  `src/store/decks.ts`, the whole file after this task:
+
+  ```ts
+  // The decks the device keeps, each with its summary beside it: start-up and the lists read the
+  // summaries, and a session or a refresh reads the decks it needs whole (reliability 7).
+  import { openDb } from './db';
+  import { summarise } from './summary';
+  import type { DeckSummary, LoadedDeck } from './types';
+
+  /** Keeps a deck, and its summary, in one transaction. */
+  export async function putDeck(deck: LoadedDeck): Promise<void> {
+    const tx = (await openDb()).transaction(['decks', 'summaries'], 'readwrite');
+    await Promise.all([tx.objectStore('decks').put(deck), tx.objectStore('summaries').put(summarise(deck)), tx.done]);
+  }
+
+  export async function getDeck(id: string): Promise<LoadedDeck | undefined> {
+    return (await openDb()).get('decks', id);
+  }
+
+  /** Every deck on the device, whole, ordered by id: for work that needs every card. Start-up and the lists read listDeckSummaries. */
+  export async function listDecks(): Promise<LoadedDeck[]> {
+    return (await openDb()).getAll('decks');
+  }
+
+  /** Every deck's summary, ordered by id, without a card. */
+  export async function listDeckSummaries(): Promise<DeckSummary[]> {
+    return (await openDb()).getAll('summaries');
+  }
+
+  /** Deletes a deck and its summary, in one transaction. */
+  export async function removeDeck(id: string): Promise<void> {
+    const tx = (await openDb()).transaction(['decks', 'summaries'], 'readwrite');
+    await Promise.all([tx.objectStore('decks').delete(id), tx.objectStore('summaries').delete(id), tx.done]);
+  }
+  ```
+
+  In `src/store/db.ts`, replace
+
+  ```ts
+  import type { LoadedDeck } from './types';
+  ```
+
+  with
+
+  ```ts
+  import { summarise } from './summary';
+  import type { DeckSummary, LoadedDeck } from './types';
+  ```
+
+  then (Task 8's schema)
+
+  ```ts
+    unsaved: { key: number; value: UnsavedRecord; indexes: { deckId: string } };
+    logs: { key: string; value: LogRecord };
+  }
+  ```
+
+  with
+
+  ```ts
+    unsaved: { key: number; value: UnsavedRecord; indexes: { deckId: string } };
+    logs: { key: string; value: LogRecord };
+    summaries: { key: string; value: DeckSummary };
+  }
+  ```
+
+  then
+
+  ```ts
+        upgrade(db, oldVersion) {
+  ```
+
+  with
+
+  ```ts
+        upgrade(db, oldVersion, _newVersion, transaction) {
+  ```
+
+  and (Task 8's version-2 block; nothing has shipped it, so the store joins it rather than a
+  version 3)
+
+  ```ts
+          if (oldVersion < 2) {
+            db.createObjectStore('unsaved', { keyPath: 'id', autoIncrement: true }).createIndex('deckId', 'deckId');
+            db.createObjectStore('logs', { keyPath: 'deckId' });
+          }
+  ```
+
+  with
+
+  ```ts
+          if (oldVersion < 2) {
+            db.createObjectStore('unsaved', { keyPath: 'id', autoIncrement: true }).createIndex('deckId', 'deckId');
+            db.createObjectStore('logs', { keyPath: 'deckId' });
+            // Each deck's summary, for start-up and the lists (reliability 7). A version-1 device's
+            // decks get theirs here, in the upgrade's own transaction.
+            const summaries = db.createObjectStore('summaries', { keyPath: 'id' });
+            if (oldVersion >= 1) {
+              void (async () => {
+                for (let cursor = await transaction.objectStore('decks').openCursor(); cursor; cursor = await cursor.continue()) {
+                  try {
+                    await summaries.put(summarise(cursor.value));
+                  } catch {
+                    // A record that isn't a deck gets no summary, and stays as it was.
+                  }
+                }
+              })();
+            }
+          }
+  ```
+
+  In `src/store/index.ts`, replace
+
+  ```ts
+  export type { LoadedDeck } from './types';
+  ```
+
+  with
+
+  ```ts
+  export type { DeckSummary, LoadedDeck } from './types';
+  export { summarise } from './summary';
+  ```
+
+  and
+
+  ```ts
+  export { getDeck, listDecks, putDeck, removeDeck } from './decks';
+  ```
+
+  with
+
+  ```ts
+  export { getDeck, listDeckSummaries, listDecks, putDeck, removeDeck } from './decks';
+  ```
+
+  The lists read summaries. In `src/ui/library/builtin.ts`, replace
+
+  ```ts
+  import type { LoadedDeck } from '../../store';
+  ```
+
+  with
+
+  ```ts
+  import { getDeck, summarise, type DeckSummary, type LoadedDeck } from '../../store';
+  ```
+
+  and
+
+  ```ts
+  /**
+   * Every deck the pages list: the bundled ones and those the device keeps, ordered by id as the store
+   * orders them. A copy of a bundled deck that an earlier build put in the store is ignored, not
+   * deleted: the one in memory is the deck.
+   */
+  export function withBuiltinDecks(stored: LoadedDeck[]): LoadedDeck[] {
+    return [...builtinDecks().decks, ...stored.filter((loaded) => !isBuiltin(loaded))].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  }
+  ```
+
+  with
+
+  ```ts
+  let summaries: DeckSummary[] | null = null;
+
+  /**
+   * Every deck the pages list, as summaries: the bundled ones and those the device keeps, ordered by
+   * id as the store orders them. A copy of a bundled deck that an earlier build put in the store is
+   * ignored: the one in memory is the deck.
+   */
+  export function withBuiltinDecks(stored: DeckSummary[]): DeckSummary[] {
+    summaries ??= builtinDecks().decks.map(summarise);
+    return [...summaries, ...stored.filter((summary) => !isBuiltin(summary))].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  }
+
+  /**
+   * The decks with these ids, whole, in that order, for a session (reliability 7): the bundled ones
+   * from memory, the rest from the device. One it can't read (gone, or storage refused) is left out.
+   */
+  export async function loadDecks(ids: string[]): Promise<LoadedDeck[]> {
+    const decks: LoadedDeck[] = [];
+    for (const id of ids) {
+      const loaded = builtinDecks().decks.find((deck) => deck.id === id) ?? (await getDeck(id).catch(() => undefined));
+      if (loaded) decks.push(loaded);
+    }
+    return decks;
+  }
+  ```
+
+  In `src/ui/AppData.tsx`, replace
+
+  ```tsx
+  import { DEFAULT_SETTINGS, getSettings, listDecks, saveSettings, SupersededError, type LoadedDeck, type Settings } from '../store';
+  import { withBuiltinDecks } from './library/builtin';
+  ```
+
+  with
+
+  ```tsx
+  import { DEFAULT_SETTINGS, getSettings, listDeckSummaries, saveSettings, SupersededError, type DeckSummary, type LoadedDeck, type Settings } from '../store';
+  import { loadDecks, withBuiltinDecks } from './library/builtin';
+  ```
+
+  then
+
+  ```tsx
+    /** The bundled decks from the start, and the device's once the store has answered. */
+    decks: LoadedDeck[];
+  ```
+
+  with
+
+  ```tsx
+    /**
+     * Every deck's summary, without its cards: the bundled ones from the start, and the device's once
+     * the store has answered. A session loads the cards it studies with loadDecks (reliability 7).
+     */
+    decks: DeckSummary[];
+    /** The decks with these ids, whole, in that order: the bundled ones from memory, the rest from the device; one it can't read is left out. */
+    loadDecks(ids: string[]): Promise<LoadedDeck[]>;
+  ```
+
+  then `  const [decks, setDecks] = useState<LoadedDeck[]>(() => withBuiltinDecks([]));` with
+  `  const [decks, setDecks] = useState<DeckSummary[]>(() => withBuiltinDecks([]));`, then
+  `      setDecks(withBuiltinDecks(await listDecks()));` with
+  `      setDecks(withBuiltinDecks(await listDeckSummaries()));`, then (Task 0's line)
+  `      const listed = finishRemovals().then(listDecks, listDecks);` with
+  `      const listed = finishRemovals().then(listDeckSummaries, listDeckSummaries);`, and
+
+  ```tsx
+    const value = useMemo(() => ({ decks, settings, ready, reloadDecks, setSettings }), [decks, settings, ready, reloadDecks, setSettings]);
+  ```
+
+  with
+
+  ```tsx
+    const value = useMemo(() => ({ decks, settings, ready, reloadDecks, loadDecks, setSettings }), [decks, settings, ready, reloadDecks, setSettings]);
+  ```
+
+  Study's settings list summaries, and a session loads its decks. In `src/study/practice.ts`, replace
+  `import type { LoadedDeck } from '../store';` with
+  `import type { DeckSummary, LoadedDeck } from '../store';`, and
+
+  ```ts
+  export function decksMissingSide(decks: LoadedDeck[], side: string): LoadedDeck[] {
+    return decks.filter((loaded) => !studySides(loaded.deck).includes(side));
+  }
+  ```
+
+  with
+
+  ```ts
+  export function decksMissingSide(decks: DeckSummary[], side: string): DeckSummary[] {
+    return decks.filter((summary) => !summary.sides.includes(side));
+  }
+  ```
+
+  In `src/ui/study/PracticeSettings.tsx`, replace
+
+  ```tsx
+  import { studySides } from '../../format';
+  import type { LoadedDeck, PracticeChoices } from '../../store';
+  ```
+
+  with
+
+  ```tsx
+  import type { DeckSummary, PracticeChoices } from '../../store';
+  ```
+
+  then
+
+  ```tsx
+  export function unionSides(decks: LoadedDeck[]): string[] {
+    return [...new Set(decks.flatMap((loaded) => studySides(loaded.deck)))];
+  }
+  ```
+
+  with
+
+  ```tsx
+  export function unionSides(decks: DeckSummary[]): string[] {
+    return [...new Set(decks.flatMap((summary) => summary.sides))];
+  }
+  ```
+
+  then
+
+  ```tsx
+  export function PracticeSettings({ decks, choices, onChange, onRestart }: { decks: LoadedDeck[]; choices: StudyChoices; onChange(next: StudyChoices): void; onRestart(): void }) {
+  ```
+
+  with
+
+  ```tsx
+  export function PracticeSettings({ decks, choices, onChange, onRestart }: { decks: DeckSummary[]; choices: StudyChoices; onChange(next: StudyChoices): void; onRestart(): void }) {
+  ```
+
+  then
+
+  ```tsx
+                  {loaded.deck.settings.deck}
+                  <small>{`${loaded.deck.cards.length} cards · ${studySides(loaded.deck).join(', ')}`}</small>
+  ```
+
+  with
+
+  ```tsx
+                  {loaded.name}
+                  <small>{`${loaded.cards} cards · ${loaded.sides.join(', ')}`}</small>
+  ```
+
+  and `missing.map((loaded) => loaded.deck.settings.deck)` with `missing.map((loaded) => loaded.name)`.
+
+  In `src/ui/study/StudyPage.tsx`, replace
+
+  ```tsx
+  import { getPracticeChoices, savePracticeChoices, type LoadedDeck, type PracticeChoices } from '../../store';
+  ```
+
+  with
+
+  ```tsx
+  import { getPracticeChoices, savePracticeChoices, type DeckSummary, type LoadedDeck, type PracticeChoices } from '../../store';
+  ```
+
+  then
+
+  ```tsx
+  const FIRST_CHOICES: PracticeChoices = { deckIds: null, start: { kind: 'random' }, hidden: [], order: 'shuffle', reveal: 'one', typed: [] };
+  ```
+
+  with
+
+  ```tsx
+  /**
+   * The ticked decks whole, for a session: start-up keeps only each deck's summary, and a session loads
+   * the cards it studies (phase 1 end council, reliability 7). null while they load; a deck read again
+   * (a new sha) loads again.
+   */
+  function useLoadedDecks(ticked: DeckSummary[]): LoadedDeck[] | null {
+    const { loadDecks } = useAppData();
+    const key = JSON.stringify(ticked.map((summary) => [summary.id, summary.sha ?? summary.fetchedAt]));
+    const [loaded, setLoaded] = useState<{ key: string; decks: LoadedDeck[] } | null>(null);
+    useEffect(() => {
+      let live = true;
+      const ids = (JSON.parse(key) as [string, string][]).map(([id]) => id);
+      void loadDecks(ids).then((decks) => {
+        if (live) setLoaded({ key, decks });
+      });
+      return () => {
+        live = false;
+      };
+    }, [key, loadDecks]);
+    return loaded?.key === key ? loaded.decks : null;
+  }
+
+  const FIRST_CHOICES: PracticeChoices = { deckIds: null, start: { kind: 'random' }, hidden: [], order: 'shuffle', reveal: 'one', typed: [] };
+  ```
+
+  then
+
+  ```tsx
+    // A deck the address names that is here already (a bundled one) studies before the store answers.
+    if (!kept || (!ready && !(only && decks.some((loaded) => loaded.id === only)))) return <p className="note">Loading decks…</p>;
+  ```
+
+  with
+
+  ```tsx
+    // The ticked decks' cards, loaded for the session (start-up keeps their summaries).
+    const studied = useLoadedDecks(ticked);
+    // A deck the address names that is here already (a bundled one) studies before the store answers.
+    if (!kept || studied === null || (!ready && !(only && decks.some((loaded) => loaded.id === only)))) return <p className="note">Loading decks…</p>;
+  ```
+
+  and
+
+  ```tsx
+        <PracticeSession
+          key={sessionKey}
+          decks={ticked}
+  ```
+
+  with
+
+  ```tsx
+        <PracticeSession
+          key={sessionKey}
+          decks={studied}
+  ```
+
+  The Library lists summaries. In `src/ui/library/LibraryPage.tsx`, replace
+
+  ```tsx
+  import { clearRemoval, getDeck, listRepos, markRemoval, putDeck, removeDeck, saveRepos, type LoadedDeck } from '../../store';
+  ```
+
+  with
+
+  ```tsx
+  import { clearRemoval, getDeck, listRepos, markRemoval, putDeck, removeDeck, saveRepos, type DeckSummary, type LoadedDeck } from '../../store';
+  ```
+
+  then `function Flags({ loaded }: { loaded: LoadedDeck }) {` with
+  `function Flags({ loaded }: { loaded: DeckSummary }) {`, then
+
+  ```tsx
+  function DeckList({ decks, onRemove }: { decks: LoadedDeck[]; onRemove?(loaded: LoadedDeck): void }) {
+  ```
+
+  with
+
+  ```tsx
+  function DeckList({ decks, onRemove }: { decks: DeckSummary[]; onRemove?(loaded: DeckSummary): void }) {
+  ```
+
+  and
+
+  ```tsx
+            <a href={href(`/study?deck=${encodeURIComponent(loaded.id)}`)}>{loaded.deck.settings.deck}</a>
+            <span className="note">{` · ${loaded.deck.cards.length} cards · ${loaded.path}`}</span>
+  ```
+
+  with
+
+  ```tsx
+            <a href={href(`/study?deck=${encodeURIComponent(loaded.id)}`)}>{loaded.name}</a>
+            <span className="note">{` · ${loaded.cards} cards · ${loaded.path}`}</span>
+  ```
+
+  Tests that build the list's decks: in `src/ui/start.test.tsx`, replace
+
+  ```tsx
+    return { ...actual, onDbTrouble: vi.fn(actual.onDbTrouble), listDecks: vi.fn(actual.listDecks), getSettings: vi.fn(actual.getSettings) };
+  ```
+
+  with
+
+  ```tsx
+    return { ...actual, onDbTrouble: vi.fn(actual.onDbTrouble), listDeckSummaries: vi.fn(actual.listDeckSummaries), getSettings: vi.fn(actual.getSettings) };
+  ```
+
+  then `  for (const mocked of [store.listDecks, store.getSettings]) vi.mocked(mocked).mockReset();` with
+  `  for (const mocked of [store.listDeckSummaries, store.getSettings]) vi.mocked(mocked).mockReset();`,
+  then
+
+  ```tsx
+      const decks = late<store.LoadedDeck[]>();
+      const settings = late<store.Settings>();
+      vi.mocked(store.listDecks).mockReturnValue(decks.promise); // StrictMode reads twice
+  ```
+
+  with
+
+  ```tsx
+      const decks = late<store.DeckSummary[]>();
+      const settings = late<store.Settings>();
+      vi.mocked(store.listDeckSummaries).mockReturnValue(decks.promise); // StrictMode reads twice
+  ```
+
+  then (Task 0's line)
+
+  ```tsx
+        decks.settle([{ id: 'local:mine.txt', repo: null, path: 'mine.txt', url: 'https://local.invalid/mine.txt', sha: null, deck: read.deck, flagged: read.flagged, fetchedAt: '2026-12-01T00:00:00.000Z' }]);
+  ```
+
+  with
+
+  ```tsx
+        decks.settle([store.summarise({ id: 'local:mine.txt', repo: null, path: 'mine.txt', url: 'https://local.invalid/mine.txt', sha: null, deck: read.deck, flagged: read.flagged, fetchedAt: '2026-12-01T00:00:00.000Z' })]);
+  ```
+
+  and `    await waitFor(() => expect(store.listDecks).toHaveBeenCalled());` with
+  `    await waitFor(() => expect(store.listDeckSummaries).toHaveBeenCalled());`. In
+  `src/ui/study/StudyPage.test.tsx`, replace
+  `import { DEFAULT_SETTINGS, getPracticeChoices, getSettings, putDeck, resetDb, savePracticeChoices, saveSettings, type LoadedDeck } from '../../store';`
+  with
+  `import { DEFAULT_SETTINGS, getPracticeChoices, getSettings, putDeck, resetDb, savePracticeChoices, saveSettings, type DeckSummary, type LoadedDeck } from '../../store';`,
+  and `  return { ...actual, withBuiltinDecks: (stored: LoadedDeck[]) => stored };` with
+  `  return { ...actual, withBuiltinDecks: (stored: DeckSummary[]) => stored };`. In
+  `src/study/practice.test.ts`, replace `import type { LoadedDeck } from '../store';` with
+  `import { summarise, type LoadedDeck } from '../store';`, and
+
+  ```ts
+      expect(decksMissingSide([hsk, reactions], 'Hanzi').map((deck) => deck.id)).toEqual(['reactions']);
+      expect(decksMissingSide([hsk, reactions], 'English').map((deck) => deck.id)).toEqual(['reactions']);
+  ```
+
+  with
+
+  ```ts
+      expect(decksMissingSide([hsk, reactions].map(summarise), 'Hanzi').map((deck) => deck.id)).toEqual(['reactions']);
+      expect(decksMissingSide([hsk, reactions].map(summarise), 'English').map((deck) => deck.id)).toEqual(['reactions']);
+  ```
+
+  In `e2e/containment.spec.ts` (it seeds IndexedDB itself), replace
+
+  ```ts
+  import { parseDeck } from '../src/format';
+  ```
+
+  with
+
+  ```ts
+  import { parseDeck } from '../src/format';
+  import { summarise } from '../src/store/summary';
+  ```
+
+  and
+
+  ```ts
+    await page.evaluate(
+      (deck) =>
+        new Promise<void>((resolve, reject) => {
+          const open = indexedDB.open('flashcards');
+          open.onerror = () => reject(open.error);
+          open.onsuccess = () => {
+            const tx = open.result.transaction('decks', 'readwrite');
+            tx.objectStore('decks').put(deck);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          };
+        }),
+      loaded,
+    );
+  ```
+
+  with
+
+  ```ts
+    await page.evaluate(
+      ({ deck, summary }) =>
+        new Promise<void>((resolve, reject) => {
+          const open = indexedDB.open('flashcards');
+          open.onerror = () => reject(open.error);
+          open.onsuccess = () => {
+            // The deck and its summary, as putDeck keeps them: the app lists summaries.
+            const tx = open.result.transaction(['decks', 'summaries'], 'readwrite');
+            tx.objectStore('decks').put(deck);
+            tx.objectStore('summaries').put(summary);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          };
+        }),
+      { deck: loaded, summary: summarise(loaded) },
+    );
+  ```
+
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+
+  ```text
+  perf(store): 🤖 start-up reads each deck's summary, and a session loads its decks' cards
+
+  Every start loaded every card of every deck into memory: a course repo of forty 2 MB data files
+  is about 1 GB, enough to stop a phone tab on each start (phase 1 end council, reliability 7). Each
+  deck's summary (its name, sides, card count and flags) is now kept beside it, in a summaries store
+  that joins DB_VERSION 2's upgrade, which also makes them for a version-1 device's decks. AppData
+  lists summaries; Practice loads the ticked decks' cards when its session starts (loadDecks: the
+  bundled ones from memory, the rest from the device).
+
+  New test failed first with: TypeError: listDeckSummaries is not a function
+
+  Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-2.md Task 8a
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+  ```
+
+  Then `git add src/store/types.ts src/store/summary.ts src/store/decks.ts src/store/db.ts src/store/index.ts src/store/summaries.test.ts src/ui/library/builtin.ts src/ui/AppData.tsx src/study/practice.ts src/study/practice.test.ts src/ui/study/PracticeSettings.tsx src/ui/study/StudyPage.tsx src/ui/library/LibraryPage.tsx src/ui/start.test.tsx src/ui/study/StudyPage.test.tsx e2e/containment.spec.ts`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
+  `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
+- [ ] **Step 6: Write the failing tests: a large repo, and what a full refresh prunes.** In
+  `src/ui/library/refresh.test.ts`, replace
+
+  ```ts
+  import { getDeck, getMedia, getSkipped, listDecks, mediaKey, putMedia, resetDb } from '../../store';
+  ```
+
+  with
+
+  ```ts
+  import { getDeck, getMedia, getSkipped, listDecks, mediaKey, putDeck, putMedia, resetDb } from '../../store';
+  ```
+
+  and add, before `describe('refreshRepo without a network', () => {`:
+
+  ```ts
+  describe('a refresh bounded, and pruned (end council reliability 6, 7, 8)', () => {
+    it('reliability 7: a whole repo with more than 20 deck files, or 10 MB of them, asks for a folder before reading any', async () => {
+      const fake = github('course', Array.from({ length: 21 }, (_, i) => ({ path: `data/f${String(i).padStart(2, '0')}.csv`, text: 'a,b\n1,2\n' })));
+      const report = await refreshRepo({ owner: 'learner', repo: 'course' });
+      expect(report.large).toEqual({ files: 21, bytes: 21 * 8 });
+      expect(report.fetched).toBe(0);
+      expect(fake.requests.some((request) => request.includes('/contents/'))).toBe(false);
+      expect(await listDecks()).toEqual([]);
+      // Read them all reads every file; then, with decks stored, a refresh asks nothing; a folder never asks.
+      expect((await refreshRepo({ owner: 'learner', repo: 'course' }, undefined, { all: true })).fetched).toBe(21);
+      expect((await refreshRepo({ owner: 'learner', repo: 'course' })).large).toBeUndefined();
+      expect((await refreshRepo({ owner: 'learner', repo: 'course', folder: 'data' })).large).toBeUndefined();
+      github('big', Array.from({ length: 6 }, (_, i) => ({ path: `b${i}.csv`, text: `a,b\n${'x'.repeat(1_900_000)},1\n` })));
+      expect((await refreshRepo({ owner: 'learner', repo: 'big' })).large?.files).toBe(6);
+    });
+
+    it("reliability 6, 8: a full refresh deletes the repo's media no stored deck names, and a renamed default branch's old decks", async () => {
+      const fake = github('moved', [{ path: 'a.txt', text: '#columns:A|B\nx|![pic](m/new.svg)\n' }, { path: 'm/new.svg', text: SVG }]);
+      const ref = { owner: 'learner', repo: 'moved' };
+      const old = parseDeck('#columns:A|B\nx|y\n', 'a.txt');
+      if (!old.ok) throw new Error('fixture does not read');
+      await putDeck({
+        id: 'learner/moved@master:a.txt', repo: { ...ref, branch: 'master' }, path: 'a.txt', url: 'https://raw.githubusercontent.com/learner/moved/master/a.txt',
+        sha: 'old', media: { 'm/old.svg': 'o1' }, deck: old.deck, flagged: [], fetchedAt: '2026-11-01T00:00:00.000Z',
+      });
+      const keys = {
+        oldBranch: mediaKey({ ...ref, branch: 'master' }, 'm/old.svg', 'o1'),
+        stale: mediaKey({ ...ref, branch: 'main' }, 'm/new.svg', 'stale'),
+        current: mediaKey({ ...ref, branch: 'main' }, 'm/new.svg', fake.sha('learner', 'moved', 'm/new.svg') ?? ''),
+        noSha: mediaKey({ ...ref, branch: 'main' }, 'm/typed.svg', null),
+        otherRepo: mediaKey({ owner: 'learner', repo: 'other', branch: 'main' }, 'm/x.svg', 's'),
+      };
+      for (const key of Object.values(keys)) await putMedia(key, new Blob([SVG]));
+      await refreshRepo(ref, undefined, { entries: [ref] });
+      expect((await listDecks()).map((loaded) => loaded.id)).toEqual(['learner/moved@main:a.txt']);
+      const kept: string[] = [];
+      for (const [name, key] of Object.entries(keys)) if (await getMedia(key)) kept.push(name);
+      expect(kept).toEqual(['current', 'noSha', 'otherRepo']);
+    });
+
+    it('reliability 8: an entry naming the old branch keeps its decks, and a partial refresh deletes nothing', async () => {
+      const fake = github('both', [{ path: 'a.txt', text: '#columns:A|B\nx|y\n' }]);
+      const ref = { owner: 'learner', repo: 'both' };
+      const old = parseDeck('#columns:A|B\nx|y\n', 'a.txt');
+      if (!old.ok) throw new Error('fixture does not read');
+      await putDeck({
+        id: 'learner/both@master:a.txt', repo: { ...ref, branch: 'master' }, path: 'a.txt', url: 'https://raw.githubusercontent.com/learner/both/master/a.txt',
+        sha: 'old', deck: old.deck, flagged: [], fetchedAt: '2026-11-01T00:00:00.000Z',
+      });
+      const both = ['learner/both@main:a.txt', 'learner/both@master:a.txt'];
+      await refreshRepo(ref, undefined, { entries: [ref, { ...ref, branch: 'master' }] });
+      expect((await listDecks()).map((loaded) => loaded.id)).toEqual(both);
+      fake.answer('/repos/learner/both/git/trees/main', { status: 200, body: { truncated: true, tree: [] } });
+      await refreshRepo(ref, undefined, { entries: [ref] });
+      expect((await listDecks()).map((loaded) => loaded.id)).toEqual(both);
+    });
+  });
+
+  ```
+
+  In `src/ui/library/LibraryPage.test.tsx`, add after `describe('Add', () => {`:
+
+  ```tsx
+    it('reliability 7: a whole repo with many deck files asks for a folder first, and Read them all reads it', async () => {
+      const files = Array.from({ length: 21 }, (_, i) => ({ path: `f${String(i).padStart(2, '0')}.csv`, text: 'a,b\n1,2\n' }));
+      vi.stubGlobal('fetch', new FakeGitHub({ repos: [{ owner: 'learner', repo: 'course', branch: 'main', files }] }).fetch);
+      render(<App />);
+      await userEvent.type(await screen.findByLabelText('Repo'), 'learner/course');
+      await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+      const entry = await screen.findByRole('article', { name: 'learner/course decks' });
+      expect((await within(entry).findByRole('status')).textContent).toMatch(/^This repo holds 21 files that could be decks, under 0\.1 MB in all, so none was read yet\./);
+      expect(await listDecks()).toEqual([]);
+      await userEvent.click(within(entry).getByRole('button', { name: 'Read them all' }));
+      await waitFor(async () => expect(await listDecks()).toHaveLength(21));
+    });
+
+  ```
+
+- [ ] **Step 7: Run them; watch them fail.** `make test ARGS=src/ui/library/refresh.test.ts`, then
+  `make test ARGS=src/ui/library/LibraryPage.test.tsx`. Expected: FAIL, `expected undefined to
+  deeply equal { files: 21, bytes: 168 }`, `expected [ 'learner/moved@main:a.txt',
+  'learner/moved@master:a.txt' ] to deeply equal [ 'learner/moved@main:a.txt' ]`, and in the Library
+  `expected 'Read 21 changed deck files.' to match /^This repo holds 21 files/`.
+- [ ] **Step 8: Write the code.** In `src/store/media.ts`, add to its end:
+
+  ```ts
+  /**
+   * Deletes the repo's media on every branch, except the keys in `keep` and a file kept under no SHA
+   * (named before a refresh saw it): a full refresh's pruning (phase 1 end council, reliability 6).
+   * Returns how many files it deleted.
+   */
+  export async function pruneMedia(repo: RepoRef, keep: Set<string>): Promise<number> {
+    const db = await openDb();
+    let removed = 0;
+    for (const prefix of mediaPrefixes({ owner: repo.owner, repo: repo.repo })) {
+      for (const key of await db.getAllKeys('media', IDBKeyRange.bound(prefix, `${prefix}￿`))) {
+        if (keep.has(key) || !key.includes('#')) continue;
+        await db.delete('media', key);
+        removed += 1;
+      }
+    }
+    return removed;
+  }
+  ```
+
+  In `src/store/index.ts`, replace
+
+  ```ts
+  export { forgetMedia, getMedia, MEDIA_TYPES, MediaTypeError, putMedia, sniffMediaType } from './media';
+  ```
+
+  with
+
+  ```ts
+  export { forgetMedia, getMedia, MEDIA_TYPES, MediaTypeError, pruneMedia, putMedia, sniffMediaType } from './media';
+  ```
+
+  In `src/ui/library/refresh.ts`, replace
+
+  ```ts
+  import { defaultBranch, FileTooLargeError, listTree, NotFoundError, RateLimitError, readText, repoPathFromRawUrl, repoPrefix, sameRepo, StatusError, type RepoRef } from '../../github';
+  import { clearRemoval, forgetMedia, forgetSkipped, getSavedRepos, getSkipped, listDecks, listRemovals, putDeck, removeDeck, saveSkipped } from '../../store';
+  ```
+
+  with
+
+  ```ts
+  import { defaultBranch, FileTooLargeError, listTree, mediaKey, NotFoundError, RateLimitError, readText, repoPathFromRawUrl, repoPrefix, sameRepo, StatusError, type RepoRef } from '../../github';
+  import { clearRemoval, forgetMedia, forgetSkipped, getSavedRepos, getSkipped, listDecks, listRemovals, pruneMedia, putDeck, removeDeck, saveSkipped } from '../../store';
+  ```
+
+  then
+
+  ```ts
+    /** GitHub listed only part of a very large repo: no deck was removed (council R19). */
+    truncated: boolean;
+  }
+
+  /** Deck files larger than this are skipped, with the reason (council S16). */
+  export const MAX_DECK_BYTES = 2_000_000;
+  ```
+
+  with
+
+  ```ts
+    /** GitHub listed only part of a very large repo: no deck was removed (council R19). */
+    truncated: boolean;
+    /**
+     * Set when a whole repo, refreshed with nothing of it stored yet, holds more deck files than
+     * LARGE_REPO_FILES or more bytes of them than LARGE_REPO_BYTES: nothing was read, and the Library
+     * suggests a folder, or Read them all (reliability 7).
+     */
+    large?: { files: number; bytes: number };
+  }
+
+  /** What a refresh may be told: `all` reads a large repo whole; `entries`, the saved Library entries, say which old branch's decks another entry still names. */
+  export interface RefreshOptions {
+    all?: boolean;
+    entries?: RepoRef[];
+  }
+
+  /** Deck files larger than this are skipped, with the reason (council S16). */
+  export const MAX_DECK_BYTES = 2_000_000;
+  /** Past either, a whole repo's first refresh asks for a folder before reading: a parsed deck can take tens of MB (reliability 7). */
+  export const LARGE_REPO_FILES = 20;
+  export const LARGE_REPO_BYTES = 10_000_000;
+  ```
+
+  then
+
+  ```ts
+  /**
+   * Reads the repo's decks into the store; drops decks deleted from the repo (unless the list was
+   * partial). Once `signal` aborts (the Library removed the repo), it rejects before its next read or
+   * write, so nothing it reads comes back after the repo is forgotten (council reliability 5).
+   */
+  export async function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<RefreshReport> {
+  ```
+
+  with
+
+  ```ts
+  /**
+   * Reads the repo's decks into the store; drops decks deleted from the repo (unless the list was
+   * partial). Once `signal` aborts (the Library removed the repo), it rejects before its next read or
+   * write, so nothing it reads comes back after the repo is forgotten (council reliability 5). A
+   * whole repo too large to read unasked reads nothing (`large`), unless `opts.all`; a full refresh
+   * prunes what no deck names (pruneRepo).
+   */
+  export async function refreshRepo(ref: RepoRef, signal?: AbortSignal, opts: RefreshOptions = {}): Promise<RefreshReport> {
+  ```
+
+  then
+
+  ```ts
+    const candidates = files.filter((candidate) => isDeckCandidate(candidate.path) && inFolder(ref, candidate.path));
+  ```
+
+  with
+
+  ```ts
+    const candidates = files.filter((candidate) => isDeckCandidate(candidate.path) && inFolder(ref, candidate.path));
+    // A whole repo read for the first time that holds many deck files (a course repo's data, say)
+    // asks for a folder before reading any (reliability 7).
+    const bytes = candidates.reduce((sum, file) => sum + (Number.isFinite(file.size) ? file.size : 0), 0);
+    if (!opts.all && !ref.folder && stored.size === 0 && (candidates.length > LARGE_REPO_FILES || bytes > LARGE_REPO_BYTES)) {
+      return { ...report, large: { files: candidates.length, bytes } };
+    }
+  ```
+
+  then
+
+  ```ts
+      for (const path of Object.keys(memos)) if (!listed.has(path) && inFolder(ref, path)) delete memos[path];
+    }
+    await remember();
+    return report;
+  }
+  ```
+
+  with
+
+  ```ts
+      for (const path of Object.keys(memos)) if (!listed.has(path) && inFolder(ref, path)) delete memos[path];
+      await pruneRepo(ref, branch, opts.entries, stopIfAborted);
+    }
+    await remember();
+    return report;
+  }
+
+  /**
+   * After a full refresh (reliability 6, 8): when the entry follows the default branch (it names
+   * none), the repo's decks on another branch that no saved entry names go: a renamed default
+   * branch's old copies. Then the repo's media that no deck the device keeps names goes, on every
+   * branch; a file kept under no SHA stays. Without `entries`, only the media is pruned.
+   */
+  async function pruneRepo(ref: RepoRef, branch: string, entries: RepoRef[] | undefined, stopIfAborted: () => void): Promise<void> {
+    const named = new Set<string>();
+    for (const loaded of await listDecks()) {
+      const repo = loaded.repo;
+      if (repo === null || !sameRepo(repo, ref)) continue;
+      const oldCopy = !ref.branch && entries !== undefined && repo.branch !== branch && !entries.some((entry) => entry.branch === repo.branch && covers(entry, loaded));
+      if (oldCopy) {
+        stopIfAborted();
+        await removeDeck(loaded.id);
+        continue;
+      }
+      for (const [path, sha] of Object.entries(loaded.media ?? {})) named.add(mediaKey(repo, path, sha));
+    }
+    stopIfAborted();
+    await pruneMedia(ref, named);
+  }
+  ```
+
+  In `src/ui/library/LibraryPage.tsx`, replace
+
+  ```tsx
+  function reportText(report: RefreshReport): string {
+    const parts = [`Read ${report.fetched} changed deck ${report.fetched === 1 ? 'file' : 'files'}.`];
+  ```
+
+  with
+
+  ```tsx
+  function reportText(report: RefreshReport): string {
+    if (report.large) {
+      const size = report.large.bytes < 100_000 ? 'under 0.1 MB' : `${(report.large.bytes / 1_000_000).toFixed(1)} MB`;
+      return `This repo holds ${report.large.files} files that could be decks, ${size} in all, so none was read yet. Remove it and add it again with a folder, or read them all.`;
+    }
+    const parts = [`Read ${report.fetched} changed deck ${report.fetched === 1 ? 'file' : 'files'}.`];
+  ```
+
+  then
+
+  ```tsx
+    /** Refreshes an entry; `first` (Add's save of the list) runs inside it, so Remove can stop that too. */
+    const refresh = (ref: RepoRef, first?: () => Promise<void>) =>
+      runRefresh(
+        entryKey(ref),
+        async (signal) => {
+          await first?.();
+          return refreshRepo(ref, signal);
+        },
+        reloadDecks,
+      );
+  ```
+
+  with
+
+  ```tsx
+    /**
+     * Refreshes an entry; `first` (Add's save of the list) runs inside it, so Remove can stop that too.
+     * `all` reads a large repo whole (reliability 7); the saved entries tell a full refresh which old
+     * branch's decks another entry still names (reliability 8).
+     */
+    const refresh = (ref: RepoRef, first?: () => Promise<void>, all = false) =>
+      runRefresh(
+        entryKey(ref),
+        async (signal) => {
+          await first?.();
+          return refreshRepo(ref, signal, { all, entries: await listRepos().catch(() => reposNow.current) });
+        },
+        reloadDecks,
+      );
+  ```
+
+  and
+
+  ```tsx
+              {state && !state.busy && state.report && (
+                <p className="note" role="status">
+                  {reportText(state.report)}
+                </p>
+              )}
+  ```
+
+  with
+
+  ```tsx
+              {state && !state.busy && state.report && (
+                <p className="note" role="status">
+                  {reportText(state.report)}
+                  {state.report.large && (
+                    <>
+                      {' '}
+                      <button type="button" className="btn small" onClick={() => void refresh(ref, undefined, true)}>
+                        Read them all
+                      </button>
+                    </>
+                  )}
+                </p>
+              )}
+  ```
+
+- [ ] **Step 9: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [ ] **Step 10: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+
+  ```text
+  fix(library): 🤖 a large repo asks for a folder, and a full refresh prunes what no deck names
+
+  The first refresh of a whole repo with more than 20 deck files, or more than 10 MB of them,
+  reads none and says so, with Read them all: a course repo's data files would each load as a deck
+  of tens of thousands of cards (phase 1 end council, reliability 7). A full refresh of an entry
+  that follows the default branch deletes the repo's decks on another branch that no saved entry
+  names, a renamed default branch's old copies (reliability 8), and then the repo's media that no
+  stored deck names, on any branch, so old copies of changed files stop piling up (reliability 6).
+  A partial or limited refresh prunes nothing, and a file kept under no SHA stays.
+
+  New tests failed first with: expected undefined to deeply equal { files: 21, bytes: 168 }
+
+  Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-2.md Task 8a
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+  ```
+
+  Then `git add src/store/media.ts src/store/index.ts src/ui/library/refresh.ts src/ui/library/refresh.test.ts src/ui/library/LibraryPage.tsx src/ui/library/LibraryPage.test.tsx`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
+  `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
+- [ ] **Step 11: Write the failing test,** `src/ui/settings/StorageUse.test.tsx` (reliability 6):
+
+  ```tsx
+  import { render, screen } from '@testing-library/react';
+  import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+  import { resetDb } from '../../store';
+  import { App } from '../App';
+
+  const original = Object.getOwnPropertyDescriptor(navigator, 'storage');
+  const estimate = (value: object) => Object.defineProperty(navigator, 'storage', { configurable: true, value });
+
+  beforeEach(async () => {
+    await resetDb();
+    window.location.hash = '#/settings';
+  });
+  afterEach(() => {
+    if (original) Object.defineProperty(navigator, 'storage', original);
+    else delete (navigator as { storage?: unknown }).storage;
+  });
+
+  describe('Settings says what the app keeps on this device (end council reliability 6)', () => {
+    it('how much is kept, of how much the browser allows', async () => {
+      estimate({ estimate: async () => ({ usage: 12_345_678, quota: 2_100_000_000 }) });
+      render(<App />);
+      expect(await screen.findByText(/^The app keeps 12\.3 MB on this device, of about 2\.1 GB the browser allows it\./)).toBeTruthy();
+    });
+
+    it("nothing when the browser can't say", async () => {
+      estimate({});
+      render(<App />);
+      await screen.findByRole('heading', { name: 'Settings' });
+      expect(screen.queryByText(/^The app keeps/)).toBeNull();
+    });
+  });
+  ```
+
+- [ ] **Step 12: Run it; watch it fail.** `make test ARGS=src/ui/settings/StorageUse.test.tsx`.
+  Expected: FAIL, `Unable to find an element with the text: /^The app keeps 12\.3 MB on this device…/`.
+- [ ] **Step 13: Write the code.** In `src/ui/settings/SettingsPage.tsx`, replace
+
+  ```tsx
+  // Settings: each change is saved at once, on this device only.
+  import { useAppData } from '../AppData';
+  ```
+
+  with
+
+  ```tsx
+  // Settings: each change is saved at once, on this device only; and how much the app keeps here.
+  import { useEffect, useState } from 'react';
+  import { useAppData } from '../AppData';
+  ```
+
+  then
+
+  ```tsx
+  export function SettingsPage() {
+  ```
+
+  with
+
+  ```tsx
+  /** "12.3 MB", or "2.1 GB" from 1 GB up. */
+  function size(bytes: number): string {
+    return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${(bytes / 1e6).toFixed(1)} MB`;
+  }
+
+  /** How much the app keeps on this device, and how much the browser allows it, when the browser says (reliability 6). */
+  function StorageUse() {
+    const [use, setUse] = useState<{ usage: number; quota: number } | null>(null);
+    useEffect(() => {
+      let live = true;
+      if (typeof globalThis.navigator?.storage?.estimate !== 'function') return;
+      navigator.storage.estimate().then(
+        ({ usage, quota }) => {
+          if (live && usage !== undefined && quota !== undefined) setUse({ usage, quota });
+        },
+        () => undefined,
+      );
+      return () => {
+        live = false;
+      };
+    }, []);
+    if (use === null) return null;
+    return (
+      <p className="note">
+        {`The app keeps ${size(use.usage)} on this device, of about ${size(use.quota)} the browser allows it. Decks, pictures and sounds, and reviews not yet saved all count.`}
+      </p>
+    );
+  }
+
+  export function SettingsPage() {
+  ```
+
+  and
+
+  ```tsx
+        <p className="note">Saved on this device as you change them.</p>
+  ```
+
+  with
+
+  ```tsx
+        <p className="note">Saved on this device as you change them.</p>
+        <StorageUse />
+  ```
+
+  (The page still ends with the Theme `<fieldset>`, where Task 14 and Phase 6 add theirs.)
+- [ ] **Step 14: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [ ] **Step 15: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+
+  ```text
+  feat(settings): 🤖 Settings says how much the app keeps on this device
+
+  The device's storage held decks, media and soon unsaved reviews, with nothing saying how much
+  (phase 1 end council, reliability 6). Settings now says how much the app keeps, of about how much
+  the browser allows it, from navigator.storage.estimate(), and says nothing when the browser can't
+  tell.
+
+  New test failed first with: Unable to find an element with the text: /^The app keeps 12\.3 MB on
+  this device…/
+
+  Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-2.md Task 8a
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+  ```
+
+  Then `git add src/ui/settings/SettingsPage.tsx src/ui/settings/StorageUse.test.tsx`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
+  `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
+- [ ] **Step 16: Review, look forward, close.**
+
+  Tier 2: Matt Pocock's `code-review` from `TASK_BASE`, its two axes in two subagents, given this task, the end council's reliability 6, 7 and 8, its scenario rows and the spec; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Say at dispatch: "Tier 2; two-axis code-review." The review also checks that the pruning fails closed: a partial (truncated) or limited refresh, or one aborted by Remove, deletes nothing it didn't before (tests), and a file kept under no SHA stays.
+
+  Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Grep the docs for every name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
+
+  Forward: Tasks 9, 10, 12, 13 and 14 take a deck's place (`id`, `repo`, `path`) where a summary will do, and load whole decks with `loadDecks` (their listings do: `DeckPlace`, `reviewable`'s `all`, `useLoadedDecks`, `DeckProgress`); Phases 3 and 5 read `useAppData().decks` as summaries and load what they export or edit (sent to their forward look). Check each listing still matches.
+
+  Docs: `docs/architecture.md`: `src/store` gains `summaries` (DB_VERSION 2), `DeckSummary`, `listDeckSummaries`, `summarise`, `pruneMedia`; AppData's `decks` are summaries, with `loadDecks`; `refreshRepo`'s options and `large`. The spec's *Deck repos* (the Library): a whole repo of more than 20 deck files or 10 MB asks for a folder first; a full refresh deletes what no deck names. Log both as "decided without Dan" on the phase Q&A page (end council reliability 6, 7, 8).
+
+  Close, in its own commit: tick this task's boxes, set **Now** to the next task, add any "Built differently" note and "Ruling:" lines, put deferred findings on the phase-end list, fill this task's scenarios in the spec's Phase and task column and set their status to `built`. The message:
+
+  ```text
+  docs(plan): 🤖 close Task 8a: Storage that's bounded and shown
+
+  Drift: <how the build departed from the plan, and why; or "none">
+  Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
+  Phase-end: <findings deferred to the phase-end list, each with its severity and file; or "none">
+  Forward: <later tasks or phases the forward review changed, and how; or "none">
+  Tier: 2
+  Rounds: <the reviews and re-reviews run; "self-review (no subagent tool)" when so>
+  Findings: <Critical n, Important n, Minor n, and what became of each>
+
+  Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-2.md Task 8a
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+  ```
+
+  Then the ledger line `Task 8a: complete (commits <base7>..<close7>, review clean)` (or `, <K> parked`) in `.superpowers/sdd/2026-11-30-flashcards-phase-2/progress.md`. CI: the task is closed once a run on its closing commit, or a later one on the branch, is green; a red run reopens it (`docs(plan): 🤖 reopen Task 8a: CI red`).
+
+  Carried here from Phase 1, on files this task touches (fix now if cheap, else the phase-end list): wave 4a's "Loading decks… while the store is late" (`StudyPage.tsx`: all-deck Practice waits for the store, so a blocked upgrade, Task 8's two-tab case, leaves Study on "Loading decks…" behind the notice; one fix is to start on the bundled decks after a short wait, and restart when the store answers only if nothing was graded); Task 14's "the MP3 frame-sync check also matches AAC/MP2, and only ID3 is tested" (`src/store/media.ts`); Task 19's "page tests don't show S08's other deck starting from its first side, or S09's Pinyin-out-of-play and random start" (`StudyPage.tsx`); Task 17's "the fallback to the first side also covers a named side that is hidden or empty on that card, untested" and "the S09 shuffle test checks only length and sides, not that every card is kept and reordered" (`src/study/practice.ts`).
+
 ***
 
 ### Task 9: Whose log counts, colliding logs, and progress left behind
+
+> **Forward (Phase 1 end):** rewritten against `phase-1` at f905bd5 and Tasks 0 and 8a; not yet
+> run. `mine.ts` takes `sameRepo`, `repoName` and `deckId` from Task 0 rather than adding a
+> `sameRepo` and a hand-built log key (simplicity 2); `repoName` is now `src/github`'s, not this
+> module's. Its functions take a deck's place, `DeckPlace` (`id`, `repo`, `path`), so Task 8a's
+> summaries serve as well as whole decks. The test's decks say what was flagged (`LoadedDeck.flagged`
+> is required).
 
 **Tier:** 2 · **Scenarios:** S55 · **Council:** G3 (a public repo kept on this device), R7
 (colliding log paths), R8 (progress for decks no longer here)
@@ -3981,10 +7118,11 @@ commit at the next save signed in with write access.
 - Test: `src/progress/mine.test.ts`
 
 **Interfaces:**
-- Consumes: Task 2's `signedIn`, `signIn`, `signOut`; Task 3's `canWrite`; Phase 1's `APP_REPO`,
-  `readText`, `NotFoundError`, `LoadedDeck`; Task 6's `logPath`, `logProblems`, `parseLog`,
+- Consumes: Task 2's `signedIn`, `signIn`, `signOut`; Task 3's `canWrite`; Task 0's `sameRepo`,
+  `repoName`, `deckId`; Phase 1's `APP_REPO`, `readText`, `NotFoundError`, `LoadedDeck`; Task 6's `logPath`, `logProblems`, `parseLog`,
   `mergeLogs`; Task 8's `getLog`, `putLog`, `listUnsaved`, `getRepoChoice`, `progressDeckIds`.
-- Produces: `logIsMine(deck: LoadedDeck): Promise<boolean>` (signed in as the repo's owner, the
+- Produces: **added** `type DeckPlace = Pick<LoadedDeck, 'id' | 'repo' | 'path'>` (a whole deck or
+  Task 8a's summary), which every function below takes for a deck; `logIsMine(deck: DeckPlace): Promise<boolean>` (signed in as the repo's owner, the
   token can write, not `APP_REPO`, and not a public repo the user chose to keep on the device);
   `loadReviewLogs(decks: LoadedDeck[]): Promise<Map<string, LogEvent[]>>` (device only, per the
   ruling). **Added:** `loadReviewLog(deckId: string): Promise<LogEvent[]>` (the same for one deck
@@ -3992,10 +7130,10 @@ commit at the next save signed in with write access.
   committed log into the cache; best effort; never caches a log with unreadable lines);
   `readCommittedLog(deck): Promise<{ text: string; sha: string | null }>` (a missing log is
   empty, sha null); `progressOf(deck): Promise<{ committed: boolean; unsavedReviews: number }>`;
-  `logCollisions(decks: LoadedDeck[]): Map<string, string[]>` (deck id → the paths of the other
+  `logCollisions(decks: DeckPlace[]): Map<string, string[]>` (deck id → the paths of the other
   decks whose log would be the same file; council R7); `orphanedProgress(decks): Promise<{ deckId:
-  string; reviews: number }[]>` (progress for deck ids not on the device; council R8);
-  `repoName(ref): string` (`owner/repo`).
+  string; reviews: number }[]>` (progress for deck ids not on the device; council R8). (`repoName`
+  is Task 0's, from `src/github`.)
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 - [ ] **Step 1: Write the failing test,** `src/progress/mine.test.ts`:
@@ -4017,7 +7155,7 @@ commit at the next save signed in with write access.
   function loaded(repo: RepoRef | null, path = 'hsk1/ch3.txt'): LoadedDeck {
     const id = repo ? `${repo.owner}/${repo.repo}@${repo.branch ?? 'main'}:${path}` : `local:${path}`;
     return {
-      id, repo, path, url: `https://example.test/${path}`, sha: null, fetchedAt: '2026-11-30T00:00:00.000Z',
+      id, repo, path, url: `https://example.test/${path}`, sha: null, flagged: [], fetchedAt: '2026-11-30T00:00:00.000Z',
       deck: { format: 'table', settings: { deck: 'd', sides: ['Hanzi', 'English'], key: ['Hanzi'], directions: [{ prompt: 'Hanzi', reveal: ['English'] }] }, cards: [] },
     };
   }
@@ -4144,19 +7282,13 @@ commit at the next save signed in with write access.
 - [ ] **Step 3: Write the code.** `src/progress/mine.ts`:
 
   ```ts
-  import { APP_REPO, canWrite, NotFoundError, readText, signedIn, type RepoRef } from '../github';
+  import { APP_REPO, canWrite, deckId, NotFoundError, readText, repoName, sameRepo, signedIn } from '../github';
   import { getLog, getRepoChoice, listUnsaved, progressDeckIds, putLog, type LoadedDeck } from '../store';
   import { logPath, logProblems, mergeLogs, parseLog } from './log';
   import type { LogEvent } from './types';
 
-  function sameRepo(a: { owner: string; repo: string }, b: { owner: string; repo: string }): boolean {
-    return a.owner.toLowerCase() === b.owner.toLowerCase() && a.repo.toLowerCase() === b.repo.toLowerCase();
-  }
-
-  /** `owner/repo`, the key the public-repo answer is kept under. */
-  export function repoName(ref: RepoRef): string {
-    return `${ref.owner}/${ref.repo}`;
-  }
+  /** Where a deck is, all these functions need of it: a whole deck, or its summary (Task 8a). */
+  export type DeckPlace = Pick<LoadedDeck, 'id' | 'repo' | 'path'>;
 
   /**
    * Whether a deck's committed log is the signed-in user's to read and commit (spec, "Whose log
@@ -4164,7 +7296,7 @@ commit at the next save signed in with write access.
    * repo, and the user hasn't chosen to keep this public repo's progress on the device (council
    * G3). Asks GitHub (once per repo per sign-in), so it needs the network unless already answered.
    */
-  export async function logIsMine(deck: LoadedDeck): Promise<boolean> {
+  export async function logIsMine(deck: DeckPlace): Promise<boolean> {
     const repo = deck.repo;
     if (repo === null || sameRepo(repo, APP_REPO)) return false;
     if (signedIn()?.toLowerCase() !== repo.owner.toLowerCase()) return false;
@@ -4173,7 +7305,7 @@ commit at the next save signed in with write access.
   }
 
   /** The deck's committed log on GitHub, or an empty one with sha null if none is committed. */
-  export async function readCommittedLog(deck: LoadedDeck): Promise<{ text: string; sha: string | null }> {
+  export async function readCommittedLog(deck: DeckPlace): Promise<{ text: string; sha: string | null }> {
     if (deck.repo === null) return { text: '', sha: null };
     try {
       return await readText(deck.repo, logPath(deck.path));
@@ -4188,7 +7320,7 @@ commit at the next save signed in with write access.
    * and offline use. Best effort: a deck it can't check or read (offline, a log with lines this app
    * can't read) keeps whatever was cached. Never fetches or caches a log that isn't mine.
    */
-  export async function refreshLogs(decks: LoadedDeck[]): Promise<void> {
+  export async function refreshLogs(decks: DeckPlace[]): Promise<void> {
     for (const deck of decks) {
       try {
         if (!(await logIsMine(deck))) continue;
@@ -4213,7 +7345,7 @@ commit at the next save signed in with write access.
    * so it works signed out and offline. A cached log exists only for logs that were the user's own
    * when last checked (putLog runs only then), so a cached log is the record that it is mine.
    */
-  export async function loadReviewLogs(decks: LoadedDeck[]): Promise<Map<string, LogEvent[]>> {
+  export async function loadReviewLogs(decks: DeckPlace[]): Promise<Map<string, LogEvent[]>> {
     const logs = new Map<string, LogEvent[]>();
     for (const deck of decks) logs.set(deck.id, await loadReviewLog(deck.id));
     return logs;
@@ -4224,7 +7356,7 @@ commit at the next save signed in with write access.
    * (a cached committed log, by the same ruling), and how many graded reviews wait in its unsaved
    * events: to be committed, or, for a device-only log, kept here.
    */
-  export async function progressOf(deck: LoadedDeck): Promise<{ committed: boolean; unsavedReviews: number }> {
+  export async function progressOf(deck: DeckPlace): Promise<{ committed: boolean; unsavedReviews: number }> {
     const cached = await getLog(deck.id);
     const unsaved = await listUnsaved(deck.id);
     return { committed: cached !== undefined, unsavedReviews: unsaved.filter((e) => e.event === 'review').length };
@@ -4236,11 +7368,12 @@ commit at the next save signed in with write access.
    * of them until one is renamed. This app's own decks and decks on this device only never commit a
    * log, so they never collide.
    */
-  export function logCollisions(decks: LoadedDeck[]): Map<string, string[]> {
-    const byLog = new Map<string, LoadedDeck[]>();
+  export function logCollisions(decks: DeckPlace[]): Map<string, string[]> {
+    const byLog = new Map<string, DeckPlace[]>();
     for (const deck of decks) {
       if (deck.repo === null || sameRepo(deck.repo, APP_REPO)) continue;
-      const file = `${deck.repo.owner}/${deck.repo.repo}@${deck.repo.branch ?? ''}:${logPath(deck.path)}`.toLowerCase();
+      // The log's own id, in any case: two names one checkout folds into one file are one log.
+      const file = deckId(deck.repo, deck.repo.branch ?? '', logPath(deck.path)).toLowerCase();
       byLog.set(file, [...(byLog.get(file) ?? []), deck]);
     }
     const collisions = new Map<string, string[]>();
@@ -4255,7 +7388,7 @@ commit at the next save signed in with write access.
    * Progress the device holds for decks it no longer has (removed, or gone from GitHub at a
    * refresh), with each one's unsaved review count, so the Library can offer to export it (council R8).
    */
-  export async function orphanedProgress(decks: LoadedDeck[]): Promise<{ deckId: string; reviews: number }[]> {
+  export async function orphanedProgress(decks: DeckPlace[]): Promise<{ deckId: string; reviews: number }[]> {
     const present = new Set(decks.map((deck) => deck.id));
     const orphans: { deckId: string; reviews: number }[] = [];
     for (const deckId of await progressDeckIds()) {
@@ -4270,10 +7403,10 @@ commit at the next save signed in with write access.
   Add to the end of `src/progress/index.ts`:
 
   ```ts
-  export { loadReviewLog, loadReviewLogs, logCollisions, logIsMine, orphanedProgress, progressOf, readCommittedLog, refreshLogs, repoName } from './mine';
+  export { loadReviewLog, loadReviewLogs, logCollisions, logIsMine, orphanedProgress, progressOf, readCommittedLog, refreshLogs, type DeckPlace } from './mine';
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
@@ -4301,7 +7434,7 @@ commit at the next save signed in with write access.
 
   Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Grep the docs for every name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
 
-  Forward: Tasks 10, 12, 13 and 14 consume `logIsMine`, `refreshLogs`, `loadReviewLogs`, `loadReviewLog`, `progressOf`, `logCollisions`, `orphanedProgress`; Phase 6's reminders consume `loadReviewLogs`. Check their listings.
+  Forward: Tasks 10, 12, 13 and 14 consume `logIsMine`, `refreshLogs`, `loadReviewLogs`, `loadReviewLog`, `progressOf`, `logCollisions`, `orphanedProgress` and `DeckPlace`, and take `repoName` from `src/github`; Phase 6's reminders consume `loadReviewLogs`. Check their listings.
 
   Docs: `docs/architecture.md`'s `src/progress` block: `logIsMine`'s comment adds "not a public repo kept on this device"; add `loadReviewLog`, `readCommittedLog`, `progressOf`, `logCollisions`, `orphanedProgress`.
 
@@ -4328,6 +7461,12 @@ commit at the next save signed in with write access.
 
 ### Task 10: Saving progress: one read, merge, commit and retry helper; export and import
 
+> **Forward (Phase 1 end):** rewritten against Tasks 0, 8a and 9 as rewritten; not yet run.
+> `repoName` comes from `src/github` (Task 0), and a repo's save is keyed with Task 0's
+> `repoPrefix` rather than a hand-built key (simplicity 2). The functions take Task 9's `DeckPlace`,
+> so a summary or a whole deck will do (Task 14's Library passes summaries). The tests' decks say
+> what was flagged.
+
 **Tier:** 1 · **Scenarios:** S24, S25, S55, S60 · **Council:** Y9 (one helper, the editor's too), R1
 (unreadable lines refused), R3 (delete by id), R11 (a 1–3 s backoff; no retry on another
 refusal), R17 (one commit per repo), G3 (ask before a public repo's first log commit)
@@ -4345,12 +7484,12 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
 
 **Interfaces:**
 - Consumes: Task 4's `commitFiles`, `FileChange`, `ConflictError` (with `path`); Task 3's
-  `isPublicRepo`; Task 9's `logIsMine`, `readCommittedLog`, `loadReviewLog`, `repoName`; Task 8's
-  store functions; Task 6's log functions.
+  `isPublicRepo`; Task 9's `logIsMine`, `readCommittedLog`, `loadReviewLog`, `DeckPlace`; Task 0's
+  `repoName`, `repoPrefix`; Task 8's store functions; Task 6's log functions.
 - Produces:
   - **Added (council Y9; Phase 5's editor saves through it):**
     `commitWithLogs(plan: CommitPlan, opts?: RetryOptions): Promise<{ commitSha: string | null; shas: Record<string, string>; logs: Map<string, LogEvent[]> }>`,
-    with `interface LogAddition { deck: LoadedDeck; add: LogEvent[] }`,
+    with `interface LogAddition { deck: DeckPlace; add: LogEvent[] }`,
     `interface CommitPlan { repo: RepoRef; logs: LogAddition[]; extra?: (attempt: number) => FileChange[]; message: string }`,
     `interface RetryOptions { pause?: (ms: number) => Promise<void>; tries?: number }`. Each log's
     base is its cached copy, or GitHub's when none is cached (one with unreadable lines throws
@@ -4359,8 +7498,8 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
     re-reads every log from GitHub, merges, waits 1–3 s (`pause`) and tries again, three tries in
     all; a conflict over an extra file, or any other refusal, comes straight back (council R11).
     Each log is cached with its new sha. `commitSha` is null when there was nothing to commit.
-  - `saveProgress(deck: LoadedDeck, opts?: RetryOptions): Promise<SaveResult>` and **added**
-    `saveAllProgress(decks: LoadedDeck[], opts?: RetryOptions): Promise<Map<string, SaveResult>>`,
+  - `saveProgress(deck: DeckPlace, opts?: RetryOptions): Promise<SaveResult>` and **added**
+    `saveAllProgress(decks: DeckPlace[], opts?: RetryOptions): Promise<Map<string, SaveResult>>`,
     with **added** `type SaveResult = 'saved' | 'nothing' | 'local-only' | 'ask'` (`'ask'` extends
     the architecture's union: a public repo with no answer yet, nothing sent; council G3). All of a
     repo's changed logs go in one commit (council R17); afterwards exactly the records committed
@@ -4389,7 +7528,7 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
   const review = (time: string, key: string): LogEvent => ({ time, key, event: 'review', direction: 'Hanzi>English', grade: 'good' });
   const committed = [review('2026-11-20T09:00:00.000Z', '你好')];
   const deckAt = (path: string): LoadedDeck => ({
-    id: `deck-owner/decks@main:${path}`, repo, path, url: `https://example.test/${path}`, sha: null, fetchedAt: '2026-11-30T00:00:00.000Z',
+    id: `deck-owner/decks@main:${path}`, repo, path, url: `https://example.test/${path}`, sha: null, flagged: [], fetchedAt: '2026-11-30T00:00:00.000Z',
     deck: { format: 'table', settings: { deck: path, sides: ['Hanzi', 'English'], key: ['Hanzi'], directions: [{ prompt: 'Hanzi', reveal: ['English'] }] }, cards: [] },
   });
   const ch3 = deckAt('hsk1/ch3.txt');
@@ -4505,7 +7644,7 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
   function loaded(repo: RepoRef | null, path = 'hsk1/ch3.txt'): LoadedDeck {
     const id = repo ? `${repo.owner}/${repo.repo}@${repo.branch ?? 'main'}:${path}` : `local:${path}`;
     return {
-      id, repo, path, url: `https://example.test/${path}`, sha: null, fetchedAt: '2026-11-30T00:00:00.000Z',
+      id, repo, path, url: `https://example.test/${path}`, sha: null, flagged: [], fetchedAt: '2026-11-30T00:00:00.000Z',
       deck: { format: 'table', settings: { deck: 'd', sides: ['Hanzi', 'English'], key: ['Hanzi'], directions: [{ prompt: 'Hanzi', reveal: ['English'] }] }, cards: [] },
     };
   }
@@ -4749,15 +7888,15 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
 
   ```ts
   import { commitFiles, ConflictError, type FileChange, type RepoRef } from '../github';
-  import { getLog, putLog, type LoadedDeck } from '../store';
+  import { getLog, putLog } from '../store';
   import { logPath, logProblems, mergeLogs, parseLog, writeLog } from './log';
-  import { readCommittedLog } from './mine';
+  import { readCommittedLog, type DeckPlace } from './mine';
   import type { LogEvent } from './types';
   import { LogFormatError } from './errors';
 
   /** Events to merge into one deck's log, beside the deck. */
   export interface LogAddition {
-    deck: LoadedDeck;
+    deck: DeckPlace;
     add: LogEvent[];
   }
 
@@ -4778,7 +7917,7 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
   const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
   /** GitHub's copy of a deck's log; one with lines this app can't read is refused, never rewritten. */
-  async function remoteLog(deck: LoadedDeck): Promise<{ events: LogEvent[]; sha: string | null }> {
+  async function remoteLog(deck: DeckPlace): Promise<{ events: LogEvent[]; sha: string | null }> {
     const { text, sha } = await readCommittedLog(deck);
     const problems = logProblems(text);
     if (problems.length > 0) throw new LogFormatError(logPath(deck.path), problems);
@@ -4839,10 +7978,10 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
   `src/progress/save.ts`:
 
   ```ts
-  import { isPublicRepo, type RepoRef } from '../github';
-  import { deleteUnsaved, getRepoChoice, listUnsavedRecords, type LoadedDeck } from '../store';
+  import { isPublicRepo, repoName, repoPrefix, type RepoRef } from '../github';
+  import { deleteUnsaved, getRepoChoice, listUnsavedRecords } from '../store';
   import { commitWithLogs, type LogAddition, type RetryOptions } from './commit';
-  import { logIsMine, repoName } from './mine';
+  import { logIsMine, type DeckPlace } from './mine';
 
   export { LogFormatError } from './errors';
 
@@ -4879,15 +8018,16 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
    * review, an import, older or newer) waits for the next save. A public repo with no answer yet
    * gets 'ask' and nothing is sent. Decks whose log isn't mine get 'local-only'.
    */
-  export async function saveAllProgress(decks: LoadedDeck[], opts: RetryOptions = {}): Promise<Map<string, SaveResult>> {
+  export async function saveAllProgress(decks: DeckPlace[], opts: RetryOptions = {}): Promise<Map<string, SaveResult>> {
     const results = new Map<string, SaveResult>();
-    const byRepo = new Map<string, { repo: RepoRef; decks: LoadedDeck[] }>();
+    const byRepo = new Map<string, { repo: RepoRef; decks: DeckPlace[] }>();
     for (const deck of decks) {
       if (deck.repo === null || !(await logIsMine(deck))) {
         results.set(deck.id, 'local-only');
         continue;
       }
-      const key = `${deck.repo.owner}/${deck.repo.repo}@${deck.repo.branch ?? ''}`.toLowerCase();
+      // One commit per repo and branch, the repo in any case (Task 0's prefix).
+      const key = repoPrefix(deck.repo, deck.repo.branch ?? '').toLowerCase();
       const group = byRepo.get(key) ?? { repo: deck.repo, decks: [] };
       group.decks.push(deck);
       byRepo.set(key, group);
@@ -4921,7 +8061,7 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
   }
 
   /** saveAllProgress for one deck. */
-  export async function saveProgress(deck: LoadedDeck, opts: RetryOptions = {}): Promise<SaveResult> {
+  export async function saveProgress(deck: DeckPlace, opts: RetryOptions = {}): Promise<SaveResult> {
     return (await saveAllProgress([deck], opts)).get(deck.id) ?? 'nothing';
   }
   ```
@@ -4930,9 +8070,9 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
 
   ```ts
   import type { Issue } from '../format';
-  import { addUnsaved, type LoadedDeck } from '../store';
+  import { addUnsaved } from '../store';
   import { eventLine, logProblems, parseLog, writeLog } from './log';
-  import { loadReviewLog } from './mine';
+  import { loadReviewLog, type DeckPlace } from './mine';
 
   /** The progress the device holds for a deck id (on the device or not), as a `.reviews.tsv` file's text. */
   export async function exportLog(deckId: string): Promise<string> {
@@ -4940,7 +8080,7 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
   }
 
   /** A deck's progress as a `.reviews.tsv` file's text: every event this device knows. */
-  export async function exportProgress(deck: LoadedDeck): Promise<string> {
+  export async function exportProgress(deck: DeckPlace): Promise<string> {
     return exportLog(deck.id);
   }
 
@@ -4949,7 +8089,7 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
    * the unsaved events (committed at the next save when the log is mine). Unreadable lines are
    * skipped and returned.
    */
-  export async function importProgress(deck: LoadedDeck, text: string): Promise<{ added: number; problems: Issue[] }> {
+  export async function importProgress(deck: DeckPlace, text: string): Promise<{ added: number; problems: Issue[] }> {
     const known = new Set((await loadReviewLog(deck.id)).map(eventLine));
     let added = 0;
     for (const e of parseLog(text)) {
@@ -4971,7 +8111,7 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
   export { exportLog, exportProgress, importProgress } from './transfer';
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
@@ -5196,7 +8336,7 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
   export { AUTO_SAVE_EVERY_MS, AutoSaver } from './autosave';
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
@@ -5248,6 +8388,13 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
 
 ### Task 12: Review's queue, and what it leaves out
 
+> **Forward (Phase 1 end):** `reviewable`'s `all` is every deck's place (Task 9's `DeckPlace`), so
+> Task 13 passes the summaries AppData lists (Task 8a) and only the ticked decks whole; the test's
+> decks say what was flagged. Added: Steps 6–9, the end council's goal F6, sent to "Phase 2's
+> typing or Review task": a typed answer matches any `;`-separated alternative of a side, with its
+> words in parentheses and a leading "to" optional (`eat` for "to eat"), since from this phase the
+> suggestion feeds Review's grade. Not yet run.
+
 **Tier:** 2 · **Scenarios:** S20, S57 (Review's part) · **Council:** G1 (only the clashing cards of
 a flagged deck), G9 (directions by prompt and first revealed side), R7 (colliding logs)
 
@@ -5255,13 +8402,14 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
 
 **Files:**
 - Create: `src/study/review.ts`
-- Modify: `src/study/index.ts`
-- Test: `src/study/review.test.ts`
+- Modify: `src/study/index.ts`, `src/study/typing.ts` (goal F6), `docs/deck-format.md` and the spec's
+  *Answering* bullet (what a typed answer matches)
+- Test: `src/study/review.test.ts`, `src/study/typing.test.ts` (goal F6's tests added)
 
 **Interfaces:**
 - Consumes: Phase 1's `cardKey` (composite keys joined with " · "), `validateDeck`,
   `formatDirection`, `requeueAgain`, `StudyItem` (with `cardIndex`), `Grade`, `LoadedDeck`,
-  `Settings`, `DEFAULT_SETTINGS`; Task 7's `replay`, `applyReview`, `directionId`,
+  `Settings`, `DEFAULT_SETTINGS`, `checkTyped` (`src/study/typing.ts`); Task 9's `DeckPlace`; Task 7's `replay`, `applyReview`, `directionId`,
   `directionIdOf`, `stateKey`, `ScheduleState`; Task 9's `logCollisions`; Task 6's `LogEvent`,
   `ReviewEvent`.
 - Produces:
@@ -5272,7 +8420,7 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
   each second direction. A flagged deck loses only what clashes: every card whose key is empty or
   repeated (all of them, so no two cards share a history), and every direction sharing a prompt
   and first revealed side with another; any other problem leaves the deck out. Each item carries
-  its `cardIndex`. **Added:** `reviewable(ticked: LoadedDeck[], all: LoadedDeck[]): { decks: LoadedDeck[]; notes: string[] }`
+  its `cardIndex`. **Added:** `reviewable(ticked: LoadedDeck[], all: DeckPlace[]): { decks: LoadedDeck[]; notes: string[] }`
   (the ticked decks Review studies, less any whose log would collide with another deck's on the
   device, and one sentence per deck, card group or direction left out and why);
   `clashingKeys(deck: Deck): Set<string>`; `clashingDirections(deck: Deck): Set<string>`;
@@ -5301,7 +8449,7 @@ constructors (`new Date(2026, 11, 1, 9)`), so they hold under `TZ=UTC` and Phase
   const keys = Array.from({ length: 30 }, (_, i) => `w${String(i + 1).padStart(2, '0')}`);
 
   function loaded(id: string, deck: Deck, path = `${id}.txt`, repo: LoadedDeck['repo'] = null): LoadedDeck {
-    return { id, repo, path, url: `https://example.test/${path}`, sha: null, deck, fetchedAt: '2026-11-30T00:00:00.000Z' };
+    return { id, repo, path, url: `https://example.test/${path}`, sha: null, deck, flagged: [], fetchedAt: '2026-11-30T00:00:00.000Z' };
   }
   function vocab(id: string, words: string[]): LoadedDeck {
     return loaded(id, {
@@ -5437,7 +8585,7 @@ constructors (`new Date(2026, 11, 1, 9)`), so they hold under `TZ=UTC` and Phase
 
   ```ts
   import { cardKey, formatDirection, validateDeck, type Deck, type Direction } from '../format';
-  import { logCollisions } from '../progress/mine';
+  import { logCollisions, type DeckPlace } from '../progress/mine';
   import { applyReview, directionId, directionIdOf, replay, stateKey, type ScheduleState } from '../progress/replay';
   import type { LogEvent, ReviewEvent } from '../progress/types';
   import type { LoadedDeck, Settings } from '../store';
@@ -5523,9 +8671,9 @@ constructors (`new Date(2026, 11, 1, 9)`), so they hold under `TZ=UTC` and Phase
    * The ticked decks Review studies, and a sentence for each deck, card or direction it leaves out
    * and why: a review log another deck would share (council R7: both left out until one is renamed),
    * repeated or empty keys (council G1), directions sharing a prompt and first revealed side (S57),
-   * or any other problem. `all` is every deck on the device.
+   * or any other problem. `all` is every deck on the device: its place is enough (a summary will do).
    */
-  export function reviewable(ticked: LoadedDeck[], all: LoadedDeck[]): { decks: LoadedDeck[]; notes: string[] } {
+  export function reviewable(ticked: LoadedDeck[], all: DeckPlace[]): { decks: LoadedDeck[]; notes: string[] } {
     const collisions = logCollisions(all);
     const decks: LoadedDeck[] = [];
     const notes: string[] = [];
@@ -5592,7 +8740,7 @@ constructors (`new Date(2026, 11, 1, 9)`), so they hold under `TZ=UTC` and Phase
   export { afterGrade, buildReview, clashingDirections, clashingKeys, reviewable, reviewEvent, startOfDay, startOfNextDay } from './review';
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
@@ -5613,7 +8761,138 @@ constructors (`new Date(2026, 11, 1, 9)`), so they hold under `TZ=UTC` and Phase
 
   Then `git add src/study/review.ts src/study/review.test.ts src/study/index.ts`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
-- [ ] **Step 6: Review, look forward, close.**
+- [ ] **Step 6: Write the failing tests (end council goal F6).** Add to the end of
+  `src/study/typing.test.ts`:
+
+  ```ts
+  describe('goal F6: a gloss with alternatives, words in parentheses, or "to"', () => {
+    it.each([
+      ['eat', 'to eat'],
+      ['ok', 'OK; all right'],
+      ['all right', 'OK; all right'],
+      ['row', 'row; line (of text)'],
+      ['line', 'row; line (of text)'],
+      ['Chinese', 'Chinese (language)'],
+      ['to eat', 'eat'],
+    ])('"%s" matches "%s" exactly', (typed, expected) => {
+      expect(checkTyped(typed, expected).suggestion).toBe('good');
+    });
+
+    it('still asks for the words: another word is Again, a slip in one alternative Hard', () => {
+      expect(checkTyped('drink', 'to eat').suggestion).toBe('again');
+      expect(checkTyped('lin', 'row; line (of text)').suggestion).toBe('hard');
+      expect(checkTyped('thanks', 'thank you').suggestion).toBe('again');
+    });
+  });
+  ```
+
+- [ ] **Step 7: Run them; watch them fail.** `make test ARGS=src/study/typing.test.ts`. Expected:
+  FAIL, `expected 'again' to be 'good'` (for "eat" against "to eat", and the rest).
+- [ ] **Step 8: Write the code.** In `src/study/typing.ts`, replace
+
+  ```ts
+  /**
+   * Checks a typed answer: exact (ignoring case, spaces and punctuation) suggests Good; a wrong tone
+   * or a one-letter slip, Hard; anything else, Again. Tone numbers are read as pinyin when that
+   * scores at least as well, and `shown` is the answer as it was read ("cha2" → "chá").
+   */
+  export function checkTyped(typed: string, expected: string): { suggestion: Suggestion; shown: string } {
+    const converted = pinyinFromNumbers(typed);
+    const asPinyin = suggest(converted, expected);
+    const asTyped = suggest(typed, expected);
+  ```
+
+  with
+
+  ```ts
+  /**
+   * The forms a side's value accepts as exact (goal F6): the whole value, and each `;`-separated part,
+   * with and without its words in parentheses, and with and without a leading "to" ("to eat" → "eat").
+   */
+  function accepted(expected: string): string[] {
+    const forms = new Set([expected]);
+    for (const part of expected.split(';')) {
+      const whole = part.trim();
+      const bare = whole.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+      for (const form of [whole, bare, whole.replace(/^to\s+/i, ''), bare.replace(/^to\s+/i, '')]) if (form !== '') forms.add(form);
+    }
+    return [...forms];
+  }
+
+  /** The best suggestion for an answer, as typed or without a leading "to", against any accepted form. */
+  function bestSuggestion(answer: string, expected: string): Suggestion {
+    let best: Suggestion = 'again';
+    for (const typed of new Set([answer, answer.replace(/^\s*to\s+/i, '')])) {
+      for (const form of accepted(expected)) {
+        const suggestion = suggest(typed, form);
+        if (RANK[suggestion] > RANK[best]) best = suggestion;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Checks a typed answer: exact (ignoring case, spaces and punctuation) against any form the side
+   * accepts suggests Good; a wrong tone or a one-letter slip, Hard; anything else, Again. Tone
+   * numbers are read as pinyin when that scores at least as well, and `shown` is the answer as it
+   * was read ("cha2" → "chá").
+   */
+  export function checkTyped(typed: string, expected: string): { suggestion: Suggestion; shown: string } {
+    const converted = pinyinFromNumbers(typed);
+    const asPinyin = bestSuggestion(converted, expected);
+    const asTyped = bestSuggestion(typed, expected);
+  ```
+
+  In `docs/deck-format.md`, replace
+
+  ```markdown
+  Leading and trailing spaces and blank lines around a value are dropped, in both formats.
+  ```
+
+  with
+
+  ```markdown
+  Leading and trailing spaces and blank lines around a value are dropped, in both formats.
+
+  **A typed answer** (when the study settings type a side) matches the value when it matches any of
+  its `;`-separated parts, ignoring case, spaces, punctuation, words in parentheses and a leading
+  "to": `eat` matches `to eat`, and `row` matches `row; line (of text)`.
+  ```
+
+  In the spec's *Studying and progress*, the *Answering* bullet, replace
+
+  ```markdown
+    exact answer suggests Good, a close one (a wrong tone, a one-letter slip) Hard, anything else
+  ```
+
+  with
+
+  ```markdown
+    exact answer suggests Good (any `;`-separated part of the side counts, its words in parentheses
+    and a leading "to" optional: `eat` for "to eat"; phase 1 end council, goal F6), a close one (a
+    wrong tone, a one-letter slip) Hard, anything else
+  ```
+
+- [ ] **Step 9: Run the checks, and commit.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests. Then write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+
+  ```text
+  fix(study): 🤖 a typed answer matches any alternative of a side, with "to" and parentheses optional
+
+  Seven of the HSK recipe's 30 English sides are glosses like "to eat", "OK; all right" or
+  "Chinese (language)", and an answer of "eat", "ok" or "Chinese" suggested Again; from this phase
+  that suggestion feeds Review's grade (phase 1 end council, goal F6). An answer now counts as
+  exact against any ;-separated part of the side, with its words in parentheses and a leading "to"
+  optional, on either side. deck-format.md and the spec's Answering bullet say so.
+
+  New tests failed first with: expected 'again' to be 'good'
+
+  Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-2.md Task 12
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+  ```
+
+  Then `git add src/study/typing.ts src/study/typing.test.ts docs/deck-format.md docs/superpowers/specs/2026-11-30-flashcards-design.md`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
+  `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
+- [ ] **Step 10: Review, look forward, close.**
 
   Tier 2: Matt Pocock's `code-review` from `TASK_BASE`, its two axes in two subagents, given this task, its scenario rows and the spec; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Say at dispatch: "Tier 2; two-axis code-review."
 
@@ -5621,7 +8900,9 @@ constructors (`new Date(2026, 11, 1, 9)`), so they hold under `TZ=UTC` and Phase
 
   Forward: Task 13 consumes `reviewable`, `buildReview`, `reviewEvent`, `afterGrade`; Phase 6's "N cards due" reminder counts `buildReview(...)`'s due part. Check Phase 6's listing names them.
 
-  Docs: `docs/architecture.md`'s `src/study` block: add `reviewable`, `clashingKeys`, `clashingDirections`, `reviewEvent`, `afterGrade`, `startOfDay`, `startOfNextDay`.
+  Docs: `docs/architecture.md`'s `src/study` block: add `reviewable`, `clashingKeys`, `clashingDirections`, `reviewEvent`, `afterGrade`, `startOfDay`, `startOfNextDay`. Goal F6's rule is in `docs/deck-format.md` and the spec's *Answering* bullet (Step 8); log it on the phase Q&A page as decided without Dan (the end council's F6, sent to this phase).
+
+  Carried here from Phase 1's per-task Minors, on files this task touches (fix now if cheap, else the phase-end list): Task 16's "bare thresholds 3 and 60 in typing.ts; the long ternary at typing.ts:241"; Task 20's "both 行 cards show the same Hanzi prompt (by design; reconsider with Review in Phase 2)": with a composite key Review tells them apart (this task's G1 test), and the recipe's key is checked here.
 
   Close, in its own commit: tick this task's boxes, set **Now** to the next task, add any "Built differently" note and "Ruling:" lines, put deferred findings on the phase-end list, fill this task's scenarios in the spec's Phase and task column and set their status to `built`. The message:
 
@@ -5646,6 +8927,25 @@ constructors (`new Date(2026, 11, 1, 9)`), so they hold under `TZ=UTC` and Phase
 
 ### Task 13: Review on the Study page, with the save bar
 
+> **Forward (Phase 1 end):** rewritten against `phase-1` at f905bd5 and Tasks 0, 8a and 9; not yet
+> run. `StudyPage.tsx` changed since this listing was written, so the edits quote it as Tasks 0 and
+> 8a leave it, and keep what Phase 1 added: Practice's kept choices (`getPracticeChoices`,
+> `savePracticeChoices`, the `kept` gate, choices that no longer fit dropped; wave 4b, R4, S65),
+> the online-voices answer passed only once the stored settings are read (wave 4b, 310063f,
+> ddd42cb), and Task 8a's loading of the ticked decks' cards. Review passes `onOnlineVoices` to
+> `CardView` the same way, so Play asks there too (phase 1 Q&A item 1). The session key holds only
+> the settings Review's queue reads (new cards a day, target retention), so answering Play's
+> question doesn't restart a review. `repoName` comes from `src/github` (Task 0); `all` is the
+> summaries AppData lists; the tests' decks say what was flagged, and the two page tests leave out
+> the bundled decks (always listed since wave 4a), as Phase 1's `StudyPage.test.tsx` does.
+>
+> **Practice's kept choices and Review** (end council goal F2, R4): Review reads and saves the same
+> kept choices, as one "Study settings" panel: the ticked decks, how much each tap shows and the
+> sides typed. Review hides the start side, sides in play and order, and leaves them as they were,
+> so Practice opens on its own choices unchanged; an address naming a deck still changes nothing
+> kept. Agent's call, to log as a ruling at close; if Dan wants Review's decks kept apart, it is a
+> second meta key.
+
 **Tier:** 2 · **Scenarios:** S20 (on screen), S21 and S23 (in the browser), S26, S57 (said on
 screen), S60 · **Council:** G1 and R7 (said on screen), G3 (the question; About), R5, R16, R22
 
@@ -5669,10 +8969,13 @@ change.
 - Consumes: Task 12's `reviewable`, `buildReview`, `reviewEvent`, `afterGrade`; Task 9's
   `refreshLogs`, `loadReviewLogs`, `progressOf`, `repoName`; Task 10's `saveAllProgress`; Task 11's
   `AutoSaver`; Task 8's `addUnsaved`, `setRepoChoice`; Task 7's `replay`, `stateKey`,
-  `directionId`; Phase 1's `CardView` (with `grades`), `REVIEW_GRADES`, `typeable`, `StudyChoices`,
-  `errorMessage`, `askPersistentStorage` (council R22).
+  `directionId`; Task 0's `repoName`; Task 8a's summaries (`useAppData().decks`) and the Study
+  page's loading of the ticked decks (`useLoadedDecks`); Phase 1's `CardView` (with `grades`, and
+  `onOnlineVoices`, which Study passes once the stored settings are read), `REVIEW_GRADES`,
+  `typeable`, `StudyChoices`, the kept choices (`getPracticeChoices`, `savePracticeChoices`, the
+  `kept` gate), `errorMessage`, `askPersistentStorage` (council R22).
 - Produces: `useReview(decks, settings)` returning `{ review, save, item, grade, reveal, saveNow, choose }`;
-  `<ReviewSession decks all choices settings />`; the "Study mode" navigation with links "Review"
+  `<ReviewSession decks all choices settings onOnlineVoices? />` (`decks` whole, `all` summaries); the "Study mode" navigation with links "Review"
   and "Practice"; the list "Left out of Review"; an alert when a grade can't be kept (the card
   stays; council R5); the region "Saving progress" (status "N reviews not saved yet", "All reviews
   saved.", "Saving…", or the error; the device-only note; per public repo with no answer, a group
@@ -5695,9 +8998,16 @@ browser to keep the site's storage (Phase 1's `askPersistentStorage`). The tests
   import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
   import { parseDeck } from '../../format';
   import { signIn, signOut } from '../../github';
-  import { getRepoChoice, listUnsaved, putDeck, resetDb, type LoadedDeck } from '../../store';
+  import { getRepoChoice, listUnsaved, putDeck, resetDb, type DeckSummary, type LoadedDeck } from '../../store';
   import { FakeGitHub, fakeToken } from '../../test/fake-github';
   import { App } from '../App';
+
+  // These tests review their own decks: the bundled ones, always in the app's list since Phase 1's
+  // wave 4a, would join a Review of every deck (as StudyPage.test.tsx leaves them out).
+  vi.mock('../library/builtin', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../library/builtin')>();
+    return { ...actual, withBuiltinDecks: (stored: DeckSummary[]) => stored };
+  });
 
   const TEXT = '#deck:Words\n#columns:English|Hanzi\n#key:Hanzi\ntea|茶\nhello|你好\n';
   const token = fakeToken();
@@ -5705,7 +9015,7 @@ browser to keep the site's storage (Phase 1's `askPersistentStorage`). The tests
   function loaded(id: string, repo: LoadedDeck['repo'], text = TEXT): LoadedDeck {
     const result = parseDeck(text, 'words.txt');
     if (!result.ok) throw new Error(result.errors[0]?.message);
-    return { id, repo, path: 'words.txt', url: 'https://example.org/words.txt', sha: null, deck: result.deck, fetchedAt: '2026-11-30T00:00:00Z' };
+    return { id, repo, path: 'words.txt', url: 'https://example.org/words.txt', sha: null, deck: result.deck, flagged: result.flagged, fetchedAt: '2026-11-30T00:00:00Z' };
   }
   const local = loaded('local:words.txt', null);
   const own = loaded('deck-owner/decks@main:words.txt', { owner: 'deck-owner', repo: 'decks', branch: 'main' });
@@ -5874,8 +9184,14 @@ browser to keep the site's storage (Phase 1's `askPersistentStorage`). The tests
   import { act, render, screen } from '@testing-library/react';
   import { beforeEach, describe, expect, it, vi } from 'vitest';
   import { parseDeck } from '../../format';
-  import { putDeck, resetDb, type LoadedDeck } from '../../store';
+  import { putDeck, resetDb, type DeckSummary, type LoadedDeck } from '../../store';
   import { App } from '../App';
+
+  // Only this test's deck: the bundled ones would join a Review of every deck.
+  vi.mock('../library/builtin', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../library/builtin')>();
+    return { ...actual, withBuiltinDecks: (stored: DeckSummary[]) => stored };
+  });
 
   // The device refuses to store a grade (storage full, evicted, blocked): addUnsaved fails once.
   const failing = vi.hoisted(() => ({ next: false }));
@@ -5895,7 +9211,7 @@ browser to keep the site's storage (Phase 1's `askPersistentStorage`). The tests
 
   const result = parseDeck('#deck:Words\n#columns:English|Hanzi\n#key:Hanzi\ntea|茶\nhello|你好\n', 'words.txt');
   if (!result.ok) throw new Error('fixture');
-  const deck: LoadedDeck = { id: 'local:words.txt', repo: null, path: 'words.txt', url: 'https://example.org/words.txt', sha: null, deck: result.deck, fetchedAt: '2026-11-30T00:00:00Z' };
+  const deck: LoadedDeck = { id: 'local:words.txt', repo: null, path: 'words.txt', url: 'https://example.org/words.txt', sha: null, deck: result.deck, flagged: result.flagged, fetchedAt: '2026-11-30T00:00:00Z' };
 
   beforeEach(async () => {
     await resetDb();
@@ -6002,10 +9318,10 @@ browser to keep the site's storage (Phase 1's `askPersistentStorage`). The tests
   // saving: at most every 5 minutes, at the session's end and when the page is hidden, when auto save
   // is on, and whenever Save is pressed. Leaving Review ends the session.
   import { useEffect, useRef, useState } from 'react';
-  import { AutoSaver, directionId, loadReviewLogs, progressOf, refreshLogs, repoName, replay, saveAllProgress, stateKey, type ScheduleState } from '../../progress';
+  import { repoName, type RepoRef } from '../../github';
+  import { AutoSaver, directionId, loadReviewLogs, progressOf, refreshLogs, replay, saveAllProgress, stateKey, type ScheduleState } from '../../progress';
   import { addUnsaved, askPersistentStorage, setRepoChoice, type LoadedDeck, type RepoChoice, type Settings } from '../../store';
   import { afterGrade, buildReview, reviewEvent, type Grade, type StudyItem } from '../../study';
-  import type { RepoRef } from '../../github';
   import { errorMessage } from '../library/messages';
 
   export interface ReviewState {
@@ -6168,8 +9484,8 @@ browser to keep the site's storage (Phase 1's `askPersistentStorage`). The tests
   // direction scheduled on its own by FSRS. Above the card, what Review leaves out and why; below
   // it, how many reviews aren't saved yet, Save, and the question a public repo needs answered first.
   import { useEffect, useState } from 'react';
-  import { repoName } from '../../progress';
-  import type { LoadedDeck, Settings } from '../../store';
+  import { repoName } from '../../github';
+  import type { DeckSummary, LoadedDeck, Settings } from '../../store';
   import { reviewable, typeable, type Grade } from '../../study';
   import { CardView, REVIEW_GRADES } from './CardView';
   import type { StudyChoices } from './PracticeSettings';
@@ -6197,7 +9513,12 @@ browser to keep the site's storage (Phase 1's `askPersistentStorage`). The tests
     );
   }
 
-  export function ReviewSession({ decks, all, choices, settings }: { decks: LoadedDeck[]; all: LoadedDeck[]; choices: StudyChoices; settings: Settings }) {
+  /**
+   * `decks` are the ticked decks, whole; `all` every deck's summary, for the logs two decks would
+   * share. `onOnlineVoices` keeps Play's answer about online voices; Study passes it only once the
+   * stored settings are read (phase 1 Q&A item 1).
+   */
+  export function ReviewSession({ decks, all, choices, settings, onOnlineVoices }: { decks: LoadedDeck[]; all: DeckSummary[]; choices: StudyChoices; settings: Settings; onOnlineVoices?(allow: boolean): void }) {
     const [plan] = useState(() => reviewable(decks, all));
     const { review, save, item, grade, reveal, saveNow, choose } = useReview(plan.decks, settings);
     const [interacted, setInteracted] = useState(false);
@@ -6272,6 +9593,7 @@ browser to keep the site's storage (Phase 1's `askPersistentStorage`). The tests
             typedSides={typedSides}
             autoplay={settings.autoplay && interacted}
             allowOnlineVoices={settings.allowOnlineVoices}
+            onOnlineVoices={onOnlineVoices}
             again={false}
             grades={REVIEW_GRADES}
             onReveal={doReveal}
@@ -6289,22 +9611,27 @@ browser to keep the site's storage (Phase 1's `askPersistentStorage`). The tests
   }
   ```
 
-  In `src/ui/study/StudyPage.tsx`, replace
+  In `src/ui/study/StudyPage.tsx` (as Tasks 0 and 8a leave it), replace
 
   ```tsx
-  import { PracticeSettings, type StudyChoices } from './PracticeSettings';
+  import { PracticeSettings, unionSides, type StudyChoices } from './PracticeSettings';
   ```
 
   with
 
   ```tsx
-  import { PracticeSettings, type StudyChoices } from './PracticeSettings';
+  import { PracticeSettings, unionSides, type StudyChoices } from './PracticeSettings';
   import { ReviewSession } from './ReviewSession';
   ```
 
   then
 
   ```tsx
+  /**
+   * Practice with its study settings; a new address (Guide's "Study this") starts it afresh, with that
+   * deck alone. With no deck in the address it opens on the last choices made there, kept on the
+   * device (goal F2).
+   */
   function Practice({ only }: { only: string | null }) {
   ```
 
@@ -6328,6 +9655,13 @@ browser to keep the site's storage (Phase 1's `askPersistentStorage`). The tests
     );
   }
 
+  /**
+   * Study, Practice or Review, with its study settings; a new address (Guide's "Study this") starts
+   * it afresh, with that deck alone. With no deck in the address it opens on the last choices made
+   * there, kept on the device (goal F2). Review reads and keeps the same choices: the ticked decks,
+   * how much each tap shows and the sides typed; the start side, sides in play and order, which
+   * Review hides, stay as Practice left them.
+   */
   function Practice({ only, mode, params }: { only: string | null; mode: 'review' | 'practice'; params: URLSearchParams }) {
   ```
 
@@ -6339,27 +9673,55 @@ browser to keep the site's storage (Phase 1's `askPersistentStorage`). The tests
       <section className="study">
         <h2 className="visually-hidden">Practice</h2>
         <PracticeSettings decks={decks} choices={full} onChange={change} onRestart={() => setRound(round + 1)} />
-        <PracticeSession key={sessionKey} decks={ticked} choices={full} autoplay={settings.autoplay} allowOnlineVoices={settings.allowOnlineVoices} />
+        <PracticeSession
+          key={sessionKey}
+          decks={studied}
+          choices={full}
+          autoplay={settings.autoplay}
+          allowOnlineVoices={settings.allowOnlineVoices}
+          // Not until the stored settings are read, as on the Settings page: an answer saved before
+          // then would write the defaults over them, and be lost when they arrive (standards M1).
+          onOnlineVoices={ready ? (allow) => void setSettings({ ...settings, allowOnlineVoices: allow }) : undefined}
+        />
       </section>
     );
+  }
   ```
 
   with
 
   ```tsx
-    const sessionKey = JSON.stringify([mode, full, round, ticked.map((loaded) => `${loaded.id}@${loaded.sha ?? loaded.fetchedAt}`), mode === 'review' ? settings : null]);
+    const sessionKey = JSON.stringify([
+      mode,
+      full,
+      round,
+      ticked.map((loaded) => `${loaded.id}@${loaded.sha ?? loaded.fetchedAt}`),
+      // Review's queue reads these two; any other setting (Play's online-voices answer) never restarts a session.
+      mode === 'review' ? [settings.newPerDay, settings.retention] : null,
+    ]);
+    // Not until the stored settings are read, as on the Settings page: an answer saved before then
+    // would write the defaults over them, and be lost when they arrive (standards M1).
+    const onOnlineVoices = ready ? (allow: boolean) => void setSettings({ ...settings, allowOnlineVoices: allow }) : undefined;
     return (
       <section className="study">
         <h2 className="visually-hidden">{mode === 'review' ? 'Review' : 'Practice'}</h2>
         <ModeSwitch mode={mode} params={params} />
         <PracticeSettings mode={mode} decks={decks} choices={full} onChange={change} onRestart={() => setRound(round + 1)} />
         {mode === 'review' ? (
-          <ReviewSession key={sessionKey} decks={ticked} all={decks} choices={full} settings={settings} />
+          <ReviewSession key={sessionKey} decks={studied} all={decks} choices={full} settings={settings} onOnlineVoices={onOnlineVoices} />
         ) : (
-          <PracticeSession key={sessionKey} decks={ticked} choices={full} autoplay={settings.autoplay} allowOnlineVoices={settings.allowOnlineVoices} />
+          <PracticeSession
+            key={sessionKey}
+            decks={studied}
+            choices={full}
+            autoplay={settings.autoplay}
+            allowOnlineVoices={settings.allowOnlineVoices}
+            onOnlineVoices={onOnlineVoices}
+          />
         )}
       </section>
     );
+  }
   ```
 
   and
@@ -6385,13 +9747,13 @@ browser to keep the site's storage (Phase 1's `askPersistentStorage`). The tests
   In `src/ui/study/PracticeSettings.tsx`, replace
 
   ```tsx
-  export function PracticeSettings({ decks, choices, onChange, onRestart }: { decks: LoadedDeck[]; choices: StudyChoices; onChange(next: StudyChoices): void; onRestart(): void }) {
+  export function PracticeSettings({ decks, choices, onChange, onRestart }: { decks: DeckSummary[]; choices: StudyChoices; onChange(next: StudyChoices): void; onRestart(): void }) {
   ```
 
   with
 
   ```tsx
-  export function PracticeSettings({ mode = 'practice', decks, choices, onChange, onRestart }: { mode?: 'practice' | 'review'; decks: LoadedDeck[]; choices: StudyChoices; onChange(next: StudyChoices): void; onRestart(): void }) {
+  export function PracticeSettings({ mode = 'practice', decks, choices, onChange, onRestart }: { mode?: 'practice' | 'review'; decks: DeckSummary[]; choices: StudyChoices; onChange(next: StudyChoices): void; onRestart(): void }) {
   ```
 
   then
@@ -6456,7 +9818,7 @@ browser to keep the site's storage (Phase 1's `askPersistentStorage`). The tests
         <h3>What stays on this device</h3>
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
@@ -6488,7 +9850,9 @@ browser to keep the site's storage (Phase 1's `askPersistentStorage`). The tests
 
   Forward: Phase 6's Android build studies through this page; Phase 5's editor may link "Review this deck" as `#/study?mode=review&deck=<id>`. Check their listings.
 
-  Docs: the spec's S26 row: its proof is `src/ui/study/Review.test.tsx` and `e2e/review.spec.ts`; S57 and S60 rows name this task; log the Study-opens-on-Practice ruling.
+  Docs: the spec's S26 row: its proof is `src/ui/study/Review.test.tsx` and `e2e/review.spec.ts`; S57 and S60 rows name this task; log the Study-opens-on-Practice ruling and the kept-choices ruling (Review shares Practice's kept choices; the spec's Practice paragraph says what is kept, and Review's bullet gains "the ticked decks, kept as Practice keeps them").
+
+  Carried here from Phase 1's per-task Minors, on files this task touches (fix now if cheap, else the phase-end list): Task 19's "autoplay's `interacted` flag resets when the settings panel remounts, and the first card's prompt speaks late" (`StudyPage.tsx`, which Review's session copies); Task 18's "check a consumer reads allowOnlineVoices" (done in Phase 1's wave 4b; Review reads it here too); Task 18's "About names #/library and the four recipe decks before they exist" (`AboutPage.tsx`; true since Task 24, so it can be closed).
 
   Close, in its own commit: tick this task's boxes, set **Now** to the next task, add any "Built differently" note and "Ruling:" lines, put deferred findings on the phase-end list, fill this task's scenarios in the spec's Phase and task column and set their status to `built`. The message:
 
@@ -6513,6 +9877,15 @@ browser to keep the site's storage (Phase 1's `askPersistentStorage`). The tests
 
 ### Task 14: Review's settings, each deck's progress in the Library, and the download helper
 
+> **Forward (Phase 1 end):** rewritten against `phase-1` at f905bd5 and Tasks 0, 8a, 9 and 10; not
+> yet run. The Library lists Task 8a's summaries, so `DeckProgress` takes a summary and loads the
+> deck's cards only when its log has history to match (reliability 7). Its line goes in Task 0's
+> one `DeckList`, so decks on this device show their progress too. `LibraryPage.tsx` no longer
+> imports `errorMessage` (Phase 1 moved it to `refreshes.ts`), and `remove` now works from
+> `reposNow` and Task 0's `entryKey`, marks the entry (`markRemoval`) and saves first: the edits
+> quote it as it is, and the question comes before any of that. `OrphanedProgress` reads a deck id's
+> path with Task 0's `deckPathOf`. The tests' decks say what was flagged.
+
 **Tier:** 2 · **Scenarios:** S25 (export and import on screen), S56 (the Library's count) ·
 **Council:** R7 (the flag in the Library), R8 (Remove asks first; progress left behind, with
 Export), Y11 (one `downloadBlob`)
@@ -6531,11 +9904,12 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
 **Interfaces:**
 - Consumes: Task 9's `progressOf`, `loadReviewLog`, `logCollisions`, `orphanedProgress`; Task 10's
   `exportLog`, `exportProgress`, `importProgress`; Task 7's `unmatchedHistory`; Task 6's `logPath`;
-  Phase 1's `Settings` (`newPerDay`, `retention`, `autoSave`, defaults 20, 0.9, true), `useAppData`,
-  `AppDataProvider`, the Library's `DeckList`, `remove`, `decksOf`, `repoLabel`.
+  Phase 1's `Settings` (`newPerDay`, `retention`, `autoSave`, defaults 20, 0.9, true), `useAppData`
+  (`decks` as summaries, `loadDecks`; Task 8a), `AppDataProvider`, the Library's `DeckList` (one
+  list, Task 0), `remove`, `decksOf`, `repoLabel`; Task 0's `deckPathOf`; Task 9's `DeckPlace`.
 - Produces: **added** `downloadBlob(name: string, blob: Blob): void` (a blob: URL, a temporary
   `<a download>`, the URL revoked after 1 s; Phase 3's exports use it);
-  `<DeckProgress deck />`, a group named `Progress: <deck name>` with "Progress saved to GitHub",
+  `<DeckProgress deck />` (`deck: DeckSummary`), a group named `Progress: <deck name>` with "Progress saved to GitHub",
   "N reviews not saved yet" or "Progress kept on this device (N reviews)"; "Shares its review log
   with …: Review leaves both out until one is renamed."; "History for N cards no longer matches
   this deck: …"; the buttons "Export progress" (downloads `<deck>.reviews.tsv`) and "Import
@@ -6618,14 +9992,14 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
   import { beforeEach, describe, expect, it, vi } from 'vitest';
   import { parseDeck } from '../../format';
   import { writeLog, type LogEvent } from '../../progress';
-  import { addUnsaved, listUnsaved, putDeck, putLog, resetDb, type LoadedDeck } from '../../store';
+  import { addUnsaved, listUnsaved, putDeck, putLog, resetDb, summarise, type LoadedDeck } from '../../store';
   import { AppDataProvider } from '../AppData';
   import { DeckProgress } from './DeckProgress';
 
   const result = parseDeck('#deck:Words\n#columns:English|Hanzi\n#key:Hanzi\ntea|茶\nhello|你好\n', 'words.txt');
   if (!result.ok) throw new Error('fixture');
   const repo = { owner: 'a-course', repo: 'decks', branch: 'main' };
-  const at = (path: string): LoadedDeck => ({ id: `a-course/decks@main:${path}`, repo, path, url: `https://example.org/${path}`, sha: null, deck: result.deck, fetchedAt: '2026-11-30T00:00:00Z' });
+  const at = (path: string): LoadedDeck => ({ id: `a-course/decks@main:${path}`, repo, path, url: `https://example.org/${path}`, sha: null, deck: result.deck, flagged: [], fetchedAt: '2026-11-30T00:00:00Z' });
   const deck = at('hsk/words.txt');
   const review = (time: string, key: string): LogEvent => ({ time, key, event: 'review', direction: 'English>Hanzi', grade: 'good' });
   const show = (node: ReactNode) => render(<AppDataProvider>{node}</AppDataProvider>);
@@ -6639,29 +10013,29 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
     it('kept on this device, with the count', async () => {
       await addUnsaved(deck.id, review('2026-12-01T09:00:00.000Z', '茶'));
       await addUnsaved(deck.id, review('2026-12-01T09:01:00.000Z', '你好'));
-      show(<DeckProgress deck={deck} />);
+      show(<DeckProgress deck={summarise(deck)} />);
       expect(await screen.findByText('Progress kept on this device (2 reviews)')).toBeTruthy();
     });
 
     it('committed: what waits to be saved, or that all is saved', async () => {
       await putLog(deck.id, [review('2026-11-20T09:00:00.000Z', '茶')], 'a'.repeat(40));
-      const view = show(<DeckProgress deck={deck} />);
+      const view = show(<DeckProgress deck={summarise(deck)} />);
       expect(await screen.findByText('Progress saved to GitHub')).toBeTruthy();
       view.unmount();
       await addUnsaved(deck.id, review('2026-12-01T09:00:00.000Z', '茶'));
-      show(<DeckProgress deck={deck} />);
+      show(<DeckProgress deck={summarise(deck)} />);
       expect(await screen.findByText('1 review not saved yet')).toBeTruthy();
     });
 
     it('says how many cards\' history no longer matches the deck', async () => {
       await addUnsaved(deck.id, review('2026-12-01T09:00:00.000Z', '再见'));
-      show(<DeckProgress deck={deck} />);
+      show(<DeckProgress deck={summarise(deck)} />);
       expect(await screen.findByText("History for 1 card no longer matches this deck: a key or a direction's sides were changed outside the editor.")).toBeTruthy();
     });
 
     it('says when its review log would be shared with another deck\'s (council R7)', async () => {
       await putDeck(at('hsk/words.md'));
-      show(<DeckProgress deck={deck} />);
+      show(<DeckProgress deck={summarise(deck)} />);
       expect(await screen.findByText('Shares its review log with hsk/words.md: Review leaves both out until one is renamed.')).toBeTruthy();
     });
 
@@ -6678,7 +10052,7 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
       vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
         names.push(this.download);
       });
-      show(<DeckProgress deck={deck} />);
+      show(<DeckProgress deck={summarise(deck)} />);
       await userEvent.click(await screen.findByRole('button', { name: 'Export progress' }));
       await waitFor(() => expect(names).toEqual(['words.reviews.tsv']));
       expect(await blobs[0]?.text()).toBe(writeLog(events));
@@ -6686,7 +10060,7 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
 
     it('imports a .tsv, merging, and names the lines it couldn\'t read', async () => {
       await addUnsaved(deck.id, review('2026-12-01T09:00:00.000Z', '茶'));
-      show(<DeckProgress deck={deck} />);
+      show(<DeckProgress deck={summarise(deck)} />);
       const file = new File([writeLog([review('2026-12-01T09:00:00.000Z', '茶'), review('2026-12-02T09:00:00.000Z', '你好')]) + 'oops\n'], 'words.reviews.tsv');
       await userEvent.upload(await screen.findByLabelText('Import progress'), file);
       expect(await screen.findByText("Imported 1 event. 1 line couldn't be read (line 3).")).toBeTruthy();
@@ -6709,7 +10083,7 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
   const result = parseDeck('#deck:Words\n#columns:English|Hanzi\n#key:Hanzi\ntea|茶\n', 'words.txt');
   if (!result.ok) throw new Error('fixture');
   const repo = { owner: 'a-course', repo: 'decks', branch: 'main' };
-  const deck: LoadedDeck = { id: 'a-course/decks@main:words.txt', repo, path: 'words.txt', url: 'https://example.org/words.txt', sha: 'b1', deck: result.deck, fetchedAt: '2026-11-30T00:00:00Z' };
+  const deck: LoadedDeck = { id: 'a-course/decks@main:words.txt', repo, path: 'words.txt', url: 'https://example.org/words.txt', sha: 'b1', deck: result.deck, flagged: [], fetchedAt: '2026-11-30T00:00:00Z' };
 
   beforeEach(async () => {
     await resetDb();
@@ -6772,7 +10146,7 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
   // matches the deck; and the log exported or imported as .tsv.
   import { useEffect, useState, type ChangeEvent } from 'react';
   import { exportProgress, importProgress, loadReviewLog, logCollisions, logPath, progressOf, unmatchedHistory } from '../../progress';
-  import type { LoadedDeck } from '../../store';
+  import type { DeckSummary, LoadedDeck } from '../../store';
   import { useAppData } from '../AppData';
   import { downloadBlob } from '../download';
 
@@ -6784,9 +10158,12 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
 
   const reviews = (n: number) => `${n} ${n === 1 ? 'review' : 'reviews'}`;
 
-  async function readInfo(deck: LoadedDeck): Promise<Info> {
+  async function readInfo(deck: DeckSummary, loadDecks: (ids: string[]) => Promise<LoadedDeck[]>): Promise<Info> {
     const progress = await progressOf(deck);
-    return { ...progress, unmatched: unmatchedHistory(deck.deck, await loadReviewLog(deck.id)) };
+    const events = await loadReviewLog(deck.id);
+    // The deck's cards are loaded only when it has history to match them against (reliability 7).
+    const [whole] = events.length > 0 ? await loadDecks([deck.id]) : [];
+    return { ...progress, unmatched: whole ? unmatchedHistory(whole.deck, events) : 0 };
   }
 
   /** The file name a deck's progress exports as: its log's name, "words.reviews.tsv". */
@@ -6794,8 +10171,8 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
     return logPath(deckPath).split('/').pop() ?? 'progress.reviews.tsv';
   }
 
-  export function DeckProgress({ deck }: { deck: LoadedDeck }) {
-    const { decks } = useAppData();
+  export function DeckProgress({ deck }: { deck: DeckSummary }) {
+    const { decks, loadDecks } = useAppData();
     const [info, setInfo] = useState<Info | null>(null);
     const [note, setNote] = useState<string | null>(null);
     const [round, setRound] = useState(0);
@@ -6803,11 +10180,11 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
 
     useEffect(() => {
       let live = true;
-      void readInfo(deck).then((next) => live && setInfo(next));
+      void readInfo(deck, loadDecks).then((next) => live && setInfo(next));
       return () => {
         live = false;
       };
-    }, [deck, round]);
+    }, [deck, round, loadDecks]);
 
     const exportIt = async () => {
       downloadBlob(progressFileName(deck.path), new Blob([await exportProgress(deck)], { type: 'text/tab-separated-values;charset=utf-8' }));
@@ -6828,7 +10205,7 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
       ? info.unsavedReviews > 0 ? `${reviews(info.unsavedReviews)} not saved yet` : 'Progress saved to GitHub'
       : `Progress kept on this device${info.unsavedReviews > 0 ? ` (${reviews(info.unsavedReviews)})` : ''}`;
     return (
-      <div className="deck-progress" role="group" aria-label={`Progress: ${deck.deck.settings.deck}`}>
+      <div className="deck-progress" role="group" aria-label={`Progress: ${deck.name}`}>
         <span className="note">{state}</span>
         {sharing && (
           <span className="note error">{`Shares its review log with ${sharing.join(', ')}: Review leaves both out until one is renamed.`}</span>
@@ -6853,15 +10230,11 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
   // The Library's list of progress the device holds for decks it no longer has (removed, or gone
   // from GitHub), each with Export, so no review is lost unseen (council R8).
   import { useEffect, useState } from 'react';
+  import { deckPathOf } from '../../github';
   import { exportLog, orphanedProgress } from '../../progress';
   import { useAppData } from '../AppData';
   import { downloadBlob } from '../download';
   import { progressFileName } from './DeckProgress';
-
-  /** "owner/repo@branch:hsk1/ch3.txt" → "hsk1/ch3.txt"; "local:words.csv" → "words.csv". */
-  function pathOf(deckId: string): string {
-    return deckId.slice(deckId.indexOf(':') + 1);
-  }
 
   export function OrphanedProgress() {
     const { decks } = useAppData();
@@ -6889,7 +10262,7 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
                 type="button"
                 className="btn small"
                 aria-label={`Export progress for ${deckId}`}
-                onClick={() => void exportLog(deckId).then((text) => downloadBlob(progressFileName(pathOf(deckId)), new Blob([text], { type: 'text/tab-separated-values;charset=utf-8' })))}
+                onClick={() => void exportLog(deckId).then((text) => downloadBlob(progressFileName(deckPathOf(deckId)), new Blob([text], { type: 'text/tab-separated-values;charset=utf-8' })))}
               >
                 Export progress
               </button>
@@ -6941,31 +10314,31 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
           <legend>Theme</legend>
   ```
 
-  In `src/ui/library/LibraryPage.tsx`, replace
+  In `src/ui/library/LibraryPage.tsx` (as Tasks 0 and 8a leave it), replace
 
   ```tsx
-  import { errorMessage } from './messages';
+  import { runRefresh, stopRefresh, useRefreshStatus } from './refreshes';
   ```
 
   with
 
   ```tsx
-  import { errorMessage } from './messages';
+  import { runRefresh, stopRefresh, useRefreshStatus } from './refreshes';
   import { progressOf } from '../../progress';
   import { DeckProgress } from '../progress/DeckProgress';
   import { OrphanedProgress } from '../progress/OrphanedProgress';
   ```
 
-  then
+  then (in `DeckList`, so decks on this device show theirs too)
 
   ```tsx
-            <span className="note">{` · ${loaded.deck.cards.length} cards · ${loaded.path}`}</span>
+            <span className="note">{` · ${loaded.cards} cards · ${loaded.path}`}</span>
   ```
 
   with
 
   ```tsx
-            <span className="note">{` · ${loaded.deck.cards.length} cards · ${loaded.path}`}</span>
+            <span className="note">{` · ${loaded.cards} cards · ${loaded.path}`}</span>
             <DeckProgress deck={loaded} />
   ```
 
@@ -6973,7 +10346,7 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
 
   ```tsx
     const remove = async (ref: RepoRef) => {
-      const next = (repos ?? []).filter((known) => repoKey(known) !== repoKey(ref));
+      const next = reposNow.current.filter((known) => entryKey(known) !== entryKey(ref));
   ```
 
   with
@@ -6989,7 +10362,7 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
       ) {
         return;
       }
-      const next = (repos ?? []).filter((known) => repoKey(known) !== repoKey(ref));
+      const next = reposNow.current.filter((known) => entryKey(known) !== entryKey(ref));
   ```
 
   and
@@ -7012,7 +10385,7 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
   }
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
@@ -7043,6 +10416,8 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
 
   Docs: the README (if it lists features) and the Guide's "how decks work" if it mentions progress; the spec's S25 row gains `src/ui/progress/DeckProgress.test.tsx` as proof.
 
+  Carried here from Phase 1's per-task Minors, on files this task touches (fix now if cheap, else the phase-end list): Task 23's "the skipped-files list lives only in React state and vanishes on reload" (`LibraryPage.tsx`; since wave 4a it lives at module scope, until the app reloads); Task 22's standards Minors M2–M11 that remain in `LibraryPage.tsx` (`task-22-review-standards.md`).
+
   Close, in its own commit: tick this task's boxes, set **Now** to the next task, add any "Built differently" note and "Ruling:" lines, put deferred findings on the phase-end list, fill this task's scenarios in the spec's Phase and task column and set their status to `built`. The message:
 
   ```text
@@ -7066,16 +10441,20 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
 
 ### Task 15: Phase end
 
+> **Forward (Phase 1 end):** step 1's security checklist also covers Task 0 (Tier 1), and the
+> review checks each Phase 1 end council finding this phase carries.
+
 Each step is one box and ends with its own commit, `docs(plan): 🤖 phase end step K: <what it did>`,
 with the trailer `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-2.md Phase end`, which ticks the box and sets **Now** to the next step
 (`**Now:** Phase end, step K: <title>.`). The first unticked box is where a resumed session starts.
 Read the skill's `references/phase-end.md` before step 1.
 
 - [ ] **1. The final whole-branch review:** Matt Pocock's two-axis `code-review` from
-  `git merge-base main HEAD`, with the security checklist over Tasks 2–5 and 10 (secrets,
+  `git merge-base main HEAD`, with the security checklist over Tasks 0, 2–5 and 10 (secrets,
   permissions, network exposure, failing closed, injection, logging), and a line for each of the
   kickoff council's rows this phase carries (G1, G3, G9, R1, R3, R4, R5, R7, R8, R9, R11, R16, R17,
-  R22, S7, S11, S17, S18, S21, Y5, Y9, Y11): done, and where. Then one fix dispatch and one scoped
+  R22, S7, S11, S17, S18, S21, Y5, Y9, Y11), and for the Phase 1 end council's findings sent to
+  this phase (simplicity 2, 4–7, 10, 11; security F5; reliability 5–8; goal F2, F6): done, and where. Then one fix dispatch and one scoped
   re-review, with a ruling on whatever is left. Each fix is its own commit.
 - [ ] **2. The rest of the ledger copied into the plan:** whatever
   `.superpowers/sdd/2026-11-30-flashcards-phase-2/progress.md` holds that no closing commit carries,
@@ -7113,4 +10492,5 @@ Read the skill's `references/phase-end.md` before step 1.
 
 | Source task | Severity | File | Status |
 |---|---|---|---|
+| Phase 1 end council (S12; phase 1 step 5) | Minor | e2e/offline.spec.ts | open: a browser test that a full-URL image shown once is shown offline (S12's full-URL part is still unproven; no Phase 2 task touches the file) |
 

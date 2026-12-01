@@ -47,6 +47,8 @@ The inputs the spec implies but no scenario row names, most likely to bite first
 
 **Tier:** 2 · **Scenarios:** S39, S44, S56 (a renamed side carried through the settings)
 
+> **Forward (Phase 1 end):** Phase 1's `src/format/roundtrip.test.ts` imports `parseDeck`, `readsBack` and `writeDeck` from `./deck` and `Deck` from `./types`, not from the barrel, so Step 1 adds only `setValue`, from `./edit`; importing the others again from `'.'` would declare them twice. `validateDeck`'s issues also carry `setting?` and `flag?: true` now; the tests here compare messages only, so none changes.
+
 Listing run: at Phase 5's start (consumes code from Phases 1–4).
 
 **Files:**
@@ -279,7 +281,13 @@ describe('the checks before saving (S39)', () => {
 });
 ```
 
-  `src/format/roundtrip.test.ts`: add `parseDeck`, `readsBack`, `setValue`, `writeDeck` and `type Deck` to the file's imports from `src/format` (`import { parseDeck, readsBack, setValue, writeDeck, type Deck } from '.';` if it has none; `describe`, `expect`, `it` from `vitest`), then append:
+  `src/format/roundtrip.test.ts`: its imports already bring `describe`, `expect` and `it` from `vitest`, `parseDeck`, `readsBack` and `writeDeck` from `./deck`, and `type Deck` from `./types`. Add, after the `./deck` import:
+
+```ts
+import { setValue } from './edit';
+```
+
+  then append:
 
 ```ts
 function readS44(text: string, fileName: string): Deck {
@@ -901,6 +909,8 @@ git log -1 --format='%(trailers)'
 
 **Tier:** 2 · **Scenarios:** S38 (both views send the same edits), S41 (key changes tracked), S43 (a new deck planned), S56 (side renames tracked)
 
+> **Forward (Phase 1 end):** `LoadedDeck.flagged` is required (Phase 2's Task 0). `loadedOf` sets it to `[]`: the deck it gives is either a preview or the deck as Save commits it, after `validateDeck` has passed with nothing flagged. The test's opened deck sets it too.
+
 Listing run: at Phase 5's start (consumes code from Phases 1–4).
 
 **Files:**
@@ -909,7 +919,7 @@ Listing run: at Phase 5's start (consumes code from Phases 1–4).
 - Test: `src/ui/editor/draft.test.ts`
 
 **Interfaces:**
-- Consumes: Task 1's `addSide`, `moveSide`, `removeSide`, `renameSide`, `setTagsSide`, `setValue`, `valueOf`, `EditResult`; Phase 1's `cardKey` (several key sides joined with " · "), `studySides`, `validateDeck`, `writeDeck`, `parseDeck`, `newTableLayout(fileName): TableLayout` (council Y11: `'\t'` for `.tsv`, `','` for `.csv`, `'|'` otherwise) and the types (all from `src/format`); `RepoRef` (`src/github`); `LoadedDeck`, whose new `media?: Record<string, string>` maps a repo path to the blob sha the deck shows (`src/store`); Task 2's `Rename`.
+- Consumes: Task 1's `addSide`, `moveSide`, `removeSide`, `renameSide`, `setTagsSide`, `setValue`, `valueOf`, `EditResult`; Phase 1's `cardKey` (several key sides joined with " · "), `studySides`, `validateDeck`, `writeDeck`, `parseDeck`, `newTableLayout(fileName): TableLayout` (council Y11: `'\t'` for `.tsv`, `','` for `.csv`, `'|'` otherwise) and the types (all from `src/format`); `RepoRef` (`src/github`); `LoadedDeck`, whose new `media?: Record<string, string>` maps a repo path to the blob sha the deck shows, and whose `flagged: Issue[]` Phase 2's Task 0 makes required (`src/store`); Task 2's `Rename`.
 - Produces (`src/ui/editor/draft.ts`; UI-internal, so `docs/architecture.md` gets one line, not these):
 
 ```ts
@@ -987,6 +997,7 @@ function opened(): Draft {
     url: 'https://raw.githubusercontent.com/learner/decks/main/hsk1/chapter-3.txt',
     sha: 'a'.repeat(40),
     deck: result.deck,
+    flagged: result.flagged,
     fetchedAt: '2026-11-30T10:00:00.000Z',
   };
   return openDraft(loaded);
@@ -1328,6 +1339,8 @@ export function deckOf(draft: Draft): Deck {
   return deck;
 }
 
+/** The draft as a deck to show or to keep. Nothing is flagged: a preview has no flags of its own,
+ * and Save keeps a deck only once validateDeck has found nothing, flags included. */
 export function loadedOf(draft: Draft, fetchedAt: string): LoadedDeck {
   return {
     id: draft.deckId,
@@ -1336,6 +1349,7 @@ export function loadedOf(draft: Draft, fetchedAt: string): LoadedDeck {
     url: draft.url,
     sha: draft.baseSha,
     deck: deckOf(draft),
+    flagged: [],
     fetchedAt,
     media: draft.media,
   };
@@ -1947,6 +1961,8 @@ git log -1 --format='%(trailers)'
 
 **Tier:** 1 · **Scenarios:** S39, S40, S41, S42, S43, S56
 
+> **Forward (Phase 1 end):** `openDraft` is given a `LoadedDeck`, whose `flagged` Phase 2's Task 0 makes required: `openDeck` and `reopen` pass `flagged: []`, since the editor reads without checking and the draft keeps no flags. Phase 2's Task 0 also narrows `mediaKey` to a repo deck's `mediaKey(repo, path, sha)`, which is how `saveDraft` already calls it. Phase 1's Task 8 Minor (a header-less table deck loses a new name on Save, unseen by `readsBack`) is on this plan's phase-end list, as this task's save is where it bites.
+
 Tier 1 because it adds tests to `src/github/`, and a wrong save would lose a deck's edits or a log's history.
 
 Listing run: at Phase 5's start (consumes code from Phases 1–4).
@@ -1961,7 +1977,7 @@ Listing run: at Phase 5's start (consumes code from Phases 1–4).
   - `src/github` (Phases 1 and 2): `canWrite(ref: RepoRef): Promise<boolean>` (false with no token for `ref.owner`); `readText(ref: RepoRef, path: string): Promise<{ text: string; sha: string }>`; `listFiles(ref: RepoRef): Promise<RepoFile[]>` (repo-relative paths under `ref.folder`); `commitFiles` (`FileChange.expectedSha`: undefined, don't check; null, must not exist; a string, the current blob sha); `ConflictError` with `readonly path?: string` (the file whose sha didn't match; undefined when the branch moved, which is only a 422 "not a fast forward", council R11); `NotFoundError`; `signIn`, `signOut`.
   - `src/progress` (Phase 2): `commitWithLogs(plan: CommitPlan, opts?: RetryOptions): Promise<{ commitSha: string | null; shas: Record<string, string>; logs: Map<string, LogEvent[]> }>` with `CommitPlan { repo; logs: { deck: LoadedDeck; add: LogEvent[] }[]; extra?: (attempt: number) => FileChange[]; message }` and `RetryOptions { pause?: (ms: number) => Promise<void>; tries?: number }` (council Y9, R11: it reads, merges and writes each log, refuses a log with lines it can't read with `LogFormatError`, rethrows a conflict on a non-log path at once, and otherwise re-reads and retries three times, pausing 1000 + random·2000 ms; it `putLog`s each log it commits); `logIsMine(deck)`, `refreshLogs(decks)`, `loadReviewLogs(decks)`, `logPath`, `parseLog`, `writeLog`, `replay`, `LogEvent`; Task 2's `renameEvents`.
   - `src/format` (Phase 1): `readDeck(text, fileName)` (by extension, before validation, with `warnings`), `validateDeck`, `readsBack`, `writeDeck`, `Issue`.
-  - `src/store` (Phases 1 and 2): `putDeck`, `getDeck`, `addUnsaved`, `getLog`, `mediaKey(repo, path, sha, deckId?)`, `putMedia(key, blob)`, `getMedia(key)`, `LoadedDeck` (with `media?`); `resetDb()` from `src/store/db.ts`.
+  - `src/store` (Phases 1 and 2): `putDeck`, `getDeck`, `addUnsaved`, `getLog`, `mediaKey(repo: RepoRef, path, sha: string | null)` (a repo deck's file; Phase 2's Task 0), `putMedia(key, blob)`, `getMedia(key)`, `LoadedDeck` (with `media?`, and `flagged: Issue[]`, required); `resetDb()` from `src/store/db.ts`.
   - `src/ui/library/messages.ts` (Phases 1 and 2): `errorMessage(error: unknown): string`, a sentence for every error `src/github` and `src/progress` throw (council Y11: one place). `src/ui/library/location.ts` (Phase 1): `deckLocation(ref, path): Promise<{ id; url; branch }>`.
   - `src/test/fake-github.ts` (Phase 2): `FakeGitHub` (`new FakeGitHub({ repos, login, token })`; `fetch`, `commits`, `calls`, `file`, `sha`, `setFile`, `failNextPatch`), `fakeToken()`; repos the login owns answer `permissions.push: true`.
   - Task 3's draft functions; Task 4's `prepareUpload`.
@@ -2495,7 +2511,7 @@ export async function openDeck(ref: RepoRef, path: string): Promise<OpenResult> 
     const fetchedAt = new Date().toISOString();
     return {
       kind: 'ok',
-      draft: openDraft({ id: location.id, repo, path, url: location.url, sha, deck: read.deck, fetchedAt }),
+      draft: openDraft({ id: location.id, repo, path, url: location.url, sha, deck: read.deck, flagged: [], fetchedAt }),
       warnings: read.warnings.map(warningText),
     };
   } catch (error) {
@@ -2520,6 +2536,7 @@ export function reopen(
       url: draft.url,
       sha: theirs.sha,
       deck: read.deck,
+      flagged: [],
       fetchedAt: new Date().toISOString(),
       media: draft.media,
     }),
@@ -2740,6 +2757,8 @@ git log -1 --format='%(trailers)'
 
 **Tier:** 2 · **Scenarios:** S39 (the refusal shown)
 
+> **Forward (Phase 1 end):** Phase 2's Task 8a keeps only per-deck summaries in `useAppData().decks` (`DeckSummary`: the deck's `name`, no `deck`), so `EditorPage`'s "Your decks" names each deck by `name`. The list leaves out bundled decks by their null `sha`, which Phase 1's in-memory bundled decks (ruling R6) still have.
+
 Listing run: at Phase 5's start (consumes code from Phases 1–4).
 
 **Files:**
@@ -2748,7 +2767,7 @@ Listing run: at Phase 5's start (consumes code from Phases 1–4).
 - Test: `e2e/editor.spec.ts`
 
 **Interfaces:**
-- Consumes: Phase 1's `PAGES` (`src/ui/pages.tsx`; `Page.Component` is a React `ComponentType`, and `App.tsx` wraps the page in `<Suspense>`), `href(path)` (`src/ui/router.ts`), `useAppData(): { decks: LoadedDeck[]; reloadDecks(): Promise<void>; … }` (`src/ui/AppData.tsx`); Phase 2's `signedIn(): string | null`, the `#/signin` page, and `e2e/fake-github.ts` (`fakeGitHub(page, repos, { login, token }): Promise<FakeGitHub>`, `signInAs(page, login, token)`) with `fakeToken()`; Tasks 3 and 5.
+- Consumes: Phase 1's `PAGES` (`src/ui/pages.tsx`; `Page.Component` is a React `ComponentType`, and `App.tsx` wraps the page in `<Suspense>`), `href(path)` (`src/ui/router.ts`), `useAppData(): { decks: DeckSummary[]; reloadDecks(): Promise<void>; … }` (`src/ui/AppData.tsx`; `DeckSummary` from Phase 2's Task 8a: a deck's `id`, `repo`, `path`, `sha` and `name`, without its cards; bundled decks, from memory, have `sha: null`); Phase 2's `signedIn(): string | null`, the `#/signin` page, and `e2e/fake-github.ts` (`fakeGitHub(page, repos, { login, token }): Promise<FakeGitHub>`, `signInAs(page, login, token)`) with `fakeToken()`; Tasks 3 and 5.
 - Produces: `export function EditorPage(): JSX.Element` (`src/ui/editor/EditorPage.tsx`); `export type Edit = (...actions: EditAction[]) => void` and `DeckEditor({ initial, initialNotice?, onClose })` (`src/ui/editor/DeckEditor.tsx`); `Notice`, `NoticeContent` (`src/ui/editor/Notice.tsx`); `SideInput` (`src/ui/editor/SideInput.tsx`). Tasks 7 to 10 edit these.
 
 **Ruling (planning, decided without Dan):** the start screen lists the decks the Library fetched from the signed-in login's own repos, and opens any other deck file by repo and path. Decks bundled with the app (`sha` null) are not listed: they change through this repo's phase PRs. Cost if wrong: one more step to open a bundled deck.
@@ -3133,7 +3152,7 @@ export function EditorPage() {
     void open({ owner: repo[1], repo: repo[2], ...(branch ? { branch } : {}) }, path);
   };
   // Decks the Library fetched from this login's own repos; decks bundled with the app (sha null) are edited in its repo.
-  const editable = decks.flatMap((d) => (d.repo !== null && d.sha !== null && d.repo.owner === login ? [{ loaded: d, repo: d.repo }] : []));
+  const editable = decks.flatMap((d) => (d.repo !== null && d.sha !== null && d.repo.owner === login ? [{ summary: d, repo: d.repo }] : []));
 
   return (
     <section className="editor-start">
@@ -3144,13 +3163,13 @@ export function EditorPage() {
         <>
           <h2>Your decks</h2>
           <ul className="deck-list">
-            {editable.map(({ loaded, repo }) => (
-              <li key={loaded.id}>
-                <button type="button" onClick={() => void open(repo, loaded.path)}>
-                  Edit {loaded.deck.settings.deck}
+            {editable.map(({ summary, repo }) => (
+              <li key={summary.id}>
+                <button type="button" onClick={() => void open(repo, summary.path)}>
+                  Edit {summary.name}
                 </button>{' '}
                 <span className="muted">
-                  {repo.owner}/{repo.repo}: {loaded.path}
+                  {repo.owner}/{repo.repo}: {summary.path}
                 </span>
               </li>
             ))}
@@ -3375,6 +3394,8 @@ git log -1 --format='%(trailers)'
 
 **Tier:** 2 · **Scenarios:** S38, and council G1 (a key of several sides chosen in the editor)
 
+> **Forward (Phase 1 end):** Phase 1's `SideValue` takes `allowOnlineVoices?: boolean | null` and `onOnlineVoices?(allow)` (phase Q&A item 1, wave 4b): left out, it treats online voices as off, so a preview's Play on a `tts:` side would say they are off even when Settings allows them. The card view's previews now pass Settings' `allowOnlineVoices`, and `onOnlineVoices` once the stored settings are read (`ready`), as Study does, so Play asks the first time only an online voice speaks the side's language. Each preview also stays inside Phase 1's per-side limits (ruling R1): a side over them shows as its text, with the reason.
+
 Listing run: at Phase 5's start (consumes code from Phases 1–4).
 
 **Files:**
@@ -3383,7 +3404,7 @@ Listing run: at Phase 5's start (consumes code from Phases 1–4).
 - Test: `e2e/editor.spec.ts` (two tests appended)
 
 **Interfaces:**
-- Consumes: Phase 1's `<SideValue value deck autoplay? />` (`src/render`), which finds a relative image's stored copy by `mediaKey` from `LoadedDeck.media`, and shows an SVG from a `data:` URL (council S5); `Direction` (`src/format`); Task 3's `loadedOf`, `Draft`; Task 6's `Edit`, `SideInput`.
+- Consumes: Phase 1's `<SideValue value deck autoplay? allowOnlineVoices? onOnlineVoices? />` (`src/render`), which finds a relative image's stored copy by `mediaKey` from `LoadedDeck.media`, shows an SVG from a `data:` URL (council S5), treats a missing `allowOnlineVoices` as off, and asks on Play only when given `onOnlineVoices`; `useAppData(): { settings; setSettings(s): Promise<void>; ready; … }` (`src/ui/AppData.tsx`; `settings.allowOnlineVoices: boolean | null`); `Direction` (`src/format`); Task 3's `loadedOf`, `Draft`; Task 6's `Edit`, `SideInput`.
 - Produces: `CardView({ draft, edit })` and `SettingsPanel({ draft, edit })` (UI-internal); Task 9 edits `CardView`.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
@@ -3437,6 +3458,7 @@ test('council G1: a key of two sides is chosen in the settings and saved', async
 ```tsx
 import { useState } from 'react';
 import { SideValue } from '../../render';
+import { useAppData } from '../AppData';
 import type { Edit } from './DeckEditor';
 import { loadedOf, type Draft } from './draft';
 import { SideInput } from './SideInput';
@@ -3444,6 +3466,10 @@ import { SideInput } from './SideInput';
 /** One card at a time, each side's text beside a live preview: for long sides. */
 export function CardView({ draft, edit }: { draft: Draft; edit: Edit }) {
   const [index, setIndex] = useState(0);
+  const { settings, setSettings, ready } = useAppData();
+  // A tts: preview speaks as Study does: with Settings' online-voices answer, asking for it the first
+  // time only an online voice speaks the language, once the stored settings are read (phase 1 Q&A 1).
+  const onOnlineVoices = ready ? (allow: boolean) => void setSettings({ ...settings, allowOnlineVoices: allow }) : undefined;
   const count = draft.rows.length;
   if (count === 0) {
     return (
@@ -3493,7 +3519,13 @@ export function CardView({ draft, edit }: { draft: Draft; edit: Edit }) {
             {side === draft.settings.tags ? (
               <p>{row.card.tags.join(' ')}</p>
             ) : (
-              <SideValue value={row.card.values[side] ?? ''} deck={preview} autoplay={false} />
+              <SideValue
+                value={row.card.values[side] ?? ''}
+                deck={preview}
+                autoplay={false}
+                allowOnlineVoices={settings.allowOnlineVoices}
+                onOnlineVoices={onOnlineVoices}
+              />
             )}
           </section>
         </div>
@@ -3840,6 +3872,8 @@ git log -1 --format='%(trailers)'
 
 **Tier:** 2 · **Scenarios:** council R14 (no scenario row: the editor's edits are never lost without asking)
 
+> **Forward (Phase 1 end):** Phase 1's `meta` store also keeps Practice's last choices (ruling R4: the `'practice'` key, a `PracticeChoices` value), and its line is indented two spaces. The `db.ts` replacement quotes that line and keeps both; the old listing would have dropped them, and `getPracticeChoices` and `savePracticeChoices` with them. Phase 2's DB_VERSION 2 may widen the same line again (its stores and keys): match the line as Phase 2 leaves it, and add only `` `draft:${string}` `` and `KeptDraft`. Writes to the store after a newer version takes it reject with Phase 1's `SupersededError`; `keep` already catches every rejection.
+
 Listing run: at Phase 5's start (consumes code from Phases 1–4).
 
 **Files:**
@@ -3849,7 +3883,7 @@ Listing run: at Phase 5's start (consumes code from Phases 1–4).
 - Test: `src/store/drafts.test.ts`, `src/ui/router.test.tsx` (both new); `e2e/editor.spec.ts` (one test appended)
 
 **Interfaces:**
-- Consumes: Phase 1's `openDb(): Promise<IDBPDatabase<FlashcardsDB>>`, `resetDb()` and `FlashcardsDB` (`src/store/db.ts`; `meta` holds `'settings'` and `'repos'` with out-of-line keys, so new keys need no version bump); Phase 1's `parseRoute(hash: string): Route` and `useRoute()` (`src/ui/router.ts`, which follows `hashchange`); `@testing-library/react`'s `renderHook`; Tasks 3 and 6.
+- Consumes: Phase 1's `openDb(): Promise<IDBPDatabase<FlashcardsDB>>`, `resetDb()` and `FlashcardsDB` (`src/store/db.ts`; `meta` holds `'settings'`, `'practice'` (Practice's last choices, `PracticeChoices`), `'repos'` and `` `skipped:${string}` `` with out-of-line keys, so new keys need no version bump); Phase 1's `parseRoute(hash: string): Route` and `useRoute()` (`src/ui/router.ts`, which follows `hashchange`); `@testing-library/react`'s `renderHook`; Tasks 3 and 6.
 - Produces:
 
 ```ts
@@ -4005,14 +4039,16 @@ export async function dropDraft(deckId: string): Promise<void> {
   `src/store/db.ts`: add `import type { KeptDraft } from './drafts';` beside its other type imports, and replace
 
 ```ts
-    meta: { key: 'settings' | 'repos' | `skipped:${string}`; value: Settings | RepoRef[] | Record<string, { sha: string; reason: string }> };
+  meta: { key: 'settings' | 'practice' | 'repos' | `skipped:${string}`; value: Settings | PracticeChoices | RepoRef[] | Record<string, { sha: string; reason: string }> };
 ```
 
   with
 
 ```ts
-    meta: { key: 'settings' | 'repos' | `skipped:${string}` | `draft:${string}`; value: Settings | RepoRef[] | Record<string, { sha: string; reason: string }> | KeptDraft };
+  meta: { key: 'settings' | 'practice' | 'repos' | `skipped:${string}` | `draft:${string}`; value: Settings | PracticeChoices | RepoRef[] | Record<string, { sha: string; reason: string }> | KeptDraft };
 ```
+
+  If Phase 2's DB_VERSION 2 changed this line, replace the line as it stands, keeping every key and value it lists, with `` | `draft:${string}` `` added to the keys and `| KeptDraft` to the values.
 
   `src/store/index.ts`: add the line
 
@@ -5196,3 +5232,4 @@ git log -1 --format='%(trailers)'
 
 | Source task | Severity | File | Status |
 |---|---|---|---|
+| Phase 1 Task 8 Spec Minor (attached at Phase 1's end; this phase's Task 5 saves through it) | Minor | src/format/deck.ts (`readsBack`), src/ui/editor/save.ts | open: a table deck read without header lines (a plain CSV) is written without them unless a setting other than the name needs one, so a deck name changed in the editor is lost on Save; `readsBack` names its file after the deck, so it can't see the loss. Read back under the deck's own file name, or write the header lines when the name differs from the file's |

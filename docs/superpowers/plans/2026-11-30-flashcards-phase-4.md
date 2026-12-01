@@ -83,6 +83,8 @@ Agent's calls, each a design choice the spec and the council leave open; a revie
 
 **Tier:** 2 · **Scenarios:** S33, S34 (the layouts' facts)
 
+> **Forward (Phase 1 end):** Step 3 adds the five pins through Phase 1's `make add` (pinned exactly, no install scripts; `DEV=1` for the test-only two; end council security F3), not a bare `npm install`.
+
 Listing run: at Phase 4's start (consumes code from Phases 1–3). While planning, on 2026-11-30, this task's listings ran green against real exports from `anki` 26.9.4 (see *Checked while planning*).
 
 This is the spec's open item "The newer `.apkg` layout (zstd, protobuf media map) is checked against a real export from current Anki at Phase 4's start". The export comes from Anki's own code (the `anki` package is Anki's Rust core with its Python layer), so no binary file is committed and no [Dan] step is needed.
@@ -272,8 +274,8 @@ describe.runIf(dir !== '')('an export from current Anki', () => {
 - [ ] **Step 3: Write the code.** The pins, then the check that fflate stays one copy (council R20):
 
 ```bash
-npm install --save-exact sql.js@1.16.0 fflate@0.8.3 fzstd@0.1.1
-npm install --save-exact --save-dev @types/sql.js@1.4.11 @hpcc-js/wasm-zstd@1.17.0
+make add PKGS="sql.js@1.16.0 fflate@0.8.3 fzstd@0.1.1"
+make add DEV=1 PKGS="@types/sql.js@1.4.11 @hpcc-js/wasm-zstd@1.17.0"
 npm ls fflate
 ```
 
@@ -1624,6 +1626,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S33, S36, S37
 
+> **Forward (Phase 1 end):** `classifyValue` comes from the `src/format` barrel: Phase 2's Task 0 moves `src/render/classify.ts` to `src/format/values.ts`. The hostile-HTML test still renders through Phase 1's `renderMarkdown`, whose per-side limits (20,000 characters, 50 levels, 500 formulas; ruling R1) the test's short value is well inside.
+
 Listing run: at Phase 4's start (consumes code from Phases 1–3). While planning, its tests passed against Phase 3's own listing of `src/convert/html.ts`; the expected Markdown (`**thank** you`, `![](media/…)`, `$x^2$`) is what that listing gives. If Phase 3 is built differently, the expectations follow its output (drift, not a change of meaning).
 
 **Files:**
@@ -1631,7 +1635,7 @@ Listing run: at Phase 4's start (consumes code from Phases 1–3). While plannin
 - Test: `src/convert/apkg-fields.test.ts`
 
 **Interfaces:**
-- Consumes: Phase 1's `Direction` (`src/format`), `classifyValue(value: string): ValueKind` (`src/render/classify.ts`, which imports nothing from the DOM), `renderMarkdown(md: string, deckUrl: string): string` (`src/render/markdown.ts`, in the test only); Phase 3's `src/convert/html.ts`: `htmlToMarkdown(html: string): string`, `markdownToHtml(md: string): string` (turndown and marked; `\(…\)` ⇄ `$…$`; `[sound:x]` passed through; raw HTML escaped; only `https:` and relative link targets), `decodeEntities(text: string): string`, `escapeHtml(text: string): string`, `ttsToAnki(text: string, lang: string): string` and `ttsFromAnki(field: string): { text: string; lang: string } | null` (council Y11, G14: one tts tag writer and reader for Anki text and `.apkg`).
+- Consumes: Phase 1's `Direction` and `classifyValue(value: string): ValueKind` (the `src/format` barrel; Phase 2's Task 0 moved it there from `src/render/classify.ts`, and it imports nothing from the DOM), `renderMarkdown(md: string, deckUrl: string, holdMedia?): string` (`src/render/markdown.ts`, in the test only); Phase 3's `src/convert/html.ts`: `htmlToMarkdown(html: string): string`, `markdownToHtml(md: string): string` (turndown and marked; `\(…\)` ⇄ `$…$`; `[sound:x]` passed through; raw HTML escaped; only `https:` and relative link targets), `decodeEntities(text: string): string`, `escapeHtml(text: string): string`, `ttsToAnki(text: string, lang: string): string` and `ttsFromAnki(field: string): { text: string; lang: string } | null` (council Y11, G14: one tts tag writer and reader for Anki text and `.apkg`).
 - Produces, in `src/convert/apkg-fields.ts`: `stripHtml(html: string): string`, `rewriteMedia(html: string, rename: (name: string) => string | undefined): string`, `interface FieldValue { value: string; ttsLang: string | null; media: string[]; missing: string[] }`, `fieldToValue(html: string, mediaPaths: ReadonlyMap<string, string>): FieldValue`, `interface FieldContext { tts: string | undefined; mediaNames: ReadonlyMap<string, string> }`, `hanziGrid(text: string): string`, `valueToField(value: string, ctx: FieldContext): string`, `templateSides(qfmt: string, afmt: string, fields: readonly string[]): Direction | null`.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
@@ -1774,8 +1778,7 @@ describe('templateSides', () => {
 - [ ] **Step 3: Write the code,** `src/convert/apkg-fields.ts`:
 
 ```ts
-import type { Direction } from '../format';
-import { classifyValue } from '../render/classify';
+import { classifyValue, type Direction } from '../format';
 import { decodeEntities, escapeHtml, htmlToMarkdown, markdownToHtml, ttsFromAnki, ttsToAnki } from './html';
 
 // Between Anki's fields (HTML) and this app's side values (Markdown plus tts:, [sound:], smiles:
@@ -1962,6 +1965,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S33, S34, S36
 
+> **Forward (Phase 1 end):** Phase 1's `Issue` also carries `setting?` and `flag?: true`, and `validateDeck` marks an empty or repeated key, and two directions with one start, `flag: true` (its Task 4 ruling). `readApkg` now keeps `validateDeck`'s issues whole in a deck's warnings, rather than their messages alone, so Phase 3's `localDeck` finds the flagged ones for `LoadedDeck.flagged`. No test's expectation changes: none of these decks has a `validateDeck` issue.
+
 Listing run: at Phase 4's start (consumes code from Phases 1–3). While planning, the added real-export test ran green on `anki` 26.9.4's exports.
 
 **Files:**
@@ -1972,7 +1977,7 @@ Listing run: at Phase 4's start (consumes code from Phases 1–3). While plannin
 - Test: `src/convert/apkg-read.test.ts`
 
 **Interfaces:**
-- Consumes: Phase 1's `validateDeck`, `Card`, `Deck` (`settings.key: string[]`), `DeckFormat`, `DeckSettings`, `Direction`, `Issue` (`{ line: number; message: string; card?: number }`), `sniffMediaType(bytes: Uint8Array): string | null` (`src/store`, council S5); Phase 2's `directionId(d: Direction): string` (`src/progress`: `prompt>first revealed`, council G9); Phase 3's `ImportedDeck` (`{ deck: Deck; media: Map<string, Uint8Array>; suggestedPath: string; warnings: Issue[] }`, media keyed by the path relative to the deck file) and `ImportResult` (`{ ok: true; decks: ImportedDeck[] } | { ok: false; errors: Issue[] }`) from `src/convert/types.ts`, `fileBase(name: string): string` and `suggestedPath(deckName: string, format?: DeckFormat): string` from `src/convert/paths.ts`, and `chooseAnkiKey(fields: string[], notes: Record<string, string>[], sortField: number, guids: readonly string[]): AnkiKeyChoice` with `AnkiKeyChoice { key: string[]; added?: { side: string; values: string[] }; warning?: Issue }` from `src/convert/anki-key.ts` (council G2: the sort field, then the first field every note fills differently, then a new `Anki ID` side it names but doesn't add); Task 2's `openPackage`, `ApkgError`; Task 3's `readCollection`; Task 4's `fieldToValue`, `templateSides`.
+- Consumes: Phase 1's `validateDeck`, `Card`, `Deck` (`settings.key: string[]`), `DeckFormat`, `DeckSettings`, `Direction`, `Issue` (`{ line: number; message: string; card?: number; setting?: SettingName; flag?: true }`, `flag` on an issue that flags the deck rather than refusing it), `sniffMediaType(bytes: Uint8Array): MediaType | null` (`src/store`, council S5); Phase 2's `directionId(d: Direction): string` (`src/progress`: `prompt>first revealed`, council G9); Phase 3's `ImportedDeck` (`{ deck: Deck; media: Map<string, Uint8Array>; suggestedPath: string; warnings: Issue[] }`, media keyed by the path relative to the deck file) and `ImportResult` (`{ ok: true; decks: ImportedDeck[] } | { ok: false; errors: Issue[] }`) from `src/convert/types.ts`, `fileBase(name: string): string` and `suggestedPath(deckName: string, format?: DeckFormat): string` from `src/convert/paths.ts`, and `chooseAnkiKey(fields: string[], notes: Record<string, string>[], sortField: number, guids: readonly string[]): AnkiKeyChoice` with `AnkiKeyChoice { key: string[]; added?: { side: string; values: string[] }; warning?: Issue }` from `src/convert/anki-key.ts` (council G2: the sort field, then the first field every note fills differently, then a new `Anki ID` side it names but doesn't add); Task 2's `openPackage`, `ApkgError`; Task 3's `readCollection`; Task 4's `fieldToValue`, `templateSides`.
 - Produces, in `src/convert/apkg-read.ts`: `readApkg(bytes: Uint8Array): Promise<ImportedDeck[]>`, `readApkgImport(file: File): Promise<ImportResult>` (new; Task 8's `readImport` case), `safeMediaName(name: string): string`. The builder adds `buildApkg(c: FixtureCollection, media: FixtureMedia[], layout: FixtureLayout, options?: PackageOptions): Promise<Uint8Array>`, `pngBytes(text: string): Uint8Array`, `mp3Bytes(text: string): Uint8Array`, `SAMPLE`, `SAMPLE_MEDIA`, `UNUSED_NOTETYPES`.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
@@ -2443,7 +2448,8 @@ function toDeck(
     cards,
     ...(format === 'table' ? { table: { separator: '\t', html: false, headerLines: true } } : {}),
   };
-  for (const problem of validateDeck(deck)) warnings.push(issue(problem.message));
+  // Whole, `flag` included: Phase 3's localDeck keeps the flagged ones as the deck's flags.
+  warnings.push(...validateDeck(deck));
   return { deck, media, suggestedPath: deckPath(g.deckName, manyTypes ? nt.name : null, format, usedPaths), warnings };
 }
 
@@ -2536,6 +2542,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ### Task 6: writeApkg and ankiGuid, checked by Anki's own import
 
 **Tier:** 2 · **Scenarios:** S35, S37
+
+> **Forward (Phase 1 end):** S37's test takes `classifyValue` from the `src/format` barrel (Phase 2's Task 0 moved it from `src/render/classify`). The workflow's action pins and `npm ci --ignore-scripts` still match Phase 1's `ci.yml`.
 
 Listing run: at Phase 4's start (consumes code from Phases 1–3). While planning, `make anki-check`'s steps for this task ran green with `anki` 26.9.4: the first import added 4 notes, the second updated 4, 7 cards both times, media and tags kept, card types named `Hanzi → English`.
 
@@ -2778,7 +2786,7 @@ describe('writeApkg (S35)', () => {
 
 ```ts
 import { describe, expect, it } from 'vitest';
-import { classifyValue } from '../render/classify';
+import { classifyValue } from '../format';
 import { readApkg } from './apkg-read';
 import { writeApkg } from './apkg-write';
 import { mp3Bytes } from './fixtures/apkg-builder';
@@ -3380,29 +3388,75 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 1 · **Scenarios:** S33, S35 (their browser path: sql.js is WebAssembly)
 
+> **Forward (Phase 1 end):** Phase 1 pins `script-src` exactly in five places, and each would fail once `'wasm-unsafe-eval'` joins it: in `src/csp.test.ts`, the "runs scripts from the site only" test, the `'self'` case of "refuses a site that does not end in a slash …", and "builds the same policy for another site"; `e2e/csp.spec.ts`'s first test (`` `script-src ${SITE};` ``); and CI's check that the deployed build names the Pages site (`ci.yml`, the `build` job's `grep -F "script-src https://chendaniely.github.io/flashcards/;"`). Steps 1 and 3 now update each to the new exact text. The CI check stays as strict as it was (the whole `script-src` directive, the Pages site in it); it is not loosened, which would be a never-relaxed stop.
+
 Listing run: at Phase 4's start (consumes code from Phases 1–3). The failure this fixes was seen while planning: a Vite 8.3.8 build loading sql.js's inline build under `script-src 'self'`, in Chromium, gave "CompileError: WebAssembly.instantiate(): Compiling or instantiating WebAssembly module violates the following Content Security policy directive because 'unsafe-eval' is not an allowed source of script in the following Content Security Policy directive: "script-src 'self'"", and loaded with `'wasm-unsafe-eval'` added.
 
 `'wasm-unsafe-eval'` lets the site's own scripts compile WebAssembly. It does not allow `eval` or `new Function`, and scripts still load only from the site: the policy's rule "allows scripts only from the site" stands.
 
 **Files:**
 - Modify: `src/csp.ts` (the `script-src` entry only)
-- Modify: `src/csp.test.ts` (the `script-src` expectation)
+- Modify: `src/csp.test.ts` (its three `script-src` expectations)
+- Modify: `e2e/csp.spec.ts` (the policy test's `script-src` expectation)
+- Modify: `.github/workflows/ci.yml` (the `build` job's check that the deployed policy names the Pages site: its expected text only)
 - Create: `e2e/wasm.spec.ts`
 - Modify: the spec (*Deck repos, tokens and security*, the policy's line)
 
 **Interfaces:**
-- Consumes: Phase 1's `contentSecurityPolicy(site: string): string` (`src/csp.ts`, built from a directive list and injected as a `<meta>` at build time only), `cspDirectives(policy: string)` and `SITE` (`'https://chendaniely.github.io/flashcards/'`) in `src/csp.test.ts`, which asserts `cspDirectives(contentSecurityPolicy(SITE)).get('script-src')` is exactly `[SITE]` and that no directive holds `'unsafe-eval'`.
+- Consumes: Phase 1's `contentSecurityPolicy(site: string): string` (`src/csp.ts`, built from a directive list and injected as a `<meta>` at build time only), `cspDirectives(policy: string)` and `SITE` (`'https://chendaniely.github.io/flashcards/'`) in `src/csp.test.ts`, whose `const csp = cspDirectives(contentSecurityPolicy(SITE))`. Three of its tests pin `script-src` exactly: `expect(csp.get('script-src')).toEqual([SITE])`, `expect(contentSecurityPolicy("'self'")).toContain("script-src 'self';")` and `…get('script-src')).toEqual(['http://localhost:4173/flashcards/'])`; and `expect(contentSecurityPolicy(SITE)).not.toContain("'unsafe-eval'")`. `e2e/csp.spec.ts` checks the built page's policy `toContain(`script-src ${SITE};`)`, with its own `SITE` the test server's. `ci.yml`'s `build` job runs `grep -F "script-src https://chendaniely.github.io/flashcards/;" dist/index.html`.
 - Produces: `script-src` becomes `[SITE, "'wasm-unsafe-eval'"]`; every other directive as Phases 1 and 3 left it.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
-- [ ] **Step 1: Write the failing tests.** In `src/csp.test.ts`, the `script-src` assertion becomes:
+- [ ] **Step 1: Write the failing tests.** In `src/csp.test.ts`, the "runs scripts from the site only" test's first assertion,
 
 ```ts
-expect(cspDirectives(contentSecurityPolicy(SITE)).get('script-src')).toEqual([SITE, "'wasm-unsafe-eval'"]);
+    expect(csp.get('script-src')).toEqual([SITE]);
 ```
 
-and the test that no directive holds `'unsafe-eval'` stays as it is. `e2e/wasm.spec.ts`:
+becomes
+
+```ts
+    expect(csp.get('script-src')).toEqual([SITE, "'wasm-unsafe-eval'"]);
+```
+
+In the "refuses a site that does not end in a slash …" test,
+
+```ts
+    expect(contentSecurityPolicy("'self'")).toContain("script-src 'self';");
+```
+
+becomes
+
+```ts
+    expect(contentSecurityPolicy("'self'")).toContain("script-src 'self' 'wasm-unsafe-eval';");
+```
+
+and in "builds the same policy for another site, such as the test server",
+
+```ts
+    expect(cspDirectives(contentSecurityPolicy('http://localhost:4173/flashcards/')).get('script-src')).toEqual(['http://localhost:4173/flashcards/']);
+```
+
+becomes
+
+```ts
+    expect(cspDirectives(contentSecurityPolicy('http://localhost:4173/flashcards/')).get('script-src')).toEqual(['http://localhost:4173/flashcards/', "'wasm-unsafe-eval'"]);
+```
+
+The test that no directive holds `'unsafe-eval'` stays as it is. In `e2e/csp.spec.ts`'s first test,
+
+```ts
+  expect(first?.[2]).toContain(`script-src ${SITE};`);
+```
+
+becomes
+
+```ts
+  expect(first?.[2]).toContain(`script-src ${SITE} 'wasm-unsafe-eval';`);
+```
+
+`e2e/wasm.spec.ts`:
 
 ```ts
 import { expect, test } from '@playwright/test';
@@ -3423,11 +3477,18 @@ test('the built page may compile WebAssembly', async ({ page }) => {
 });
 ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/csp.test.ts`. Expected: FAIL on the `script-src` assertion, `expected [ 'https://chendaniely.github.io/flashcards/' ] to deeply equal [ 'https://chendaniely.github.io/flashcards/', "'wasm-unsafe-eval'" ]`. `make e2e ARGS=e2e/wasm.spec.ts`. Expected: FAIL, `Expected: "compiled"`, `Received: "CompileError: WebAssembly.compile(): … violates the following Content Security policy directive …"`.
+- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/csp.test.ts`. Expected: three tests FAIL on their `script-src` assertions, the first with `expected [ 'https://chendaniely.github.io/flashcards/' ] to deeply equal [ 'https://chendaniely.github.io/flashcards/', "'wasm-unsafe-eval'" ]`. `make e2e ARGS="e2e/wasm.spec.ts e2e/csp.spec.ts"`. Expected: the WebAssembly test FAILs, `Expected: "compiled"`, `Received: "CompileError: WebAssembly.compile(): … violates the following Content Security policy directive …"`, and csp.spec's policy test FAILs, `Expected substring: "script-src http://localhost:4173/flashcards/ 'wasm-unsafe-eval';"`.
 
-- [ ] **Step 3: Write the code.** In `src/csp.ts`'s directive list, the `script-src` entry gains `"'wasm-unsafe-eval'"` after the site; nothing else changes. The spec, *Deck repos, tokens and security*: "the `<meta>` policy allows scripts only from the site and requests only to GitHub" becomes "the `<meta>` policy allows scripts only from the site (which may compile WebAssembly, `'wasm-unsafe-eval'`, for `sql.js`) and requests only to GitHub".
+- [ ] **Step 3: Write the code.** In `src/csp.ts`'s directive list, the `script-src` entry, `` `script-src ${site}` ``, becomes `` `script-src ${site} 'wasm-unsafe-eval'` ``; nothing else changes. In `.github/workflows/ci.yml`, the `build` job's step "the deployed build's policy names the Pages site" keeps its name and checks the new directive whole:
 
-- [ ] **Step 4: Run the checks; they pass.** `make test ARGS=src/csp.test.ts`, `make e2e ARGS=e2e/wasm.spec.ts`, then `make check`.
+```yaml
+      - name: the deployed build's policy names the Pages site
+        run: grep -F "script-src https://chendaniely.github.io/flashcards/ 'wasm-unsafe-eval';" dist/index.html
+```
+
+The spec, *Deck repos, tokens and security*: "the `<meta>` policy allows scripts only from the site and requests only to GitHub" becomes "the `<meta>` policy allows scripts only from the site (which may compile WebAssembly, `'wasm-unsafe-eval'`, for `sql.js`) and requests only to GitHub".
+
+- [ ] **Step 4: Run the checks; they pass.** `make test ARGS=src/csp.test.ts`, `make e2e ARGS="e2e/wasm.spec.ts e2e/csp.spec.ts"`, then `make check`, then `make build` and the CI step's own command, `grep -F "script-src https://chendaniely.github.io/flashcards/ 'wasm-unsafe-eval';" dist/index.html`, which prints the policy's `<meta>` line.
 
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
@@ -3440,6 +3501,9 @@ compile it. script-src gains 'wasm-unsafe-eval' and nothing else: scripts
 still load only from the site, and eval and new Function stay refused
 ('unsafe-eval' is in no directive, which the test keeps checking). An e2e
 test compiles a module in the built page. The spec's policy line says so.
+The checks that pin script-src exactly (three unit tests, csp.spec's
+policy test, and CI's check of the deployed build) now expect the new
+directive whole, so each stays as strict as before.
 
 The new tests failed first with: expected [ 'https://chendaniely.github.io/
 flashcards/' ] to deeply equal [ …, "'wasm-unsafe-eval'" ], and Received:
@@ -3451,7 +3515,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
 ```bash
-git add src/csp.ts src/csp.test.ts e2e/wasm.spec.ts docs/superpowers/specs/2026-11-30-flashcards-design.md
+git add src/csp.ts src/csp.test.ts e2e/csp.spec.ts e2e/wasm.spec.ts .github/workflows/ci.yml docs/superpowers/specs/2026-11-30-flashcards-design.md
 git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
@@ -3459,7 +3523,7 @@ git log -1 --format='%(trailers)'
 Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Task 7`.
 
 - [ ] **Step 6: Review, look forward, close.**
-  - **Review (Tier 1):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task and the spec's D3 section; plus the security checklist, one line each under `Rounds:`: secrets (none touched), permissions (`wasm-unsafe-eval` grants WebAssembly compilation only, to scripts already allowed), network exposure (no source or host added), failing closed (`'unsafe-eval'` still absent, tested), injection (deck text still never reaches a script; the policy still blocks inline and foreign scripts), logging (none). At most one re-review.
+  - **Review (Tier 1):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task and the spec's D3 section; plus the security checklist, one line each under `Rounds:`: secrets (none touched), permissions (`wasm-unsafe-eval` grants WebAssembly compilation only, to scripts already allowed), network exposure (no source or host added), failing closed (`'unsafe-eval'` still absent, tested; CI's deployed-policy check names the whole new directive, as strict as before), injection (deck text still never reaches a script; the policy still blocks inline and foreign scripts), logging (none). At most one re-review.
   - **Forward:** Tasks 8 and 9 run sql.js in the built page and rely on this; Phase 6's WebView uses the same policy.
   - **Docs:** the spec's policy line (Step 3); grep the docs for `script-src` and fix any line it made untrue.
   - **Close:** the plan with this task's boxes ticked and **Now** set to `Task 8: .apkg on the Import page, open.` Message:
@@ -3487,6 +3551,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S33, S34
 
+> **Forward (Phase 1 end):** Phase 1's service worker precaches with `globPatterns: ['**/*.{js,css,html,svg,png,woff2}']`, so every JavaScript chunk, sql.js's inline build included, goes into the precache unless something leaves it out: `globIgnores` is what keeps sql.js out, and the e2e test fails without it once the `.apkg` case reaches sql.js. The inline build carries its WebAssembly inside the JavaScript; no `.wasm` file is emitted, and `globPatterns` names no `.wasm` either. The test now also checks that the worker lists no `.wasm` file. Consumes names the current `workbox` block (`registerType: 'prompt'`, the cross-site image cache), which this task leaves as it is.
+
 Listing run: at Phase 4's start (consumes code from Phases 1–3).
 
 Phase 3's Import page needs no change: it previews whatever `readImport` returns, and its "Study on this device" and "Save to a repo" store or commit each `ImportedDeck`'s media beside the deck, through Phase 1's allowlist. This task also keeps sql.js, which the import path now reaches, out of the service worker's precache (council Y4).
@@ -3497,7 +3563,7 @@ Phase 3's Import page needs no change: it previews whatever `readImport` returns
 - Test: `src/convert/import-apkg.test.ts`, `e2e/apkg.spec.ts`
 
 **Interfaces:**
-- Consumes: Phase 3's `IMPORT_EXTENSIONS: string[]` and `readImport(file: File): Promise<ImportResult>` (`src/convert/import.ts`: `readImport` lower-cases the extension and calls `readAny`, a switch, inside a try/catch), the barrel `src/convert/index.ts`, and its Import page: the file input labelled "Choose a file", an `article` named `Preview of <deck>` per deck with a `<p>` reading `<n> cards · sides: <sides> · key: <key>`, a `list` named "Import warnings", a table of the first cards, the "Study on this device" button and its status text `On this device now: <names>.`; Phase 1's `vite.config.ts` (`VitePWA({ workbox: { … } })`, no `globIgnores` yet) and e2e conventions (`page.goto('#/…')`, `test.use({ serviceWorkers: 'block' })`, `baseURL` `http://localhost:4173/flashcards/`); Task 5's `readApkgImport`; the builder's `buildApkg`, `SAMPLE`, `SAMPLE_MEDIA`.
+- Consumes: Phase 3's `IMPORT_EXTENSIONS: string[]` and `readImport(file: File): Promise<ImportResult>` (`src/convert/import.ts`: `readImport` lower-cases the extension and calls `readAny`, a switch, inside a try/catch), the barrel `src/convert/index.ts`, and its Import page: the file input labelled "Choose a file", an `article` named `Preview of <deck>` per deck with a `<p>` reading `<n> cards · sides: <sides> · key: <key>`, a `list` named "Import warnings", a table of the first cards, the "Study on this device" button and its status text `On this device now: <names>.`; Phase 1's `vite.config.ts` (`VitePWA({ registerType: 'prompt', injectRegister: false, manifest, workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], navigateFallback: '/flashcards/index.html', cleanupOutdatedCaches: true, clientsClaim: true, runtimeCaching: [the cross-site image cache, 100 entries, emptied on a quota error] } })`, no `globIgnores` yet) and e2e conventions (`page.goto('#/…')`, `test.use({ serviceWorkers: 'block' })`, `baseURL` `http://localhost:4173/flashcards/`); Task 5's `readApkgImport`; the builder's `buildApkg`, `SAMPLE`, `SAMPLE_MEDIA`.
 - Produces: `.apkg` in `IMPORT_EXTENSIONS`; `readApkg` and `readApkgImport` in the barrel; `globIgnores: ['**/sql-wasm-inline-*.js']`.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
@@ -3565,6 +3631,7 @@ test('the service worker leaves sql.js out of its precache (council Y4)', async 
   const worker = await (await request.get('sw.js')).text();
   expect(worker).toContain('index.html');
   expect(worker).not.toContain('sql-wasm-inline');
+  expect(worker).not.toContain('.wasm');
 });
 ```
 
@@ -3663,6 +3730,12 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S35, S37
 
+> **Forward (Phase 1 end):**
+> - The test decks are local decks as Phase 1 keeps them: their `url` is `localDeckUrl(id, path)` (`https://local.invalid/<id>/<path>`), the only root `getDeckMedia` finds a local deck's media under, so `collectMedia` can find the stored picture; and they set `flagged`, which Phase 2's Task 0 makes required.
+> - The stored picture's key is Phase 2's `localMediaKey(deckId, path)`: `mediaKey` now takes a repo only.
+> - `mediaRefs` comes from the `src/format` barrel (Phase 2's Task 0 moved it from `src/render/classify`).
+> - Phase 3's `ExportPanel` passes `Settings` the ticked decks loaded whole (`useAppData().loadDecks`, Phase 2's Task 8a), so `ApkgCardTypes` still gets `LoadedDeck`s.
+
 Listing run: at Phase 4's start (consumes code from Phases 1–3).
 
 The council's ruling on G4: "Anki export gets a direction picker, preselected from the deck's `directions` and used for export only, so Review's schedule is untouched. The preview lists the card types it will make." The picker is the option's `Settings` component, which Phase 3's Export panel shows under the hint while `.apkg` is chosen.
@@ -3675,7 +3748,7 @@ The council's ruling on G4: "Anki export gets a direction picker, preselected fr
 - Test: `src/ui/import-export/ApkgCardTypes.test.tsx`, `src/ui/import-export/apkgExport.test.ts`
 
 **Interfaces:**
-- Consumes: Phase 1's `LoadedDeck`, `mediaKey`, `putMedia` (`src/store`; `resetDb` from `src/store/db.ts` in the test; fake-indexeddb in the test setup), `getDeckMedia(deck: LoadedDeck, ref: string): Promise<Blob | undefined>` (`src/render/deckMedia.ts`: the stored file a value's relative ref names, or undefined, since media is fetched on first show), `mediaRefs(value: string): string[]` (`src/render/classify.ts`), `studySides`, `Direction`, `Issue`; React and Testing Library as Phase 1 pins them; Phase 3's `ExportFile { name: string; blob: Blob; warnings?: Issue[] }`, `ExportOption { id: string; label: string; hint?: string; Settings?: (props: { decks: LoadedDeck[]; value: unknown; onChange: (value: unknown) => void }) => JSX.Element; build(decks: LoadedDeck[], settings?: unknown): Promise<ExportFile[]> }` and `EXPORT_OPTIONS` (`src/ui/import-export/exportFormats.ts`), `fileBase`, and its Export panel: a checkbox per deck labelled `<deck> (<owner/repo or this device>)`, the select labelled "Format" whose option values are the option ids, `<p id="export-hint">`, the option's `Settings` below it (its value reset when the format or the ticked decks change), the "Export" button, any thrown `Error`'s message shown, each file's warnings listed under "Export notes", and `downloadBlob` saving each file under its name; Task 6's `writeApkg`, `ankiGuid`, `cardTypeName`, `ApkgExport` and `HSK`; Task 5's `pngBytes`.
+- Consumes: Phase 1's `LoadedDeck` (with `flagged: Issue[]`, required since Phase 2's Task 0), `putMedia` (`src/store`; `resetDb` from `src/store/db.ts` in the test; fake-indexeddb in the test setup), Phase 2's Task 0 `localMediaKey(deckId: string, path: string): string` (`src/store`), `localDeckUrl(deckId: string, path: string): string` and `getDeckMedia(deck: LoadedDeck, ref: string): Promise<Blob | undefined>` (`src/render/deckMedia.ts`: the stored file a value's relative ref names, resolved against `deck.url`, which for a local deck must be its `localDeckUrl`; or undefined, since media is fetched on first show), `mediaRefs(value: string): string[]` (the `src/format` barrel, moved there from `src/render/classify.ts` by Phase 2's Task 0), `studySides`, `Direction`, `Issue`; React and Testing Library as Phase 1 pins them; Phase 3's `ExportFile { name: string; blob: Blob; warnings?: Issue[] }`, `ExportOption { id: string; label: string; hint?: string; Settings?: (props: { decks: LoadedDeck[]; value: unknown; onChange: (value: unknown) => void }) => JSX.Element; build(decks: LoadedDeck[], settings?: unknown): Promise<ExportFile[]> }` and `EXPORT_OPTIONS` (`src/ui/import-export/exportFormats.ts`), `fileBase`, and its Export panel: a checkbox per deck labelled `<deck> (<owner/repo or this device>)`, the select labelled "Format" whose option values are the option ids, `<p id="export-hint">`, the option's `Settings` below it (its value reset when the format or the ticked decks change), the "Export" button, any thrown `Error`'s message shown, each file's warnings listed under "Export notes", and `downloadBlob` saving each file under its name; Task 6's `writeApkg`, `ankiGuid`, `cardTypeName`, `ApkgExport` and `HSK`; Task 5's `pngBytes`.
 - Produces, in `src/ui/import-export/ApkgCardTypes.tsx`: `type CardTypeChoice = Record<string, Direction[]>`, `chosenCardTypes(decks: LoadedDeck[], value: unknown): CardTypeChoice`, `cardTypesSummary(types: Direction[]): string`, `ApkgCardTypes(props: { decks: LoadedDeck[]; value: unknown; onChange: (value: unknown) => void })`; in `src/ui/import-export/apkgExport.ts`: `APKG_HINT: string`, `collectMedia(loaded: LoadedDeck): Promise<{ media: Map<string, Uint8Array>; missing: string[] }>`, `apkgExportFiles(decks: LoadedDeck[], settings?: unknown): Promise<ExportFile[]>`; the option `{ id: 'apkg', label: 'Anki package (.apkg)', hint: APKG_HINT, Settings: ApkgCardTypes, build: apkgExportFiles }`, last in `EXPORT_OPTIONS`; `ankiGuid`, `cardTypeName`, `writeApkg` and `ApkgExport` in the barrel.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
@@ -3688,6 +3761,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { HSK } from '../../convert/fixtures/sample-decks';
+import { localDeckUrl } from '../../render/deckMedia';
 import type { LoadedDeck } from '../../store';
 import { ApkgCardTypes, chosenCardTypes } from './ApkgCardTypes';
 
@@ -3695,9 +3769,10 @@ const LOADED: LoadedDeck = {
   id: 'local:hsk-1.txt',
   repo: null,
   path: 'hsk-1.txt',
-  url: 'https://example.org/flashcards/local/hsk-1.txt',
+  url: localDeckUrl('local:hsk-1.txt', 'hsk-1.txt'),
   sha: null,
   deck: HSK,
+  flagged: [],
   fetchedAt: '2026-12-01T10:00:00.000Z',
 };
 
@@ -3753,21 +3828,24 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { pngBytes } from '../../convert/fixtures/apkg-builder';
 import { HSK } from '../../convert/fixtures/sample-decks';
 import { openDatabase } from '../../convert/sqlite';
-import { mediaKey, putMedia, type LoadedDeck } from '../../store';
+import { localDeckUrl } from '../../render/deckMedia';
+import { localMediaKey, putMedia, type LoadedDeck } from '../../store';
 import { resetDb } from '../../store/db';
 import { apkgExportFiles, collectMedia } from './apkgExport';
 import { EXPORT_OPTIONS } from './exportFormats';
 
+// A deck on this device only, as Phase 1 keeps one: its media resolve under its localDeckUrl.
 const LOADED: LoadedDeck = {
   id: 'local:hsk-1.txt',
   repo: null,
   path: 'hsk-1.txt',
-  url: 'https://example.org/flashcards/local/hsk-1.txt',
+  url: localDeckUrl('local:hsk-1.txt', 'hsk-1.txt'),
   sha: null,
   deck: HSK,
+  flagged: [],
   fetchedAt: '2026-12-01T10:00:00.000Z',
 };
-const storePic = () => putMedia(mediaKey(null, 'media/pic.png', null, LOADED.id), new Blob([pngBytes('wave').slice()], { type: 'image/png' }));
+const storePic = () => putMedia(localMediaKey(LOADED.id, 'media/pic.png'), new Blob([pngBytes('wave').slice()], { type: 'image/png' }));
 
 async function cardTypes(blob: Blob | undefined): Promise<string[]> {
   const zip = unzipSync(new Uint8Array(await (blob ?? new Blob()).arrayBuffer()));
@@ -3990,8 +4068,7 @@ export function ApkgCardTypes({
 
 ```ts
 import { fileBase, writeApkg } from '../../convert';
-import type { Issue } from '../../format';
-import { mediaRefs } from '../../render/classify';
+import { mediaRefs, type Issue } from '../../format';
 import { getDeckMedia } from '../../render/deckMedia';
 import type { LoadedDeck } from '../../store';
 import { chosenCardTypes } from './ApkgCardTypes';

@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Phase end, step 5: The forward look.
+**Now:** Phase end, step 6: The retro.
 
 ***
 
@@ -11598,7 +11598,7 @@ Read `plan-driven-development/references/phase-end.md` before the first box. Eac
 - [x] **2. The rest of the ledger copied into the plan:** whatever `.superpowers/sdd/2026-11-30-flashcards-phase-1/progress.md` holds that no closing commit carries, under its task.
 - [x] **3. The phase-end council:** four read-only reviewers (goal fit and scenarios, reliability, security, simplicity) on the whole branch; their reports committed first in `docs/superpowers/plans/2026-11-30-flashcards-phase-1-end-council.md`; each claim checked against the code, then each finding given a severity and a decision. The security reviewer re-checks every task's tier (Tasks 1, 3, 9, 10, 12, 13, 15 and 25 are Tier 1).
 - [x] **4. The phase-end list worked through:** each row fixed in its own commit at its tier, or moved to the spec's Later with a reason. Missing docs written now. In `docs/architecture.md`, parts Phase 1 finished drawn solid (`src/format`, `src/render` and the service worker are already; `PAGES` and its edge once the deploy has run) and the partly built ones (`src/ui`, `src/study`, `src/github`, `src/store`) relabelled with what Phase 1 built.
-- [ ] **5. The forward look:** Phases 2–6's plans rewritten to fit what was built: every name they consume from Phase 1 checked against the code (the run notes in this plan list the files they read).
+- [x] **5. The forward look:** Phases 2–6's plans rewritten to fit what was built: every name they consume from Phase 1 checked against the code (the run notes in this plan list the files they read).
 - [ ] **6. The retro:** `docs/superpowers/plans/2026-11-30-flashcards-phase-1-retro.md`, in four parts (departures, items carried forward, metrics per tier from the closing commits, starting over), with the retuning rules applied to Phase 2's tiers.
 - [ ] **7. A dated `CHANGELOG.md` entry** for Phase 1 (the study app live, both formats, the Library, offline install, the Guide's four recipes), and the spec's status line set to `PR open (#N)`, its number filled in once step 8 opens the PR. README's status line says the app is live.
 - [ ] **8. The PR:** superpowers:finishing-a-development-branch, its PR option; title `chore(repo): 🤖 merge Phase 1: Study app live`; the body summarises each task, the council's findings and what became of them, and links the retro; it lists every file the leak check couldn't scan (`git log --format= --numstat origin/main..HEAD | awk '$1 == "-" { print "not scanned, check by eye: " $3 }'`; Phase 1 commits no binary: the icons are drawn at build time, so the list should be empty; any file on it is a stop for Dan); its last line is `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-1.md Phase end`. The title and body are scanned (`leakcheck.py --message`, `gitleaks stdin`) before `gh pr create`, as phase-end.md gives it. Fully vibed: once CI is green and steps 1–7 are done, the agent merges it with `gh pr merge <N> --merge --match-head-commit <the scanned SHA>`, the subject scanned first; never `--admin`, `--delete-branch`, squash or rebase.

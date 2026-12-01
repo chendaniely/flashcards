@@ -141,6 +141,16 @@ is the way through an update until a stable key exists, and after a lost phone.
 
 **Tier:** 1 · **Scenarios:** S45
 
+> **Forward (Phase 1 end):**
+> - Step 3 adds the four Capacitor pins through Phase 1's `make add` (pinned exactly, no install scripts; end council security F3).
+> - `vite.config.ts` is now written out whole, as Phases 1 to 5 leave it, with the mode's four values changed. That keeps what Phase 1 added since this plan was written: `registerType: 'prompt'` with `injectRegister: false` (start-up registers the worker), the `appIcons()` plugin, the cross-site image cache (100 entries, emptied on a quota error), and the unit tests' 20 s timeout (1febe6c). It also keeps Phase 4's `globIgnores`.
+> - The CSP plugin takes the site as an argument, since the site now depends on the mode.
+> - The Pages `base` comes from `PAGES_SITE`, so the CSP's Pages path, `base`, the manifest's `start_url` and `scope`, `navigateFallback` and the touch icon move together. This answers Phase 1's Task 3 Minor (the path written out six times).
+> - `playwright.config.ts`, also written out whole, keeps `failOnFlakyTests` (b6da025) and its reason.
+> - The `e2e` target's prerequisites and help text are Phase 1's, spelled out.
+> - The android-build test uses Phase 1's shared `cspViolations(page)`. One test more checks each build's touch icon and manifest under its own base (Phase 1's Task 25 Minor: the touch icon wasn't checked after the build).
+> - Phase 1's Task 1 Minor (Node globals and types allowed in browser code) is on this plan's phase-end list, since this task is the next to edit `eslint.config.js` and `tsconfig.json`.
+
 Listing run: at Phase 6's start (consumes code from Phases 1–5). Tried early, 2026-11-30, on a copy
 of Phase 1's plan as replayed. Phase 1's council-revised CSP (`contentSecurityPolicy(site)`) was
 simulated from its writer's description, since its replay wasn't redone yet. The 6 config guards,
@@ -181,12 +191,19 @@ this task (Step 13), not at the end of the phase.
 
 **Interfaces:**
 - Consumes: Phase 1's `vite.config.ts` (`defineConfig` from `vitest/config`, `base: '/flashcards/'`,
-  output `dist`, the CSP `<meta>` put first in a bare `<head>` with `injectTo: 'head-prepend'`,
-  vite-plugin-pwa 2.0.0 with `registerType: 'autoUpdate'`, `injectRegister: 'script'`, and
-  `start_url`, `scope` and `navigateFallback` under `/flashcards/`); `index.html`'s touch-icon link;
-  `playwright.config.ts` (webServer `npx vite preview --port 4173 --strictPort`, baseURL
-  `http://localhost:4173/flashcards/`); `eslint.config.js`'s `globalIgnores`; `.node-version` (24);
-  the `node_modules` target; `.github/workflows/ci.yml` (workflow-level `permissions: contents:
+  output `dist`, a module-level `const site = process.env.APP_SITE ?? PAGES_SITE` that `cspMeta()`
+  reads to put the CSP `<meta>` first in a bare `<head>` with `injectTo: 'head-prepend'`, the
+  `appIcons()` plugin (`build/icons.ts`, PNGs emitted under `icons/`), vite-plugin-pwa 2.0.0 with
+  `registerType: 'prompt'` and `injectRegister: false` (`src/main.tsx` registers the worker through
+  `virtual:pwa-register`), `start_url`, `scope` and `navigateFallback` under `/flashcards/`, the
+  cross-site image cache (`maxEntries: 100`, `purgeOnQuotaError`), Phase 4's `globIgnores`, and a
+  `test` block with `testTimeout: 20_000`); `PAGES_SITE` (`src/csp.ts`,
+  `'https://chendaniely.github.io/flashcards/'`); `index.html`'s touch-icon link
+  (`/flashcards/icons/apple-touch-icon.png`); `playwright.config.ts` (webServer `npx vite preview
+  --port 4173 --strictPort`, baseURL `http://localhost:4173/flashcards/`, `retries` and
+  `failOnFlakyTests` on CI); `cspViolations(page)` (`e2e/csp-violations.ts`);
+  `eslint.config.js`'s `globalIgnores`; `.node-version` (24); the `node_modules` target, `make add`,
+  and the `e2e` target (`e2e: node_modules`); `.github/workflows/ci.yml` (workflow-level `permissions: contents:
   read`, `push`, `pull_request` and `workflow_dispatch` triggers, jobs `tests`, `leaks`, `shellcheck`,
   `build`, `pages`, `setup-node` with `package-manager-cache: false`); `.github/dependabot.yml`; the
   pinned `yaml` 2.9.1; the Guide's four "Study this" buttons (S14).
@@ -254,6 +271,7 @@ describe('isAndroidApp', () => {
 
 ```ts
 import { expect, test } from '@playwright/test';
+import { cspViolations } from './csp-violations';
 
 // The `android-build` project: the output of `make build-android`, served at the root the way
 // Capacitor's WebView serves it from the APK (https://localhost/). Phase 6, Task 1 (S45).
@@ -262,10 +280,7 @@ test.describe("with Capacitor's bridge script", () => {
   test.use({ serviceWorkers: 'block' });
 
   test('starts at the root, runs the bridge before the CSP, and the CSP blocks nothing', async ({ page }) => {
-    const violations: string[] = [];
-    page.on('console', (message) => {
-      if (message.text().includes('Content Security Policy')) violations.push(message.text());
-    });
+    const violations = cspViolations(page);
     // A WebView without document-start scripts gets the bridge as an inline <script> inserted right
     // after a literal <head> (Capacitor 8.6.2, JSInjector.getInjectedStream). Phase 1's CSP <meta>
     // is the first child of <head>, so the bridge lands before it and runs.
@@ -298,6 +313,24 @@ test('opens and shows the Guide offline once loaded', async ({ page, context }) 
   await page.goto('#/guide');
   await expect(page.getByRole('button', { name: 'Study this' })).toHaveCount(4);
 });
+
+// Both builds' servers run beside each other (playwright.config.ts), so one test checks each base:
+// the touch icon index.html names, and the manifest's start_url and scope (Phase 1's Task 25 Minor).
+test('each build names its touch icon and its manifest under its own base', async ({ request }) => {
+  for (const [root, base] of [
+    ['http://localhost:4174/', '/'],
+    ['http://localhost:4173/flashcards/', '/flashcards/'],
+  ] as const) {
+    const html = await (await request.get(root)).text();
+    expect(html).toContain(`<link rel="apple-touch-icon" href="${base}icons/apple-touch-icon.png">`);
+    const icon = await request.get(new URL(`${base}icons/apple-touch-icon.png`, root).href);
+    expect(icon.ok()).toBe(true);
+    expect(icon.headers()['content-type']).toBe('image/png');
+    const manifestHref = /<link rel="manifest" href="([^"]+)"/.exec(html)?.[1] ?? '';
+    const manifest = (await (await request.get(new URL(manifestHref, root).href)).json()) as { start_url: string; scope: string };
+    expect(manifest).toMatchObject({ start_url: base, scope: base });
+  }
+});
 ```
 
 - [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/android/config.test.ts`. Expected:
@@ -307,11 +340,12 @@ test('opens and shows the Guide offline once loaded', async ({ page, context }) 
 
 - [ ] **Step 3: Write the web side.**
 
-Install the pins (a one-off; there is no target for adding packages):
+Install the pins through Phase 1's target, which pins them exactly and runs no package's install
+script:
 
 ```bash
-npm install --save-exact @capacitor/core@8.6.2 @capacitor/android@8.6.2 @capacitor/local-notifications@8.3.1
-npm install --save-exact --save-dev @capacitor/cli@8.6.2
+make add PKGS="@capacitor/core@8.6.2 @capacitor/android@8.6.2 @capacitor/local-notifications@8.3.1"
+make add DEV=1 PKGS="@capacitor/cli@8.6.2"
 ```
 
 `capacitor.config.ts`:
@@ -350,33 +384,123 @@ const config: CapacitorConfig = {
 export default config;
 ```
 
-`vite.config.ts`: Phase 1's `export default defineConfig({ … });` becomes a function of the mode,
-with Phase 1's keys inside it unchanged except four values. Its head, with the CSP's site moved in
-from Phase 1's `const site = process.env.APP_SITE ?? PAGES_SITE;`:
+`vite.config.ts`, whole: Phase 1's `export default defineConfig({ … });` becomes a function of the
+mode, with Phase 1's keys (and Phase 4's `globIgnores`) unchanged except four values: `base`, the
+build's `outDir`, the CSP's site and the three paths that follow `base`. The Pages `base` is taken
+from `PAGES_SITE`, so the CSP's Pages path and every built URL can't drift apart (Phase 1's Task 3
+Minor). If an earlier phase changed anything else in this file, keep it.
 
 ```ts
+// Vite builds the static site for GitHub Pages, and (make build-android) the Android app's copy of
+// it; Vitest reads its `test` block. The Pages build's `base` is PAGES_SITE's path, so every built
+// URL starts with /flashcards/ and the policy names the same path; the Android app's build lives at
+// the root (Phase 6).
+import react from '@vitejs/plugin-react';
+import type { Plugin } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
+import { defineConfig } from 'vitest/config';
+import { appIcons } from './build/icons.ts';
+import { contentSecurityPolicy, PAGES_SITE } from './src/csp.ts';
+
+/** Puts the Content Security Policy naming `site` first in <head>, in the built site only: the dev
+ * server's live reload needs an inline script the policy forbids. */
+function cspMeta(site: string): Plugin {
+  return {
+    name: 'content-security-policy',
+    apply: 'build',
+    transformIndexHtml: () => [
+      { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: contentSecurityPolicy(site) }, injectTo: 'head-prepend' },
+    ],
+  };
+}
+
 export default defineConfig(({ mode }) => {
   // The Android app (make build-android) serves this same build from the APK at https://localhost/,
-  // its own origin, so it lives at the root, in its own folder, and its CSP names 'self'; GitHub
-  // Pages serves it under /flashcards/ and the CSP names that path (kickoff council S1). Phase 6.
-  const base = mode === 'android' ? '/' : '/flashcards/';
-  const site = mode === 'android' ? "'self'" : (process.env.APP_SITE ?? PAGES_SITE);
+  // its own origin, so it lives at the root, in its own folder, and its CSP names 'self'. GitHub
+  // Pages serves it under PAGES_SITE's path, and the CSP names that site, or the test server's when
+  // make e2e sets APP_SITE (kickoff council S1). The manifest, the worker's fallback and index.html's
+  // touch icon (%BASE_URL%) follow `base`. Phase 6.
+  const android = mode === 'android';
+  const base = android ? '/' : new URL(PAGES_SITE).pathname;
+  const site = android ? "'self'" : (process.env.APP_SITE ?? PAGES_SITE);
   return {
     base,
-    build: { outDir: mode === 'android' ? 'dist-android' : 'dist' },
-    // …Phase 1's plugins and test block, re-indented, with these values changed:
-    //   the CSP plugin writes contentSecurityPolicy(site), as Phase 1's does;
-    //   manifest start_url: base, and scope: base;
-    //   workbox navigateFallback: `${base}index.html`.
+    build: { outDir: android ? 'dist-android' : 'dist' },
+    plugins: [
+      react(),
+      cspMeta(site),
+      appIcons(),
+      // The offline install: a service worker that keeps the app shell (and its fonts and icons), and
+      // keeps cross-site images once shown. Decks and their relative media are in IndexedDB. 'prompt':
+      // a new version waits for the banner's Reload, so a Practice session is never dropped (ruling F2).
+      VitePWA({
+        registerType: 'prompt',
+        injectRegister: false,
+        manifest: {
+          name: 'Flashcards',
+          short_name: 'Flashcards',
+          description: 'Flashcards with any number of sides, studied from plain-text decks in GitHub repos.',
+          start_url: base,
+          scope: base,
+          display: 'standalone',
+          background_color: '#e4e9f0',
+          theme_color: '#1e4f8f',
+          icons: [
+            { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+            { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+            { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          ],
+        },
+        workbox: {
+          globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+          // sql.js's inline build (about 1 MB) loads only for .apkg files; most visits never need it,
+          // so it isn't precached (council Y4). The first .apkg on a device needs the network once.
+          globIgnores: ['**/sql-wasm-inline-*.js'],
+          navigateFallback: `${base}index.html`,
+          cleanupOutdatedCaches: true,
+          clientsClaim: true,
+          runtimeCaching: [
+            {
+              // Images a deck names by a full address on another site, once shown. Each is an opaque
+              // response (status 0), which Chromium charges about 7 MB against the quota, whatever its
+              // size (council security F4: ten 70-byte images took 70.4 MB), and every Pages site on
+              // this origin shares that quota. So the cache keeps 100 images, and is emptied rather
+              // than failing when storage is full.
+              urlPattern: ({ request, sameOrigin }) => request.destination === 'image' && !sameOrigin,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'flashcards-media', // prefixed: other Pages sites share this origin's caches
+                // No age limit: an image is kept once shown, and review intervals can be months.
+                expiration: { maxEntries: 100, purgeOnQuotaError: true },
+                cacheableResponse: { statuses: [0, 200] },
+              },
+            },
+          ],
+        },
+      }),
+    ],
+    test: {
+      environment: 'jsdom',
+      setupFiles: ['src/test/setup.ts'],
+      include: ['src/**/*.test.{ts,tsx}', 'build/**/*.test.ts'],
+      unstubGlobals: true,
+      restoreMocks: true,
+      // A page test takes 0.1 to 0.5 s here, but many times that while the machine runs other suites
+      // (agents run theirs side by side): with six suites at once, page tests as small as the Library's
+      // F4 went past vitest's 5 s default, slow but not hung. A test that hangs still fails, at 20 s.
+      testTimeout: 20_000,
+    },
   };
 });
 ```
 
-Phase 1 spells `/flashcards/` in exactly those three places (the manifest's `start_url` and `scope`,
-Workbox's `navigateFallback`) plus `base`; after the edit `grep -n "'/flashcards/" vite.config.ts`
-prints only the `base` line. Changing what the CSP names is Tier 1, as this task is.
+After the edit, `grep -n "/flashcards/" vite.config.ts` prints only the header comment's line: the
+Pages path is written once for the build, in `src/csp.ts`'s `PAGES_SITE`. Changing what the CSP
+names is Tier 1, as this task is. The test server's address (`APP_SITE` in the `Makefile`, the
+Playwright `baseURL`, `e2e/csp.spec.ts`) keeps the same path; a mismatch fails `make e2e` at once.
 
-`index.html`: the one base-specific URL Phase 1 spells out, the Apple touch icon, takes Vite's
+`index.html`: the one base-specific URL Phase 1 spells out, the Apple touch icon,
+`<link rel="apple-touch-icon" href="/flashcards/icons/apple-touch-icon.png">`, takes Vite's
 `%BASE_URL%` instead (the build writes `/flashcards/icons/…` and `/icons/…`):
 
 ```html
@@ -384,6 +508,7 @@ prints only the `base` line. Changing what the CSP names is Tier 1, as this task
 ```
 
 Then `grep -rn "'/flashcards/" src` must print nothing: app code takes paths from
+`import.meta.env.BASE_URL` (the bundled decks' URLs, `src/ui/library/builtin.ts`) or
 `document.baseURI`.
 
 `Makefile`: `.PHONY` gains `build-android` and `apk` (`apk` arrives in Step 9); the target goes after
@@ -397,7 +522,7 @@ build-android: node_modules ## Build the web app for the Android app: base /, ou
 ```
 
 ```make
-e2e: <Phase 1's prerequisites> build-android ## <Phase 1's help text, unchanged>
+e2e: node_modules build-android ## Build for the test server, then run the browser tests (Playwright, Chromium); ARGS=<file> runs one
 ```
 
 `.gitignore`, in Phase 1's *The app's build, its packages and the browser tests' output* block, after
@@ -423,8 +548,10 @@ project per build, each on its own server:
 
 ```ts
 // Browser tests run against the built site, served by `vite preview` at the Pages path. `make e2e`
-// builds first, so the tests always see what CI deploys. The android-build project runs the Android
-// app's build (make build-android) at the root, as the WebView serves it (Phase 6).
+// builds first, the same site CI deploys except that its Content Security Policy names this test
+// server instead of the Pages address (CI checks the deployed one separately). The android-build
+// project runs the Android app's build (make build-android) at the root, as the WebView serves it
+// (Phase 6).
 import { defineConfig, devices } from '@playwright/test';
 
 const baseURL = 'http://localhost:4173/flashcards/';
@@ -434,7 +561,10 @@ export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
+  // CI retries a failed test once, to report it as flaky, and still fails the run: a flaky test is
+  // a bug to fix, not one to pass on a retry (council reliability 9).
   retries: process.env.CI ? 1 : 0,
+  failOnFlakyTests: !!process.env.CI,
   reporter: process.env.CI ? 'line' : 'list',
   use: { trace: 'retain-on-failure' },
   projects: [
@@ -1023,6 +1153,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S46
 
+> **Forward (Phase 1 end):** the test's decks use Phase 1's `DeckSettings.key: string[]` (council G1; the listing had a string, which `tsc` refuses) and set `LoadedDeck.flagged`, required since Phase 2's Task 0. `ReminderDeps.listDecks` stays as it is here; Task 3 gives the app's deps one that includes the bundled decks, which Phase 1 keeps in memory, not in the store (ruling R6).
+
 Listing run: at Phase 6's start (consumes code from Phases 1–5). Tried early on a copy of
 Phases 1 and 2 as replayed before the kickoff council: 14 of 14 green, the four FSRS counts
 included (ts-fsrs 6.0.0), and the whole suite, 359 tests, green under the local zone, `TZ=UTC`,
@@ -1118,12 +1250,12 @@ function deck(id: string, keys: string[]): LoadedDeck {
     settings: {
       deck: id,
       sides: ['Hanzi', 'English'],
-      key: 'Hanzi',
+      key: ['Hanzi'],
       directions: [{ prompt: 'Hanzi', reveal: ['English'] }],
     },
     cards: keys.map((key) => ({ values: { Hanzi: key, English: `meaning of ${key}` }, tags: [] })),
   };
-  return { id, repo: null, path: `${id}.txt`, url: `https://example.org/${id}.txt`, sha: null, deck: d, fetchedAt: NOW.toISOString() };
+  return { id, repo: null, path: `${id}.txt`, url: `https://example.org/${id}.txt`, sha: null, deck: d, flagged: [], fetchedAt: NOW.toISOString() };
 }
 
 const review = (key: string, grade: 'again' | 'easy', time = THREE_DAYS_AGO): LogEvent => ({
@@ -1465,6 +1597,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S46
 
+> **Forward (Phase 1 end):** Phase 1 keeps the bundled decks in memory and never stores them (ruling R6), so the store's `listDecks()` no longer lists them; `appReminderDeps` lists them through Phase 1's `withBuiltinDecks`, as the app's own deck list does, so a recipe deck studied in Review counts toward "cards due". One test more (`sync.test.ts`). Phase 1's start-up now lives in `startApp` (`src/ui/start.tsx`); `App` still renders under it, so the sync's start stays in `App`.
+
 Listing run: at Phase 6's start (consumes code from Phases 1–5). Tried early on the same copy of
 Phases 1 and 2: 7 of 7 and 4 of 4 green, `tsc` and ESLint clean.
 
@@ -1478,7 +1612,9 @@ Phases 1 and 2: 7 of 7 and 4 of 4 green, `tsc` and ESLint clean.
 - Consumes: Task 2's `Notifier`, `NotifyPermission`, `PlannedReminder`, `ReminderDeps`,
   `SyncResult`, `REMINDER_IDS`, `syncReminders`; Task 1's `isAndroidApp`; Task 1's drawable
   `ic_stat_flashcards`; `loadReviewLogs(decks: LoadedDeck[]): Promise<Map<string, LogEvent[]>>`
-  (Phase 2, `src/progress`); `getSettings`, `listDecks` (Phase 1, `src/store`);
+  (Phase 2, `src/progress`); `getSettings`, `listDecks` (Phase 1, `src/store`; the stored decks
+  only); `withBuiltinDecks(stored: LoadedDeck[]): LoadedDeck[]` (Phase 1, `src/ui/library/builtin.ts`:
+  the bundled decks, parsed once in memory, merged in and ordered by id);
   `LocalNotifications` from `@capacitor/local-notifications` 8.3.1 (`checkPermissions`,
   `requestPermissions`, `createChannel`, `cancel`, `schedule`; `isExactNotification` defaults to
   true and would open Android's "Alarms & reminders" screen, so every reminder sets it false).
@@ -1584,7 +1720,7 @@ describe('the Capacitor notifier (S46)', () => {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../store';
 import type { Notifier, ReminderDeps } from './reminders';
-import { requestReminderSync, startAppReminders, startReminderSync } from './sync';
+import { appReminderDeps, requestReminderSync, startAppReminders, startReminderSync } from './sync';
 
 function deferred(): { promise: Promise<void>; resolve: () => void } {
   let resolve: () => void = () => undefined;
@@ -1659,6 +1795,12 @@ describe('when reminders are rescheduled', () => {
     expect(d.notifier.cancel).toHaveBeenCalledTimes(1);
     expect(startAppReminders()).toBeUndefined();
   });
+
+  it("counts the bundled decks too: the app's deps list them beside the device's", async () => {
+    // Phase 1 keeps the bundled decks in memory, never in the store (ruling R6).
+    const ids = (await appReminderDeps().listDecks()).map((deck) => deck.id);
+    expect(ids).toContain('chendaniely/flashcards@main:decks/chinese/hsk1-first-words.txt');
+  });
 });
 ```
 
@@ -1725,6 +1867,7 @@ export function capacitorNotifier(): Notifier {
 ```ts
 import { loadReviewLogs } from '../progress';
 import { getSettings, listDecks } from '../store';
+import { withBuiltinDecks } from '../ui/library/builtin';
 import { capacitorNotifier } from './notifier';
 import { isAndroidApp } from './platform';
 import { syncReminders, type ReminderDeps, type SyncResult } from './reminders';
@@ -1760,7 +1903,9 @@ export function startReminderSync(deps: ReminderDeps, doc: Document = document):
 }
 
 export function appReminderDeps(): ReminderDeps {
-  return { notifier: capacitorNotifier(), getSettings, listDecks, loadReviewLogs };
+  // The bundled decks live in memory, not the store (Phase 1's ruling R6); a recipe deck studied in
+  // Review has cards due like any other.
+  return { notifier: capacitorNotifier(), getSettings, listDecks: async () => withBuiltinDecks(await listDecks()), loadReviewLogs };
 }
 
 /** In the Android app, keeps the week's reminders current; in a browser, does nothing. */
@@ -1851,6 +1996,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S46
 
+> **Forward (Phase 1 end):** Phase 1's `SettingsPage` holds the online-voices setting as `boolean | null` (phase Q&A item 1) and shows "Loading settings…" until the stored settings are read; Phase 2 may add settings below the Theme fieldset (Review's settings, the storage in use). The Reminders setting now goes last in the page, wherever the Theme fieldset ends up, rather than straight after it.
+
 Listing run: at Phase 6's start (consumes code from Phases 1–5). Tried early on the same copy of
 Phases 1 and 2: 6 of 6 green, `tsc` and ESLint clean, Phase 2's settings test still green.
 
@@ -1864,7 +2011,9 @@ Phases 1 and 2: 6 of 6 green, `tsc` and ESLint clean, Phase 2's settings test st
 - Consumes: Task 2's `Settings.reminderTime`, `parseReminderTime`, `DEFAULT_REMINDER_TIME`,
   `REMINDER_DAYS`, `Notifier`, `SyncResult`, `PlannedReminder`; Task 3's `capacitorNotifier`,
   `requestReminderSync`; Task 1's `isAndroidApp`; Phase 1's `SettingsPage`, which already has
-  `const { settings, setSettings, ready } = useAppData();` and ends with the Theme `<fieldset>`.
+  `const { settings, setSettings, ready } = useAppData();`, returns "Loading settings…" until
+  `ready`, and ends with the Theme `<fieldset>`, then whatever Phase 2 put after it, inside one
+  `<section className="page">`.
 - Produces (`src/ui/settings/RemindersSetting.tsx`):
 
 ```ts
@@ -2090,7 +2239,8 @@ import { RemindersSetting } from './RemindersSetting';
 const notifier = capacitorNotifier();
 ```
 
-and after the Theme `</fieldset>`, before `</section>`:
+and last in the page, just before its closing `</section>` (after the Theme `</fieldset>` and
+anything Phase 2 added below it):
 
 ```tsx
       <RemindersSetting
@@ -2169,6 +2319,12 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 1 · **Scenarios:** S45; kickoff council R2 and G7
 
+> **Forward (Phase 1 end):** Phase 1 keeps the bundled recipe decks in memory and never stores them (ruling R6). As listed, `makeBackup` walked the store's `listDecks()` and would have left out every recipe deck's reviews, and `restoreBackup` found decks with `getDeck` and would have reported them missing. Those reviews are the ones this backup exists for: a recipe deck's progress lives only on the phone.
+> - `makeBackup` now walks `withBuiltinDecks(await listDecks())`, and `restoreBackup` finds a bundled deck in memory first (`builtinDecks()`), as the app's own deck list does. One test more carries an HSK 1 review across.
+> - A restored device-only deck keeps the flags its text parses with (`LoadedDeck.flagged`, required since Phase 2's Task 0).
+> - The tests' decks use `key: ['Hanzi']` (council G1) and set `flagged`.
+> - The Library-entry key is Phase 2's Task 0 `entryKey` (`src/github`), not a copy of its own.
+
 Listing run: at Phase 6's start (consumes code from Phases 1–5). Tried early on the same copy of
 Phases 1 and 2, with Phase 2's real `importProgress`: 4 of 4 and 5 of 5 green, `tsc` and ESLint
 clean. The council's R3 fix may change what `listUnsaved` returns (records with ids); if it does,
@@ -2193,9 +2349,14 @@ is Tier 1 because, if wrong, it loses review history.
 - Consumes: `importProgress(deck: LoadedDeck, text: string): Promise<{ added: number; problems:
   Issue[] }>` (Phase 2, `src/progress/transfer.ts`); `writeLog(events: LogEvent[]): string`
   (Phase 2, `src/progress/log.ts`); `listUnsaved(deckId: string): Promise<LogEvent[]>`, `addUnsaved`
-  (Phase 2, `src/store`); `listDecks`, `getDeck`, `putDeck`, `listRepos`, `saveRepos`, `resetDb`
-  (Phase 1, `src/store`); `parseDeck`, `writeDeck`, `Deck` (Phase 1, `src/format`); `RepoRef`
-  (`src/github`); `useAppData().reloadDecks()` (Phase 1, `src/ui/AppData.tsx`).
+  (Phase 2, `src/store`); `listDecks` (the stored decks only), `getDeck`, `putDeck`, `listRepos`,
+  `saveRepos`, `resetDb` (Phase 1, `src/store`); `builtinDecks(): { decks: LoadedDeck[]; … }` and
+  `withBuiltinDecks(stored: LoadedDeck[]): LoadedDeck[]` (Phase 1, `src/ui/library/builtin.ts`: the
+  bundled decks, parsed once in memory, never stored; ids `chendaniely/flashcards@main:decks/…`);
+  `parseDeck` (whose ok result carries `flagged`), `writeDeck`, `Deck` (Phase 1, `src/format`);
+  `RepoRef` and `entryKey(ref: RepoRef): string` (`src/github`; `entryKey` is Phase 2's Task 0, a
+  Library entry's key, `owner/repo@branch:folder`); `useAppData().reloadDecks()` (Phase 1,
+  `src/ui/AppData.tsx`).
 - Produces (`src/progress/backup.ts`, exported from `src/progress`):
 
 ```ts
@@ -2232,11 +2393,11 @@ const theirs: RepoRef = { owner: 'someone', repo: 'vocab', branch: 'main' };
 function deck(id: string, name: string, repo: RepoRef | null, path: string): LoadedDeck {
   const d: Deck = {
     format: 'table',
-    settings: { deck: name, sides: ['Hanzi', 'English'], key: 'Hanzi', directions: [{ prompt: 'Hanzi', reveal: ['English'] }] },
+    settings: { deck: name, sides: ['Hanzi', 'English'], key: ['Hanzi'], directions: [{ prompt: 'Hanzi', reveal: ['English'] }] },
     cards: [{ values: { Hanzi: '茶', English: 'tea' }, tags: [] }],
     table: { separator: '|', html: false, headerLines: true },
   };
-  return { id, repo, path, url: `https://example.org/${path}`, sha: null, deck: d, fetchedAt: NOW.toISOString() };
+  return { id, repo, path, url: `https://example.org/${path}`, sha: null, deck: d, flagged: [], fetchedAt: NOW.toISOString() };
 }
 
 const vocab = deck('someone/vocab@main:hsk.txt', 'Vocab', theirs, 'hsk.txt');
@@ -2271,6 +2432,19 @@ describe('backing up progress (R2)', () => {
 
     expect(await restoreBackup(backup.text, NOW)).toEqual({ added: 0, decks: 0, missing: [], problems: [] });
     expect(await listUnsaved(vocab.id)).toEqual([onVocab]);
+  });
+
+  it("carries a bundled deck's reviews, which live only on this device, and puts them back", async () => {
+    // A recipe deck bundled with the app: in memory, never in the store (Phase 1's ruling R6).
+    const hsk = 'chendaniely/flashcards@main:decks/chinese/hsk1-first-words.txt';
+    const onHsk: LogEvent = { time: '2026-11-30T08:10:00.000Z', key: '你好 · nǐ hǎo', event: 'review', direction: 'Hanzi>English', grade: 'good' };
+    await addUnsaved(hsk, onHsk);
+    const backup = await makeBackup(NOW);
+    expect(backup).toMatchObject({ reviews: 1, decks: 1 });
+
+    await resetDb();
+    expect(await restoreBackup(backup.text, NOW)).toEqual({ added: 1, decks: 1, missing: [], problems: [] });
+    expect(await listUnsaved(hsk)).toEqual([onHsk]);
   });
 
   it('leaves out decks with nothing at risk', async () => {
@@ -2382,15 +2556,18 @@ describe('backing up progress in Settings (R2)', () => {
 
 ```ts
 import { parseDeck, writeDeck } from '../format';
-import type { RepoRef } from '../github';
+import { entryKey, type RepoRef } from '../github';
 import { getDeck, listDecks, listRepos, listUnsaved, putDeck, saveRepos, type LoadedDeck } from '../store';
+import { builtinDecks, withBuiltinDecks } from '../ui/library/builtin';
 import { writeLog } from './log';
 import { importProgress } from './transfer';
 
 // One text holding what only this device knows (kickoff council R2 and G7): each deck's reviews not
-// yet committed to GitHub, the decks imported to this device only (as deck text), and the Library's
-// repos. Copied before the Android app is reinstalled and pasted back after; restoring merges by
-// union through importProgress, so pasting it twice adds nothing. No native code. Phase 6.
+// yet committed to GitHub, the bundled recipe decks' included, the decks imported to this device
+// only (as deck text), and the Library's repos. Copied before the Android app is reinstalled and
+// pasted back after; restoring merges by union through importProgress, so pasting it twice adds
+// nothing. No native code. The bundled decks are in memory, never in the store (Phase 1's ruling R6),
+// so both directions take them from there. Phase 6.
 
 export const BACKUP_FORMAT = 'flashcards-progress-backup';
 export const NOT_A_BACKUP = "That isn't a Flashcards backup: paste the whole text that Copy backup made.";
@@ -2406,7 +2583,7 @@ export class BackupFormatError extends Error {}
 export async function makeBackup(now: Date): Promise<BackupSummary> {
   const decks: BackupDeck[] = [];
   let reviews = 0;
-  for (const deck of await listDecks()) {
+  for (const deck of withBuiltinDecks(await listDecks())) {
     const events = await listUnsaved(deck.id);
     const local = deck.repo === null ? { path: deck.path, url: deck.url, text: writeDeck(deck.deck) } : undefined;
     if (events.length === 0 && !local) continue;
@@ -2437,8 +2614,6 @@ function readBackup(text: string): ProgressBackup {
   return b as ProgressBackup;
 }
 
-const repoKey = (r: RepoRef): string => `${r.owner}/${r.repo}@${r.branch ?? ''}:${r.folder ?? ''}`;
-
 /** An imported deck comes back from its text, read like any deck file; only `local:` ids, so a
  * backup can never replace a deck from a repo. */
 async function restoreLocal(entry: BackupDeck, now: Date, result: RestoreResult): Promise<LoadedDeck | undefined> {
@@ -2448,7 +2623,16 @@ async function restoreLocal(entry: BackupDeck, now: Date, result: RestoreResult)
     result.problems.push(`${entry.name}: ${parsed.errors.map((e) => e.message).join(' ')}`);
     return undefined;
   }
-  const deck: LoadedDeck = { id: entry.id, repo: null, path: entry.local.path, url: entry.local.url, sha: null, deck: parsed.deck, fetchedAt: now.toISOString() };
+  const deck: LoadedDeck = {
+    id: entry.id,
+    repo: null,
+    path: entry.local.path,
+    url: entry.local.url,
+    sha: null,
+    deck: parsed.deck,
+    flagged: parsed.flagged,
+    fetchedAt: now.toISOString(),
+  };
   await putDeck(deck);
   return deck;
 }
@@ -2456,11 +2640,12 @@ async function restoreLocal(entry: BackupDeck, now: Date, result: RestoreResult)
 export async function restoreBackup(text: string, now: Date): Promise<RestoreResult> {
   const backup = readBackup(text);
   const repos = await listRepos();
-  const known = new Set(repos.map(repoKey));
-  await saveRepos([...repos, ...backup.repos.filter((r) => !known.has(repoKey(r)))]);
+  const known = new Set(repos.map(entryKey));
+  await saveRepos([...repos, ...backup.repos.filter((r) => !known.has(entryKey(r)))]);
+  const bundled = new Map(builtinDecks().decks.map((deck) => [deck.id, deck]));
   const result: RestoreResult = { added: 0, decks: 0, missing: [], problems: [] };
   for (const entry of backup.decks) {
-    const deck = (await getDeck(entry.id)) ?? (await restoreLocal(entry, now, result));
+    const deck = bundled.get(entry.id) ?? (await getDeck(entry.id)) ?? (await restoreLocal(entry, now, result));
     if (!deck) {
       result.missing.push(entry.name);
       continue;
@@ -2861,3 +3046,4 @@ git push --no-verify origin main
 
 | Source task | Severity | File | Status |
 |---|---|---|---|
+| Phase 1 Task 1 Standards M3 (attached at Phase 1's end; this phase's Task 1 is the next to edit both files) | Minor | eslint.config.js (`globals.node` for every file), tsconfig.json (`"types"` with `node`) | open: Node globals and types are allowed in browser code; scope them to the files that run in Node (`vite.config.ts`, `playwright.config.ts`, `capacitor.config.ts`, `build/`, `e2e/`) |
