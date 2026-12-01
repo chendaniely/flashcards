@@ -134,6 +134,24 @@ describe('Remove', () => {
     expect(fake.requests.filter((request) => request.includes('/contents/b.txt'))).toHaveLength(1);
   });
 
+  it('rereview 4a New 1: Remove while a read is held, then Add the same entry: the list keeps it, with its decks', async () => {
+    const { fake, release } = heldGitHub([{ repo: 'back', files: ['a', 'b'] }], '/back/contents/b.txt');
+    render(<App />);
+    await addRepo('back');
+    await waitFor(async () => expect(await getDeck('learner/back@main:a.txt')).toBeTruthy());
+    await userEvent.click(within(screen.getByRole('article', { name: 'learner/back decks' })).getByRole('button', { name: 'Remove' }));
+    await waitFor(async () => expect(await listRepos()).toEqual([]));
+    await addRepo('back');
+    await waitFor(async () => expect(await listRepos()).toEqual([{ owner: 'learner', repo: 'back' }]));
+    release();
+    await waitFor(async () => expect(await getDeck('learner/back@main:b.txt')).toBeTruthy());
+    await settle();
+    expect(await listRepos()).toEqual([{ owner: 'learner', repo: 'back' }]);
+    expect((await listDecks()).map((loaded) => loaded.id)).toEqual(['learner/back@main:a.txt', 'learner/back@main:b.txt']);
+    expect(screen.getByRole('article', { name: 'learner/back decks' })).toBeTruthy();
+    expect(fake.requests.filter((request) => request.includes('/contents/b.txt'))).toHaveLength(2);
+  });
+
   it('I1: while a Remove waits for its refresh, a repo added is kept and another removed stays removed', async () => {
     const { release } = heldGitHub(
       [

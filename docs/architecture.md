@@ -270,7 +270,7 @@ export function deckLocation(ref: RepoRef, path: string): Promise<{ id: string; 
 // refresh.ts: a repo's deck files into the store, only those whose SHA changed, never media (council G8); a file's own failure (gone, not a file, too large, won't decode or won't read as a deck) is skipped with its reason, while GitHub failing or refusing (5xx, 401, 403, 429), the network or the hourly limit stops it once; Remove stops it (signal) and forgets the entry's decks and media
 export function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<RefreshReport>;  // RefreshReport: the decks, the skipped files and why, how many were read, and whether the hourly limit or a partial list stopped it
 // builtin.ts: this repo's decks/ folder, bundled into the app's JavaScript at build, parsed once in memory and never stored
-// refreshes.ts: each entry's refresh under way, and what the last one said, kept outside the page: a refresh goes on while another page is open, starts no second one beside it, and Remove (stopRefresh) aborts it and waits
+// refreshes.ts: each entry's refresh under way, and what the last one said, kept outside the page: a refresh goes on while another page is open, starts no second one beside it (but never joins one being stopped), and Remove (stopRefresh) aborts it and waits
 // LibraryPage.tsx: #/library: add a repo, this app's decks/, Paste a deck, On this device, then each repo entry with its decks, flags and skipped files
 export function LibraryPage(): JSX.Element;
 // messages.ts: GitHub's errors as sentences
