@@ -225,8 +225,11 @@ R, Python or anything else write to (D1). A test reads every example in it and c
   directions prompted by it over, and the Library says how many cards' history no longer matches.
 - **Whose log counts** (agent's call after the builder check): a committed `.reviews.tsv` is
   read and replayed only when the signed-in token can write to its repo, so a student studying
-  Dan's public repo never inherits his schedule. Otherwise Review uses a log kept on the device
-  only, exportable as `.tsv`. Decks in this app's own repo (`decks/`, the recipes) are never given
+  Dan's public repo never inherits his schedule. That check happens while signed in, and a log that
+  passes it is cached on the device; from then on, signed out or offline (a new tab, the subway),
+  Review uses the cached log plus the reviews not yet saved, so Dan's schedule is there without
+  signing in (agent's ruling during planning, decided without Dan). Otherwise Review uses a log
+  kept on the device only, exportable as `.tsv`. Decks in this app's own repo (`decks/`, the recipes) are never given
   a committed log: their progress stays on the device.
 - **Merging:** logs merge by union, duplicates dropped, sorted by time. A commit that finds the
   file changed on GitHub fetches it, merges and tries again; it never overwrites.

@@ -128,8 +128,11 @@ export function signIn(login: string, token: string): Promise<{ login: string }>
 export function signOut(): void;
 export function signedIn(): string | null;                             // the login, never the token
 // A request for a repo whose owner has no token in memory goes unauthenticated (public read only).
-export interface FileChange { path: string; content: string | Uint8Array | null; expectedSha?: string }
-export function commitFiles(ref: RepoRef, changes: FileChange[], message: string): Promise<{ commitSha: string }>;
+// expectedSha: undefined = don't check; null = the file must not exist yet; a string = its current blob sha.
+// content null deletes (a path not in the tree is skipped). One commit through the Git Data API,
+// ref moved with force: false; any mismatch, or a 409/422 on the ref update, throws ConflictError.
+export interface FileChange { path: string; content: string | Uint8Array | null; expectedSha?: string | null }
+export function commitFiles(ref: RepoRef, changes: FileChange[], message: string): Promise<{ commitSha: string; shas: Record<string, string> }>;
 export function canWrite(ref: RepoRef): Promise<boolean>;
 ```
 
@@ -196,9 +199,12 @@ export function mergeLogs(a: LogEvent[], b: LogEvent[]): LogEvent[];   // union,
 export function directionId(d: Direction): string;                     // the prompt side: "English"
 export function replay(events: LogEvent[], now: Date, retention: number): Map<string, ScheduleState>; // key `${cardKey}␟${promptSide}`
 export function saveProgress(deck: LoadedDeck): Promise<'saved' | 'nothing' | 'local-only'>;
-// Each deck's events for Review and reminders: the cached committed log merged with unsaved events
-// when logIsMine(deck), otherwise the device-only (unsaved) events alone. Works offline.
+// Each deck's events for Review and reminders, from the device only (works offline and signed out):
+// the cached committed log, if one exists, merged with unsaved events; otherwise the unsaved events.
+// A committed log is cached (putLog) only when fetched while logIsMine(deck) was true, so its
+// presence on the device is the record that the log is the user's own.
 export function loadReviewLogs(decks: LoadedDeck[]): Promise<Map<string, LogEvent[]>>;
+export function refreshLogs(decks: LoadedDeck[]): Promise<void>;       // best effort: fetch and cache committed logs that are mine
 ```
 
 ### `src/convert` (Phase 3 and 4)
