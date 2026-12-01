@@ -1,6 +1,7 @@
 // The decks on the device and the settings, shared by every page.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { DEFAULT_SETTINGS, getSettings, listDecks, saveSettings, type LoadedDeck, type Settings } from '../store';
+import { notify } from './notices';
 
 export interface AppData {
   decks: LoadedDeck[];
@@ -30,7 +31,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
   const setSettings = useCallback(async (next: Settings) => {
     setSettingsState(next);
-    await saveSettings(next);
+    // Storage refused: the change stays for this visit, and the banner says it won't be kept.
+    await saveSettings(next).catch(() => notify('storage-failed'));
   }, []);
 
   useEffect(() => {
