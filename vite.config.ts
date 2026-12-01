@@ -61,8 +61,9 @@ export default defineConfig({
             urlPattern: ({ request, sameOrigin }) => request.destination === 'image' && !sameOrigin,
             handler: 'CacheFirst',
             options: {
-              cacheName: 'media',
-              expiration: { maxEntries: 300 },
+              cacheName: 'flashcards-media', // prefixed: other Pages sites share this origin's caches
+              // Aged out too, so a cached opaque error isn't kept forever.
+              expiration: { maxEntries: 300, maxAgeSeconds: 30 * 24 * 60 * 60 },
               cacheableResponse: { statuses: [0, 200] },
             },
           },
