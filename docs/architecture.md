@@ -266,7 +266,7 @@ UI modules get a line each (kickoff council Y7); the names listed are the ones a
 ```ts
 // location.ts: one id and URL for a repo deck however it was opened, so Phase 5's editor's ids match; which Library entry covers a deck
 export function deckLocation(ref: RepoRef, path: string): Promise<{ id: string; url: string; branch: string }>;  // id `${owner}/${repo}@${branch}:${path}`, url its raw URL
-// refresh.ts: a repo's deck files into the store, only those whose SHA changed, never media (council G8); a file that doesn't read is skipped with its reason; Remove stops it (signal) and forgets the entry's decks and media
+// refresh.ts: a repo's deck files into the store, only those whose SHA changed, never media (council G8); a file's own failure (gone, not a file, too large, won't decode or won't read as a deck) is skipped with its reason, while GitHub failing or refusing (5xx, 401, 403, 429), the network or the hourly limit stops it once; Remove stops it (signal) and forgets the entry's decks and media
 export function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<RefreshReport>;  // RefreshReport: the decks, the skipped files and why, how many were read, and whether the hourly limit or a partial list stopped it
 // builtin.ts: this repo's decks/ folder, bundled into the app's JavaScript at build, parsed once in memory and never stored
 // refreshes.ts: each entry's refresh under way, and what the last one said, kept outside the page: a refresh goes on while another page is open, starts no second one beside it, and Remove (stopRefresh) aborts it and waits

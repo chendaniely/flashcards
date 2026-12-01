@@ -253,16 +253,20 @@ describe('refreshRepo: media SHAs', () => {
 });
 
 describe('refreshRepo: one file it cannot read (council reliability 13)', () => {
-  it('R13: a file GitHub won\'t give, or that fails to read as a deck, is skipped with its reason, and the rest carry on', async () => {
+  it("R13: a file's own failure (gone, not a file, too large, won't decode, or its reading throws) is skipped with its reason, and the rest carry on", async () => {
     const fake = github('odd', [
       { path: 'a.txt', text: '#columns:A|B\nx|y\n' },
-      { path: 'broken.txt', text: '#columns:A|B\nx|y\n' },
+      { path: 'big.txt', text: '#columns:A|B\nx|y\n' },
+      { path: 'garbled.txt', text: '#columns:A|B\nx|y\n' },
+      { path: 'gone.txt', text: '#columns:A|B\nx|y\n' },
       { path: 'link.txt', text: 'a.txt' },
       { path: 'quote.txt', text: '#columns:A|B\n"x|y\n' },
       { path: 'throws.txt', text: '#columns:A|B\nx|y\n' },
       { path: 'z.txt', text: '#columns:A|B\nz|w\n' },
     ]);
-    fake.answer('/repos/learner/odd/contents/broken.txt', { status: 500, body: {} });
+    fake.answer('/repos/learner/odd/contents/big.txt', { status: 200, body: { type: 'file', sha: 'b1', size: 20_000_000 } });
+    fake.answer('/repos/learner/odd/contents/garbled.txt', { status: 200, body: { type: 'file', sha: 'g1', size: 3, encoding: 'base64', content: '!!!' } });
+    fake.answer('/repos/learner/odd/contents/gone.txt', { status: 404, body: { message: 'Not Found' } });
     fake.answer('/repos/learner/odd/contents/link.txt', { status: 200, body: { type: 'symlink', target: 'a.txt', sha: 'l1', size: 5 } });
     const { parseDeck: realParse } = await vi.importActual<typeof import('../../format')>('../../format');
     vi.mocked(parseDeck).mockImplementation((text, fileName) => {
@@ -271,20 +275,42 @@ describe('refreshRepo: one file it cannot read (council reliability 13)', () => 
     });
     const report = await refreshRepo({ owner: 'learner', repo: 'odd' });
     expect(report.decks.map((loaded) => loaded.path)).toEqual(['a.txt', 'z.txt']);
-    expect(report.skipped).toEqual([
-      { path: 'broken.txt', reason: "Couldn't read it: GitHub answered 500 for /repos/learner/odd/contents/broken.txt.", kept: false },
-      { path: 'link.txt', reason: "Couldn't read it: link.txt isn't a file.", kept: false },
-      { path: 'quote.txt', reason: 'Line 2 opens a quoted cell that never closes.', kept: false },
-      { path: 'throws.txt', reason: "Couldn't read it as a deck: Maximum call stack size exceeded", kept: false },
-    ]);
+    expect(report.skipped.map((file) => [file.path, file.kept])).toEqual(['big.txt', 'garbled.txt', 'gone.txt', 'link.txt', 'quote.txt', 'throws.txt'].map((path) => [path, false]));
+    expect(Object.fromEntries(report.skipped.map((file) => [file.path, file.reason]))).toMatchObject({
+      'big.txt': "Couldn't read it: big.txt is 20.0 MB; the app reads files up to 10 MB.",
+      'gone.txt': "Couldn't read it: GitHub has nothing at /repos/learner/odd/contents/gone.txt.",
+      'link.txt': "Couldn't read it: link.txt isn't a file.",
+      'quote.txt': 'Line 2 opens a quoted cell that never closes.',
+      'throws.txt': "Couldn't read it as a deck: Maximum call stack size exceeded",
+    });
     // A file that couldn't be read, or whose reading failed, is read again next time; one that read
     // and isn't a deck is remembered by its SHA.
     const before = fake.requests.length;
     await refreshRepo({ owner: 'learner', repo: 'odd' });
     expect(fake.requests.slice(before).filter((request) => request.includes('/contents/')).sort()).toEqual(
-      ['broken.txt', 'link.txt', 'throws.txt'].map((path) => `/repos/learner/odd/contents/${path}?ref=main`),
+      ['big.txt', 'garbled.txt', 'gone.txt', 'link.txt', 'throws.txt'].map((path) => `/repos/learner/odd/contents/${path}?ref=main`),
     );
   });
+
+  it.each([500, 503, 401, 403, 429])(
+    "M1: GitHub answering %i stops the refresh at that file, once: what it stored stays, and nothing after it is read",
+    async (status) => {
+      const repo = `failing-${status}`;
+      const fake = github(repo, ['a', 'b', 'c'].map((name) => ({ path: `${name}.txt`, text: `#columns:A|B\n${name}|old\n` })));
+      await refreshRepo({ owner: 'learner', repo });
+      for (const name of ['a', 'b', 'c']) fake.setFile('learner', repo, `${name}.txt`, `#columns:A|B\n${name}|new\n`);
+      fake.answer(`/repos/learner/${repo}/contents/b.txt`, { status, body: {} });
+      const before = fake.requests.length;
+      const error = await refreshRepo({ owner: 'learner', repo }).catch((caught: unknown) => caught);
+      expect(errorMessage(error)).toBe(`GitHub answered ${status} for /repos/learner/${repo}/contents/b.txt.`);
+      expect(fake.requests.slice(before).filter((request) => request.includes('/contents/'))).toEqual(['a.txt', 'b.txt'].map((path) => `/repos/learner/${repo}/contents/${path}?ref=main`));
+      expect((await listDecks()).map((loaded) => [loaded.path, loaded.deck.cards[0].values.B])).toEqual([
+        ['a.txt', 'new'],
+        ['b.txt', 'old'],
+        ['c.txt', 'old'],
+      ]);
+    },
+  );
 
   it('R13: losing the connection partway still stops the refresh, keeping what it read', async () => {
     const fake = new FakeGitHub({ repos: [{ owner: 'learner', repo: 'cut', branch: 'main', files: [{ path: 'a.txt', text: '#columns:A|B\nx|y\n' }, { path: 'b.txt', text: '#columns:A|B\nz|w\n' }] }] });
@@ -304,7 +330,7 @@ describe('refreshRepo: one file it cannot read (council reliability 13)', () => 
     const fake = github('flaky', [{ path: 'a.txt', text: '#columns:A|B\nx|y\n' }]);
     await refreshRepo({ owner: 'learner', repo: 'flaky' });
     fake.setFile('learner', 'flaky', 'a.txt', '#columns:A|B\nx|new\n');
-    fake.answer('/repos/learner/flaky/contents/a.txt', { status: 502, body: {} });
+    fake.answer('/repos/learner/flaky/contents/a.txt', { status: 404, body: { message: 'Not Found' } }); // gone between the list and the read
     const report = await refreshRepo({ owner: 'learner', repo: 'flaky' });
     expect(report.skipped.map((file) => [file.path, file.kept])).toEqual([['a.txt', true]]);
     expect(report.decks.map((loaded) => loaded.deck.cards[0].values.B)).toEqual(['y']);

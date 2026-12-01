@@ -3,7 +3,7 @@
 // the SHAs of the media files it names, and a card fetches one the first time it shows it
 // (council G8). The hourly limit stops a refresh partway, keeping what it read.
 import { formatOf, parseDeck, type Deck } from '../../format';
-import { listTree, RateLimitError, readText, repoPathFromRawUrl, RequestTimeoutError, type RepoRef } from '../../github';
+import { FileTooLargeError, listTree, NotFoundError, RateLimitError, readText, repoPathFromRawUrl, StatusError, type RepoRef } from '../../github';
 import { mediaRefs, resolveUrl } from '../../render/classify';
 import { forgetMedia, forgetSkipped, getSkipped, listDecks, putDeck, removeDeck, saveSkipped, type LoadedDeck } from '../../store';
 import { covers, deckLocation, inFolder, repoPrefix } from './location';
@@ -46,6 +46,21 @@ export function mediaShas(deck: Deck, deckUrl: string, ref: RepoRef & { branch: 
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * True for a read failure that is the file's own: GitHub has nothing there, or it isn't a file
+ * (a link, a submodule), it is too large, GitHub refused it with another 4xx, or its answer won't
+ * decode (not JSON, or base64 that isn't). Anything else, GitHub failing (5xx) or refusing (401,
+ * 403, 429), the network or a timeout, isn't about this file, and every file after it would fail
+ * the same way.
+ */
+function fileOwnFailure(error: unknown): boolean {
+  if (error instanceof NotFoundError || error instanceof FileTooLargeError) return true;
+  if (error instanceof StatusError) return error.status >= 400 && error.status < 500 && ![401, 403, 429].includes(error.status);
+  // atob's DOMException is checked by name: a test environment and the browser have their own class.
+  if ((error as { name?: unknown } | null)?.name === 'InvalidCharacterError') return true;
+  return error instanceof Error && error.cause instanceof SyntaxError;
+}
 
 /**
  * Reads the repo's decks into the store; drops decks deleted from the repo (unless the list was
@@ -102,10 +117,11 @@ export async function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<R
           await remember();
           return report;
         }
-        // The connection, not this file (offline, nothing from GitHub, or Remove): the refresh stops.
-        if (error instanceof TypeError || error instanceof RequestTimeoutError || signal?.aborted) throw error;
-        // This file only (a link or submodule isn't a file, a 500, an answer that isn't JSON): it is
-        // skipped with the reason, read again next time, and the rest carry on (council reliability 13).
+        // GitHub failing or refusing, the connection, or Remove: the refresh stops here, once, keeping
+        // what it stored, rather than spending a request on every file left (wave 4a's review, M1).
+        if (!fileOwnFailure(error) || signal?.aborted) throw error;
+        // This file only: it is skipped with the reason, read again next time, and the rest carry on
+        // (council reliability 13).
         report.skipped.push({ path: file.path, reason: `Couldn't read it: ${error instanceof Error ? error.message : String(error)}`, kept: !!loaded });
         if (loaded) report.decks.push(loaded);
         continue;
