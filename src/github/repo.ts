@@ -71,10 +71,17 @@ export async function readBytes(ref: RepoRef, path: string): Promise<{ bytes: Ui
     `${repoPath(ref)}/contents/${encodePath(path)}${query}`,
   );
   if (Array.isArray(file) || file.type !== 'file') throw new NotFoundError(`${path} isn't a file.`);
-  if ((file.size ?? 0) > MAX_FILE_BYTES) throw new FileTooLargeError(path, file.size ?? 0);
-  if (file.encoding === 'base64' && file.content !== undefined) return { bytes: fromBase64(file.content), sha: file.sha };
-  const blob = await requestJson<{ content: string }>(`${repoPath(ref)}/git/blobs/${file.sha}`);
-  return { bytes: fromBase64(blob.content), sha: file.sha };
+  // The size cap fails closed: a file that doesn't say how large it is is refused.
+  if (typeof file.size !== 'number') throw new NotFoundError(`${path} didn't say how large it is.`);
+  if (file.size > MAX_FILE_BYTES) throw new FileTooLargeError(path, file.size);
+  let bytes: Uint8Array;
+  if (file.encoding === 'base64' && file.content !== undefined) bytes = fromBase64(file.content);
+  else {
+    const blob = await requestJson<{ content: string }>(`${repoPath(ref)}/git/blobs/${encodeURIComponent(file.sha)}`);
+    bytes = fromBase64(blob.content);
+  }
+  if (bytes.length > MAX_FILE_BYTES) throw new FileTooLargeError(path, bytes.length);
+  return { bytes, sha: file.sha };
 }
 
 /** A text file (a deck), decoded as UTF-8, and its blob SHA. */

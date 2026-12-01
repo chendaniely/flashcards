@@ -10,6 +10,12 @@ const REFUSED = `Refused a request outside ${API_ORIGIN}.`;
 
 /** True when a path would leave the API's own paths: a // start, a backslash, or a . or .. segment. */
 function unsafePath(path: string): boolean {
+  // new URL() silently drops tabs and line breaks and trims control characters and spaces at the
+  // ends, which can turn "/.\t./x" into a dot segment after this check: refuse them all, raw.
+  for (let i = 0; i < path.length; i += 1) {
+    const code = path.charCodeAt(i);
+    if (code <= 0x20 || code === 0x7f) return true;
+  }
   if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) return true;
   const segments = path.split(/[?#]/)[0].split('/');
   return segments.some((segment) => {
@@ -30,8 +36,17 @@ function unsafePath(path: string): boolean {
  * naming the status and the path, never a header or the response body.
  */
 export async function request(path: string, init: RequestInit = {}): Promise<Response> {
+  return send(path, init, async (response) => response);
+}
+
+/**
+ * One request, with the deadline running until `read` has finished with the response, so a body that
+ * stalls after its headers is abandoned too. `read` runs only for an OK answer.
+ */
+async function send<T>(path: string, init: RequestInit, read: (response: Response, path: string) => Promise<T>): Promise<T> {
+  if (unsafePath(path)) throw new Error(REFUSED);
   const url = new URL(path, API_ORIGIN);
-  if (unsafePath(path) || url.origin !== API_ORIGIN) throw new Error(REFUSED);
+  if (url.origin !== API_ORIGIN) throw new Error(REFUSED);
   const headers = new Headers(init.headers);
   if (!headers.has('Accept')) headers.set('Accept', 'application/vnd.github+json');
 
@@ -42,16 +57,29 @@ export async function request(path: string, init: RequestInit = {}): Promise<Res
     if (outer.aborted) timeout.abort(outer.reason);
     else outer.addEventListener('abort', () => timeout.abort(outer.reason), { once: true });
   }
-  let response: Response;
+  // Rejects when the deadline or the caller aborts, even if a stalled body ignores the signal.
+  const aborted = new Promise<never>((_resolve, reject) => {
+    const fail = (): void => reject(timeout.signal.reason);
+    if (timeout.signal.aborted) fail();
+    else timeout.signal.addEventListener('abort', fail, { once: true });
+  });
+  aborted.catch(() => undefined);
   try {
-    response = await fetch(url, { ...init, headers, credentials: 'omit', referrerPolicy: 'no-referrer', signal: timeout.signal });
-  } catch (error) {
-    if (timeout.signal.reason instanceof RequestTimeoutError) throw timeout.signal.reason;
-    throw error;
+    return await Promise.race([exchange(url, init, headers, timeout.signal, read), aborted]);
   } finally {
     clearTimeout(timer);
   }
-  if (response.ok) return response;
+}
+
+async function exchange<T>(
+  url: URL,
+  init: RequestInit,
+  headers: Headers,
+  signal: AbortSignal,
+  read: (response: Response, path: string) => Promise<T>,
+): Promise<T> {
+  const response = await fetch(url, { ...init, headers, credentials: 'omit', referrerPolicy: 'no-referrer', signal });
+  if (response.ok) return read(response, url.pathname);
 
   if (response.status === 404) throw new NotFoundError(`GitHub has nothing at ${url.pathname}.`);
   if (response.status === 403 || response.status === 429) {
@@ -64,7 +92,14 @@ export async function request(path: string, init: RequestInit = {}): Promise<Res
   throw new StatusError(response.status, url.pathname);
 }
 
-/** request(), then the body as JSON. */
-export async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
-  return (await request(path, init)).json() as Promise<T>;
+/** request(), then the body as JSON, all within the deadline. A body that isn't JSON gets a fixed sentence, never a quote of it. */
+export async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return send(path, init, async (response, pathname) => {
+    try {
+      return (await response.json()) as T;
+    } catch (error) {
+      if (error instanceof RequestTimeoutError) throw error;
+      throw new Error(`GitHub's answer (${response.status}) for ${pathname} wasn't valid JSON.`, { cause: error });
+    }
+  });
 }

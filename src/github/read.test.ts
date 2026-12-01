@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FakeGitHub } from '../test/fake-github';
-import { request, REQUEST_TIMEOUT_MS } from './client';
+import { request, REQUEST_TIMEOUT_MS, requestJson } from './client';
 import { FileTooLargeError, NotFoundError, RateLimitError, RequestTimeoutError, StatusError } from './errors';
 import { rawPrefix, rawUrl, repoPathFromRawUrl } from './raw';
 import { defaultBranch, listFiles, listTree, readBytes, readText } from './repo';
@@ -78,6 +78,24 @@ describe('readText and readBytes', () => {
     expect(fake.requests).toHaveLength(1);
   });
 
+  it('M4: refuse a file that does not say its size, or whose bytes are over the cap', async () => {
+    const fake = github({ owner: 'learner', repo: 'decks', branch: 'main', files: [] });
+    fake.answer('/repos/learner/decks/contents/a.txt', { status: 200, body: { type: 'file', sha: 'h1', encoding: 'base64', content: 'aGk=' } });
+    await expect(readBytes({ owner: 'learner', repo: 'decks', branch: 'main' }, 'a.txt')).rejects.toBeInstanceOf(NotFoundError);
+    fake.answer('/repos/learner/decks/contents/b.txt', {
+      status: 200,
+      body: { type: 'file', sha: 'h2', size: 1, encoding: 'base64', content: Buffer.alloc(10_000_001).toString('base64') },
+    });
+    await expect(readBytes({ owner: 'learner', repo: 'decks', branch: 'main' }, 'b.txt')).rejects.toBeInstanceOf(FileTooLargeError);
+  });
+
+  it('M5: encode the blob sha in the path', async () => {
+    const fake = github({ owner: 'learner', repo: 'decks', branch: 'main', files: [] });
+    fake.answer('/repos/learner/decks/contents/c.txt', { status: 200, body: { type: 'file', sha: 'a?b#c', size: 3, encoding: 'none', content: '' } });
+    await readBytes({ owner: 'learner', repo: 'decks', branch: 'main' }, 'c.txt').catch(() => undefined);
+    expect(fake.requests[1]).toBe('/repos/learner/decks/git/blobs/a%3Fb%23c');
+  });
+
   it('refuse a folder', async () => {
     const fake = github({ owner: 'learner', repo: 'decks', branch: 'main', files: [] });
     fake.answer('/repos/learner/decks/contents/hsk1', { status: 200, body: [{ type: 'file' }] });
@@ -104,6 +122,34 @@ describe('request', () => {
       await expect(request(path)).rejects.toThrow('Refused a request outside https://api.github.com.');
     }
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('I1: refuses a tab, LF, CR, trailing space or trailing control character, which URL would strip to hide a dot segment', async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    for (const path of ['/repos/a/.\t./user', '/repos/a/.\n./b', '/repos/a/..\r', '/repos/o/r/contents/x/.. ', '/repos/o/r/.\u0000', '/repos/a/%E0%A4%A']) {
+      await expect(request(path)).rejects.toThrow('Refused a request outside https://api.github.com.');
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('I2: gives up when the body stalls after the headers', async () => {
+    vi.useFakeTimers();
+    const stalled = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"a":'));
+      },
+    });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(stalled)));
+    const pending = requestJson('/repos/learner/stalled-body').catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+    expect(await pending).toBeInstanceOf(RequestTimeoutError);
+  });
+
+  it('M3: a body that is not JSON gets a fixed sentence, not a quote of it', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<!DOCTYPE html><p>secret</p>')));
+    const error = await requestJson('/repos/learner/html').catch((e: unknown) => e);
+    expect((error as Error).message).toBe("GitHub's answer (200) for /repos/learner/html wasn't valid JSON.");
   });
 
   it('maps a 404 to NotFoundError', async () => {
