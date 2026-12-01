@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Phase end, step 2: The rest of the ledger copied into the plan.
+**Now:** Phase end, step 3: The phase-end council.
 
 ***
 
@@ -707,6 +707,8 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   ```
 
   Then the ledger line, `Task 1: complete (commits <base7>..<close7>, review clean)` (or `, <K> parked`), and the push. The task is closed once CI is green on the closing commit or a later one; a red run reopens it (`docs(plan): 🤖 reopen Task 1: CI red`).
+
+> **Ledger note** (phase end step 2, from the run ledger): Task 1's close message says "actionlint run at close"; that did not happen. actionlint isn't installed, and running it through uv was refused by the permission check (not routed around). Phase-end list: run actionlint on `.github/workflows/ci.yml`, or Dan installs it. CI ran the workflow successfully on 4a77cf7.
 
 ***
 
@@ -2068,6 +2070,8 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   ```
 
   Then the ledger line, `Task 4: complete (commits <base7>..<close7>, review clean)` (or `, <K> parked`), and the push. The task is closed once CI is green on the closing commit or a later one; a red run reopens it (`docs(plan): 🤖 reopen Task 4: CI red`).
+
+> **Ledger note** (phase end step 2, from the run ledger): Task 4's close message says its Forward line is "Task 22's DeckList"; the DeckList edit is in Task 23, not Task 22.
 
 ***
 
@@ -4539,6 +4543,8 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   ```
 
   Then the ledger line, `Task 10: complete (commits <base7>..<close7>, review clean)` (or `, <K> parked`), and the push. The task is closed once CI is green on the closing commit or a later one; a red run reopens it (`docs(plan): 🤖 reopen Task 10: CI red`).
+
+> **Ledger note** (phase end step 2, from the run ledger): Task 9's push was refused by the permission check (subagent), not retried, and Dan was asked; Dan approved a project-local allow rule, `Bash(git push)`, in the git-ignored `.claude/settings.local.json`. Task 10's push was refused again because it was chained (`cd && git push 2>&1 | tail`); a bare `git push` then succeeded, and the dispatch contract now says to push with exactly `git push`.
 
 ***
 
@@ -8038,6 +8044,8 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   ```
 
   Then the ledger line, `Task 18: complete (commits <base7>..<close7>, review clean)` (or `, <K> parked`), and the push. The task is closed once CI is green on the closing commit or a later one; a red run reopens it (`docs(plan): 🤖 reopen Task 18: CI red`).
+
+> **Ledger note** (phase end step 2, from the run ledger): the implementer wrote code before its test here for the second time (after Task 15); RED was shown afterwards. Dispatches from Task 19 stress test-first. Ruling: keep both containment tests (the real card in Task 19 and the raw injection) as defence in depth.
 
 ***
 
@@ -11560,6 +11568,22 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 
 **Ruling:** at the Tier 1 re-review cap, I1-half (a tab loaded with no worker) and B1 (a dead Reload press leaves an armed `controllerchange` listener) go to the phase-end list as Important, to be fixed before the PR: nothing deploys before the merge.
 
+> **Ledger note** (phase end step 2, from the run ledger): the ledger rates the S12 offline e2e flake (about 2 in 5 runs; `red.svg` fetched twice, maybe a real double fetch) Important, where the closing commit lists it as Minor. Step 1's fix wave later found Task 15's in-flight media dedupe to be the root cause and made S12 pass 10/10 then 20/20. Also Minor, from the cap ruling: M2 (opaque copies have no Date, so a broken image shown monthly stays) and M3.
+
+***
+
+### Run rulings (phase end step 2, from the run ledger)
+
+The pre-flight scan of 2026-11-30 found five disagreements; Dan's standing mode (fully vibed) let the run rule on them before Task 1:
+
+- F1 (High): the spec wins. Two directions that share a prompt and first revealed side are a *flagged* issue with no card, not a refused deck; Practice still studies the deck and Review leaves out the clashing directions (spec S57, council ruling 2). Tasks 2 (its example becomes `flagged-line=2`), 4, 7 (the test expects `ok:true` with the flag) and 23 (a flag with no card shows) build it that way, as drift with a Built differently note. Why: the spec is binding. Cost if wrong: one test and one doc example to flip back.
+- F2 (Medium): Task 25 uses `registerType: 'prompt'` with an "update ready" banner instead of `'autoUpdate'`, so nothing reloads on its own (Task 18) and no Practice session is dropped; verify the plugin's behaviour at Task 25. Cost if wrong: one config line.
+- F3 (Low): apply as written; the duplicated listings replay clean.
+- F4 (Medium): Task 23's Add refuses the app's own repo (`chendaniely/flashcards`, its bundled decks) with a sentence and one test line. Why: adding it hides and then deletes the bundled decks. Cost if wrong: one guard.
+- F5 (Low): accepted; About's offline-image sentence becomes true at Task 25, inside this phase.
+
+Run settings: fully vibed; standing push OK for phase-1; execution is one subagent per task (Dan, approval Q4); the tier's reviews (Matt's two axes; Tier 1 adds the security checklist) replace the skill's single reviewer; each task closes in its own commit before the ledger's "complete" line; CI green on the closing commit (or later) closes a task.
+
 ***
 
 ### Task 26: Phase end
@@ -11567,7 +11591,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 Read `plan-driven-development/references/phase-end.md` before the first box. Each box ends with its commit, `docs(plan): 🤖 phase end step K: <what it did>`, which ticks it and sets **Now** to the next box; its trailer is `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-1.md Phase end`.
 
 - [x] **1. The final whole-branch review:** Matt Pocock's two-axis review (`mattpocock-skills:code-review`) from `git merge-base main HEAD`; then superpowers' one fix dispatch and one scoped re-review, with a ruling on whatever is left. Each fix is its own commit.
-- [ ] **2. The rest of the ledger copied into the plan:** whatever `.superpowers/sdd/2026-11-30-flashcards-phase-1/progress.md` holds that no closing commit carries, under its task.
+- [x] **2. The rest of the ledger copied into the plan:** whatever `.superpowers/sdd/2026-11-30-flashcards-phase-1/progress.md` holds that no closing commit carries, under its task.
 - [ ] **3. The phase-end council:** four read-only reviewers (goal fit and scenarios, reliability, security, simplicity) on the whole branch; their reports committed first in `docs/superpowers/plans/2026-11-30-flashcards-phase-1-end-council.md`; each claim checked against the code, then each finding given a severity and a decision. The security reviewer re-checks every task's tier (Tasks 1, 3, 9, 10, 12, 13, 15 and 25 are Tier 1).
 - [ ] **4. The phase-end list worked through:** each row fixed in its own commit at its tier, or moved to the spec's Later with a reason. Missing docs written now. In `docs/architecture.md`, parts Phase 1 finished drawn solid (`src/format`, `src/render` and the service worker are already; `PAGES` and its edge once the deploy has run) and the partly built ones (`src/ui`, `src/study`, `src/github`, `src/store`) relabelled with what Phase 1 built.
 - [ ] **5. The forward look:** Phases 2–6's plans rewritten to fit what was built: every name they consume from Phase 1 checked against the code (the run notes in this plan list the files they read).
