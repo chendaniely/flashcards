@@ -14,7 +14,7 @@ flowchart LR
   classDef planned stroke-dasharray: 5 5
 
   subgraph Device["Browser on a laptop or phone"]
-    UI["src/ui: React screens<br/>(Phase 1: shell, Settings, About;<br/>pages in Tasks 19–24)"]
+    UI["src/ui: React screens<br/>(Phase 1: shell, Settings, About, Study;<br/>pages in Tasks 23–24)"]
     FMT["src/format: read and write decks<br/>(Phase 1, built)"]
     REN["src/render: cleaned Markdown, KaTeX,<br/>code, SMILES, Hanzi grid, speech<br/>(Phase 1, built)"]
     STU["src/study: practice, FSRS review,<br/>typed answers (Phase 1–2)"]:::planned
@@ -244,7 +244,7 @@ export function checkTyped(typed: string, expected: string): { suggestion: Sugge
 export function buildReview(decks: LoadedDeck[], logs: Map<string, LogEvent[]>, now: Date, s: Settings): StudyItem[];
 ```
 
-### `src/ui` (Phase 1: shell, Settings, About; pages in Tasks 19–24)
+### `src/ui` (Phase 1: shell, Settings, About, Study; pages in Tasks 23–24)
 
 ```ts
 // router.ts: hash routes, #/path?query
@@ -255,6 +255,20 @@ export type Notice = 'update-ready' | 'close-other-tabs' | 'storage-failed' | 's
 export function notify(notice: Notice | null): void;  export function useNotice(): Notice | null;  export function watchForTrouble(): () => void;
 // AppData.tsx: the decks and settings every page shares
 export function useAppData(): { decks: LoadedDeck[]; settings: Settings; ready: boolean; reloadDecks(): Promise<void>; setSettings(s: Settings): Promise<void> };
+// study/: Practice at #/study (#/study?deck=<id> starts afresh with only that deck ticked); memory only, never the store
+export interface PracticeState { queue: StudyItem[]; index: number; revealed: number; cards: number; firstTry: number; agains: number; againIds: string[] }
+export function startPractice(decks: LoadedDeck[], opts: PracticeOptions, rand: () => number): PracticeState;   // usePractice.ts
+export function revealSides(state: PracticeState, all: boolean): PracticeState;
+export function answerItem(state: PracticeState, grade: Grade): PracticeState;   // Again requeues three cards later; other grades move on
+export function usePractice(decks: LoadedDeck[], opts: PracticeOptions, rand?: () => number): { state; item; reveal(all: boolean): void; answer(grade: Grade): void; restart(): void };
+export interface GradeButton { grade: Grade; label: string }                     // CardView.tsx
+export const PRACTICE_GRADES: GradeButton[];   // Again, Got it (keys 1, 2; council G15)
+export const REVIEW_GRADES: GradeButton[];     // Again, Hard, Good, Easy (keys 1 to 4; Phase 2)
+export function CardView(props: CardViewProps): JSX.Element;   // { item, deck, card, revealed, typedSides, autoplay, allowOnlineVoices, again, grades, onReveal(all), onGrade(grade, typed?) }
+export interface StudyChoices extends PracticeOptions { deckIds: string[]; reveal: 'one' | 'all'; typed: string[] }   // PracticeSettings.tsx
+export function unionSides(decks: LoadedDeck[]): string[];
+export function PracticeSettings(props: { decks: LoadedDeck[]; choices: StudyChoices; onChange(next: StudyChoices): void; onRestart(): void }): JSX.Element;
+export function StudyPage(): JSX.Element;      // StudyPage.tsx
 // pages.tsx: one entry per page
 export const PAGES: { path: string; label: string; nav: boolean; Component: ComponentType }[];
 ```

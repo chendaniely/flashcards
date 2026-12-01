@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 19: Study: Practice with reveal, Again or Got it, and typing, open.
+**Now:** Task 20: Recipe decks: HSK 1 words and named reactions, CC BY 4.0, open.
 
 ***
 
@@ -7914,10 +7914,10 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   @media (prefers-reduced-motion: reduce) { .side.rest { animation: none; } .meter i { transition: none; } }
   .next-hint { margin-top: auto; font-size: 0.88rem; color: var(--muted); }
   .typed { display: grid; gap: 6px; }
-  .typed .result { font-size: 0.95rem; }
-  .typed .result.good { color: var(--good); }
-  .typed .result.hard { color: var(--hard); }
-  .typed .result.again { color: var(--again); }
+  .result { font-size: 0.95rem; }
+  .result.good { color: var(--good); }
+  .result.hard { color: var(--hard); }
+  .result.again { color: var(--again); }
   .grades { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
   .grades .btn { padding: 12px 6px; }
   .grades .again { color: var(--again); border-color: var(--again); }
@@ -8047,6 +8047,8 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 
 **Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./usePractice" from "src/ui/study/usePractice.test.ts". Does the file exist?`), then `make test` (221 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
+**Built differently:** after review (commit 9652090), the key handler returns on `event.repeat`, so a held key does not repeat a reveal or grade, and the typed result's colours are `.result.good`, `.result.hard` and `.result.again`, not scoped under `.typed`, which is gone by the time the result shows (the Task 18 `styles.css` listing is updated to match). Page tests were added for both, for `cha4` (Close, Got it suggested), `tea` (Again suggested) and for autoplay waiting for the first tap and following the setting; the last three passed on first run, as they pin behaviour already built. `e2e/containment.spec.ts` is committed with the Step 5 files (Step 3c edits it). Commits a698565, 9652090.
+
 **Files:**
 - Create: `src/ui/study/usePractice.ts`, `src/ui/study/CardView.tsx`, `src/ui/study/PracticeSettings.tsx`, `src/ui/study/StudyPage.tsx`
 - Modify: `src/ui/pages.tsx` (Study first)
@@ -8057,9 +8059,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 - Consumes: Task 15: `SideValue`; Tasks 16–17: `buildPractice`, `requeueAgain`, `decksMissingSide`, `checkTyped`, `typeable`, `Grade`; Task 18: `useAppData`, `useRoute`, `href`.
 - Produces: `interface PracticeState { queue; index; revealed; cards; firstTry; agains; againIds }`, `startPractice(decks, opts, rand): PracticeState`, `revealSides(state, all: boolean): PracticeState`, `answerItem(state, grade: Grade): PracticeState`, `usePractice(decks, opts, rand?)` in `src/ui/study/usePractice.ts` (memory only: Phase 2's S26 tests that Practice writes nothing here); `interface GradeButton { grade: Grade; label: string }`, `PRACTICE_GRADES` (Again, Got it; council G15) and `REVIEW_GRADES` (Again, Hard, Good, Easy) in `CardView.tsx`; `CardView(props: CardViewProps)` with `{ item, deck, card, revealed, typedSides, autoplay, allowOnlineVoices, again, grades, onReveal(all: boolean), onGrade(grade: Grade, typed?: Record<string, string>) }` (keys 1..n follow `grades`; a typed answer's suggestion marks its own button, or Got it for Hard when there's no Hard); `interface StudyChoices extends PracticeOptions { deckIds: string[]; reveal: 'one' | 'all'; typed: string[] }`, `unionSides(decks): string[]`, `PracticeSettings`; `StudyPage` at `#/study` (`#/study?deck=<id>` starts afresh with only that deck ticked). Labels other phases' tests use: deck checkboxes named by the deck name first; "Start each card from"; "Show next", "Show all"; "Again" and "Got it" on keys 1 and 2; "Type <Side>" checkboxes, a "Type the <Side>" field and "Check".
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** The session logic without React, then the page through `App`: S08 with its note, S09's one-side reveal and an Again on key 1, S10 typed through the page with Got it suggested and Again chosen, Practice's two answers (council G15), a flagged deck whose cards share a key (G1), and a new address after the settings changed.
+- [x] **Step 1: Write the failing test.** The session logic without React, then the page through `App`: S08 with its note, S09's one-side reveal and an Again on key 1, S10 typed through the page with Got it suggested and Again chosen, Practice's two answers (council G15), a flagged deck whose cards share a key (G1), and a new address after the settings changed.
 
   Create `src/ui/study/usePractice.test.ts`:
 
@@ -8218,9 +8220,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS="src/ui/study/usePractice.test.ts src/ui/study/StudyPage.test.tsx"`. Expected: FAIL, `Failed to resolve import "./usePractice"`, and StudyPage.test.tsx can't find "Study settings". The kickoff run printed: `Error: Failed to resolve import "./usePractice" from "src/ui/study/usePractice.test.ts". Does the file exist?`
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS="src/ui/study/usePractice.test.ts src/ui/study/StudyPage.test.tsx"`. Expected: FAIL, `Failed to resolve import "./usePractice"`, and StudyPage.test.tsx can't find "Study settings". The kickoff run printed: `Error: Failed to resolve import "./usePractice" from "src/ui/study/usePractice.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** A change to any study setting starts a new session: the session is keyed by the settings, so React remounts it (no effect resets state), and the deck ticks stay the address's until a deck is ticked or unticked. A new address remounts the whole page state (it once kept the old deck ticked, a bug the listing run found). Cards are found by index, since a flagged deck can repeat a key. Autoplay waits for the first tap or key, as browsers require.
+- [x] **Step 3: Write the code.** A change to any study setting starts a new session: the session is keyed by the settings, so React remounts it (no effect resets state), and the deck ticks stay the address's until a deck is ticked or unticked. A new address remounts the whole page state (it once kept the old deck ticked, a bug the listing run found). Cards are found by index, since a flagged deck can repeat a key. Autoplay waits for the first tap or key, as browsers require.
 
   Create `src/ui/study/usePractice.ts`:
 
@@ -8735,11 +8737,11 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
     { path: '/study', label: 'Study', nav: true, Component: StudyPage },
   ```
 
-- [ ] **Step 3c: Point the containment test at a real card (forward from Task 18).** `e2e/containment.spec.ts` injects a hand-made `.card` into the built page, because no page drew cards in Task 18, and the page then had no KaTeX CSS (only `SideValue` imports `katex/dist/katex.min.css`). Now Study draws cards through `SideValue`, so the CSS is bundled. Rewrite the test to open `#/study` with a deck seeded in IndexedDB (a card whose prompt holds the SVG with `overflow`, `transform` and `filter`, the MathML `mpadded` banner and `$\kern{-1000em}\rule{9999em}{9999em}$`) and start Practice, so the card on screen is the real one and the deck text goes through the real sanitiser and KaTeX. Keep the assertions: three points across the header hit the header, and `getComputedStyle(.value)` and `.math` include `paint`. Re-run it with the containment rule removed from `src/ui/styles.css` and see it fail, then restore the rule. Since the sanitiser now removes the SVG and `mpadded`, also keep the old raw-injection cases in the same file as a second test, so the stylesheet is still proved against content the sanitiser missed.
+- [x] **Step 3c: Point the containment test at a real card (forward from Task 18).** `e2e/containment.spec.ts` injects a hand-made `.card` into the built page, because no page drew cards in Task 18, and the page then had no KaTeX CSS (only `SideValue` imports `katex/dist/katex.min.css`). Now Study draws cards through `SideValue`, so the CSS is bundled. Rewrite the test to open `#/study` with a deck seeded in IndexedDB (a card whose prompt holds the SVG with `overflow`, `transform` and `filter`, the MathML `mpadded` banner and `$\kern{-1000em}\rule{9999em}{9999em}$`) and start Practice, so the card on screen is the real one and the deck text goes through the real sanitiser and KaTeX. Keep the assertions: three points across the header hit the header, and `getComputedStyle(.value)` and `.math` include `paint`. Re-run it with the containment rule removed from `src/ui/styles.css` and see it fail, then restore the rule. Since the sanitiser now removes the SVG and `mpadded`, also keep the old raw-injection cases in the same file as a second test, so the stylesheet is still proved against content the sanitiser missed.
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [x] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
-- [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
+- [x] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -8765,7 +8767,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 20: Recipe decks: HSK 1 words and named reactions, CC BY 4.0, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S08, S09, S10 set to "Phase 1, Task 19" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [x] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 20: Recipe decks: HSK 1 words and named reactions, CC BY 4.0, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S08, S09, S10 set to "Phase 1, Task 19" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 19: Study: Practice with reveal, Again or Got it, and typing

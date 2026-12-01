@@ -6217,6 +6217,7 @@ browser to keep the site's storage (Phase 1's `askPersistentStorage`). The tests
     // Keys: Space or Enter shows the next side; 1 to 4 grade. Not while typing in a field.
     useEffect(() => {
       const onKey = (event: KeyboardEvent) => {
+        if (event.repeat) return; // a held key must not grade many cards (Phase 1 Task 19's fix)
         const target = event.target instanceof Element ? event.target : null;
         if (target?.closest('input, select, textarea, summary') || event.metaKey || event.ctrlKey || event.altKey) return;
         if (event.key === ' ' || event.key === 'Enter') {
