@@ -1,0 +1,149 @@
+// Deck text to cleaned HTML: Markdown (marked) with code (highlight.js), then DOMPurify, then the
+// formulas (KaTeX, trust off), which go in after the cleaning so deck HTML can't carry the style
+// attributes KaTeX needs. Nothing a deck writes reaches the page any other way (Tier 1).
+import DOMPurify from 'dompurify';
+import hljs from 'highlight.js/lib/core';
+import bash from 'highlight.js/lib/languages/bash';
+import javascript from 'highlight.js/lib/languages/javascript';
+import json from 'highlight.js/lib/languages/json';
+import plaintext from 'highlight.js/lib/languages/plaintext';
+import python from 'highlight.js/lib/languages/python';
+import r from 'highlight.js/lib/languages/r';
+import sql from 'highlight.js/lib/languages/sql';
+import typescript from 'highlight.js/lib/languages/typescript';
+import yaml from 'highlight.js/lib/languages/yaml';
+import katex from 'katex';
+import { Marked, type TokenizerAndRendererExtension } from 'marked';
+import { markedHighlight } from 'marked-highlight';
+import { resolveUrl } from './classify';
+
+const LANGUAGES = { bash, javascript, json, plaintext, python, r, sql, typescript, yaml };
+for (const [name, language] of Object.entries(LANGUAGES)) hljs.registerLanguage(name, language);
+
+/**
+ * KaTeX with trust off (\href, \url, \includegraphics and \html… render as plain text) and its
+ * sizes capped at 10em, so a formula can't cover the page.
+ */
+function renderMath(tex: string, displayMode: boolean): string {
+  return katex.renderToString(tex, { displayMode, throwOnError: false, trust: false, strict: 'ignore', maxSize: 10, output: 'htmlAndMathml' });
+}
+
+/**
+ * The formulas of the render in progress. Each becomes a placeholder word the cleaning leaves
+ * alone; the word carries a random nonce, so deck text can't name a slot.
+ */
+let slots: { nonce: string; html: string[] } | null = null;
+
+function slot(tex: string, displayMode: boolean): string {
+  if (!slots) return '';
+  slots.html.push(renderMath(tex, displayMode));
+  return `MATHSLOT${slots.nonce}N${slots.html.length - 1}X`;
+}
+
+const blockMath: TokenizerAndRendererExtension = {
+  name: 'blockMath',
+  level: 'block',
+  start: (src) => src.match(/^\$\$/m)?.index,
+  tokenizer(src) {
+    const match = /^\$\$([\s\S]+?)\$\$[^\S\n]*(?:\n|$)/.exec(src);
+    return match ? { type: 'blockMath', raw: match[0], text: match[1].trim() } : undefined;
+  },
+  renderer: (token) => `<div class="math-display">${slot(token.text as string, true)}</div>\n`,
+};
+
+const inlineMath: TokenizerAndRendererExtension = {
+  name: 'inlineMath',
+  level: 'inline',
+  start: (src) => {
+    const index = src.indexOf('$');
+    return index < 0 ? undefined : index;
+  },
+  tokenizer(src) {
+    const display = /^\$\$([^$]+?)\$\$/.exec(src);
+    if (display) return { type: 'inlineMath', raw: display[0], text: display[1].trim(), display: true };
+    // $…$ with no space just inside either $, and no digit right after the closing one ("$5 and $6").
+    const inline = /^\$(?!\s)((?:\\.|[^\\$\n])+?)(?<!\s)\$(?!\d)/.exec(src);
+    return inline ? { type: 'inlineMath', raw: inline[0], text: inline[1], display: false } : undefined;
+  },
+  renderer: (token) => slot(token.text as string, token.display as boolean),
+};
+
+const marked = new Marked(
+  markedHighlight({
+    emptyLangClass: 'hljs',
+    langPrefix: 'hljs language-',
+    highlight(code, lang) {
+      const language = hljs.getLanguage(lang) ? lang : 'plaintext';
+      return hljs.highlight(code, { language }).value;
+    },
+  }),
+  { gfm: true, breaks: true, extensions: [blockMath, inlineMath] },
+);
+
+/** Tags removed outright, with their content: forms, frames, embeds, styles, dialogs, image maps and SVG references. */
+const FORBID_TAGS = [
+  'style', 'form', 'input', 'button', 'textarea', 'select', 'option', 'iframe', 'frame', 'object', 'embed', 'link',
+  'meta', 'base', 'use', 'image', 'feImage', 'foreignObject', 'dialog', 'map', 'area',
+];
+/** Attributes that hold a URL: each one goes through resolveUrl, and is dropped when that refuses it. */
+const URL_ATTRIBUTES = new Set(['src', 'href', 'xlink:href', 'poster', 'background', 'cite', 'action', 'formaction', 'data', 'longdesc', 'ping']);
+
+const purify = DOMPurify(window);
+let deckUrlForHook = '';
+/** For the render in progress: which resolved URLs are the deck's own media (held back, not loaded). */
+let holdForHook: ((url: string) => { key: string; path: string } | null) | null = null;
+const MEDIA_ELEMENTS = new Set(['img', 'audio', 'source', 'video']);
+
+// After DOMPurify has removed every dangerous attribute: resolve each URL attribute against the
+// deck file (dropping it when it isn't https), and open links in a new tab without a referrer.
+purify.addHook('afterSanitizeAttributes', (node) => {
+  if (!(node instanceof Element)) return;
+  node.removeAttribute('srcset');
+  for (const name of node.getAttributeNames()) {
+    if (!URL_ATTRIBUTES.has(name.toLowerCase())) continue;
+    const resolved = resolveUrl(node.getAttribute(name) ?? '', deckUrlForHook);
+    if (resolved) node.setAttribute(name, resolved);
+    else node.removeAttribute(name);
+  }
+  if (node.hasAttribute('src')) node.setAttribute('referrerpolicy', 'no-referrer');
+  // The deck's own media never loads from its URL: SideValue puts the device's copy in its place.
+  const src = node.getAttribute('src');
+  const held = src && holdForHook && MEDIA_ELEMENTS.has(node.localName) ? holdForHook(src) : null;
+  if (held) {
+    node.removeAttribute('src');
+    node.setAttribute('data-media-key', held.key);
+    node.setAttribute('data-media-path', held.path);
+  }
+  if (node.localName === 'a' && (node.hasAttribute('href') || node.hasAttribute('xlink:href'))) {
+    node.setAttribute('target', '_blank');
+    node.setAttribute('rel', 'noopener noreferrer');
+  }
+});
+
+function nonce(): string {
+  const bytes = new Uint8Array(8);
+  crypto.getRandomValues(bytes);
+  return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * A side's Markdown as HTML that is safe to insert: rendered, cleaned (no style attribute, no
+ * script, every URL resolved, ids and names prefixed so they can't clash with the app's), and then
+ * the formulas put back in their placeholders. `holdMedia` names the deck's own media: those
+ * elements lose their src and carry data-media-key and data-media-path instead.
+ */
+export function renderMarkdown(md: string, deckUrl: string, holdMedia?: (url: string) => { key: string; path: string } | null): string {
+  slots = { nonce: nonce(), html: [] };
+  holdForHook = holdMedia ?? null;
+  const current = slots;
+  try {
+    const html = marked.parse(md, { async: false });
+    deckUrlForHook = deckUrl;
+    const clean = purify.sanitize(html, { FORBID_TAGS, FORBID_ATTR: ['style'], ALLOW_DATA_ATTR: false, SANITIZE_NAMED_PROPS: true });
+    return clean.replace(new RegExp(`MATHSLOT${current.nonce}N(\\d+)X`, 'g'), (_, index: string) => current.html[Number(index)] ?? '');
+  } finally {
+    slots = null;
+    deckUrlForHook = '';
+    holdForHook = null;
+  }
+}
