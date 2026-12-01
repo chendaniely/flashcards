@@ -80,5 +80,9 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}', 'build/**/*.test.ts'],
     unstubGlobals: true,
     restoreMocks: true,
+    // A page test takes 0.1 to 0.5 s here, but many times that while the machine runs other suites
+    // (agents run theirs side by side): with six suites at once, page tests as small as the Library's
+    // F4 went past vitest's 5 s default, slow but not hung. A test that hangs still fails, at 20 s.
+    testTimeout: 20_000,
   },
 });
