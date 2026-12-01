@@ -653,7 +653,7 @@ request's CORS preflight itself (checked in a scratch probe: the route handler n
 **Tier:** 1 · **Scenarios:** S17 (the unit part), S18, S27 (the error) · **Council:** S7, S17,
 S18 (the detection), R11 and R17 (GitHub's sentence and the secondary limit)
 
-Listing run: 2026-11-30, in the scratch build described under *Listings* above: `token.test.ts` 8 of 8, `client.test.ts` 19 of 19, Phase 1's `read.test.ts` 15 of 15; `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
+Listing run: 2026-11-30, in the scratch build described under *Listings* above: `token.test.ts` 8 of 8, `client.test.ts` 19 of 19, Phase 1's `read.test.ts` 15 of 15 (20 after Task 13's review fixes); `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
 
 **Files:**
 - Create: `src/github/token.ts` (the token's only home), `src/github/auth.ts` (sign-in)
@@ -683,7 +683,9 @@ Listing run: 2026-11-30, in the scratch build described under *Listings* above: 
     on `request(path, init = {}, token?)` and `requestJson`.
 
 What changes in `request()`:
-- A path with a `.` or `..` segment (`%2e` too) or a backslash is refused before it is sent, and
+- A path with a `.` or `..` segment (`%2e` too), a backslash, or any control character or space
+  (checked on the raw path before `new URL`, which would strip a tab, LF or CR and trim the ends:
+  Task 13's review, I1) is refused before it is sent, and
   the owner whose token goes along is read from the normalised path (council S17). Every off-origin
   refusal is `HostRefusedError` (S18).
 - With a token: `Authorization: Bearer …`; `cache: 'no-store'`, so nothing authenticated reaches
@@ -1112,6 +1114,12 @@ What changes in `request()`:
 
   /** True when a path would leave the API's own paths: a // start, a backslash, or a . or .. segment. */
   function unsafePath(path: string): boolean {
+    // new URL() silently drops tabs and line breaks and trims control characters and spaces at the
+    // ends, which can turn "/.\t./x" into a dot segment after this check: refuse them all, raw.
+    for (let i = 0; i < path.length; i += 1) {
+      const code = path.charCodeAt(i);
+      if (code <= 0x20 || code === 0x7f) return true;
+    }
     if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) return true;
     const segments = path.split(/[?#]/)[0].split('/');
     return segments.some((segment) => {
@@ -1148,7 +1156,8 @@ What changes in `request()`:
   /**
    * Sends one request to GitHub's API. `path` starts with "/" and may carry a query; anything that
    * could leave the API's paths is refused before it is sent. No cookies, no referrer, and at most
-   * REQUEST_TIMEOUT_MS for the answer. The token (the third argument, or by default the one held
+   * REQUEST_TIMEOUT_MS for the whole exchange, the body included (a stalled body is abandoned too).
+   * The token (the third argument, or by default the one held
    * for the owner the normalised path names) goes in `Authorization: Bearer …`; with it, no redirect
    * is followed and nothing is kept in the browser's cache (`no-store`, council S7); without it,
    * every answer is revalidated (`no-cache`), so a save never works from a stale copy. Errors: an
@@ -1158,8 +1167,18 @@ What changes in `request()`:
    * StatusError, with GitHub's own sentence (council R11), never a header.
    */
   export async function request(path: string, init: RequestInit = {}, token?: string): Promise<Response> {
+    return send(path, init, token, async (response) => response);
+  }
+
+  /**
+   * One request, with the deadline running until `read` has finished with the response, and over
+   * the reading of a refusal's body (githubMessage) too, so a body that stalls after its headers is
+   * abandoned (Task 13's review, I2). `read` runs only for an OK answer.
+   */
+  async function send<T>(path: string, init: RequestInit, token: string | undefined, read: (response: Response, pathname: string) => Promise<T>): Promise<T> {
+    if (unsafePath(path)) throw new HostRefusedError();
     const url = new URL(path, API_ORIGIN);
-    if (unsafePath(path) || url.origin !== API_ORIGIN) throw new HostRefusedError();
+    if (url.origin !== API_ORIGIN) throw new HostRefusedError();
     const auth = token ?? tokenForPath(url.pathname);
     const headers = new Headers(init.headers);
     if (!headers.has('Accept')) headers.set('Accept', 'application/vnd.github+json');
@@ -1172,27 +1191,41 @@ What changes in `request()`:
       if (outer.aborted) timeout.abort(outer.reason);
       else outer.addEventListener('abort', () => timeout.abort(outer.reason), { once: true });
     }
-    let response: Response;
+    // Rejects when the deadline or the caller aborts, even if a stalled body ignores the signal.
+    const aborted = new Promise<never>((_resolve, reject) => {
+      const fail = (): void => reject(timeout.signal.reason);
+      if (timeout.signal.aborted) fail();
+      else timeout.signal.addEventListener('abort', fail, { once: true });
+    });
+    aborted.catch(() => undefined);
     try {
-      response = await fetch(url, {
-        ...init,
-        headers,
-        credentials: 'omit',
-        referrerPolicy: 'no-referrer',
-        cache: auth === undefined ? 'no-cache' : 'no-store',
-        redirect: auth === undefined ? 'follow' : 'manual',
-        signal: timeout.signal,
-      });
-    } catch (error) {
-      if (timeout.signal.reason instanceof RequestTimeoutError) throw timeout.signal.reason;
-      throw error;
+      return await Promise.race([exchange(url, init, headers, auth, timeout.signal, read), aborted]);
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  async function exchange<T>(
+    url: URL,
+    init: RequestInit,
+    headers: Headers,
+    auth: string | undefined,
+    signal: AbortSignal,
+    read: (response: Response, pathname: string) => Promise<T>,
+  ): Promise<T> {
+    const response = await fetch(url, {
+      ...init,
+      headers,
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      cache: auth === undefined ? 'no-cache' : 'no-store',
+      redirect: auth === undefined ? 'follow' : 'manual',
+      signal,
+    });
     if (response.type === 'opaqueredirect') {
       throw new HostRefusedError(`GitHub redirected ${url.pathname}; a request carrying the token never follows a redirect.`);
     }
-    if (response.ok) return response;
+    if (response.ok) return read(response, url.pathname);
 
     if (response.status === 404) throw new NotFoundError(`GitHub has nothing at ${url.pathname}.`);
     if (response.status === 401) throw new AuthRequiredError("GitHub refused the token. Sign in again with one that hasn't expired.");
@@ -1206,9 +1239,16 @@ What changes in `request()`:
     throw new StatusError(response.status, url.pathname, await githubMessage(response));
   }
 
-  /** request(), then the body as JSON. */
-  export async function requestJson<T>(path: string, init?: RequestInit, token?: string): Promise<T> {
-    return (await request(path, init, token)).json() as Promise<T>;
+  /** request(), then the body as JSON, all within the deadline. A body that isn't JSON gets a fixed sentence, never a quote of it (Task 13's review, M3). */
+  export async function requestJson<T>(path: string, init: RequestInit = {}, token?: string): Promise<T> {
+    return send(path, init, token, async (response, pathname) => {
+      try {
+        return (await response.json()) as T;
+      } catch (error) {
+        if (error instanceof RequestTimeoutError) throw error;
+        throw new Error(`GitHub's answer (${response.status}) for ${pathname} wasn't valid JSON.`, { cause: error });
+      }
+    });
   }
   ```
 

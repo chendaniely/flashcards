@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 13: Read public repos from GitHub, with one fake GitHub for every test, open.
+**Now:** Task 14: Keep decks, media and settings on the device, open.
 
 ***
 
@@ -4965,6 +4965,12 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 
 **Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "../test/fake-github" from "src/github/read.test.ts". Does the file exist?`), then `make test` (139 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
+**Built differently:** `request()` refuses control characters and spaces in the raw path (before `new URL`), the deadline covers the body (one `send()` behind `request` and `requestJson`), a missing size is refused and the bytes read are checked against the cap, the blob sha is encoded in its path, and a body that isn't JSON gets a fixed sentence, not a quote of it, after review (commit 3522203). The code listing below is the first build; the repo's `src/github/client.ts` and `repo.ts` are the current ones.
+
+**Ruling:** Co-Authored-By names the committing model.
+
+**Ruling:** A fixed 30-second total per request stays for now; an idle deadline for big media on slow links is on the phase-end list. Cost if wrong: a 10 MB file on a link under about 3.6 Mbit/s is refused.
+
 **Files:**
 - Create: `src/github/types.ts`, `src/github/errors.ts`, `src/github/client.ts`, `src/github/raw.ts`, `src/github/repo.ts`, `src/github/index.ts`, `src/test/fake-github.ts`
 - Test: `src/github/read.test.ts`
@@ -4976,9 +4982,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   `APP_REPO`; `MAX_FILE_BYTES = 10_000_000`; `defaultBranch(ref: RepoRef): Promise<string>`; `listTree(ref: RepoRef): Promise<{ files: RepoFile[]; truncated: boolean }>` (one trees request; an empty repo, GitHub's 409, has no files; `truncated` is GitHub's word that the list is partial, council R19); `listFiles(ref)` (its files); `readBytes(ref, path): Promise<{ bytes: Uint8Array; sha: string }>` (the contents API; over 1 MB the blobs API; over MAX_FILE_BYTES `FileTooLargeError`, council S16); `readText(ref, path): Promise<{ text: string; sha: string }>`. In `raw.ts`: `rawPrefix(ref & { branch })`, `rawUrl(ref & { branch }, path)`, `repoPathFromRawUrl(url, ref & { branch }): string | null` (null outside the branch, for a climbing path, or a malformed `%`).
   `src/test/fake-github.ts` (council Y5; test-only, Phase 2 extends it): `FakeFile`, `FakeRepo`, `FakeResponse { status; body; headers? }`, `blobSha(bytes)`, `fakeToken()`, `class FakeGitHub` with `constructor({ repos })`, `requests`, `fetch`, `handle(method, url, headers, body): FakeResponse`, `file(owner, repo, path)`, `sha(owner, repo, path)`, `setFile(owner, repo, path, text | null)` and `answer(path, response)` (the next request for that path gets that answer, once). It answers GET for the repo, `git/trees/{branch|treeSha}?recursive=1`, `contents/{path}?ref=`, `git/blobs/{sha}`, `git/ref/heads/{b}` and `git/commits/{sha}`; 404 otherwise.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** The reads against the shared fake GitHub, which the unit tests and (Task 23) the browser tests both use. The rate-limit cases are Review Focus 3's other half: GitHub's 60 an hour runs out, and the message says when it resets. Then the council's: a 30-second timeout (R10), an empty repo and a truncated tree (R19), a file over the size cap (S16), dot segments and backslashes refused (S17).
+- [x] **Step 1: Write the failing test.** The reads against the shared fake GitHub, which the unit tests and (Task 23) the browser tests both use. The rate-limit cases are Review Focus 3's other half: GitHub's 60 an hour runs out, and the message says when it resets. Then the council's: a 30-second timeout (R10), an empty repo and a truncated tree (R19), a file over the size cap (S16), dot segments and backslashes refused (S17).
 
   Create `src/github/read.test.ts`:
 
@@ -5151,9 +5157,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/github/read.test.ts`. Expected: FAIL, `Failed to resolve import "../test/fake-github"`. The kickoff run printed: `Error: Failed to resolve import "../test/fake-github" from "src/github/read.test.ts". Does the file exist?`
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/github/read.test.ts`. Expected: FAIL, `Failed to resolve import "../test/fake-github"`. The kickoff run printed: `Error: Failed to resolve import "../test/fake-github" from "src/github/read.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** The only module that calls `fetch`. No `X-GitHub-Api-Version` header: it would make every public read a CORS preflight, and the API defaults to the same version. The timeout is an AbortController and a timer, joined to any signal the caller passes, so fake timers can test it. The fake is Phase 2's design minus sign-in and writes, so Phase 2 only adds members.
+- [x] **Step 3: Write the code.** The only module that calls `fetch`. No `X-GitHub-Api-Version` header: it would make every public read a CORS preflight, and the API defaults to the same version. The timeout is an AbortController and a timer, joined to any signal the caller passes, so fake timers can test it. The fake is Phase 2's design minus sign-in and writes, so Phase 2 only adds members.
 
   Create `src/github/types.ts`:
 
@@ -5653,9 +5659,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   }
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [x] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
-- [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
+- [x] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -5682,7 +5688,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist on `src/github`: network exposure (one origin; other hosts, `//`, backslashes and dot segments refused before `fetch`, as the test shows), secrets (none in Phase 1; Phase 2 adds the token inside `request`), failing closed (any non-OK answer throws; a stalled request is abandoned), logging (errors name the status and path only, never a header or body), permissions (not applicable: public reads, no token). `raw.ts` only builds names: nothing fetches a raw URL. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 14: Keep decks, media and settings on the device, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S11 set to "Phase 1, Task 13" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [x] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist on `src/github`: network exposure (one origin; other hosts, `//`, backslashes and dot segments refused before `fetch`, as the test shows), secrets (none in Phase 1; Phase 2 adds the token inside `request`), failing closed (any non-OK answer throws; a stalled request is abandoned), logging (errors name the status and path only, never a header or body), permissions (not applicable: public reads, no token). `raw.ts` only builds names: nothing fetches a raw URL. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 14: Keep decks, media and settings on the device, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S11 set to "Phase 1, Task 13" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 13: Read public repos from GitHub, with one fake GitHub for every test
@@ -11538,3 +11544,10 @@ Read `plan-driven-development/references/phase-end.md` before the first box. Eac
 | Task 10 N2 | Important | src/render/markdown.ts | open: render into a `<template>` box so nothing is fetched before the page shows it |
 | Task 10 spec Minor | Minor | src/render/markdown.ts | open: `[x](#anchor)` becomes an external link to the deck file |
 | Task 10 spec Minor | Minor | src/render/markdown.test.ts | open: holdMedia has no test of its own |
+| Task 13 | Important | src/github/client.ts | open: an idle (per-chunk) deadline so 10 MB media isn't refused on slow phone links |
+| Task 13 | Minor | src/ui (Task 22) | open: format the rate-limit reset time in local time in the Library's message |
+| Task 13 | Minor | src/github/client.ts | open: a 403 with remaining 0 and no reset header isn't treated as the rate limit |
+| Task 13 | Minor | src/github/read.test.ts | open: test that a %2F slashed branch passes, and check the real API accepts it |
+| Task 13 | Minor | src/github/client.ts | open: the outer abort listener is never removed; a dropped body reads "wasn't valid JSON" |
+| Task 13 | Minor | Phase 2 client.ts | open: pin redirects (`redirect: 'manual'`) before a token is attached (already in Phase 2's listing; check at its start) |
+| Task 13 standards M6–M14 | Minor | src/github, src/test/fake-github.ts, eslint.config.js | open: as in task-13-review-standards.md |

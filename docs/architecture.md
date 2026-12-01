@@ -20,13 +20,13 @@ flowchart LR
     STU["src/study: practice, FSRS review,<br/>typed answers (Phase 1–2)"]:::planned
     PRO["src/progress: review log<br/>(Phase 2)"]:::planned
     CON["src/convert: CSV, xlsx, Anki text,<br/>.apkg via sql.js WASM (Phase 3–4)"]:::planned
-    GH["src/github: the only network code;<br/>token in memory (Phase 1–2)"]:::planned
+    GH["src/github: the only network code<br/>(Phase 1 public reads, built;<br/>Phase 2 token and commits)"]
     ST[("src/store: IndexedDB<br/>decks, media, unsaved reviews<br/>(Phase 1–2)")]:::planned
     SW["service worker: offline shell<br/>(Phase 1)"]:::planned
   end
 
   PAGES["GitHub Pages<br/>chendaniely.github.io/flashcards"]:::planned
-  API["api.github.com<br/>deck repos: decks, media,<br/>*.reviews.tsv logs"]:::planned
+  API["api.github.com<br/>deck repos: decks, media,<br/>*.reviews.tsv logs"]
   MEDIA["any https host<br/>images and audio by URL"]:::planned
 
   PAGES -. "app files" .-> SW
@@ -34,7 +34,7 @@ flowchart LR
   STU -.-> PRO
   UI -.-> ST
   UI -.-> GH
-  GH -. "list, read, commit<br/>(token only here)" .-> API
+  GH -- "list, read (Phase 1); commit<br/>(Phase 2, token only here)" --> API
   REN -. "img and audio tags" .-> MEDIA
 ```
 
@@ -49,7 +49,7 @@ sequenceDiagram
   participant R as Review (src/study)
   participant P as src/progress
   Note over L,P: all dashed: planned, Phase 1 (Library) and Phase 2 (Review, saving)
-  L->>G: listFiles(repo), readFile(path)
+  L->>G: listTree(repo), readText(path)
   G-->>L: deck text, sha
   L->>S: putDeck(parsed deck), putMedia(...)
   R->>S: getDeck(id), unsaved events
@@ -136,13 +136,31 @@ export interface RepoRef { owner: string; repo: string; branch?: string; folder?
 export interface RepoFile { path: string; sha: string; size: number }
 export class RateLimitError extends Error { resetAt: Date }
 export class NotFoundError extends Error {}
+export class StatusError extends Error { status: number }             // any other refusal: its status and path, never a header or body
+export class RequestTimeoutError extends Error {}                      // no answer within REQUEST_TIMEOUT_MS
+export class FileTooLargeError extends Error { bytes: number }         // over MAX_FILE_BYTES
 export class AuthRequiredError extends Error {}                        // Phase 2
 export class ConflictError extends Error { path?: string }             // Phase 2: path of the file that conflicted
 export class HostRefusedError extends Error {}                         // Phase 2
 
-export function listFiles(ref: RepoRef): Promise<RepoFile[]>;
+export const API_ORIGIN: string;                                       // https://api.github.com: the only origin
+export const REQUEST_TIMEOUT_MS: number;                               // 30_000, over the whole exchange, body included
+export const MAX_FILE_BYTES: number;                                   // 10_000_000
+export const APP_REPO: RepoRef;                                        // chendaniely/flashcards, decks/
+// Every request goes through request(): it refuses, before sending, a path with another host, a // start,
+// a backslash, a . or .. segment, or any control character or space; sends no cookies and no referrer;
+// maps 404 to NotFoundError, a rate-limit 403/429 to RateLimitError, anything else to StatusError.
+export function request(path: string, init?: RequestInit): Promise<Response>;
+export function requestJson<T>(path: string, init?: RequestInit): Promise<T>;   // a body that isn't JSON: a fixed sentence, never a quote
+export function defaultBranch(ref: RepoRef): Promise<string>;          // asked once per repo per session
+export function listTree(ref: RepoRef): Promise<{ files: RepoFile[]; truncated: boolean }>;  // one trees request; truncated = GitHub's list is partial; an empty repo has no files
+export function listFiles(ref: RepoRef): Promise<RepoFile[]>;          // listTree's files, dropping truncated: never decide a deletion from it
 export function readText(ref: RepoRef, path: string): Promise<{ text: string; sha: string }>;
-export function readBytes(ref: RepoRef, path: string): Promise<{ bytes: Uint8Array; sha: string }>;
+export function readBytes(ref: RepoRef, path: string): Promise<{ bytes: Uint8Array; sha: string }>;  // contents API, blobs API over 1 MB; a file with no size or over MAX_FILE_BYTES is refused
+// raw.ts: names only, never fetched
+export function rawPrefix(ref: RepoRef & { branch: string }): string;
+export function rawUrl(ref: RepoRef & { branch: string }, path: string): string;
+export function repoPathFromRawUrl(url: string, ref: RepoRef & { branch: string }): string | null;  // null outside the branch, for a climbing path, or a malformed %
 // Phase 2
 export function signIn(login: string, token: string): Promise<{ login: string; classic: boolean }>;  // checks GET /user; held in memory keyed by owner; classic: X-OAuth-Scopes present
 export function isPublicRepo(ref: RepoRef): Promise<boolean>;
