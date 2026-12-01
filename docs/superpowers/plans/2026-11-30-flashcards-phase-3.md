@@ -4,13 +4,13 @@
 
 **Goal:** Decks move in and out of the app as `.xlsx`, CSV, TSV and Anki plain text, and convert between the table and block formats. An Import / Export page previews any file, then studies it on this device only or commits it to a deck repo.
 
-**Architecture:** All the new logic lives in `src/convert/`, which is pure and makes no requests, and the screens live in `src/ui/import-export/`. Every grid of cells (an `.xlsx` sheet, a headerless CSV, Anki's text export) is written out as the table format and read back by Phase 1's `readTable` and `validateDeck`. A deck from a spreadsheet is therefore, by construction, the same deck as its table form, and its messages name the sheet row or file line. Writing goes through Phase 1's `writeDeck`, except the workbook (`write-excel-file`) and Anki text (HTML fields through `marked`). Saving to a repo is one `commitFiles` call that never overwrites a file without asking first.
+**Architecture:** All the new logic lives in `src/convert/`, which is pure and makes no requests, and the screens live in `src/ui/import-export/`, loaded only when that page opens. There is one table reader, Phase 1's (council Y1): an `.xlsx` sheet and Anki's text export become decks through `src/format`'s `readRows`, `deckFromRows` and `checkRead`, and a CSV or TSV is simply `parseDeck`. Every writer path checks the text reads back as the same deck (`readsBack`, council R6). Saving to a repo commits through Phase 2's `commitFiles`, in chunks, and never replaces a file the person didn't see. `scripts/anki_check.py` imports the Anki-text export with Anki's own code (`make anki-check`).
 
-**Tech Stack:** TypeScript 6, React 19, Vite 8, Vitest 5.1, Playwright 1.65, all set up by Phase 1. New in this phase: `read-excel-file` 9.3.17, `write-excel-file` 4.1.1, `papaparse` 5.7.1 (with `@types/papaparse` 5.5.2) and `turndown` 7.2.5 (with `@types/turndown` 5.0.6). `marked` 18.2.1 comes from Phase 1.
+**Tech Stack:** TypeScript 6, React 19, Vite 8, Vitest 5.1, Playwright 1.65, all set up by Phase 1. New in this phase: `read-excel-file` 9.3.17, `write-excel-file` 4.1.1, `turndown` 7.2.5 (with `@types/turndown` 5.0.6 as a dev dependency), and, for `make anki-check` only, the `anki` 26.9.4 Python package run by `uv`. `marked` 18.2.1 comes from Phase 1. papaparse is dropped (council Y1).
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 1: Spreadsheet rows and .xlsx in and out, open.
+**Now:** Task 1: Spreadsheet .xlsx in and out, open.
 
 ***
 
@@ -18,73 +18,85 @@
 
 Every task's requirements include these. Quotes are verbatim from the spec or `AGENTS.md`.
 
-- "**All computing happens in the browser.** Whatever plain JavaScript can't do uses a WebAssembly build, never a server (Dan, design section 6)." Every library here is plain JavaScript and is bundled.
+- "**All computing happens in the browser.** Whatever plain JavaScript can't do uses a WebAssembly build, never a server (Dan, design section 6)." Every library here is plain JavaScript and is bundled. The `anki` Python package runs only in `make anki-check`, a developer check that never ships.
 - "**`src/github/` is the only code that makes network requests.** With a token present it sends to `api.github.com` and nowhere else." Phase 3 calls `src/github`'s functions and never calls `fetch` itself.
-- "**The GitHub token lives in memory only:** never in `localStorage`, `sessionStorage`, IndexedDB, a URL, a log, an error message or a test fixture." The e2e sign-in types the placeholder `not-a-real-token`.
-- "**Deck text is never inserted as raw HTML:** Markdown is rendered, then cleaned." Import's preview shows values as plain text, which React escapes. Anki-text export escapes any raw HTML in a side.
+- "**The GitHub token lives in memory only:** never in `localStorage`, `sessionStorage`, IndexedDB, a URL, a log, an error message or a test fixture." The e2e specs sign in with Phase 2's `fakeToken()` and `signInAs`.
+- "**Deck text is never inserted as raw HTML:** Markdown is rendered, then cleaned." Import's preview shows values as plain text, which React escapes. Anki-text export escapes any raw HTML in a side, and keeps only `https:` and relative link targets (council S15).
 - "**Tier 1** covers any change to `src/github/`, the sanitising in `src/render/`, and the Content Security Policy." That makes Task 9 Tier 1.
 - Spreadsheets: "CSV and TSV are the table format with a comma or a tab as the separator; the app writes a UTF-8 byte-order mark so Excel shows Hanzi correctly. An `.xlsx` holds the cards on its first sheet, side names as the header row, and the settings on a second sheet named `settings`."
 - Import: "**Import** opens a file from the device (a spreadsheet, an `.apkg`, a deck file): study it on this device only, or save it to a deck repo, which commits it." Also: "**Import:** native files (table, CSV, TSV, `.xlsx`, a plain spreadsheet, `.md`), Anki plain-text exports, … A preview comes first." (`.apkg` is Phase 4's.)
 - Export: "any deck, or several, to table `.txt`, CSV, TSV, `.xlsx`, `.md`, Anki text, or `.apkg`" (`.apkg` is Phase 4's).
-- "**One standard layout** (agent's call): the writer is stable, so writing a deck read from its own output changes nothing."
-- Open item: "**Anki and unknown header lines:** the Anki manual doesn't say what its text import does with `#key`, `#tts` or `#directions`. Phase 3 tests it in Anki; if Anki refuses them, Anki-text export leaves them out (S31)." That outcome is one constant, `ANKI_TEXT_APP_HEADERS` (Task 5), which Dan's check sets (Task 10).
-- "every library is bundled at a pinned version, with no runtime CDN". Pins are exact, and each was published on or before 2026-11-16: `read-excel-file` 9.3.17 (2026-11-13), `write-excel-file` 4.1.1 (2026-06-08), `papaparse` 5.7.1 (2026-11-11), `@types/papaparse` 5.5.2 (2025-12-13), `turndown` 7.2.5 (2026-11-04), `@types/turndown` 5.0.6 (2025-10-26).
+- The council's rulings this phase applies:
+  - **one table reader** in `src/format`, papaparse dropped (Y1);
+  - **backslash escaping** in blocks, and every writer path checks that its text reads back as the same deck (R6, Y2);
+  - **one media allowlist** everywhere, checked by content and always typed (S5);
+  - **keys may name several sides**, so `DeckSettings.key` is `string[]` (G1);
+  - a key is chosen for Anki decks with homographs rather than refusing them (G2).
+- Open item: "**Anki and unknown header lines:** the Anki manual doesn't say what its text import does with `#key`, `#tts` or `#directions`. Phase 3 tests it in Anki; if Anki refuses them, Anki-text export leaves them out (S31)." It was tested with Anki's own code while planning. Anki 26.9.4's text import (`Collection.get_csv_metadata`, `Collection.import_csv`) skipped the app's headers and imported every note. The outcome is one constant, `ANKI_TEXT_APP_HEADERS` (Task 5), and `make anki-check` repeats the test whenever it runs.
+- "every library is bundled at a pinned version, with no runtime CDN". Pins are exact, and each was published on or before 2026-11-16:
+  - `read-excel-file` 9.3.17 (2026-11-13) and `write-excel-file` 4.1.1 (2026-06-08), which between them resolve a single `fflate` 0.8.3;
+  - `turndown` 7.2.5 (2026-11-04);
+  - `@types/turndown` 5.0.6 (2025-10-26), a dev dependency (council R20);
+  - `anki` 26.9.4 on PyPI (2026-11-04).
 - Addresses are `#/…`. The page is `#/import-export`.
 - Commit messages to deck repos follow the spec's style (`flashcards: 23 reviews of hsk1/chapter-3`). An import commits as `flashcards: import chinese/hsk-1.txt (120 cards)`.
-- Every command goes through `make`: `make test ARGS=<file>`, `make e2e ARGS=<spec>`, `make check`.
-- **How the listings were run:** on 2026-11-30 every listing was run against the Phase 1 plan writer's working build of Phase 1 (its `src/format`, `src/store`, `src/render`, `src/ui`, `src/csp.ts`, Vite and Playwright set-up). Phase 2's `src/github` exports (`signedIn`, `canWrite`, `commitFiles`, `ConflictError`, `FileChange`) were stubbed in that run. Each task's "Listing run:" line gives its result. All of them rerun at Phase 3's start, against the code as merged.
-- Tests under `src/convert/`, and the import and export action tests, start with `// @vitest-environment node`. Under Phase 1's default jsdom, typed arrays from two realms meet inside fflate (both `.xlsx` libraries zip with it), its `instanceof Uint8Array` checks fail, and workbooks come out empty. This was checked in a scratch run of Vitest 5.1.0 with jsdom 31.0.1. The code under test is pure, and a browser has only one realm.
+- Every command goes through `make`: `make test ARGS=<file>`, `make e2e ARGS=<spec>`, `make check`, `make anki-check`.
+- Tests under `src/convert/`, and the import and export action tests, start with `// @vitest-environment node`. Under Phase 1's default jsdom, typed arrays from two realms meet inside fflate (both `.xlsx` libraries zip with it), its `instanceof Uint8Array` checks fail, and workbooks come out empty. This was checked in a scratch run of Vitest 5.1.0 with jsdom 31.0.1. The code under test is pure, and a browser has only one realm. For the same reason, `src/ui/import-export` imports from `src/render/classify` and `src/render/deckMedia`, never the `src/render` barrel, which loads DOMPurify and needs a `window`.
+- **How the listings were run:** on 2026-11-30, after the council, every listing ran against the Phase 1 plan writer's post-council working build of Phase 1 (`src/format`, `src/store`, `src/render`, `src/ui`, `src/csp.ts`, Vite, Playwright). Phase 2's `src/github` exports and e2e helpers were stubbed as plan-phase-2 gave them.
+  - All 78 Phase 3 unit tests passed, also under `TZ=UTC`, and `tsc` and ESLint were clean on Phase 3's files.
+  - On the built site, 7 browser tests passed. Task 9's large-spreadsheet test failed before its change and passed after it.
+  - The two save-to-repo browser tests wait for Phase 2's fake.
+
+  Each task's "Listing run:" line gives its own result. All of them rerun at Phase 3's start, against the code as merged.
 
 ## Review Focus
 
-1. **A large deck to or from `.xlsx` in the browser.** Above 160 KB (zip) and 512 KB (unzip) a part, both libraries hand fflate's work to Web Workers started from `blob:` URLs, and Phase 1's `worker-src 'self'` blocks those. In Chrome the export never finishes: fflate waits for a worker that was never allowed to start, and the Export button stays busy. This was seen on 2026-11-30 against Phase 1's build. A 6,000-card deck crosses both limits (its sheet is 735 KB). Expected: export and import both finish, with no CSP violation. Test: Task 9, `e2e/large-spreadsheet.spec.ts`.
-2. **A CSV that Excel saved.** Excel can write semicolons (many European locales), CRLF line endings, a byte-order mark and padded empty columns and rows, and it pads the app's own header lines with commas (`#deck:HSK 1,,,`). Expected: the same deck. Tests: Task 2, "reads what Excel saves: …" and "reads a deck CSV whose header lines Excel padded with commas".
-3. **A spreadsheet that isn't UTF-8,** such as Excel's legacy "CSV (Comma delimited)". Expected: a message that says to save as "CSV UTF-8", not garbled text. Test: Task 2, "refuses text that is not UTF-8, saying how to save it".
-4. **"Save to a repo" onto a path that already holds a file.** Expected: nothing is committed until the person presses Replace, and Replace commits only if the file is unchanged since it was listed. Tests: Task 7's `saveToRepo` tests "stops before committing when the file is already in the repo" and "replaces it when asked, only if it is unchanged since it was listed", and the e2e test "a file already in the repo is replaced only after asking".
-5. **A side value that starts with `#`, `=` or `@`:** a hashtag, a C `#include`, a formula card, a Python decorator. Expected: `.xlsx` keeps it as text rather than a formula. `writeAnkiText` and `rowsToDeck` quote a leading `#`, so neither Anki (whose text import skips `#` rows as comments) nor the table reader drops the card. Phase 1's `writeDeck` must do the same, and the CSV round trips in Task 2 check it. Tests: Task 1's round trips of the sample deck (`#hashtag`, `=SUM(A1:A3) @dataclass`), and Task 5's "writes Anki headers, named columns, HTML fields, and quotes a field that opens with #".
+1. **A large deck to or from `.xlsx` in the browser.** Above 160 KB (zip) and 512 KB (unzip) a part, both libraries hand fflate's work to Web Workers started from `blob:` URLs, and Phase 1's `worker-src` doesn't allow them. In Chrome the export never finishes: fflate waits for a worker that was never allowed to start, and the Export button stays busy. This was seen on 2026-11-30 against Phase 1's build, and a 6,000-card deck (a 735 KB sheet) crosses both limits. Expected: export and import both finish, with no CSP violation. Test: Task 9, `e2e/large-spreadsheet.spec.ts`.
+2. **A CSV that Excel saved:** semicolons (many European locales), CRLF, a byte-order mark, blank rows, and the app's own header lines padded with commas (`#deck:HSK 1,,,`). Phase 1's table reader owns these tolerances (council Y1). Expected: the same deck, through Import. Tests: Task 3, "reads what Excel saves: …" and "reads a deck CSV whose header lines Excel padded with commas".
+3. **A spreadsheet that isn't UTF-8,** such as Excel's legacy "CSV (Comma delimited)". Expected: a message that says to save as "CSV UTF-8", not garbled text. Test: Task 3, "refuses text that is not UTF-8, saying how to save it".
+4. **Replacing what's already there** (council R21): a deck already on this device at the same path, or a file already in the repo. Expected: nothing is replaced until the person presses Replace. A repo file is replaced only if it is still the version that was shown, and a device deck's own progress is named before it's handed on. Tests:
+   - Task 7's `studyHere` test "asks before replacing a deck already on this device at the same path (R21)";
+   - Task 7's `saveToRepo` tests "stops before committing when the file is already in the repo, showing its sha" and "replaces only the version that was shown, even if the repo moved on since (R21)";
+   - the e2e test "a file already in the repo is replaced only after asking".
+5. **A side value that starts with `#`, `=`, `+`, `-` or `@`:** a hashtag, a C `#include`, a formula card, a Python decorator. Expected:
+   - `.xlsx` keeps it as text;
+   - CSV and TSV keep it unchanged, but warn that Excel would read it as a formula (council S14);
+   - Anki text quotes a leading `#`, so Anki's import doesn't skip the note as a comment.
+
+   Tests: Task 1's round trips of the sample deck (`#hashtag`, `=SUM(A1:A3) @dataclass`), Task 8's "warns about CSV and TSV values Excel would read as formulas, and changes none (S14)", and Task 5's "writes Anki headers, named columns, HTML fields, speech tags, and quotes a field that opens with #".
 
 ***
 
-### Task 1: Spreadsheet rows and .xlsx in and out
+### Task 1: Spreadsheet .xlsx in and out
 
 **Tier:** 2 · **Scenarios:** S28, S29
 
-Listing run: at Phase 3's start (consumes code from Phases 1–2). On 2026-11-30 against Phase 1's working build: `rows.test.ts` 7 passed and `xlsx.test.ts` 7 passed, also under `TZ=UTC`; `tsc --noEmit` and `eslint .` are clean on these files.
+Listing run: at Phase 3's start (consumes code from Phases 1–2). On 2026-11-30 against Phase 1's post-council build: `xlsx.test.ts` 8 passed, also under `TZ=UTC`.
 
 **Files:**
 - Modify: `package.json`, `package-lock.json` (add `read-excel-file` 9.3.17 and `write-excel-file` 4.1.1)
-- Create: `src/convert/rows.ts`, `src/convert/rows.test.ts`, `src/convert/xlsx.ts`, `src/convert/xlsx.test.ts`, `src/convert/test-decks.ts`
-- Modify: `docs/deck-format.md` (append the `.xlsx` section), `docs/architecture.md` (the `src/convert` block), `docs/superpowers/specs/2026-11-30-flashcards-design.md` (*Deck files › Spreadsheets*, one clause)
+- Create: `src/convert/xlsx.ts`, `src/convert/xlsx.test.ts`, `src/convert/test-decks.ts`
+- Modify: `docs/deck-format.md` (append the `.xlsx` section), `docs/superpowers/specs/2026-11-30-flashcards-design.md` (*Deck files › Spreadsheets*, one clause)
 
 **Interfaces:**
-- Consumes (Phase 1, `src/format`):
-  - `type Deck, Direction, Issue, ParseResult`, where `Issue` is `{ line: number; message: string; card?: number; setting?: SettingName }`.
-  - `validateDeck(deck: Deck): Issue[]`. Card issues come with `line: 0, card: <0-based>`, for example `Card 3 repeats the key "你好" of card 1.`
-  - `parseDeck(text: string, fileName: string): ParseResult`. Its messages start `Line N: `.
-  - `readTable(text: string, fileName: string): ReadResult`, from `src/format/table.ts` (the barrel exports it too), where `ReadResult` is `{ ok: true; deck; warnings; lines: { cards: number[]; settings: … } } | { ok: false; errors }`. `rowsToDeck` keeps its own card lines and uses only `deck`, `warnings` and `errors`.
-  - `formatDirection(d: Direction): string`, giving `Hanzi>English,Pinyin`.
-  - Both readers trim every value, so leading and trailing spaces never survive in either format.
-  - The table headers `#separator:Tab`, `#deck:`, `#key:`, `#tts:`, `#directions:Hanzi>English,Pinyin; English>Hanzi`, `#columns:`, `#tags column:N`.
-  - `Card.tags` is the only place tags live: `card.values` never holds the tags side.
-- Produces:
-  - `src/convert/rows.ts`:
-    - `interface SheetSettings { deck?: string; key?: string; tts?: string; directions?: string; tags?: string }`
-    - `interface Rows { sides: string[]; cards: string[][]; cardLines: number[]; headerLine: number; settings: SheetSettings }`
-    - `type RowsResult = { ok: true; rows: Rows } | { ok: false; errors: Issue[] }`
-    - `columnLetter(index: number): string`
-    - `directionsText(directions: Direction[]): string`
-    - `rowsFromGrid(grid: string[][], lines: number[], settings: SheetSettings): RowsResult`
-    - `rowsToDeck(rows: Rows, fileName: string): ParseResult`
-  - `src/convert/xlsx.ts`:
-    - `const SETTINGS_SHEET = 'settings'`
-    - `cellText(value: unknown): string`
-    - `readXlsx(bytes: ArrayBuffer, fileName: string): Promise<ParseResult>`
-    - `writeXlsx(deck: Deck): Promise<Blob>`
-  - `src/convert/test-decks.ts`, used by tests only: `SAMPLE_NAME`, `SAMPLE_TABLE`, `sampleDeck(): Deck`, `content(deck: Deck): Pick<Deck, 'settings' | 'cards'>`.
+- Consumes (Phase 1, `src/format`'s barrel):
+  - `type Deck, Issue, ParseResult`, where `ParseResult`'s ok side carries `flagged?: Issue[]` (council G1);
+  - `deckFromRows(headerLines: Record<string, string>, rows: string[][], fileName: string): ReadResult`. Header keys are `separator`, `columns`, `deck`, `key` (comma-joined, `Hanzi,Pinyin`), `tts`, `directions` and `tags column`. Phase 3 always passes `separator: 'Tab'` and `columns` (the side names, tab-joined), so `rows` are the cards. Card lines are 1-based indexes into the `rows` passed, empty rows counted. It trims values and skips all-empty rows;
+  - `checkRead(read: ReadResult): ParseResult`. A deck-level issue becomes an error; an empty or repeated key goes into `flagged`, and the deck is still studied. It puts "Line N: " before each, with N from `read.lines.cards`;
+  - `formatDirection(d: Direction): string`, giving `Hanzi>English,Pinyin`;
+  - `parseDeck(text: string, fileName: string): ParseResult`;
+  - `DeckSettings.key: string[]`.
+- Produces, in `src/convert/xlsx.ts`:
+  - `const SETTINGS_SHEET = 'settings'`
+  - `columnLetter(index: number): string`
+  - `cellText(value: unknown): string`
+  - `readXlsx(bytes: ArrayBuffer, fileName: string): Promise<ParseResult>`
+  - `writeXlsx(deck: Deck): Promise<Blob>`
+- Produces, in `src/convert/test-decks.ts` (tests only): `SAMPLE_NAME`, `SAMPLE_TABLE`, `sampleDeck(): Deck`, `content(deck: Deck): Pick<Deck, 'settings' | 'cards'>`.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
-- [ ] **Step 1: Add the libraries,** pinned exactly: `npm install --save-exact read-excel-file@9.3.17 write-excel-file@4.1.1`. Both packages have no root export, so the code imports `read-excel-file/universal` and `write-excel-file/universal`. These take and return a `Blob` or an `ArrayBuffer`, the same way in the browser and in Node.
+- [ ] **Step 1: Add the libraries,** pinned exactly: `npm install --save-exact read-excel-file@9.3.17 write-excel-file@4.1.1`. Both packages have no root export, so the code imports `read-excel-file/universal` and `write-excel-file/universal`. These take and return a `Blob` or an `ArrayBuffer`, the same way in the browser and in Node. Then `npm ls fflate` must show a single `fflate@0.8.3`, deduped.
 
 - [ ] **Step 2: Write the failing tests.** `src/convert/test-decks.ts`:
 
@@ -122,87 +134,6 @@ export function content(deck: Deck): Pick<Deck, 'settings' | 'cards'> {
 }
 ```
 
-`src/convert/rows.test.ts`:
-
-```ts
-// @vitest-environment node
-// src/convert tests run in Node: under jsdom, typed arrays from two realms meet inside fflate (the
-// zip code both .xlsx libraries use), its `instanceof Uint8Array` checks fail, and workbooks come
-// out empty. The code under test is pure; the browser has one realm.
-import { describe, expect, it } from 'vitest';
-import { columnLetter, directionsText, rowsFromGrid, rowsToDeck } from './rows';
-
-describe('columnLetter', () => {
-  it('names columns as spreadsheets do', () => {
-    expect([0, 25, 26, 701, 702].map(columnLetter)).toEqual(['A', 'Z', 'AA', 'ZZ', 'AAA']);
-  });
-});
-
-describe('directionsText', () => {
-  it("writes directions in the table header's form", () => {
-    expect(directionsText([{ prompt: 'Hanzi', reveal: ['English', 'Pinyin'] }, { prompt: 'English', reveal: ['Hanzi'] }])).toBe(
-      'Hanzi>English,Pinyin; English>Hanzi',
-    );
-  });
-});
-
-describe('rowsFromGrid', () => {
-  it('drops blank rows and columns with neither a name nor a value', () => {
-    const grid = [['', '', ''], ['Hanzi', '', 'English', ''], ['你好', '', 'hello', ''], ['', '', '', '']];
-    expect(rowsFromGrid(grid, [1, 2, 3, 4], {})).toEqual({
-      ok: true,
-      rows: { sides: ['Hanzi', 'English'], cards: [['你好', 'hello']], cardLines: [3], headerLine: 2, settings: {} },
-    });
-  });
-
-  it('refuses two columns with one name, and a side name holding a tab', () => {
-    expect(rowsFromGrid([['Hanzi', 'Hanzi', 'a\tb'], ['x', 'y', 'z']], [1, 2], {})).toEqual({
-      ok: false,
-      errors: [
-        { line: 1, message: 'The side name in column C holds a tab or a line break.' },
-        { line: 1, message: 'Two columns are both named Hanzi.' },
-      ],
-    });
-  });
-
-  it('refuses a grid with no rows', () => {
-    expect(rowsFromGrid([['', '']], [1], {})).toEqual({
-      ok: false,
-      errors: [{ line: 0, message: 'The file has no rows: its first row must name the sides.' }],
-    });
-  });
-});
-
-describe('rowsToDeck', () => {
-  it('reads settings, tags and quoted values through the table format, trimming as it does', () => {
-    const read = rowsToDeck(
-      {
-        sides: ['Hanzi', 'English', 'Tags'],
-        cards: [['你好', 'say "hi"\nthen wave', 'a b'], ['#tag', ' padded ', '']],
-        cardLines: [2, 3],
-        headerLine: 1,
-        settings: { deck: 'Greetings', key: 'Hanzi', tts: 'zh-CN', directions: 'English>Hanzi', tags: 'Tags' },
-      },
-      'greetings.xlsx',
-    );
-    expect(read.ok).toBe(true);
-    if (!read.ok) return;
-    expect(read.deck.settings).toMatchObject({ deck: 'Greetings', key: 'Hanzi', tts: 'zh-CN', tags: 'Tags', directions: [{ prompt: 'English', reveal: ['Hanzi'] }] });
-    expect(read.deck.cards).toEqual([
-      { values: { Hanzi: '你好', English: 'say "hi"\nthen wave' }, tags: ['a', 'b'] },
-      { values: { Hanzi: '#tag', English: 'padded' }, tags: [] },
-    ]);
-  });
-
-  it('refuses a tags setting that names no side', () => {
-    expect(rowsToDeck({ sides: ['Hanzi'], cards: [['你好']], cardLines: [2], headerLine: 1, settings: { tags: 'Labels' } }, 'x.xlsx')).toEqual({
-      ok: false,
-      errors: [{ line: 0, message: 'The tags setting names Labels, which is not a side.' }],
-    });
-  });
-});
-```
-
 `src/convert/xlsx.test.ts`:
 
 ```ts
@@ -211,7 +142,7 @@ import readXlsxFile from 'read-excel-file/universal';
 import writeXlsxFile from 'write-excel-file/universal';
 import { describe, expect, it } from 'vitest';
 import { content, SAMPLE_NAME, sampleDeck } from './test-decks';
-import { readXlsx, writeXlsx } from './xlsx';
+import { columnLetter, readXlsx, writeXlsx } from './xlsx';
 
 const workbook = async (sheets: { sheet: string; data: unknown[][] }[]) =>
   (await writeXlsxFile(sheets as Parameters<typeof writeXlsxFile>[0]).toBlob()).arrayBuffer();
@@ -268,21 +199,19 @@ describe('readXlsx', () => {
     ]);
   });
 
-  it('names the sheet row of a duplicate key, counting blank rows', async () => {
+  it('flags a duplicate key by its sheet row, counting blank rows, and still reads the deck', async () => {
     const bytes = await workbook([
       { sheet: 'cards', data: [['Hanzi', 'English'], ['你好', 'hello'], [null, null], ['谢谢', 'thanks'], ['你好', 'hi']] },
     ]);
-    expect(await readXlsx(bytes, 'dup.xlsx')).toEqual({
-      ok: false,
-      errors: [{ line: 5, card: 2, message: 'Card 3 repeats the key "你好" of card 1.' }],
-    });
+    const read = await readXlsx(bytes, 'dup.xlsx');
+    expect(read.ok && read.flagged).toEqual([{ line: 5, card: 2, message: 'Row 5: Card 3 repeats the key "你好" of card 1.' }]);
   });
 
   it('refuses a column with values but no side name, naming its letter and row', async () => {
     const bytes = await workbook([{ sheet: 'cards', data: [['Hanzi', null, 'English'], ['你好', 'stray', 'hello']] }]);
     expect(await readXlsx(bytes, 'gap.xlsx')).toEqual({
       ok: false,
-      errors: [{ line: 2, message: 'Column B has values but no side name in its first row.' }],
+      errors: [{ line: 2, message: 'Row 2: column B has values but no side name in its first row.' }],
     });
   });
 
@@ -298,6 +227,12 @@ describe('readXlsx', () => {
     const junk = await readXlsx(new TextEncoder().encode('not a zip').buffer as ArrayBuffer, 'junk.xlsx');
     expect(junk.ok).toBe(false);
     if (!junk.ok) expect(junk.errors[0]?.message).toMatch(/^junk\.xlsx isn't an \.xlsx workbook this app can read/);
+  });
+});
+
+describe('columnLetter', () => {
+  it('names columns as spreadsheets do', () => {
+    expect([0, 25, 26, 701, 702].map(columnLetter)).toEqual(['A', 'Z', 'AA', 'ZZ', 'AAA']);
   });
 });
 
@@ -326,147 +261,33 @@ describe('writeXlsx', () => {
 });
 ```
 
-- [ ] **Step 3: Run them; watch them fail.** `make test ARGS=src/convert/rows.test.ts` and `make test ARGS=src/convert/xlsx.test.ts`. Expected: both FAIL with `Failed to resolve import "./rows"` (and `"./xlsx"`).
+- [ ] **Step 3: Run them; watch them fail.** `make test ARGS=src/convert/xlsx.test.ts`. Expected: FAIL with `Failed to resolve import "./xlsx"`.
 
-- [ ] **Step 4: Write the code.** `src/convert/rows.ts`:
+- [ ] **Step 4: Write the code,** `src/convert/xlsx.ts`. The sheet's cells go to `deckFromRows` and `checkRead`, Phase 1's own reader, so the workbook is the same deck as its table form. Only the spreadsheet padding is dropped first, and messages are renamed to sheet rows.
 
 ```ts
-// A grid of cells (a spreadsheet's first sheet, a headerless CSV, Anki's text export) → a deck.
-// The grid is written out as the table format and read by src/format, so a deck from a sheet is,
-// by construction, the same deck as its table form (S28); each message names the grid's own row.
-import { formatDirection, validateDeck, type Direction, type Issue, type ParseResult } from '../format';
-import { readTable } from '../format/table';
+// .xlsx in and out (spec, Deck files › Spreadsheets): the cards on the first sheet with the side
+// names as its header row, the settings on a second sheet named "settings", one setting a row.
+// The cells become a deck through src/format's deckFromRows and checkRead, the table format's own
+// reader (council Y1), so a workbook is the same deck as its table form.
+import readXlsxFile from 'read-excel-file/universal';
+import writeXlsxFile from 'write-excel-file/universal';
+import { checkRead, deckFromRows, formatDirection, type Deck, type Issue, type ParseResult } from '../format';
 
-/** Settings by their table-format names; each holds the header's text form. */
-export interface SheetSettings {
-  deck?: string;
-  key?: string;
-  tts?: string;
-  directions?: string; // "Hanzi>English,Pinyin; English>Hanzi"
-  tags?: string; // the name of the side holding each card's tags
-}
-
-export interface Rows {
-  sides: string[];
-  cards: string[][]; // each as long as `sides`
-  cardLines: number[]; // the source line or sheet row of each card
-  headerLine: number; // the source line or sheet row of the side names
-  settings: SheetSettings;
-}
-
-/** Directions in the table header's form: "Hanzi>English,Pinyin; English>Hanzi". */
-export function directionsText(directions: Direction[]): string {
-  return directions.map(formatDirection).join('; ');
-}
-
-export type RowsResult = { ok: true; rows: Rows } | { ok: false; errors: Issue[] };
+export const SETTINGS_SHEET = 'settings';
+const SETTING_NAMES = ['deck', 'key', 'tts', 'directions', 'tags'] as const;
+type SettingName = (typeof SETTING_NAMES)[number];
 
 /** 0 → "A", 25 → "Z", 26 → "AA". */
 export function columnLetter(index: number): string {
   let n = index + 1;
   let letters = '';
   while (n > 0) {
-    const rest = (n - 1) % 26;
-    letters = String.fromCharCode(65 + rest) + letters;
+    letters = String.fromCharCode(65 + ((n - 1) % 26)) + letters;
     n = Math.floor((n - 1) / 26);
   }
   return letters;
 }
-
-const blank = (cell: string | undefined) => (cell ?? '').trim() === '';
-
-/**
- * Reads a grid whose first non-blank row names the sides. Blank rows, and columns with neither a
- * side name nor a value, are dropped (spreadsheets pad both).
- */
-export function rowsFromGrid(grid: string[][], lines: number[], settings: SheetSettings): RowsResult {
-  const filled = grid.map((cells, i) => ({ cells, line: lines[i] ?? i + 1 })).filter(({ cells }) => !cells.every((c) => blank(c)));
-  const [head, ...body] = filled;
-  if (!head) return { ok: false, errors: [{ line: 0, message: 'The file has no rows: its first row must name the sides.' }] };
-  const width = Math.max(...filled.map(({ cells }) => cells.length));
-  const keep: number[] = [];
-  const errors: Issue[] = [];
-  for (let col = 0; col < width; col += 1) {
-    const name = (head.cells[col] ?? '').trim();
-    const used = body.find(({ cells }) => !blank(cells[col]));
-    if (name === '' && used) {
-      errors.push({ line: used.line, message: `Column ${columnLetter(col)} has values but no side name in its first row.` });
-    } else if (name !== '') {
-      if (/[\t\r\n]/.test(name)) errors.push({ line: head.line, message: `The side name in column ${columnLetter(col)} holds a tab or a line break.` });
-      keep.push(col);
-    }
-  }
-  const sides = keep.map((col) => (head.cells[col] ?? '').trim());
-  sides.forEach((side, i) => {
-    if (sides.indexOf(side) !== i) errors.push({ line: head.line, message: `Two columns are both named ${side}.` });
-  });
-  if (errors.length > 0) return { ok: false, errors };
-  return {
-    ok: true,
-    rows: {
-      sides,
-      cards: body.map(({ cells }) => keep.map((col) => cells[col] ?? '')),
-      cardLines: body.map(({ line }) => line),
-      headerLine: head.line,
-      settings,
-    },
-  };
-}
-
-/** A cell quoted when it holds a tab, a line break or a quote, or opens with "#" (a header line). */
-function cell(value: string): string {
-  return /[\t\r\n"]/.test(value) || value.startsWith('#') ? `"${value.replace(/"/g, '""')}"` : value;
-}
-
-const oneLine = (value: string) => value.replace(/[\t\r\n]+/g, ' ').trim();
-
-/** Rows → a deck, by way of the table format; messages name the grid's own lines or rows. */
-export function rowsToDeck(rows: Rows, fileName: string): ParseResult {
-  const { sides, settings } = rows;
-  const header = ['#separator:Tab'];
-  for (const name of ['deck', 'key', 'tts', 'directions'] as const) {
-    const value = settings[name];
-    if (value !== undefined && oneLine(value) !== '') header.push(`#${name}:${oneLine(value)}`);
-  }
-  header.push(`#columns:${sides.join('\t')}`);
-  const tagsAt = settings.tags === undefined ? -1 : sides.indexOf(oneLine(settings.tags));
-  if (settings.tags !== undefined && oneLine(settings.tags) !== '' && tagsAt < 0) {
-    return { ok: false, errors: [{ line: 0, message: `The tags setting names ${settings.tags}, which is not a side.` }] };
-  }
-  if (tagsAt >= 0) header.push(`#tags column:${tagsAt + 1}`);
-
-  const source: number[] = header.map(() => rows.headerLine);
-  const body = rows.cards.map((cells, i) => {
-    const text = cells.map(cell).join('\t');
-    const line = rows.cardLines[i] ?? 0;
-    for (let n = text.split('\n').length; n > 0; n -= 1) source.push(line);
-    return text;
-  });
-  const at = (issue: Issue): Issue => ({ ...issue, line: issue.line > 0 ? (source[issue.line - 1] ?? issue.line) : issue.line });
-
-  const read = readTable(`${[...header, ...body].join('\n')}\n`, fileName.replace(/\.[^.]*$/, '') + '.txt');
-  if (!read.ok) return { ok: false, errors: read.errors.map(at) };
-  const issues = validateDeck(read.deck).map((issue) =>
-    issue.card === undefined ? issue : { ...issue, line: rows.cardLines[issue.card] ?? 0 },
-  );
-  if (issues.length > 0) return { ok: false, errors: issues };
-  return { ok: true, deck: read.deck, warnings: read.warnings.map(at) };
-}
-```
-
-`src/convert/xlsx.ts`:
-
-```ts
-// .xlsx in and out (spec, Deck files › Spreadsheets): the cards on the first sheet with the side
-// names as its header row, the settings on a second sheet named "settings", one setting a row.
-import readXlsxFile from 'read-excel-file/universal';
-import writeXlsxFile from 'write-excel-file/universal';
-import type { Deck, Issue, ParseResult } from '../format';
-import { directionsText, rowsFromGrid, rowsToDeck, type SheetSettings } from './rows';
-
-export const SETTINGS_SHEET = 'settings';
-const SETTING_NAMES = ['deck', 'key', 'tts', 'directions', 'tags'] as const;
-type SettingName = (typeof SETTING_NAMES)[number];
 
 /** A cell as the text a side holds: numbers as written, dates as YYYY-MM-DD, empty as "". */
 export function cellText(value: unknown): string {
@@ -479,8 +300,8 @@ export function cellText(value: unknown): string {
   return String(value);
 }
 
-function readSettings(data: unknown[][]): { settings: SheetSettings; warnings: Issue[] } {
-  const settings: SheetSettings = {};
+function readSettings(data: unknown[][]): { settings: Partial<Record<SettingName, string>>; warnings: Issue[] } {
+  const settings: Partial<Record<SettingName, string>> = {};
   const warnings: Issue[] = [];
   data.forEach((row, i) => {
     const name = cellText(row[0]).trim().toLowerCase();
@@ -495,7 +316,29 @@ function readSettings(data: unknown[][]): { settings: SheetSettings; warnings: I
   return { settings, warnings };
 }
 
-/** Reads a workbook; issue lines are rows of the cards sheet. */
+/** The first sheet as rows of text, without the blank rows and the columns with neither a side
+ * name nor a value that spreadsheets pad with; with each kept row's number on the sheet. */
+function sheetRows(data: unknown[][]): { rows: string[][]; rowNumbers: number[]; errors: Issue[] } {
+  const kept = data
+    .map((cells, i) => ({ cells: cells.map(cellText), row: i + 1 }))
+    .filter(({ cells }) => cells.some((c) => c.trim() !== ''));
+  const [head, ...body] = kept;
+  if (!head) return { rows: [], rowNumbers: [], errors: [{ line: 0, message: 'The first sheet is empty: its first row must name the sides.' }] };
+  const columns: number[] = [];
+  const errors: Issue[] = [];
+  for (let col = 0; col < Math.max(...kept.map((k) => k.cells.length)); col += 1) {
+    const used = body.find(({ cells }) => (cells[col] ?? '').trim() !== '');
+    const name = (head.cells[col] ?? '').trim();
+    if (/[\t\r\n]/.test(name)) errors.push({ line: head.row, message: `Row ${head.row}: the side name in column ${columnLetter(col)} holds a tab or a line break.` });
+    if (name !== '') columns.push(col);
+    else if (used) errors.push({ line: used.row, message: `Row ${used.row}: column ${columnLetter(col)} has values but no side name in its first row.` });
+  }
+  return { rows: kept.map(({ cells }) => columns.map((c) => cells[c] ?? '')), rowNumbers: kept.map((k) => k.row), errors };
+}
+
+const asRow = (issue: Issue): Issue => ({ ...issue, message: issue.message.replace(/^Line (\d+): /, 'Row $1: ') });
+
+/** Reads a workbook; issues name rows of the first sheet. */
 export async function readXlsx(bytes: ArrayBuffer, fileName: string): Promise<ParseResult> {
   let sheets: { sheet: string; data: unknown[][] }[];
   try {
@@ -508,11 +351,31 @@ export async function readXlsx(bytes: ArrayBuffer, fileName: string): Promise<Pa
   const cardsSheet = sheets.find((s) => s !== settingsSheet);
   if (!cardsSheet) return { ok: false, errors: [{ line: 0, message: `${fileName} has no sheet of cards; the first sheet holds them.` }] };
   const { settings, warnings } = settingsSheet ? readSettings(settingsSheet.data) : { settings: {}, warnings: [] };
-  const grid = cardsSheet.data.map((row) => row.map(cellText));
-  const rows = rowsFromGrid(grid, grid.map((_, i) => i + 1), settings);
-  if (!rows.ok) return rows;
-  const result = rowsToDeck(rows.rows, fileName);
-  return result.ok ? { ...result, warnings: [...warnings, ...result.warnings] } : result;
+  const { rows, rowNumbers, errors } = sheetRows(cardsSheet.data);
+  if (errors.length > 0) return { ok: false, errors };
+
+  // The side names go in as `columns`, tab-joined, and the cards as the rows after them.
+  const [sides = [], ...cards] = rows;
+  const headerLines: Record<string, string> = { separator: 'Tab', columns: sides.join('\t') };
+  for (const name of ['deck', 'key', 'tts', 'directions'] as const) {
+    const value = settings[name];
+    if (value !== undefined) headerLines[name] = value;
+  }
+  if (settings.tags !== undefined) {
+    const at = sides.indexOf(settings.tags);
+    if (at < 0) return { ok: false, errors: [{ line: 0, message: `The settings sheet's tags names ${settings.tags}, which is not a side.` }] };
+    headerLines['tags column'] = String(at + 1);
+  }
+  const read = deckFromRows(headerLines, cards, fileName);
+  // deckFromRows counts card i as row i of `cards` (1-based); rowNumbers[i] is its row on the sheet.
+  const checked = checkRead(read.ok ? { ...read, lines: { ...read.lines, cards: read.lines.cards.map((i) => rowNumbers[i] ?? 0) } } : read);
+  if (!checked.ok) return { ok: false, errors: checked.errors.map(asRow) };
+  return {
+    ok: true,
+    deck: checked.deck,
+    warnings: [...warnings, ...checked.warnings.map(asRow)],
+    flagged: checked.flagged.map(asRow),
+  };
 }
 
 /** Sheet 1 "cards": the side names, then a row per card, every cell text; sheet 2 "settings". */
@@ -528,9 +391,9 @@ export async function writeXlsx(deck: Deck): Promise<Blob> {
   const settingRows: string[][] = [
     ['setting', 'value'],
     ['deck', settings.deck],
-    ['key', settings.key],
+    ['key', settings.key.join(',')],
     ...(settings.tts ? [['tts', settings.tts]] : []),
-    ['directions', directionsText(settings.directions)],
+    ['directions', settings.directions.map(formatDirection).join('; ')],
     ...(settings.tags ? [['tags', settings.tags]] : []),
   ];
   return writeXlsxFile([
@@ -553,24 +416,18 @@ export async function writeXlsx(deck: Deck): Promise<Blob> {
      | the first sheet (the app names it `cards`) | the side names in its first row, then one card per row |
      | a sheet named `settings`, in any case | one setting a row: its name in column A, its value in column B; a first row reading `setting`, `value` is a heading |
 
-     The settings take the table format's names and text: `deck`, `key`, `tts`, `directions`
-     (`Hanzi>English,Pinyin; English>Hanzi`) and `tags` (the name of the side holding each card's
-     tags). A workbook without a `settings` sheet is a deck named after the file, keyed on its first
-     side. Every cell reads as text: numbers as written (`3`, `4.5`), dates as `YYYY-MM-DD`, `TRUE` and
-     `FALSE`, and an empty cell as an empty value. Blank rows, and columns with neither a side name
-     nor a value, are skipped. A column with values but no side name is refused, as are two columns
-     with one name. A message names the row of the first sheet. The app writes every cell as text,
-     so Excel never reads a value that starts with `=` as a formula.
+     The settings take the table format's names and text: `deck`, `key` (one side, or several joined
+     with commas, `Hanzi,Pinyin`), `tts`, `directions` (`Hanzi>English,Pinyin; English>Hanzi`) and
+     `tags` (the name of the side holding each card's tags). A workbook without a `settings` sheet is
+     a deck named after the file, keyed on its first side. Every cell reads as text: numbers as
+     written (`3`, `4.5`), dates as `YYYY-MM-DD`, `TRUE` and `FALSE`, and an empty cell as an empty
+     value. Blank rows, and columns with neither a side name nor a value, are skipped. A column with
+     values but no side name is refused. A repeated or empty key is flagged with its row, as in the
+     table format. The app writes every cell as text, so Excel never reads a value that starts with
+     `=` as a formula.
      ```
 
-  2. In `docs/architecture.md`'s `src/convert` block, below the `writeXlsx` line, add:
-
-     ```ts
-     export function readXlsx(bytes: ArrayBuffer, fileName: string): Promise<ParseResult>; // issue lines are rows of the first sheet
-     export function rowsToDeck(rows: Rows, fileName: string): ParseResult;  // any grid → a deck through the table format (rows.ts)
-     ```
-
-  3. In the spec's *Deck files › Spreadsheets*, change "and the settings on a second sheet named `settings`." to "and the settings on a second sheet named `settings`, one setting a row: its name, then its value."
+  2. In the spec's *Deck files › Spreadsheets*, change "and the settings on a second sheet named `settings`." to "and the settings on a second sheet named `settings`, one setting a row: its name, then its value."
 
 - [ ] **Step 6: Run the checks; they pass.** `make check`.
 
@@ -580,11 +437,12 @@ export async function writeXlsx(deck: Deck): Promise<Blob> {
 feat(convert): 🤖 read and write .xlsx decks
 
 An .xlsx deck holds its cards on the first sheet, with the side names as the
-header row, and its settings on a sheet named "settings" (S28, S29). Any grid
-of cells is written out as the table format and read back by src/format, so
-the workbook is the same deck as its table form, and every message names the
-sheet row. Cells are written as text, so a value opening with "=" stays text.
-Adds read-excel-file 9.3.17 and write-excel-file 4.1.1, pinned.
+header row, and its settings on a sheet named "settings" (S28, S29). The
+sheet's cells become a deck through src/format's deckFromRows and checkRead,
+the table format's own reader (council Y1), so the workbook is the same deck
+as its table form and its messages name sheet rows. Cells are written as
+text, so a value opening with "=" stays text. Adds read-excel-file 9.3.17
+and write-excel-file 4.1.1, pinned.
 
 Failing first: Failed to resolve import "./xlsx" from "src/convert/xlsx.test.ts".
 
@@ -593,24 +451,23 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
 ```bash
-git add package.json package-lock.json src/convert/rows.ts src/convert/rows.test.ts src/convert/xlsx.ts \
-  src/convert/xlsx.test.ts src/convert/test-decks.ts docs/deck-format.md docs/architecture.md \
-  docs/superpowers/specs/2026-11-30-flashcards-design.md
+git add package.json package-lock.json src/convert/xlsx.ts src/convert/xlsx.test.ts src/convert/test-decks.ts \
+  docs/deck-format.md docs/superpowers/specs/2026-11-30-flashcards-design.md
 git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
 - [ ] **Step 8: Review, look forward, close.**
   1. **Review (Tier 2):** say at dispatch, in one line: "Tier 2: two-axis code-review from <base7>." Then run Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, with Standards and Spec in two subagents, each given this task, scenario rows S28, S29 and the spec. Fix every Critical and Important finding, each in its own commit (`fix(convert): 🤖 …`, with this task's `Plan:` trailer). Allow at most one re-review, with superpowers' `re-review-prompt.md`, and only if a fix changed behaviour beyond its finding.
-  2. **Forward:** read the Consumes lines of Tasks 2 and 5 (they call `rowsFromGrid`, `rowsToDeck` and `directionsText`, and use `test-decks.ts`), Task 8 (`writeXlsx`), and Phase 4's plan (it consumes `src/convert`). Rewrite now, in this plan or theirs, every listing that uses what this task changed, and name each one under `Forward:`.
-  3. **Docs:** fix what this task made untrue. Grep `docs/` and `README.md` for each name it added or changed, and for "not yet", "planned" and "unverified" near them. In the spec, set S28 `built`, and add "Phase 3, Task 1" to the "Phase and task" cell of S28, S29.
+  2. **Forward:** read the Consumes lines of Tasks 3 and 5 (they use `test-decks.ts`), Task 8 (`writeXlsx`), and Phase 4's plan (it consumes `src/convert`). Rewrite now, in this plan or theirs, every listing that uses what this task changed, and name each one under `Forward:`.
+  3. **Docs:** fix what this task made untrue. Grep `docs/` and `README.md` for each name it added or changed, and for "not yet", "planned" and "unverified" near them. In the spec, set S28 `built`, and make sure the "Phase and task" cell of S28, S29 names Task 1.
   4. **Close:**
-     - Tick this task's boxes, and set **Now** to `Task 2: CSV and TSV, and readSpreadsheet, open.`
+     - Tick this task's boxes, and set **Now** to `Task 2: Table ⇄ blocks, open.`
      - Under the task, put any "Built differently" note and "Ruling:" line. On the phase-end list, put any deferred finding.
      - Write this message to `$(git rev-parse --git-dir)/COMMIT_MSG`, with every field filled in:
 
 ```text
-docs(plan): 🤖 close Task 1: Spreadsheet rows and .xlsx in and out
+docs(plan): 🤖 close Task 1: Spreadsheet .xlsx in and out
 
 Drift: <how the build departed from the plan, and why; or "none">
 Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
@@ -630,69 +487,182 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ***
 
-### Task 2: CSV and TSV, and readSpreadsheet
+### Task 2: Table ⇄ blocks
+
+**Tier:** 2 · **Scenarios:** S30
+
+Listing run: at Phase 3's start (consumes code from Phases 1–2). On 2026-11-30 against Phase 1's post-council build, whose block writer escapes a `---` line and a line that looks like a side name: 3 passed.
+
+**Files:**
+- Create: `src/convert/convert.ts`, `src/convert/convert.test.ts`
+
+**Interfaces:**
+- Consumes: Phase 1's `writeDeck`, `parseDeck` and `newTableLayout(fileName: string): TableLayout` (`|` for a `.txt`). Also `readsBack(deck: Deck, format?: DeckFormat): Issue[]`: `[]` means the text reads back as the same deck; otherwise the issues name the card and side (council R6). From Task 1, `test-decks.ts`.
+- Produces, in `src/convert/convert.ts`:
+  - `type ConvertResult = { ok: true; deck: Deck; text: string } | { ok: false; errors: Issue[] }`
+  - `class ConvertError extends Error { issues: Issue[] }`
+  - `convertDeck(deck: Deck, to: DeckFormat, layout?: TableLayout): ConvertResult`. This is `writeDeck` after the `readsBack` check (council Y2). A table keeps `layout`, else the deck's own layout, else Phase 1's new one.
+
+- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+
+- [ ] **Step 1: Write the failing test,** `src/convert/convert.test.ts`:
+
+```ts
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { parseDeck } from '../format';
+import { convertDeck } from './convert';
+import { content, SAMPLE_NAME, sampleDeck } from './test-decks';
+
+describe('convertDeck', () => {
+  it('turns a table deck into blocks and back into the same deck (S30)', () => {
+    const deck = sampleDeck();
+    const blocks = convertDeck(deck, 'blocks');
+    expect(blocks.ok).toBe(true);
+    if (!blocks.ok) return;
+    expect(blocks.deck.format).toBe('blocks');
+    const fromBlocks = parseDeck(blocks.text, `${SAMPLE_NAME}.md`);
+    expect(fromBlocks.ok && content(fromBlocks.deck)).toEqual(content(deck));
+    const table = convertDeck(blocks.deck, 'table');
+    expect(table.ok).toBe(true);
+    if (!table.ok) return;
+    expect(table.deck.format).toBe('table');
+    expect(content(table.deck)).toEqual(content(deck));
+    const reread = parseDeck(table.text, `${SAMPLE_NAME}.txt`);
+    expect(reread.ok && content(reread.deck)).toEqual(content(deck));
+  });
+
+  it('gives a deck that came from blocks the new-table layout', () => {
+    const blocks = convertDeck(sampleDeck(), 'blocks');
+    const table = blocks.ok ? convertDeck(blocks.deck, 'table') : blocks;
+    expect(table.ok && table.deck.table).toEqual({ separator: '|', html: false, headerLines: true });
+  });
+
+  it('keeps a --- line and a "Side:" line inside a value, which the blocks writer escapes', () => {
+    const tricky = structuredClone(sampleDeck());
+    const second = tricky.cards[1];
+    if (!second) throw new Error('the sample has three cards');
+    second.values.Example = 'before\n---\nEnglish: after';
+    const blocks = convertDeck(tricky, 'blocks');
+    expect(blocks.ok).toBe(true);
+    if (!blocks.ok) return;
+    expect(blocks.text).toContain('\\---\n\\English: after');
+    const reread = parseDeck(blocks.text, 'tricky.md');
+    expect(reread.ok && content(reread.deck)).toEqual(content(tricky));
+  });
+});
+```
+
+- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/convert/convert.test.ts`. Expected: FAIL with `Failed to resolve import "./convert"`.
+
+- [ ] **Step 3: Write the code,** `src/convert/convert.ts`:
+
+```ts
+// Table ⇄ blocks (S30): writeDeck in the target format, after src/format's readsBack check, which
+// every writer path runs before saving (council R6). Phase 1's block writer escapes a `---` line
+// or a line that looks like a side name, so a refusal here is a bug, reported as such.
+import { newTableLayout, readsBack, writeDeck, type Deck, type DeckFormat, type Issue, type TableLayout } from '../format';
+
+export type ConvertResult = { ok: true; deck: Deck; text: string } | { ok: false; errors: Issue[] };
+
+export class ConvertError extends Error {
+  constructor(readonly issues: Issue[]) {
+    super(issues.map((i) => i.message).join(' '));
+    this.name = 'ConvertError';
+  }
+}
+
+/** The deck in `to`'s format and its text; a table keeps `layout`, else the deck's own, else Phase 1's new layout. */
+export function convertDeck(deck: Deck, to: DeckFormat, layout?: TableLayout): ConvertResult {
+  const target: Deck =
+    to === 'table'
+      ? { format: 'table', settings: deck.settings, cards: deck.cards, table: layout ?? deck.table ?? newTableLayout('deck.txt') }
+      : { format: 'blocks', settings: deck.settings, cards: deck.cards };
+  const problems = readsBack(target, to);
+  return problems.length > 0 ? { ok: false, errors: problems } : { ok: true, deck: target, text: writeDeck(target, to) };
+}
+```
+
+- [ ] **Step 4: Run the checks; they pass.** `make check`.
+
+- [ ] **Step 5: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
+
+```text
+feat(convert): 🤖 convert decks between table and blocks
+
+convertDeck writes a deck in the other format after src/format's readsBack
+check, which every writer path runs before saving (S30, council R6, Y2).
+Phase 1's block writer escapes a --- line or a line that looks like a side
+name, so a value holding either converts and reads back the same.
+
+Failing first: Failed to resolve import "./convert" from "src/convert/convert.test.ts".
+
+Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-3.md Task 2
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+```
+
+```bash
+git add src/convert/convert.ts src/convert/convert.test.ts
+git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
+git log -1 --format='%(trailers)'
+```
+
+- [ ] **Step 6: Review, look forward, close.**
+  1. **Review (Tier 2):** say at dispatch, in one line: "Tier 2: two-axis code-review from <base7>." Then run Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, with Standards and Spec in two subagents, each given this task, scenario rows S30 and the spec. Fix every Critical and Important finding, each in its own commit (`fix(convert): 🤖 …`, with this task's `Plan:` trailer). Allow at most one re-review, with superpowers' `re-review-prompt.md`, and only if a fix changed behaviour beyond its finding.
+  2. **Forward:** read the Consumes lines of Task 3 (`writeCsv` calls `convertDeck`), Tasks 7 and 8 (they call it), and Phase 5's plan if its editor converts. Rewrite now, in this plan or theirs, every listing that uses what this task changed, and name each one under `Forward:`.
+  3. **Docs:** fix what this task made untrue. Grep `docs/` and `README.md` for each name it added or changed, and for "not yet", "planned" and "unverified" near them. In the spec, set S30 `built`, and make sure the "Phase and task" cell of S30 names Task 2.
+  4. **Close:**
+     - Tick this task's boxes, and set **Now** to `Task 3: CSV and TSV, and readSpreadsheet, open.`
+     - Under the task, put any "Built differently" note and "Ruling:" line. On the phase-end list, put any deferred finding.
+     - Write this message to `$(git rev-parse --git-dir)/COMMIT_MSG`, with every field filled in:
+
+```text
+docs(plan): 🤖 close Task 2: Table ⇄ blocks
+
+Drift: <how the build departed from the plan, and why; or "none">
+Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
+Phase-end: <findings deferred to the phase-end list, each with its severity and file; or "none">
+Forward: <later tasks or phases the forward review changed, and how; or "none">
+Tier: 2
+Rounds: <the reviews and re-reviews run; "self-review (no subagent tool)" when so>
+Findings: <Critical n, Important n, Minor n, and what became of each>
+
+Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-3.md Task 2
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+```
+
+     - Commit it. Stage `docs/superpowers/plans/2026-11-30-flashcards-phase-3.md` and `docs/superpowers/specs/2026-11-30-flashcards-design.md` by path, plus every file the forward review rewrote. Then run `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"` and `git log -1 --format='%(trailers)'`.
+     - Only after that commit, add the ledger line to `.superpowers/sdd/2026-11-30-flashcards-phase-3/progress.md`: `Task 2: complete (commits <base7>..<close7>, review clean)`, or `, <K> parked` in place of `, review clean`.
+  5. **CI:** the task is closed once a run on its closing commit, or on any later commit, is green. If an earlier run is red, `reopen` this task first: `docs(plan): 🤖 reopen Task 2: CI red`.
+
+***
+
+### Task 3: CSV and TSV, and readSpreadsheet
 
 **Tier:** 2 · **Scenarios:** S29
 
-Listing run: at Phase 3's start (consumes code from Phases 1–2). On 2026-11-30 against Phase 1's working build: `delimited.test.ts` 3 passed and `csv.test.ts` 8 passed.
+Listing run: at Phase 3's start (consumes code from Phases 1–2). On 2026-11-30 against Phase 1's post-council build: `csv.test.ts` 8 passed. The Excel tolerances are Phase 1's (council Y1), so its `table.test.ts` holds their unit tests. These tests prove they reach Import.
 
 **Files:**
-- Modify: `package.json`, `package-lock.json` (add `papaparse` 5.7.1 and `@types/papaparse` 5.5.2)
-- Create: `src/convert/delimited.ts`, `src/convert/delimited.test.ts`, `src/convert/csv.ts`, `src/convert/spreadsheet.ts`, `src/convert/csv.test.ts`
-- Modify: `docs/deck-format.md` (append the CSV and TSV section), `docs/architecture.md`
+- Create: `src/convert/csv.ts`, `src/convert/spreadsheet.ts`, `src/convert/csv.test.ts`
+- Modify: `docs/deck-format.md` (append the CSV and TSV paragraph)
 
 **Interfaces:**
-- Consumes: Phase 1's `parseDeck`, `writeDeck(deck: Deck, format?: DeckFormat): string`, `TableLayout { separator: string; html: boolean; headerLines: boolean }` (the separator as the raw character). Phase 1's `parseDeck` strips a leading U+FEFF. From Task 1: `rowsFromGrid`, `rowsToDeck`, `readXlsx`, `test-decks.ts`.
+- Consumes:
+  - from Phase 1, `parseDeck`, whose table reader strips a leading U+FEFF, takes `;` in a `.csv` whose first row has semicolons and no commas, strips Excel's trailing separators from `#` lines, and skips blank rows;
+  - from Task 1, `readXlsx` and `test-decks.ts`;
+  - from Task 2, `convertDeck` and `ConvertError`.
 - Produces:
-  - `src/convert/delimited.ts`:
-    - `interface DelimitedRow { cells: string[]; line: number; comment: boolean }`
-    - `readRows(text: string, delimiter: string, firstLine?: number): DelimitedRow[]`
-    - `blankRow(cells: readonly string[]): boolean`
   - `src/convert/csv.ts`:
     - `const BOM = '\uFEFF'`
-    - `writeCsv(deck: Deck, separator: ',' | '\t'): string`, as in `docs/architecture.md`
-    - `readDelimited(text: string, fileName: string): ParseResult`
+    - `writeCsv(deck: Deck, separator: ',' | '\t'): string`, as in `docs/architecture.md`. It throws `ConvertError` if the text wouldn't read back.
   - `src/convert/spreadsheet.ts`:
     - `readSpreadsheet(file: File): Promise<ParseResult>`, as in `docs/architecture.md`
     - `decodeUtf8(bytes: ArrayBuffer, fileName: string): { ok: true; text: string } | { ok: false; errors: Issue[] }`
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
-- [ ] **Step 1: Add the libraries:** `npm install --save-exact papaparse@5.7.1 @types/papaparse@5.5.2`. papaparse is a UMD build, so the code imports it as `import Papa from 'papaparse'`. Phase 1 reads CSV and TSV with its own parser. Papaparse reads the sheets a spreadsheet program wrote, and `readRows` gives each row the line it starts on, from papaparse's `meta.cursor` in `step`.
-
-- [ ] **Step 2: Write the failing tests.** `src/convert/delimited.test.ts`:
-
-```ts
-// @vitest-environment node
-import { describe, expect, it } from 'vitest';
-import { blankRow, readRows } from './delimited';
-
-describe('readRows', () => {
-  it('gives each row the line it starts on, through quoted line breaks and blank lines', () => {
-    const text = 'a\tb\r\n"#quoted"\t"x\ny"\r\n#comment\tz\r\n\r\nlast\tq';
-    expect(readRows(text, '\t', 3)).toEqual([
-      { cells: ['a', 'b'], line: 3, comment: false },
-      { cells: ['#quoted', 'x\ny'], line: 4, comment: false },
-      { cells: ['#comment', 'z'], line: 6, comment: true },
-      { cells: [''], line: 7, comment: false },
-      { cells: ['last', 'q'], line: 8, comment: false },
-    ]);
-  });
-
-  it('reads "" as a quote and keeps the separator inside quotes', () => {
-    expect(readRows('"say ""hi""","a,b"\n', ',')[0]?.cells).toEqual(['say "hi"', 'a,b']);
-  });
-});
-
-describe('blankRow', () => {
-  it('is true only when every cell is empty or whitespace', () => {
-    expect(blankRow(['', ' '])).toBe(true);
-    expect(blankRow(['', 'x'])).toBe(false);
-  });
-});
-```
-
-`src/convert/csv.test.ts`:
+- [ ] **Step 1: Write the failing test,** `src/convert/csv.test.ts`:
 
 ```ts
 // @vitest-environment node
@@ -728,8 +698,8 @@ describe('readSpreadsheet with CSV and TSV', () => {
     if (read.ok && table.ok) expect(content(read.deck)).toEqual(content(table.deck));
   });
 
-  it('reads what Excel saves: a mark, semicolons, CRLF, padded columns and blank rows', async () => {
-    const text = `${BOM}English;Hanzi;Pinyin;;\r\nhello;你好;nǐ hǎo;;\r\n;;;;\r\ntea;茶;"chá; a drink";;\r\n;;;;\r\n`;
+  it('reads what Excel saves: a mark, semicolons, CRLF and blank rows', async () => {
+    const text = `${BOM}English;Hanzi;Pinyin\r\nhello;你好;nǐ hǎo\r\n;;\r\ntea;茶;"chá; a drink"\r\n;;\r\n`;
     const read = await readSpreadsheet(file(text, 'Excel.csv'));
     expect(read.ok).toBe(true);
     if (!read.ok) return;
@@ -750,12 +720,10 @@ describe('readSpreadsheet with CSV and TSV', () => {
     if (read.ok) expect(content(read.deck)).toEqual(content(sampleDeck()));
   });
 
-  it('names the file line of a duplicate key, counting a quoted line break', async () => {
+  it('flags a duplicate key by its file line, counting a quoted line break', async () => {
     const text = 'Hanzi,English\n你好,"hello\nthere"\n谢谢,thanks\n你好,hi\n';
-    expect(await readSpreadsheet(file(text, 'dup.csv'))).toEqual({
-      ok: false,
-      errors: [{ line: 5, card: 2, message: 'Card 3 repeats the key "你好" of card 1.' }],
-    });
+    const read = await readSpreadsheet(file(text, 'dup.csv'));
+    expect(read.ok && read.flagged).toEqual([{ line: 5, card: 2, message: 'Line 5: Card 3 repeats the key "你好" of card 1.' }]);
   });
 
   it('refuses text that is not UTF-8, saying how to save it', async () => {
@@ -775,100 +743,25 @@ describe('readSpreadsheet with CSV and TSV', () => {
 });
 ```
 
-- [ ] **Step 3: Run them; watch them fail.** `make test ARGS=src/convert/delimited.test.ts` and `make test ARGS=src/convert/csv.test.ts`. Expected: both FAIL with `Failed to resolve import "./delimited"` (and `"./csv"`).
+- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/convert/csv.test.ts`. Expected: FAIL with `Failed to resolve import "./csv"`.
 
-- [ ] **Step 4: Write the code.** `src/convert/delimited.ts`:
-
-```ts
-// Delimited text (CSV, TSV, Anki text) split into rows, each with the line it starts on, so a
-// message can name the line a reader sees in a text editor.
-import Papa from 'papaparse';
-
-export interface DelimitedRow {
-  cells: string[];
-  /** The 1-based line the row starts on. */
-  line: number;
-  /** The row's first character is an unquoted '#': a comment line to Anki's text import. */
-  comment: boolean;
-}
-
-function newlines(text: string, from: number, to: number): number {
-  let count = 0;
-  for (let i = from; i < to; i += 1) if (text[i] === '\n') count += 1;
-  return count;
-}
-
-/** Splits `text` at `delimiter`, with double-quoted cells and "" for a quote, as Anki and Excel write. */
-export function readRows(text: string, delimiter: string, firstLine = 1): DelimitedRow[] {
-  const rows: DelimitedRow[] = [];
-  let start = 0;
-  let line = firstLine;
-  Papa.parse<string[]>(text, {
-    delimiter,
-    quoteChar: '"',
-    skipEmptyLines: false,
-    step(result) {
-      const end = result.meta.cursor;
-      rows.push({ cells: result.data, line, comment: text[start] === '#' });
-      line += newlines(text, start, end);
-      start = end;
-    },
-  });
-  return rows;
-}
-
-/** True when every cell is empty or whitespace. */
-export function blankRow(cells: readonly string[]): boolean {
-  return cells.every((cell) => cell.trim() === '');
-}
-```
-
-`src/convert/csv.ts`:
+- [ ] **Step 3: Write the code.** `src/convert/csv.ts`:
 
 ```ts
 // CSV and TSV: the table format with a comma or a tab as the separator (spec, Deck files ›
-// Spreadsheets). Written through src/format's writer, so there's one standard layout, behind a
-// UTF-8 byte-order mark for Excel. Read with papaparse when a spreadsheet program wrote the file.
-import { parseDeck, writeDeck, type Deck, type ParseResult } from '../format';
-import { blankRow, readRows } from './delimited';
-import { rowsFromGrid, rowsToDeck } from './rows';
+// Spreadsheets), written by src/format's writer behind a UTF-8 byte-order mark for Excel. Reading
+// is src/format's too: its table reader takes Excel's ";" and padded "#" lines (council Y1).
+import type { Deck } from '../format';
+import { convertDeck, ConvertError } from './convert';
 
 export const BOM = '\uFEFF';
 
-/** A deck as CSV or TSV text, starting with U+FEFF. */
+/** A deck as CSV or TSV text, starting with U+FEFF; throws ConvertError if it wouldn't read back. */
 export function writeCsv(deck: Deck, separator: ',' | '\t'): string {
-  const table = { separator, html: deck.table?.html ?? false, headerLines: deck.table?.headerLines ?? true };
-  return BOM + writeDeck({ format: 'table', settings: deck.settings, cards: deck.cards, table }, 'table');
-}
-
-/** The separator of a headerless sheet: tab for .tsv; for .csv a comma, or ";" when the first row
- * has semicolons and no commas (Excel in many European locales). */
-function separatorFor(fileName: string, firstLine: string): string {
-  if (fileName.toLowerCase().endsWith('.tsv')) return '\t';
-  return firstLine.includes(';') && !firstLine.includes(',') ? ';' : ',';
-}
-
-/** Excel pads every row to the widest one, header lines included: "#deck:HSK 1,,,". */
-function unpadHeaderLines(text: string, separator: string): string {
-  const lines = text.split('\n');
-  const trailing = new RegExp(`[${separator === '\t' ? '\\t' : separator}]+(\\r?)$`);
-  for (let i = 0; i < lines.length && (lines[i] ?? '').startsWith('#'); i += 1) {
-    lines[i] = (lines[i] ?? '').replace(trailing, '$1');
-  }
-  return lines.join('\n');
-}
-
-/** CSV or TSV text (no byte-order mark) → a deck. */
-export function readDelimited(text: string, fileName: string): ParseResult {
-  const firstLine = text.slice(0, text.search(/\r?\n|$/));
-  const separator = separatorFor(fileName, firstLine);
-  if (firstLine.startsWith('#')) return parseDeck(unpadHeaderLines(text, separator), fileName);
-  const rows = readRows(text, separator).filter(({ cells }) => !blankRow(cells));
-  const grid = rowsFromGrid(rows.map((r) => r.cells), rows.map((r) => r.line), {});
-  if (!grid.ok) return grid;
-  const read = rowsToDeck(grid.rows, fileName);
-  if (!read.ok) return read;
-  return { ...read, deck: { ...read.deck, table: { separator, html: false, headerLines: false } } };
+  const layout = { separator, html: deck.table?.html ?? false, headerLines: deck.table?.headerLines ?? true };
+  const converted = convertDeck(deck, 'table', layout);
+  if (!converted.ok) throw new ConvertError(converted.errors);
+  return BOM + converted.text;
 }
 ```
 
@@ -876,8 +769,7 @@ export function readDelimited(text: string, fileName: string): ParseResult {
 
 ```ts
 // A spreadsheet from the device (.csv, .tsv or .xlsx) → a deck.
-import type { Issue, ParseResult } from '../format';
-import { readDelimited } from './csv';
+import { parseDeck, type Issue, type ParseResult } from '../format';
 import { readXlsx } from './xlsx';
 
 const extension = (name: string) => /\.[^.]*$/.exec(name.toLowerCase())?.[0] ?? '';
@@ -902,245 +794,19 @@ export async function readSpreadsheet(file: File): Promise<ParseResult> {
     return { ok: false, errors: [{ line: 0, message: `${file.name} isn't a spreadsheet: choose a .csv, .tsv or .xlsx file.` }] };
   }
   const decoded = decodeUtf8(bytes, file.name);
-  return decoded.ok ? readDelimited(decoded.text, file.name) : decoded;
+  return decoded.ok ? parseDeck(decoded.text, file.name) : decoded;
 }
 ```
 
-- [ ] **Step 5: Update the docs.**
-  1. Add to `docs/deck-format.md`, just before Task 1's `## Excel workbooks (.xlsx)` section:
+- [ ] **Step 4: Update the docs.** Add to `docs/deck-format.md`, just before Task 1's `## Excel workbooks (.xlsx)` section:
 
-     ```markdown
-     ## CSV and TSV from spreadsheets
+  ```markdown
+  ## CSV and TSV from the app
 
-     A `.csv` or `.tsv` deck is the table format with a comma or a tab as the separator. The app
-     writes both with a UTF-8 byte-order mark first, so Excel shows Hanzi correctly, and reads them
-     with or without one. Header lines that Excel padded with separators when it saved the file
-     (`#deck:HSK 1,,,`) read as if unpadded. A sheet with no `#` lines reads as a deck whose first row
-     names the sides; in a `.csv` whose first row has semicolons and no commas, semicolons separate
-     the cells, as Excel writes them in many European locales. Blank rows, and columns with neither a
-     side name nor a value, are skipped. A file that isn't UTF-8 is refused: in Excel, save it as
-     "CSV UTF-8 (Comma delimited)". To edit a deck in Excel, prefer `.xlsx`: Excel reads a CSV value
-     that starts with `=` as a formula.
-     ```
-
-  2. In `docs/architecture.md`'s `src/convert` block, below the `writeCsv` line, add:
-
-     ```ts
-     export function readDelimited(text: string, fileName: string): ParseResult; // CSV or TSV text; Excel's padding and ";" tolerated
-     ```
-
-- [ ] **Step 6: Run the checks; they pass.** `make check`.
-
-- [ ] **Step 7: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
-
-```text
-feat(convert): 🤖 read and write CSV and TSV as Excel saves them
-
-writeCsv writes the table format through src/format's writer with a comma or
-a tab, behind a UTF-8 byte-order mark (S29). readSpreadsheet reads .csv, .tsv
-and .xlsx: header-line decks go to parseDeck once Excel's padding is removed;
-headerless sheets go through papaparse, with ";" for European Excel, and each
-message names the file line. Text that isn't UTF-8 is refused with the way to
-save it. Adds papaparse 5.7.1 and @types/papaparse 5.5.2, pinned.
-
-Failing first: Failed to resolve import "./csv" from "src/convert/csv.test.ts".
-
-Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-3.md Task 2
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-```
-
-```bash
-git add package.json package-lock.json src/convert/delimited.ts src/convert/delimited.test.ts src/convert/csv.ts \
-  src/convert/spreadsheet.ts src/convert/csv.test.ts docs/deck-format.md docs/architecture.md
-git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
-git log -1 --format='%(trailers)'
-```
-
-- [ ] **Step 8: Review, look forward, close.**
-  1. **Review (Tier 2):** say at dispatch, in one line: "Tier 2: two-axis code-review from <base7>." Then run Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, with Standards and Spec in two subagents, each given this task, scenario rows S29 and the spec. Fix every Critical and Important finding, each in its own commit (`fix(convert): 🤖 …`, with this task's `Plan:` trailer). Allow at most one re-review, with superpowers' `re-review-prompt.md`, and only if a fix changed behaviour beyond its finding.
-  2. **Forward:** read the Consumes lines of Task 5 (it uses `readRows` and `blankRow`), Tasks 6 and 8 (`readSpreadsheet`, `writeCsv`). Rewrite now, in this plan or theirs, every listing that uses what this task changed, and name each one under `Forward:`.
-  3. **Docs:** fix what this task made untrue. Grep `docs/` and `README.md` for each name it added or changed, and for "not yet", "planned" and "unverified" near them. In the spec, set S29 `built`, and add "Phase 3, Task 2" to the "Phase and task" cell of S29.
-  4. **Close:**
-     - Tick this task's boxes, and set **Now** to `Task 3: Table ⇄ blocks, open.`
-     - Under the task, put any "Built differently" note and "Ruling:" line. On the phase-end list, put any deferred finding.
-     - Write this message to `$(git rev-parse --git-dir)/COMMIT_MSG`, with every field filled in:
-
-```text
-docs(plan): 🤖 close Task 2: CSV and TSV, and readSpreadsheet
-
-Drift: <how the build departed from the plan, and why; or "none">
-Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
-Phase-end: <findings deferred to the phase-end list, each with its severity and file; or "none">
-Forward: <later tasks or phases the forward review changed, and how; or "none">
-Tier: 2
-Rounds: <the reviews and re-reviews run; "self-review (no subagent tool)" when so>
-Findings: <Critical n, Important n, Minor n, and what became of each>
-
-Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-3.md Task 2
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-```
-
-     - Commit it. Stage `docs/superpowers/plans/2026-11-30-flashcards-phase-3.md` and `docs/superpowers/specs/2026-11-30-flashcards-design.md` by path, plus every file the forward review rewrote. Then run `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"` and `git log -1 --format='%(trailers)'`.
-     - Only after that commit, add the ledger line to `.superpowers/sdd/2026-11-30-flashcards-phase-3/progress.md`: `Task 2: complete (commits <base7>..<close7>, review clean)`, or `, <K> parked` in place of `, review clean`.
-  5. **CI:** the task is closed once a run on its closing commit, or on any later commit, is green. If an earlier run is red, `reopen` this task first: `docs(plan): 🤖 reopen Task 2: CI red`.
-
-***
-
-### Task 3: Table ⇄ blocks
-
-**Tier:** 2 · **Scenarios:** S30
-
-Listing run: at Phase 3's start (consumes code from Phases 1–2). On 2026-11-30 against Phase 1's working build: 4 passed. Phase 1's blocks writer can't hold a `---` line inside a value: the read-back split the card and failed with an empty key. So the run took the refusal branch, and `convertDeck` named card 2's Example side by trying each card, then each side, alone.
-
-**Files:**
-- Create: `src/convert/convert.ts`, `src/convert/convert.test.ts`
-- Modify: `docs/architecture.md`
-
-**Interfaces:**
-- Consumes: Phase 1's `writeDeck`, `parseDeck` and `cardKey(deck: Deck, card: Card): string`; from Task 1, `test-decks.ts`.
-- Produces, in `src/convert/convert.ts`:
-  - `const NEW_TABLE_LAYOUT: TableLayout`, which is `{ separator: '|', html: false, headerLines: true }`, Phase 1's layout for a new `.txt` deck
-  - `type ConvertResult = { ok: true; deck: Deck; text: string } | { ok: false; errors: Issue[] }`
-  - `firstDifference(a: Deck, b: Deck): { card: number; side: string } | null`
-  - `convertDeck(deck: Deck, to: DeckFormat, fileName: string): ConvertResult`
-
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
-
-- [ ] **Step 1: Write the failing test,** `src/convert/convert.test.ts`. The third test holds whichever way Phase 1's blocks writer treats a `---` line inside a value: it either round-trips the value or refuses the conversion. What it rules out is a silent change.
-
-```ts
-// @vitest-environment node
-import { describe, expect, it } from 'vitest';
-import { parseDeck } from '../format';
-import { convertDeck, firstDifference } from './convert';
-import { content, SAMPLE_NAME, sampleDeck } from './test-decks';
-
-describe('convertDeck', () => {
-  it('turns a table deck into blocks and back into the same deck (S30)', () => {
-    const deck = sampleDeck();
-    const blocks = convertDeck(deck, 'blocks', `${SAMPLE_NAME}.md`);
-    expect(blocks.ok).toBe(true);
-    if (!blocks.ok) return;
-    expect(blocks.deck.format).toBe('blocks');
-    const table = convertDeck(blocks.deck, 'table', `${SAMPLE_NAME}.txt`);
-    expect(table.ok).toBe(true);
-    if (!table.ok) return;
-    expect(table.deck.format).toBe('table');
-    expect(content(table.deck)).toEqual(content(deck));
-    const reread = parseDeck(table.text, `${SAMPLE_NAME}.txt`);
-    expect(reread.ok && content(reread.deck)).toEqual(content(deck));
-  });
-
-  it('gives a deck that came from blocks the new-table layout', () => {
-    const blocks = convertDeck(sampleDeck(), 'blocks', 'x.md');
-    const table = blocks.ok ? convertDeck(blocks.deck, 'table', 'x.txt') : blocks;
-    expect(table.ok && table.deck.table).toEqual({ separator: '|', html: false, headerLines: true });
-  });
-
-  it('never writes blocks that read back differently: a --- line or a "Side:" line inside a value', () => {
-    const deck = sampleDeck();
-    const tricky = structuredClone(deck);
-    const second = tricky.cards[1];
-    if (!second) throw new Error('the sample has three cards');
-    second.values.Example = 'before\n---\nEnglish: after';
-    const result = convertDeck(tricky, 'blocks', 'tricky.md');
-    if (result.ok) {
-      expect(content(result.deck)).toEqual(content(tricky));
-    } else {
-      expect(result.errors).toEqual([
-        { line: 0, card: 1, message: "Card 2 (谢谢): its Example side can't be written in the blocks (.md) format and read back the same." },
-      ]);
-    }
-  });
-});
-
-describe('firstDifference', () => {
-  it('names the first card and side that differ, or null', () => {
-    const a = sampleDeck();
-    const b = structuredClone(a);
-    expect(firstDifference(a, b)).toBeNull();
-    const card = b.cards[2];
-    if (card) card.values.Pinyin = 'changed';
-    expect(firstDifference(a, b)).toEqual({ card: 2, side: 'Pinyin' });
-  });
-});
-```
-
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/convert/convert.test.ts`. Expected: FAIL with `Failed to resolve import "./convert"`.
-
-- [ ] **Step 3: Write the code,** `src/convert/convert.ts`:
-
-```ts
-// Table ⇄ blocks (S30). Each conversion writes the deck, reads it back and compares: a value the
-// target format can't hold (in blocks, a line of --- or a line starting "Side:") is refused with
-// the card's name rather than written into a file that reads back as a different deck.
-import { cardKey, parseDeck, writeDeck, type Deck, type DeckFormat, type Issue, type TableLayout } from '../format';
-
-/** Phase 1's layout for a new .txt table deck. */
-export const NEW_TABLE_LAYOUT: TableLayout = { separator: '|', html: false, headerLines: true };
-
-export type ConvertResult = { ok: true; deck: Deck; text: string } | { ok: false; errors: Issue[] };
-
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-
-/** The first place two decks differ: a card's side, its tags, or the settings; null when the same. */
-export function firstDifference(a: Deck, b: Deck): { card: number; side: string } | null {
-  if (!same(a.settings, b.settings)) return { card: -1, side: 'settings' };
-  const shorter = Math.min(a.cards.length, b.cards.length);
-  for (let i = 0; i < shorter; i += 1) {
-    const x = a.cards[i];
-    const y = b.cards[i];
-    if (!x || !y) return { card: i, side: '' };
-    const side = a.settings.sides.find((s) => (x.values[s] ?? '') !== (y.values[s] ?? ''));
-    if (side !== undefined) return { card: i, side };
-    if (!same(x.tags, y.tags)) return { card: i, side: a.settings.tags ?? 'tags' };
-  }
-  return a.cards.length === b.cards.length ? null : { card: shorter, side: '' };
-}
-
-/** True when `deck`, written in `to`, reads back as the same deck. */
-function roundTrips(deck: Deck, to: DeckFormat, fileName: string): boolean {
-  const back = parseDeck(writeDeck(deck, to), fileName);
-  return back.ok && firstDifference(deck, back.deck) === null;
-}
-
-/** The deck in `to`'s format, its text, and proof by reading back; `fileName` names the file. */
-export function convertDeck(deck: Deck, to: DeckFormat, fileName: string): ConvertResult {
-  const target: Deck =
-    to === 'table'
-      ? { format: 'table', settings: deck.settings, cards: deck.cards, table: deck.table ?? NEW_TABLE_LAYOUT }
-      : { format: 'blocks', settings: deck.settings, cards: deck.cards };
-  const text = writeDeck(target, to);
-  const back = parseDeck(text, fileName);
-  if (back.ok && firstDifference(target, back.deck) === null) return { ok: true, deck: back.deck, text };
-
-  // Find the card, then the side, that can't make the trip: each card alone, then each side alone.
-  const format = to === 'blocks' ? 'blocks (.md)' : 'table (.txt)';
-  const index = target.cards.findIndex((card) => !roundTrips({ ...target, cards: [card] }, to, fileName));
-  const card = target.cards[index];
-  if (!card) {
-    if (!back.ok) return back;
-    return { ok: false, errors: [{ line: 0, message: `The deck's settings can't be written in the ${format} format and read back the same.` }] };
-  }
-  const key = target.settings.key;
-  const side = target.settings.sides.find((s) => {
-    if (s === target.settings.tags) return false;
-    const values = Object.fromEntries(Object.keys(card.values).map((v) => [v, v === s || v === key ? (card.values[v] ?? '') : '']));
-    return !roundTrips({ ...target, cards: [{ values, tags: card.tags }] }, to, fileName);
-  });
-  const what = side === undefined ? 'it' : `its ${side} side`;
-  return {
-    ok: false,
-    errors: [{ line: 0, card: index, message: `Card ${index + 1} (${cardKey(target, card)}): ${what} can't be written in the ${format} format and read back the same.` }],
-  };
-}
-```
-
-- [ ] **Step 4: Update the docs.** In `docs/architecture.md`'s `src/convert` block, below the `// Phase 3` lines, add:
-
-  ```ts
-  export type ConvertResult = { ok: true; deck: Deck; text: string } | { ok: false; errors: Issue[] };
-  export function convertDeck(deck: Deck, to: DeckFormat, fileName: string): ConvertResult; // table ⇄ blocks, proven by reading back
+  The app writes a `.csv` or `.tsv` deck with a UTF-8 byte-order mark first, so Excel shows Hanzi
+  correctly, and reads it with or without one. A file that isn't UTF-8 is refused: in Excel, save it
+  as "CSV UTF-8 (Comma delimited)". To edit a deck in Excel, prefer `.xlsx`: Excel reads a CSV value
+  that starts with `=`, `+`, `-` or `@` as a formula, and the app warns when an export has one.
   ```
 
 - [ ] **Step 5: Run the checks; they pass.** `make check`.
@@ -1148,36 +814,37 @@ export function convertDeck(deck: Deck, to: DeckFormat, fileName: string): Conve
 - [ ] **Step 6: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
 
 ```text
-feat(convert): 🤖 convert decks between table and blocks, proven by reading back
+feat(convert): 🤖 read and write CSV and TSV, and read any spreadsheet
 
-convertDeck writes a deck in the other format, reads the text back and
-compares (S30). A value the target can't hold (in blocks, a line of --- or a
-line starting with a side name) is refused, naming the card and side, rather
-than written into a file that reads back as a different deck.
+writeCsv writes the table format with a comma or a tab behind a UTF-8
+byte-order mark, after the read-back check (S29). readSpreadsheet reads .csv
+and .tsv through parseDeck, whose table reader takes what Excel saves
+(council Y1: one reader, papaparse dropped), and .xlsx through readXlsx.
+Text that isn't UTF-8 is refused with the way to save it.
 
-Failing first: Failed to resolve import "./convert" from "src/convert/convert.test.ts".
+Failing first: Failed to resolve import "./csv" from "src/convert/csv.test.ts".
 
 Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-3.md Task 3
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
 ```bash
-git add src/convert/convert.ts src/convert/convert.test.ts docs/architecture.md
+git add src/convert/csv.ts src/convert/spreadsheet.ts src/convert/csv.test.ts docs/deck-format.md
 git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
 - [ ] **Step 7: Review, look forward, close.**
-  1. **Review (Tier 2):** say at dispatch, in one line: "Tier 2: two-axis code-review from <base7>." Then run Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, with Standards and Spec in two subagents, each given this task, scenario rows S30 and the spec. Fix every Critical and Important finding, each in its own commit (`fix(convert): 🤖 …`, with this task's `Plan:` trailer). Allow at most one re-review, with superpowers' `re-review-prompt.md`, and only if a fix changed behaviour beyond its finding.
-  2. **Forward:** read the Consumes lines of Tasks 7 and 8 (they call `convertDeck`), and Phase 5's editor plan if it saves across formats. Rewrite now, in this plan or theirs, every listing that uses what this task changed, and name each one under `Forward:`.
-  3. **Docs:** fix what this task made untrue. Grep `docs/` and `README.md` for each name it added or changed, and for "not yet", "planned" and "unverified" near them. In the spec, set S30 `built`, and add "Phase 3, Task 3" to the "Phase and task" cell of S30.
+  1. **Review (Tier 2):** say at dispatch, in one line: "Tier 2: two-axis code-review from <base7>." Then run Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, with Standards and Spec in two subagents, each given this task, scenario rows S29 and the spec. Fix every Critical and Important finding, each in its own commit (`fix(convert): 🤖 …`, with this task's `Plan:` trailer). Allow at most one re-review, with superpowers' `re-review-prompt.md`, and only if a fix changed behaviour beyond its finding.
+  2. **Forward:** read the Consumes lines of Tasks 6, 7 and 8 (`readSpreadsheet`, `writeCsv`). Rewrite now, in this plan or theirs, every listing that uses what this task changed, and name each one under `Forward:`.
+  3. **Docs:** fix what this task made untrue. Grep `docs/` and `README.md` for each name it added or changed, and for "not yet", "planned" and "unverified" near them. In the spec, set S29 `built`, and make sure the "Phase and task" cell of S29 names Task 3.
   4. **Close:**
      - Tick this task's boxes, and set **Now** to `Task 4: HTML ⇄ Markdown for Anki fields, open.`
      - Under the task, put any "Built differently" note and "Ruling:" line. On the phase-end list, put any deferred finding.
      - Write this message to `$(git rev-parse --git-dir)/COMMIT_MSG`, with every field filled in:
 
 ```text
-docs(plan): 🤖 close Task 3: Table ⇄ blocks
+docs(plan): 🤖 close Task 3: CSV and TSV, and readSpreadsheet
 
 Drift: <how the build departed from the plan, and why; or "none">
 Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
@@ -1201,32 +868,34 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S31
 
-Listing run: 2026-11-30, with `turndown` 7.2.5, `marked` 18.2.1 and Vitest 5.1.0: 10 passed, under both the node and jsdom environments, and again inside Phase 1's working build. It consumes no code from Phases 1–2. Rerun it at Phase 3's start.
+Listing run: 2026-11-30, with `turndown` 7.2.5, `marked` 18.2.1 and Vitest 5.1.0: 12 passed, also inside Phase 1's post-council build. It consumes no code from Phases 1–2. Rerun it at Phase 3's start.
 
-`docs/architecture.md` lists these two functions under Phase 4. They move to Phase 3 because Anki's plain-text export writes `#html:true` fields. Phase 4's plan consumes them and agrees to the move: it relies on `![](src)` with `src` unchanged (wrapped as `![](<src>)` when it holds a space) and on `[sound:…]` left unescaped in both directions.
+`docs/architecture.md` lists `htmlToMarkdown` and `markdownToHtml` under Phase 4. They move to Phase 3 because Anki's plain-text export writes `#html:true` fields. Phase 4's plan consumes them, with `ttsToAnki`, `ttsFromAnki` and `exportTarget`, and agrees to the move.
 
 **Files:**
-- Modify: `package.json`, `package-lock.json` (add `turndown` 7.2.5 and `@types/turndown` 5.0.6)
+- Modify: `package.json`, `package-lock.json` (add `turndown` 7.2.5; `@types/turndown` 5.0.6 as a dev dependency)
 - Create: `src/convert/html.ts`, `src/convert/html.test.ts`
-- Modify: `docs/architecture.md`
+- Modify: `docs/architecture.md` (the `src/convert` block)
 
 **Interfaces:**
 - Consumes: `marked` 18.2.1 (Phase 1's pin): `new Marked({ …, extensions, renderer })`, and `parse(md, { async: false })`.
 - Produces, in `src/convert/html.ts`:
   - `htmlToMarkdown(html: string): string` and `markdownToHtml(md: string): string`, both in `docs/architecture.md`
+  - `exportTarget(url: string): string | null`, which keeps an `https:` or relative link target and drops anything else (council S15)
+  - `ttsToAnki(text: string, lang: string): string` and `ttsFromAnki(field: string): { text: string; lang: string } | null`, for Anki's speech tag (council G14)
   - `decodeEntities(text: string): string`
   - `escapeHtml(text: string): string`
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
-- [ ] **Step 1: Add the library:** `npm install --save-exact turndown@7.2.5 @types/turndown@5.0.6`. In the browser, turndown parses the HTML with `DOMParser`, into an inert document where nothing runs or loads. Under Node it uses domino.
+- [ ] **Step 1: Add the library:** `npm install --save-exact turndown@7.2.5` and `npm install --save-exact --save-dev @types/turndown@5.0.6`. In the browser, turndown parses the HTML with `DOMParser`, into an inert document where nothing runs or loads. Under Node it uses domino.
 
 - [ ] **Step 2: Write the failing test,** `src/convert/html.test.ts`:
 
 ```ts
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { htmlToMarkdown, markdownToHtml } from './html';
+import { exportTarget, htmlToMarkdown, markdownToHtml, ttsFromAnki, ttsToAnki } from './html';
 
 describe('htmlToMarkdown', () => {
   it('turns Anki field HTML into Markdown', () => {
@@ -1281,6 +950,14 @@ describe('markdownToHtml', () => {
     expect(markdownToHtml('a <b>raw</b> c')).toBe('a &lt;b&gt;raw&lt;/b&gt; c');
   });
 
+  it('keeps only https and relative link and image targets (S15)', () => {
+    expect(markdownToHtml('[x](javascript:alert(1))')).toBe('x');
+    expect(markdownToHtml('[site](https://example.org/a?b=1&c=2)')).toBe('<a href="https://example.org/a?b=1&amp;c=2">site</a>');
+    expect(markdownToHtml('![a](media/a.png)')).toBe('<img src="media/a.png" alt="a">');
+    expect(markdownToHtml('![a](data:image/png;base64,AAAA)')).toBe('a');
+    expect(['//evil.example/x', 'http://x.org', 'a\\b', ' https://x.org/ok '].map(exportTarget)).toEqual([null, null, null, 'https://x.org/ok']);
+  });
+
   it('leaves [sound:], tts: and smiles: values as text', () => {
     expect(markdownToHtml('[sound:x.mp3]')).toBe('[sound:x.mp3]');
     expect(markdownToHtml('tts:你好')).toBe('tts:你好');
@@ -1292,11 +969,19 @@ describe('markdownToHtml', () => {
     }
   });
 });
+
+describe('Anki speech tags', () => {
+  it('writes a tts: text as Anki\'s tag and reads a whole-field tag back (G14)', () => {
+    expect(ttsToAnki('你好', 'zh-CN')).toBe('[anki:tts lang=zh_CN]你好[/anki:tts]');
+    expect(ttsFromAnki(' [anki:tts lang=zh_CN]你好[/anki:tts] ')).toEqual({ text: '你好', lang: 'zh-CN' });
+    expect(ttsFromAnki('say [anki:tts lang=zh_CN]你好[/anki:tts]')).toBeNull();
+  });
+});
 ```
 
 - [ ] **Step 3: Run it; watch it fail.** `make test ARGS=src/convert/html.test.ts`. Expected: FAIL with `Failed to resolve import "./html"`.
 
-- [ ] **Step 4: Write the code,** `src/convert/html.ts`. Maths and `[sound:]` tags become placeholders before either converter runs, so turndown's escaping never reaches them. `$…$` is a `marked` inline extension, so code spans keep their dollar signs. Raw HTML in a side is escaped, never passed through.
+- [ ] **Step 4: Write the code,** `src/convert/html.ts`. Maths and `[sound:]` tags become placeholders before either converter runs, so turndown's escaping never reaches them. `$…$` is a `marked` inline extension, so code spans keep their dollar signs. Raw HTML in a side is escaped, never passed through. Links and images keep only `https:` and relative targets.
 
 ```ts
 // HTML ⇄ Markdown for Anki fields. Anki stores fields as HTML with MathJax maths (\(…\), \[…\])
@@ -1371,6 +1056,15 @@ const maths: TokenizerAndRendererExtension = {
   },
 };
 
+/** A link or image target Anki may follow: an https address, or a relative path (a media file).
+ * Anything else (javascript:, data:, //host, control characters, backslashes) is dropped (council S15). */
+export function exportTarget(url: string): string | null {
+  const text = url.trim();
+  if (text === '' || text.startsWith('//') || /[\p{Cc}\\]/u.test(text)) return null;
+  if (/^[a-z][a-z\d+.-]*:/i.test(text)) return /^https:\/\//i.test(text) ? text : null;
+  return text;
+}
+
 const marked = new Marked({
   gfm: true,
   breaks: true, // a line break typed in a side is a line break in Anki
@@ -1381,6 +1075,15 @@ const marked = new Marked({
     html(token: Tokens.HTML | Tokens.Tag) {
       return escapeHtml(token.text);
     },
+    link(token: Tokens.Link) {
+      const text = this.parser.parseInline(token.tokens);
+      const href = exportTarget(token.href);
+      return href === null ? text : `<a href="${escapeHtml(href)}">${text}</a>`;
+    },
+    image(token: Tokens.Image) {
+      const src = exportTarget(token.href);
+      return src === null ? escapeHtml(token.text) : `<img src="${escapeHtml(src)}" alt="${escapeHtml(token.text)}">`;
+    },
   },
 });
 
@@ -1390,13 +1093,29 @@ export function markdownToHtml(md: string): string {
   const single = /^<p>([\s\S]*)<\/p>$/.exec(html);
   return single?.[1] !== undefined && !single[1].includes('<p>') ? single[1] : html;
 }
+
+const TTS_TAG = /^\[anki:tts\b([^\]]*)\]([\s\S]*?)\[\/anki:tts\]$/;
+
+/** A `tts:` value's text as Anki's speech tag (council G14): "你好" in zh-CN → [anki:tts lang=zh_CN]你好[/anki:tts]. */
+export function ttsToAnki(text: string, lang: string): string {
+  return `[anki:tts lang=${lang.replace(/-/g, '_')}]${escapeHtml(text.trim())}[/anki:tts]`;
+}
+
+/** Anki's speech tag filling a whole field, as its text and BCP 47 language; null for any other field. */
+export function ttsFromAnki(field: string): { text: string; lang: string } | null {
+  const match = TTS_TAG.exec(field.trim());
+  if (!match) return null;
+  const lang = /\blang=([\w-]+)/.exec(match[1] ?? '')?.[1]?.replace(/_/g, '-') ?? '';
+  return { text: decodeEntities(match[2] ?? '').trim(), lang };
+}
 ```
 
-- [ ] **Step 5: Update the docs.** In `docs/architecture.md`'s `src/convert` block, move these two lines from under `// Phase 4` to under `// Phase 3`, with their comments:
+- [ ] **Step 5: Update the docs.** In `docs/architecture.md`'s `src/convert` block, move these two lines from under `// Phase 4` to under `// Phase 3`, and add the speech-tag line after them:
 
   ```ts
   export function htmlToMarkdown(html: string): string;                   // Anki field HTML → Markdown: \(…\) → $…$, [sound:] kept
-  export function markdownToHtml(md: string): string;                     // Markdown → Anki field HTML; raw HTML escaped
+  export function markdownToHtml(md: string): string;                     // Markdown → Anki field HTML; raw HTML escaped; https or relative links only
+  export function ttsToAnki(text: string, lang: string): string;          // and ttsFromAnki: [anki:tts lang=zh_CN]…[/anki:tts]
   ```
 
 - [ ] **Step 6: Run the checks; they pass.** `make check`.
@@ -1409,10 +1128,11 @@ feat(convert): 🤖 turn Anki field HTML into Markdown and back
 Anki's text export writes fields as HTML with MathJax maths and [sound:] tags;
 decks hold Markdown with $ maths (S31). htmlToMarkdown (turndown) and
 markdownToHtml (marked) keep maths and sound tags out of each converter's
-escaping, keep a literal < as text, drop scripts and styles, and escape raw
-HTML on the way out so a side never reaches Anki as markup. Moved from Phase
-4 to Phase 3, which needs them first; Phase 4 consumes them. Adds turndown
-7.2.5 and @types/turndown 5.0.6, pinned.
+escaping, keep a literal < as text, drop scripts and styles, escape raw HTML
+on the way out, and keep only https and relative link targets (council S15).
+ttsToAnki and ttsFromAnki write and read Anki's speech tag (council G14).
+Moved from Phase 4, which consumes them. Adds turndown 7.2.5 and, as a dev
+dependency, @types/turndown 5.0.6.
 
 Failing first: Failed to resolve import "./html" from "src/convert/html.test.ts".
 
@@ -1428,7 +1148,7 @@ git log -1 --format='%(trailers)'
 
 - [ ] **Step 8: Review, look forward, close.**
   1. **Review (Tier 2):** say at dispatch, in one line: "Tier 2: two-axis code-review from <base7>." Then run Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, with Standards and Spec in two subagents, each given this task, scenario rows S31 and the spec. Fix every Critical and Important finding, each in its own commit (`fix(convert): 🤖 …`, with this task's `Plan:` trailer). Allow at most one re-review, with superpowers' `re-review-prompt.md`, and only if a fix changed behaviour beyond its finding.
-  2. **Forward:** read the Consumes lines of Task 5 (it calls both), and Phase 4's plan (it consumes both; confirm its Consumes line still matches). Rewrite now, in this plan or theirs, every listing that uses what this task changed, and name each one under `Forward:`.
+  2. **Forward:** read the Consumes lines of Task 5 (it calls them), and Phase 4's plan (it consumes `htmlToMarkdown`, `markdownToHtml`, `ttsToAnki`, `ttsFromAnki` and `exportTarget`). Rewrite now, in this plan or theirs, every listing that uses what this task changed, and name each one under `Forward:`.
   3. **Docs:** fix what this task made untrue. Grep `docs/` and `README.md` for each name it added or changed, and for "not yet", "planned" and "unverified" near them. The spec: none yet (S31 waits for Task 5).
   4. **Close:**
      - Tick this task's boxes, and set **Now** to `Task 5: Anki plain text in and out, open.`
@@ -1460,31 +1180,48 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S31
 
-Listing run: at Phase 3's start (consumes code from Phases 1–2). On 2026-11-30 against Phase 1's working build: `paths.test.ts` 2, `anki-text.test.ts` 9 and `anki-sample.test.ts` 1 passed, and the sample test wrote both files when `ANKI_SAMPLE_DIR` was set.
+Listing run: at Phase 3's start (consumes code from Phases 1–2). On 2026-11-30 against Phase 1's post-council build:
+- `paths.test.ts` 2, `anki-key.test.ts` 4, `anki-text.test.ts` 10 and `anki-sample.test.ts` 1 passed;
+- `make anki-check`'s chain ran with uv and `anki` 26.9.4, on files written by Phase 1's real writer. Both sample files imported as 4 notes each, note type Basic, deck "flashcards Anki check", with no field holding an app header, and the check exited 0;
+- a file whose field held `#key:Front` made the check exit 1;
+- the recipe ran under macOS's make 3.81, with and without `DIR`.
 
-Anki's own source decides what the export writes. `rslib/src/import_export/text/csv/metadata.rs` reads every leading `#` line as a header and ignores keys it doesn't know (`_ => ()`). `import.rs` builds its reader with `.comment(Some(b'#'))`, so any later row that starts with `#` is skipped. Anki should therefore pass over `#key`, `#tts` and `#directions`, and a field that starts with `#` must be quoted. Task 10 checks both in Anki itself.
+Anki's own source decides what the export writes. `rslib/src/import_export/text/csv/metadata.rs` reads every leading `#` line as a header and ignores keys it doesn't know (`_ => ()`). `import.rs` builds its reader with `.comment(Some(b'#'))`, so any later row that starts with `#` is skipped. Anki should therefore pass over `#key`, `#tts` and `#directions`, and a field that starts with `#` must be quoted. `make anki-check` proves both with Anki's own import code (council Y6), so no step waits on Dan.
 
 **Files:**
-- Create: `src/convert/types.ts`, `src/convert/paths.ts`, `src/convert/paths.test.ts`, `src/convert/anki-text.ts`, `src/convert/anki-text.test.ts`, `src/convert/anki-sample.test.ts`
-- Modify: `src/convert/test-decks.ts` (add the check deck), `Makefile` (the `anki-sample` target), `docs/deck-format.md` (append the Anki section), `docs/architecture.md`
+- Create:
+  - `src/convert/types.ts`, `src/convert/paths.ts`, `src/convert/paths.test.ts`
+  - `src/convert/anki-key.ts`, `src/convert/anki-key.test.ts`
+  - `src/convert/anki-text.ts`, `src/convert/anki-text.test.ts`, `src/convert/anki-sample.test.ts`
+  - `scripts/anki_check.py`
+- Modify:
+  - `src/convert/test-decks.ts` (add the check deck)
+  - `Makefile` (`make anki-check`), `AGENTS.md` (*Commands*)
+  - `docs/deck-format.md` (append the Anki section), `docs/architecture.md` (the `src/convert` block)
 
 **Interfaces:**
-- Consumes: from Task 1, `rowsToDeck`, `directionsText` and `SheetSettings`; from Task 2, `readRows`, `blankRow` and `DelimitedRow`; from Task 4, `htmlToMarkdown` and `markdownToHtml`.
+- Consumes:
+  - from Phase 1, `readRows(text: string, separator: string): { cells: string[][]; lines: number[] }`, which splits with Anki's quoting, trims, skips blank rows and treats no `#` row specially. Also `deckFromRows`, `checkRead`, `formatDirection`, and `classifyValue` from `src/render/classify`;
+  - from Task 4, `htmlToMarkdown`, `markdownToHtml`, `ttsToAnki` and `ttsFromAnki`.
 - Produces:
   - `src/convert/types.ts`:
-    - `interface ImportedDeck { deck: Deck; media: Map<string, Uint8Array>; suggestedPath: string; warnings: Issue[] }`. This moves from Phase 4 to Phase 3, and gains `warnings`.
+    - `interface ImportedDeck { deck: Deck; media: Map<string, Uint8Array>; suggestedPath: string; warnings: Issue[] }`. This moves from Phase 4 to Phase 3, and gains `warnings`. Media keys are paths relative to the deck file (`media/hello.mp3`).
     - `type ImportResult = { ok: true; decks: ImportedDeck[] } | { ok: false; errors: Issue[] }`
   - `src/convert/paths.ts`:
     - `fileBase(name: string): string`. It lower-cases the name, and each run of characters other than Unicode letters and digits becomes `-`. It does not strip an extension.
     - `suggestedPath(deckName: string, format?: DeckFormat): string`
+  - `src/convert/anki-key.ts` (council G2; Phase 4's `.apkg` reader consumes it):
+    - `const ANKI_ID_SIDE = 'Anki ID'`
+    - `interface AnkiKeyChoice { key: string[]; added?: { side: string; values: string[] }; warning?: Issue }`
+    - `chooseAnkiKey(fields: string[], notes: Record<string, string>[], sortField: number, guids: readonly string[]): AnkiKeyChoice`. It picks the sort field if every note fills it in differently, else the first field that does, else a new `Anki ID` side holding the GUIDs, or the notes' numbers when there are none. The caller appends the added side.
   - `src/convert/anki-text.ts`:
     - `type AppHeaders = 'keep' | 'strip'`
     - `const ANKI_TEXT_APP_HEADERS: AppHeaders`
     - `isAnkiText(text: string): boolean`
     - `readAnkiText(text: string, fileName: string): ImportResult`. This changes from `ParseResult` in `docs/architecture.md`, because a file holds one deck per Anki deck and note type.
-    - `writeAnkiText(deck: Deck, appHeaders?: AppHeaders): string`. This extends `writeAnkiText(deck)`; the default is `ANKI_TEXT_APP_HEADERS`.
+    - `writeAnkiText(deck: Deck, appHeaders?: AppHeaders): string`. This extends `writeAnkiText(deck)`.
   - `src/convert/test-decks.ts`, for tests: `CHECK_DECK`, `checkDeck(): Deck`.
-  - `make anki-sample`: writes `flashcards-keep.txt` and `flashcards-strip.txt` into `ANKI_SAMPLE_DIR`, which defaults to `$TMPDIR/flashcards-anki-sample`, outside the repo.
+  - `scripts/anki_check.py import-text FILE...`, and `make anki-check [DIR=<folder>]`. Phase 4 adds its own `export` and `import` commands to the same script, and its steps to the same target.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
@@ -1503,6 +1240,7 @@ export const CHECK_DECK = [
   '你好|hello **friend**|hsk1 greeting',
   '谢谢|thanks $x_1$|hsk1',
   '"#hashtag"|井号|',
+  '茶|tts:茶|hsk1',
   '',
 ].join('\n');
 
@@ -1533,6 +1271,42 @@ describe('suggestedPath', () => {
   it('adds the native extension of the format', () => {
     expect(suggestedPath('Named reactions')).toBe('named-reactions.txt');
     expect(suggestedPath('Named reactions', 'blocks')).toBe('named-reactions.md');
+  });
+});
+```
+
+`src/convert/anki-key.test.ts`:
+
+```ts
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { chooseAnkiKey } from './anki-key';
+
+const notes = (rows: [string, string][]) => rows.map(([Front, Back]) => ({ Front, Back }));
+
+describe('chooseAnkiKey', () => {
+  it('keys on the sort field when every note fills it in differently', () => {
+    expect(chooseAnkiKey(['Front', 'Back'], notes([['a', 'x'], ['b', 'x']]), 0, [])).toEqual({ key: ['Front'] });
+    expect(chooseAnkiKey(['Front', 'Back'], notes([['a', 'x'], ['b', 'y']]), 1, [])).toEqual({ key: ['Back'] });
+  });
+
+  it('keys homographs on the next field that is filled in and different (G2)', () => {
+    expect(chooseAnkiKey(['Front', 'Back'], notes([['行', 'xíng'], ['行', 'háng']]), 0, [])).toEqual({ key: ['Back'] });
+  });
+
+  it("adds an Anki ID side from the GUIDs when no field will do, with a warning", () => {
+    expect(chooseAnkiKey(['Front', 'Back'], notes([['行', 'x'], ['行', 'x']]), 0, ['g1', 'g2'])).toEqual({
+      key: ['Anki ID'],
+      added: { side: 'Anki ID', values: ['g1', 'g2'] },
+      warning: { line: 0, message: "No field is filled in and different on every note, so the key is a new side, Anki ID, holding each note's Anki ID." },
+    });
+  });
+
+  it('numbers the notes when there are no GUIDs, and avoids a field already named Anki ID', () => {
+    const choice = chooseAnkiKey(['Anki ID', 'Back'], [{ 'Anki ID': '', Back: 'x' }, { 'Anki ID': '', Back: 'x' }], 0, []);
+    expect(choice.key).toEqual(['Anki ID 2']);
+    expect(choice.added?.values).toEqual(['1', '2']);
+    expect(choice.warning?.message).toContain("holding each note's number in the file.");
   });
 });
 ```
@@ -1575,7 +1349,7 @@ describe('readAnkiText', () => {
       { values: { Front: '你好', Back: 'hello  \n**greeting**' }, tags: ['hsk1', 'greeting'] },
       { values: { Front: '谢谢', Back: 'thanks [sound:xiexie.mp3]' }, tags: ['hsk1'] },
     ]);
-    expect(hsk?.deck.settings.key).toBe('Front');
+    expect(hsk?.deck.settings.key).toEqual(['Front']);
     expect(grammar?.deck.cards[0]?.values).toEqual({ Text: '{{c1::是}} is "to be"', 'Back Extra': '$x_1$' });
     expect(chemistry?.deck.cards[0]?.values).toEqual({ Front: 'ester', Back: '![](ester.png)' });
   });
@@ -1594,16 +1368,30 @@ describe('readAnkiText', () => {
     ]);
   });
 
-  it('names the file line of a duplicate first field', () => {
-    expect(readAnkiText('#separator:tab\n#html:false\n#notetype:Basic\nsame\tone\nsame\ttwo\n', 'dup.txt')).toEqual({
-      ok: false,
-      errors: [{ line: 5, card: 1, message: 'Card 2 repeats the key "same" of card 1.' }],
-    });
+  it('keys homographs on the next field that differs, and on an Anki ID side from the GUIDs when none does (G2)', () => {
+    const homographs = readAnkiText('#separator:tab\n#html:false\n#notetype:Basic\n行\txíng\n行\tháng\n', 'h.txt');
+    expect(homographs.ok && homographs.decks[0]?.deck.settings.key).toEqual(['Back']);
+    const twins = readAnkiText('#separator:tab\n#html:false\n#guid column:1\n#notetype:Basic\ng1\t行\tx\ng2\t行\tx\n', 't.txt');
+    expect(twins.ok).toBe(true);
+    if (!twins.ok) return;
+    const [deck] = twins.decks;
+    expect(deck?.deck.settings.sides).toEqual(['Front', 'Back', 'Anki ID']);
+    expect(deck?.deck.settings.key).toEqual(['Anki ID']);
+    expect(deck?.deck.settings.directions).toEqual([{ prompt: 'Front', reveal: ['Back'] }]);
+    expect(deck?.deck.cards.map((c) => c.values['Anki ID'])).toEqual(['g1', 'g2']);
+    expect(deck?.warnings.map((w) => w.message)).toEqual([
+      "No field is filled in and different on every note, so the key is a new side, Anki ID, holding each note's Anki ID.",
+    ]);
+  });
+
+  it("skips rows that Anki reads as comments, but not a quoted field that opens with #", () => {
+    const read = readAnkiText('#separator:tab\n#html:false\n#notetype:Basic\n# a comment\n"#tag"\tone\n', 'c.txt');
+    expect(read.ok && read.decks[0]?.deck.cards.map((c) => c.values.Front)).toEqual(['#tag']);
   });
 });
 
 describe('writeAnkiText', () => {
-  it('writes Anki headers, named columns, HTML fields, and quotes a field that opens with #', () => {
+  it('writes Anki headers, named columns, HTML fields, speech tags, and quotes a field that opens with #', () => {
     expect(writeAnkiText(checkDeck(), 'strip')).toBe(
       [
         '#separator:tab',
@@ -1614,6 +1402,7 @@ describe('writeAnkiText', () => {
         '你好\thello <strong>friend</strong>\thsk1 greeting',
         '谢谢\tthanks \\(x_1\\)\thsk1',
         '"#hashtag"\t井号\t',
+        '茶\t[anki:tts lang=zh_CN]茶[/anki:tts]\thsk1',
         '',
       ].join('\n'),
     );
@@ -1637,7 +1426,6 @@ describe('writeAnkiText', () => {
     const stripped = readAnkiText(writeAnkiText(deck, 'strip'), 'check.txt');
     expect(stripped.ok && stripped.decks[0]?.deck.settings).toEqual({
       ...deck.settings,
-      tts: undefined,
       directions: [{ prompt: 'Front', reveal: ['Back'] }],
     });
   });
@@ -1663,14 +1451,14 @@ import { expect, it } from 'vitest';
 import { writeAnkiText } from './anki-text';
 import { checkDeck } from './test-decks';
 
-// `make anki-sample` sets ANKI_SAMPLE_DIR, and this writes the two files Dan imports into Anki
-// (Task 10). Without it, the test only checks the two files differ by the app's headers.
-it('writes the Anki-text samples for the check in Anki, when asked', () => {
+// `make anki-check` sets ANKI_TEXT_OUT, and this writes the two files scripts/anki_check.py then
+// imports with Anki's own code. Without it, the test only checks they differ by the app's headers.
+it('writes the Anki-text files for make anki-check, when asked', () => {
   const keep = writeAnkiText(checkDeck(), 'keep');
   const strip = writeAnkiText(checkDeck(), 'strip');
   expect(keep).toContain('#key:Front\n#tts:zh-CN\n#directions:Front>Back; Back>Front\n');
   expect(strip).not.toMatch(/^#(key|tts|directions):/m);
-  const dir = process.env.ANKI_SAMPLE_DIR;
+  const dir = process.env.ANKI_TEXT_OUT;
   if (!dir) return;
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'flashcards-keep.txt'), keep);
@@ -1678,7 +1466,7 @@ it('writes the Anki-text samples for the check in Anki, when asked', () => {
 });
 ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/convert/paths.test.ts`, `make test ARGS=src/convert/anki-text.test.ts` and `make test ARGS=src/convert/anki-sample.test.ts`. Expected: each FAILs with `Failed to resolve import "./paths"` (and `"./anki-text"`).
+- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/convert/paths.test.ts`, then the same for `anki-key.test.ts`, `anki-text.test.ts` and `anki-sample.test.ts`. Expected: each FAILs with `Failed to resolve import "./paths"` (and `"./anki-key"`, `"./anki-text"`).
 
 - [ ] **Step 3: Write the code.** `src/convert/types.ts`:
 
@@ -1720,25 +1508,64 @@ export function suggestedPath(deckName: string, format: DeckFormat = 'table'): s
 }
 ```
 
+`src/convert/anki-key.ts`:
+
+```ts
+// The key of a deck that came from Anki (council G2), shared by Anki-text import (Phase 3) and
+// .apkg import (Phase 4): a deck with homographs (行 xíng, 行 háng) imports, never refused.
+import type { Issue } from '../format';
+
+export const ANKI_ID_SIDE = 'Anki ID';
+
+export interface AnkiKeyChoice {
+  key: string[];
+  /** A side the caller appends to the deck, with each note's value, when no field can be the key. */
+  added?: { side: string; values: string[] };
+  warning?: Issue;
+}
+
+const isKey = (values: string[]) => values.every((v) => v.trim() !== '') && new Set(values).size === values.length;
+
+/**
+ * The note type's sort field if every note fills it in differently, else the first field that
+ * does, else a new side, `Anki ID`, holding each note's GUID (or its number in the file).
+ */
+export function chooseAnkiKey(fields: string[], notes: Record<string, string>[], sortField: number, guids: readonly string[]): AnkiKeyChoice {
+  const sort = fields[sortField];
+  const candidates = sort === undefined ? fields : [sort, ...fields];
+  const found = candidates.find((field) => isKey(notes.map((n) => n[field] ?? '')));
+  if (found !== undefined) return { key: [found] };
+  let side = ANKI_ID_SIDE;
+  for (let n = 2; fields.includes(side); n += 1) side = `${ANKI_ID_SIDE} ${n}`;
+  const fromGuids = guids.length >= notes.length;
+  const what = fromGuids ? "each note's Anki ID" : "each note's number in the file";
+  return {
+    key: [side],
+    added: { side, values: notes.map((_, i) => (fromGuids ? (guids[i] ?? '') : String(i + 1))) },
+    warning: { line: 0, message: `No field is filled in and different on every note, so the key is a new side, ${side}, holding ${what}.` },
+  };
+}
+```
+
 `src/convert/anki-text.ts`:
 
 ```ts
 // Anki's plain text (S31). Anki 2.1.55 and later write and read header lines at the top of the
 // file: #separator, #html, #columns, #deck, #notetype, #tags, and "#guid / #notetype / #deck /
-// #tags column:N". Anki's text import treats every line starting with "#" as a header or a comment
-// and ignores keys it doesn't know (rslib/src/import_export/text/csv/metadata.rs and import.rs),
-// so the app's own #key, #tts and #directions should pass through; Task 10 checks it in Anki.
-import type { Deck, Issue } from '../format';
-import { blankRow, readRows, type DelimitedRow } from './delimited';
-import { htmlToMarkdown, markdownToHtml } from './html';
+// #tags column:N". Anki's text import reads every leading "#" line as a header and ignores keys it
+// doesn't know, and skips any later row starting with "#" as a comment; `make anki-check` imports
+// this module's output with Anki's own code (scripts/anki_check.py) to prove it.
+import { checkRead, deckFromRows, formatDirection, readRows, type Deck, type Issue } from '../format';
+import { classifyValue } from '../render/classify';
+import { chooseAnkiKey } from './anki-key';
+import { htmlToMarkdown, markdownToHtml, ttsFromAnki, ttsToAnki } from './html';
 import { suggestedPath } from './paths';
-import { directionsText, rowsToDeck, type SheetSettings } from './rows';
 import type { ImportedDeck, ImportResult } from './types';
 
 export type AppHeaders = 'keep' | 'strip';
 
-/** Whether Anki-text export keeps the app's #key, #tts and #directions lines. Set from Dan's check
- * in Anki (Task 10): 'keep' if Anki imports the file cleanly, 'strip' if it refuses them. */
+/** Whether Anki-text export keeps the app's #key, #tts and #directions lines. `make anki-check`
+ * shows Anki 26.9.4's text import skips them, so they stay and the file reads back here whole. */
 export const ANKI_TEXT_APP_HEADERS: AppHeaders = 'keep';
 
 const SEPARATORS: Record<string, string> = { tab: '\t', comma: ',', semicolon: ';', space: ' ', pipe: '|', colon: ':' };
@@ -1783,49 +1610,19 @@ function readHeader(lines: string[]): { header: Header; count: number } {
       const value = colon < 0 ? '' : line.slice(colon + 1);
       const word = /^\s*([a-z]+)/i.exec(value)?.[1]?.toLowerCase();
       const number = Number.parseInt(value.trim(), 10);
-      switch (key) {
-        case 'separator':
-          header.separator = (word && SEPARATORS[word]) ?? (value.length > 0 ? value[0] : undefined);
-          break;
-        case 'html':
-          header.html = word === 'true';
-          break;
-        case 'tags':
-          header.globalTags = value.trim().split(/\s+/).filter(Boolean);
-          break;
-        case 'columns':
-          header.columns = value;
-          break;
-        case 'deck':
-          header.deck = value.trim();
-          break;
-        case 'notetype':
-          header.notetype = value.trim();
-          break;
-        case 'guid column':
-          if (number > 0) header.guidColumn = number;
-          break;
-        case 'notetype column':
-          if (number > 0) header.notetypeColumn = number;
-          break;
-        case 'deck column':
-          if (number > 0) header.deckColumn = number;
-          break;
-        case 'tags column':
-          if (number > 0) header.tagsColumn = number;
-          break;
-        case 'key':
-          header.key = value.trim();
-          break;
-        case 'tts':
-          header.tts = value.trim();
-          break;
-        case 'directions':
-          header.directions = value.trim();
-          break;
-        default:
-          break; // a comment, or a header this app doesn't use
-      }
+      if (key === 'separator') header.separator = (word && SEPARATORS[word]) ?? (value.length > 0 ? value[0] : undefined);
+      else if (key === 'html') header.html = word === 'true';
+      else if (key === 'tags') header.globalTags = value.trim().split(/\s+/).filter(Boolean);
+      else if (key === 'columns') header.columns = value;
+      else if (key === 'deck') header.deck = value.trim();
+      else if (key === 'notetype') header.notetype = value.trim();
+      else if (key === 'guid column' && number > 0) header.guidColumn = number;
+      else if (key === 'notetype column' && number > 0) header.notetypeColumn = number;
+      else if (key === 'deck column' && number > 0) header.deckColumn = number;
+      else if (key === 'tags column' && number > 0) header.tagsColumn = number;
+      else if (key === 'key') header.key = value.trim();
+      else if (key === 'tts') header.tts = value.trim();
+      else if (key === 'directions') header.directions = value.trim();
     }
     count += 1;
   }
@@ -1843,125 +1640,248 @@ export function isAnkiText(text: string): boolean {
   return head.length > 0 && (head.some((l) => /^#html:\s*true/.test(l)) || !head.some((l) => l.startsWith('#columns:')));
 }
 
-function guessSeparator(body: string): string {
-  const first = body.split('\n', 1)[0] ?? '';
-  return ['\t', '|', ',', ';'].find((s) => first.includes(s)) ?? '\t';
+/** Empties the rows Anki skips as comments (a row that starts with an unquoted "#"), keeping lines. */
+function blankComments(body: string): string {
+  let quoted = false;
+  return body
+    .split('\n')
+    .map((line) => {
+      const comment = !quoted && line.startsWith('#');
+      for (const ch of line) if (ch === '"') quoted = !quoted;
+      return comment ? '' : line;
+    })
+    .join('\n');
 }
 
 const MEDIA_FILE = /<img[^>]*\ssrc=["']?(?!https?:)[^"'\s>]+|\[sound:(?!https?:)[^\]]+\]/gi;
+
+interface Note {
+  cells: string[];
+  line: number;
+}
 
 /** Anki's plain text → one deck per Anki deck and note type in the file. */
 export function readAnkiText(text: string, fileName: string): ImportResult {
   const lines = text.replace(/^\uFEFF/, '').split('\n');
   const { header, count } = readHeader(lines);
-  const body = lines.slice(count).join('\n');
-  const separator = header.separator ?? guessSeparator(body);
-  const rows = readRows(body, separator, count + 1).filter((r) => !r.comment && !blankRow(r.cells));
-  if (rows.length === 0) return { ok: false, errors: [{ line: 0, message: `${fileName} has no notes.` }] };
+  const separator = header.separator ?? '\t';
+  const read = readRows(blankComments(lines.slice(count).join('\n')), separator);
+  const notes: Note[] = read.cells.map((cells, i) => ({ cells, line: (read.lines[i] ?? 0) + count }));
+  if (notes.length === 0) return { ok: false, errors: [{ line: 0, message: `${fileName} has no notes.` }] };
 
-  const at = (row: DelimitedRow, column: number | undefined) => (column === undefined ? undefined : row.cells[column - 1]);
+  const at = (note: Note, column: number | undefined) => (column === undefined ? undefined : note.cells[column - 1]);
   const roles = new Set([header.guidColumn, header.notetypeColumn, header.deckColumn, header.tagsColumn].filter((n) => n !== undefined).map((n) => n - 1));
-  const labels = header.columns === undefined ? undefined : (readRows(header.columns, separator)[0]?.cells ?? []);
-  const width = Math.max(labels?.length ?? 0, ...rows.map((r) => r.cells.length));
+  const labels = header.columns === undefined ? undefined : (readRows(header.columns, separator).cells[0] ?? []);
+  const width = Math.max(labels?.length ?? 0, ...notes.map((n) => n.cells.length));
   const fieldColumns = Array.from({ length: width }, (_, i) => i).filter((i) => !roles.has(i));
   const fallbackDeck = header.deck || fileName.replace(/\.[^.]*$/, '');
 
-  const groups = new Map<string, { deck: string; notetype: string; rows: DelimitedRow[] }>();
-  for (const row of rows) {
-    const deck = at(row, header.deckColumn)?.trim() || fallbackDeck;
-    const notetype = at(row, header.notetypeColumn)?.trim() || header.notetype || '';
-    const id = `${deck}\n${notetype}`;
-    const group = groups.get(id) ?? { deck, notetype, rows: [] };
-    group.rows.push(row);
-    groups.set(id, group);
+  const groups = new Map<string, { deck: string; notetype: string; notes: Note[] }>();
+  for (const note of notes) {
+    const deck = at(note, header.deckColumn) || fallbackDeck;
+    const notetype = at(note, header.notetypeColumn) || header.notetype || '';
+    const group = groups.get(`${deck}\n${notetype}`) ?? { deck, notetype, notes: [] };
+    group.notes.push(note);
+    groups.set(`${deck}\n${notetype}`, group);
   }
   const notetypesPerDeck = new Map<string, number>();
   for (const g of groups.values()) notetypesPerDeck.set(g.deck, (notetypesPerDeck.get(g.deck) ?? 0) + 1);
 
-  const field = (cell: string) => (header.html ? htmlToMarkdown(cell) : cell.replace(/\u00a0/g, ' ').trim());
+  let ttsLang = header.tts;
+  const field = (cell: string): string => {
+    if (!header.html) return cell.replace(/\u00a0/g, ' ').trim();
+    const tts = ttsFromAnki(cell);
+    if (tts) {
+      ttsLang ??= tts.lang || undefined;
+      return `tts:${tts.text}`;
+    }
+    return htmlToMarkdown(cell);
+  };
+
   const decks: ImportedDeck[] = [];
   const errors: Issue[] = [];
   for (const group of groups.values()) {
     const name = (notetypesPerDeck.get(group.deck) ?? 0) > 1 && group.notetype ? `${group.deck} · ${group.notetype}` : group.deck;
     const stock = STOCK_FIELDS[group.notetype] ?? [];
     // Anki pads every note to the widest note type: keep the fields up to the last one used.
-    let count = stock.length;
+    let used = stock.length;
     fieldColumns.forEach((col, k) => {
-      if ((labels?.[col] ?? '').trim() !== '' || group.rows.some((r) => (r.cells[col] ?? '').trim() !== '')) count = Math.max(count, k + 1);
+      if ((labels?.[col] ?? '').trim() !== '' || group.notes.some((n) => (n.cells[col] ?? '') !== '')) used = Math.max(used, k + 1);
     });
-    const columns = fieldColumns.slice(0, count);
-    const sides = columns.map((col, k) => labels?.[col]?.trim() || stock[k] || `Field ${k + 1}`);
-    const tagsOf = (row: DelimitedRow) => [
-      ...new Set([...header.globalTags, ...(at(row, header.tagsColumn) ?? '').split(/\s+/).filter(Boolean)]),
-    ];
-    const tagged = group.rows.some((r) => tagsOf(r).length > 0);
-    const tagLabel = header.tagsColumn === undefined ? undefined : labels?.[header.tagsColumn - 1]?.trim();
-    const tagsSide = !tagged ? undefined : tagLabel || (sides.includes('Tags') ? 'Anki tags' : 'Tags');
-    const settings: SheetSettings = { deck: name, ...(tagsSide ? { tags: tagsSide } : {}) };
-    if (groups.size === 1) {
-      if (header.key) settings.key = header.key;
-      if (header.tts) settings.tts = header.tts;
-      if (header.directions) settings.directions = header.directions;
+    const columns = fieldColumns.slice(0, used);
+    const fields = columns.map((col, k) => labels?.[col]?.trim() || stock[k] || `Field ${k + 1}`);
+    const values = group.notes.map((n) => columns.map((col) => field(n.cells[col] ?? '')));
+    const media = group.notes.reduce((sum, n) => sum + columns.reduce((m, col) => m + ((n.cells[col] ?? '').match(MEDIA_FILE)?.length ?? 0), 0), 0);
+
+    const warnings: Issue[] = [];
+    const headerLines: Record<string, string> = { deck: name };
+    const sides = [...fields];
+    if (groups.size === 1 && header.key) {
+      headerLines.key = header.key;
+    } else {
+      const guids = header.guidColumn === undefined ? [] : group.notes.map((n) => at(n, header.guidColumn) ?? '');
+      const records = values.map((row) => Object.fromEntries(fields.map((f, i) => [f, row[i] ?? ''])));
+      const choice = chooseAnkiKey(fields, records, 0, guids);
+      headerLines.key = choice.key.join(',');
+      if (choice.added) {
+        sides.push(choice.added.side);
+        values.forEach((row, i) => row.push(choice.added?.values[i] ?? ''));
+        if (fields.length > 1) headerLines.directions = formatDirection({ prompt: fields[0] ?? '', reveal: fields.slice(1) });
+      }
+      if (choice.warning) warnings.push(choice.warning);
     }
-    const media = group.rows.reduce((n, r) => n + columns.reduce((m, col) => m + ((r.cells[col] ?? '').match(MEDIA_FILE)?.length ?? 0), 0), 0);
-    const read = rowsToDeck(
-      {
-        sides: tagsSide ? [...sides, tagsSide] : sides,
-        cards: group.rows.map((r) => [...columns.map((col) => field(r.cells[col] ?? '')), ...(tagsSide ? [tagsOf(r).join(' ')] : [])]),
-        cardLines: group.rows.map((r) => r.line),
-        headerLine: 1,
-        settings,
-      },
-      fileName,
+    if (groups.size === 1 && header.directions) headerLines.directions = header.directions;
+    if (ttsLang) headerLines.tts = ttsLang;
+
+    const tagsOf = (n: Note) => [...new Set([...header.globalTags, ...(at(n, header.tagsColumn) ?? '').split(/\s+/).filter(Boolean)])];
+    if (group.notes.some((n) => tagsOf(n).length > 0)) {
+      const label = header.tagsColumn === undefined ? undefined : labels?.[header.tagsColumn - 1]?.trim();
+      sides.push(label || (sides.includes('Tags') ? 'Anki tags' : 'Tags'));
+      values.forEach((row, i) => row.push(tagsOf(group.notes[i] as Note).join(' ')));
+      headerLines['tags column'] = String(sides.length);
+    }
+
+    // The side names go in as `columns`, tab-joined; card i (1-based) is note i - 1, mapped to its file line.
+    headerLines.separator = 'Tab';
+    headerLines.columns = sides.map((side) => side.replace(/[\t\r\n]+/g, ' ')).join('\t');
+    const read = deckFromRows(headerLines, values, fileName);
+    const checked = checkRead(
+      read.ok ? { ...read, lines: { ...read.lines, cards: read.lines.cards.map((i) => group.notes[i - 1]?.line ?? 0) } } : read,
     );
-    if (!read.ok) {
-      errors.push(...read.errors.map((e) => (groups.size > 1 ? { ...e, message: `${name}: ${e.message}` } : e)));
+    if (!checked.ok) {
+      errors.push(...checked.errors.map((e) => (groups.size > 1 ? { ...e, message: `${name}: ${e.message}` } : e)));
       continue;
     }
-    const warnings = [...read.warnings];
+    warnings.push(...checked.warnings, ...checked.flagged);
     if (media > 0) {
       warnings.push({ line: 0, message: `Images and sounds that name files in Anki's media folder won't show: a text export doesn't include the files (${media} found).` });
     }
-    decks.push({ deck: read.deck, media: new Map(), suggestedPath: suggestedPath(name), warnings });
+    decks.push({ deck: checked.deck, media: new Map(), suggestedPath: suggestedPath(name), warnings });
   }
   return errors.length > 0 ? { ok: false, errors } : { ok: true, decks };
 }
 
+/** One Anki field: quoted when it holds a tab, a line break or a quote, or opens with "#", which
+ * Anki's import would read as a comment. */
 function ankiCell(value: string): string {
   return /[\t\r\n"]/.test(value) || value.startsWith('#') ? `"${value.replace(/"/g, '""')}"` : value;
 }
 
-const oneLine = (value: string) => value.replace(/[\t\r\n]+/g, ' ').trim();
+/** One side's value as an Anki field: tts: as Anki's speech tag (council G14), else Markdown as HTML. */
+function ankiField(value: string, tts: string | undefined): string {
+  return tts && classifyValue(value) === 'tts' ? ttsToAnki(value.trim().slice('tts:'.length), tts) : markdownToHtml(value);
+}
 
 /** A deck as Anki plain text: tab-separated HTML fields, named columns, the deck, the tags. */
 export function writeAnkiText(deck: Deck, appHeaders: AppHeaders = ANKI_TEXT_APP_HEADERS): string {
   const { settings } = deck;
-  const lines = ['#separator:tab', '#html:true', `#deck:${oneLine(settings.deck)}`, `#columns:${settings.sides.map(ankiCell).join('\t')}`];
+  const lines = [
+    '#separator:tab',
+    '#html:true',
+    `#deck:${settings.deck.replace(/[\t\r\n]+/g, ' ').trim()}`,
+    `#columns:${settings.sides.map(ankiCell).join('\t')}`,
+  ];
   if (settings.tags) lines.push(`#tags column:${settings.sides.indexOf(settings.tags) + 1}`);
   if (appHeaders === 'keep') {
-    lines.push(`#key:${settings.key}`);
+    lines.push(`#key:${settings.key.join(',')}`);
     if (settings.tts) lines.push(`#tts:${settings.tts}`);
-    lines.push(`#directions:${directionsText(settings.directions)}`);
+    lines.push(`#directions:${settings.directions.map(formatDirection).join('; ')}`);
   }
   for (const card of deck.cards) {
-    const cells = settings.sides.map((side) => (side === settings.tags ? card.tags.join(' ') : markdownToHtml(card.values[side] ?? '')));
+    const cells = settings.sides.map((side) => (side === settings.tags ? card.tags.join(' ') : ankiField(card.values[side] ?? '', settings.tts)));
     lines.push(cells.map(ankiCell).join('\t'));
   }
   return `${lines.join('\n')}\n`;
 }
 ```
 
-- [ ] **Step 4: Add the `anki-sample` target** to the `Makefile`. Add `anki-sample` to its `.PHONY` line, and put these lines after the `e2e` target. The two recipe lines start with a tab, and the functions (`or`, `patsubst`) are all in GNU make 3.81. This snippet was tried with macOS's make 3.81 on 2026-11-30:
+- [ ] **Step 4: Add Anki's own check** (council Y6). `scripts/anki_check.py`:
+
+```python
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["anki==26.9.4"]
+# ///
+"""Check flashcards' Anki files against Anki's own code: the `anki` package is Anki's Rust core.
+
+  import-text FILE...   import each Anki-text file into a fresh collection with Anki's text import,
+                        print what it made, and fail if a file adds no notes or a field holds one
+                        of the app's own header lines (#key:, #tts:, #directions:)
+
+Run it through the Makefile: `make anki-check`.
+"""
+
+import os
+import sys
+import tempfile
+
+from anki.collection import Collection, ImportCsvRequest
+
+APP_HEADERS = ("#key:", "#tts:", "#directions:")
+
+
+def import_text(args: list[str]) -> int:
+    if not args:
+        print("import-text needs at least one file", file=sys.stderr)
+        return 2
+    failed = False
+    for path in args:
+        with tempfile.TemporaryDirectory() as tmp:
+            col = Collection(os.path.join(tmp, "check.anki2"))
+            try:
+                metadata = col.get_csv_metadata(path, None)
+                col.import_csv(ImportCsvRequest(path=path, metadata=metadata))
+                notes = [col.get_note(nid) for nid in col.find_notes("")]
+                if not notes:
+                    print(f"{path}: Anki added no notes", file=sys.stderr)
+                    failed = True
+                    continue
+                first = notes[0]
+                deck = col.decks.name(col.get_card(first.card_ids()[0]).did)
+                print(f"{os.path.basename(path)}: {len(notes)} notes, note type {first.note_type()['name']}, deck {deck}")
+                for note in notes:
+                    for name, value in note.items():
+                        if any(header in value for header in APP_HEADERS):
+                            print(f"{path}: the field {name} holds an app header: {value!r}", file=sys.stderr)
+                            failed = True
+            finally:
+                col.close()
+    return 1 if failed else 0
+
+
+COMMANDS = {"import-text": import_text}
+
+
+def main() -> int:
+    if len(sys.argv) < 2 or sys.argv[1] not in COMMANDS:
+        print(__doc__, file=sys.stderr)
+        return 2
+    return COMMANDS[sys.argv[1]](sys.argv[2:])
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+```
+
+In the `Makefile`, add `anki-check` to the `.PHONY` line, and put this target after the `e2e` target. The recipe lines start with a tab, and the target uses only GNU make 3.81 features:
 
   ```make
-  ANKI_SAMPLE_DIR ?= $(patsubst %/,%,$(or $(TMPDIR),/tmp))/flashcards-anki-sample
-
-  anki-sample: ## Write the two Anki-text files for the check in Anki (Phase 3, Task 10) into ANKI_SAMPLE_DIR
-  	ANKI_SAMPLE_DIR="$(ANKI_SAMPLE_DIR)" $(MAKE) --no-print-directory test ARGS=src/convert/anki-sample.test.ts
-  	@echo "written: $(ANKI_SAMPLE_DIR)/flashcards-keep.txt and $(ANKI_SAMPLE_DIR)/flashcards-strip.txt"
+  anki-check: node_modules ## Check this app's Anki files with Anki's own code (the anki Python package, run by uv); DIR=<folder> keeps them
+  	@dir="$(DIR)"; [ -n "$$dir" ] || dir=$$(mktemp -d); \
+  	ANKI_TEXT_OUT="$$dir" $(MAKE) --no-print-directory test ARGS=src/convert/anki-sample.test.ts && \
+  	uv run --quiet --script scripts/anki_check.py import-text "$$dir/flashcards-keep.txt" "$$dir/flashcards-strip.txt"
   ```
 
-  Run `make anki-sample` once. Expected: the test passes, and the two files exist at the paths it prints.
+  `make check` doesn't run it, because it downloads Anki's wheel. In `AGENTS.md`, add this sentence at the end of the *Commands* paragraph: "`make anki-check` (Phase 3 on) checks this app's Anki files with Anki's own code (the `anki` Python package, run by `uv`); `make check` doesn't run it."
+
+  Run `make anki-check`. Expected:
+
+  ```text
+  flashcards-keep.txt: 4 notes, note type Basic, deck flashcards Anki check
+  flashcards-strip.txt: 4 notes, note type Basic, deck flashcards Anki check
+  ```
+
+  If the keep file fails while the strip file passes, Anki refuses the app's headers. Set `ANKI_TEXT_APP_HEADERS` to `'strip'`, and record that under *Built differently*.
 
 - [ ] **Step 5: Update the docs.**
   1. Append to `docs/deck-format.md`:
@@ -1975,55 +1895,58 @@ export function writeAnkiText(deck: Deck, appHeaders: AppHeaders = ANKI_TEXT_APP
      | Header line | Read as |
      |---|---|
      | `#separator:` | the separator: `tab`, `comma`, `semicolon`, `space`, `pipe`, `colon`, or one character |
-     | `#html:true` | fields are HTML, turned into Markdown: `<b>` → `**`, `<br>` → a line break, `\(…\)` → `$…$`, `\[…\]` → `$$…$$`; `[sound:…]` kept |
+     | `#html:true` | fields are HTML, turned into Markdown: `<b>` → `**`, `<br>` → a line break, `\(…\)` → `$…$`, `\[…\]` → `$$…$$`, a whole-field `[anki:tts lang=zh_CN]…[/anki:tts]` → `tts:…`; `[sound:…]` kept |
      | `#columns:` | the side names, in order |
      | `#deck:`, `#deck column:N` | the deck: each Anki deck in the file becomes a deck of its own |
      | `#notetype:`, `#notetype column:N` | the note type: two note types in one Anki deck become two decks, `Deck · Note type`; Anki's stock types name their sides (`Front`, `Back`; `Text`, `Back Extra`), others are `Field 1`, `Field 2`, … |
      | `#tags column:N`, `#tags:` | each card's tags, in a side named `Tags` |
-     | `#guid column:N` | skipped: decks carry no IDs |
+     | `#guid column:N` | each note's Anki ID, used only when no field can be the key |
      | `#key:`, `#tts:`, `#directions:` | the app's settings, when the file holds one deck |
 
-     A row that starts with `#` after the header lines is a comment, as it is to Anki. Images and
-     sounds that name files in Anki's media folder are kept as written, with a warning, but don't
-     show: a text export doesn't include the files.
+     The key is the app's `#key:` when there is one. Otherwise it is the first field, if every note
+     fills it in differently, else the first field that does, else a new side, `Anki ID`, holding
+     each note's Anki ID. Homographs (行 xíng, 行 háng) still import. A row that starts with `#` after
+     the header lines is a comment, as it is to Anki. Images and sounds that name files in Anki's
+     media folder are kept as written, with a warning, but don't show: a text export doesn't include
+     the files.
 
      Writing: `#separator:tab`, `#html:true`, `#deck:`, `#columns:` (the side names) and, for a deck
      with tags, `#tags column:N`; then the app's `#key:`, `#tts:` and `#directions:`, which Anki's
      import skips. Each card is one note, and each side is a field holding that side's Markdown as
-     HTML (`$…$` → `\(…\)`, a line break → `<br>`). A field that starts with `#` is quoted, so Anki
-     doesn't read its row as a comment. Directions don't become Anki card types in a text file: pick
-     the note type in Anki's import dialog.
+     HTML (`$…$` → `\(…\)`, a line break → `<br>`, only `https:` and relative links kept), or a
+     `tts:` value as Anki's speech tag. A field that starts with `#` is quoted, so Anki doesn't read
+     its row as a comment. Directions don't become Anki card types in a text file: pick the note type
+     in Anki's import dialog.
      ```
 
-  2. In `docs/architecture.md`'s `src/convert` block, replace the two Phase 3 Anki lines with these:
+  2. In `docs/architecture.md`'s `src/convert` block, replace the two Phase 3 Anki lines with these, then delete the `ImportedDeck` line under `// Phase 4`:
 
      ```ts
-     export const ANKI_TEXT_APP_HEADERS: 'keep' | 'strip';                   // keep #key, #tts, #directions in Anki-text export (Task 10's check)
      export function readAnkiText(text: string, fileName: string): ImportResult; // one deck per Anki deck and note type
-     export function writeAnkiText(deck: Deck, appHeaders?: 'keep' | 'strip'): string;
-     export interface ImportedDeck { deck: Deck; media: Map<string, Uint8Array>; suggestedPath: string; warnings: Issue[] } // types.ts; was Phase 4
+     export function writeAnkiText(deck: Deck, appHeaders?: 'keep' | 'strip'): string; // ANKI_TEXT_APP_HEADERS by default
+     export interface ImportedDeck { deck: Deck; media: Map<string, Uint8Array>; suggestedPath: string; warnings: Issue[] } // was Phase 4
      export type ImportResult = { ok: true; decks: ImportedDeck[] } | { ok: false; errors: Issue[] };
-     export function fileBase(name: string): string;                         // "HSK 1 · first words" → "hsk-1-first-words"
-     export function suggestedPath(deckName: string, format?: DeckFormat): string; // "hsk-1-first-words.txt"
+     export function chooseAnkiKey(fields: string[], notes: Record<string, string>[], sortField: number, guids: readonly string[]): AnkiKeyChoice; // G2, Phase 4 too
+     export function suggestedPath(deckName: string, format?: DeckFormat): string; // "hsk-1-first-words.txt", via fileBase
      ```
-
-     Then delete the `ImportedDeck` line under `// Phase 4`.
 
 - [ ] **Step 6: Run the checks; they pass.** `make check`.
 
 - [ ] **Step 7: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
 
 ```text
-feat(convert): 🤖 read and write Anki plain text
+feat(convert): 🤖 read and write Anki plain text, checked by Anki's own code
 
-readAnkiText reads Anki's "Notes in Plain Text" export: one deck per Anki
-deck and note type, HTML fields as Markdown, tags kept, GUIDs skipped, and a
-warning for media the text doesn't carry (S31). writeAnkiText writes tab-
-separated HTML fields with Anki's headers and named columns, quoting any field
-that opens with "#" since Anki reads such rows as comments. Whether the app's
-#key, #tts and #directions stay is one constant, ANKI_TEXT_APP_HEADERS
-('keep': Anki's source ignores unknown header keys), checked in Anki at Task
-10; `make anki-sample` writes both versions for that check.
+readAnkiText reads Anki's "Notes in Plain Text" export through src/format's
+readRows, deckFromRows and checkRead: one deck per Anki deck and note type,
+HTML fields as Markdown, speech tags as tts:, tags kept, Anki's comment rows
+skipped, and a warning for media the text doesn't carry (S31). A deck whose
+first field repeats is keyed by chooseAnkiKey, shared with Phase 4 (council
+G2). writeAnkiText writes tab-separated HTML fields with Anki's headers,
+speech tags for tts: (G14), and quotes any field that opens with "#".
+scripts/anki_check.py imports both versions with Anki's own code through
+`make anki-check` (council Y6); the app's headers stay
+(ANKI_TEXT_APP_HEADERS = 'keep').
 
 Failing first: Failed to resolve import "./anki-text" from "src/convert/anki-text.test.ts".
 
@@ -2032,17 +1955,17 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
 ```bash
-git add src/convert/types.ts src/convert/paths.ts src/convert/paths.test.ts src/convert/anki-text.ts \
-  src/convert/anki-text.test.ts src/convert/anki-sample.test.ts src/convert/test-decks.ts Makefile \
-  docs/deck-format.md docs/architecture.md
+git add src/convert/types.ts src/convert/paths.ts src/convert/paths.test.ts src/convert/anki-key.ts \
+  src/convert/anki-key.test.ts src/convert/anki-text.ts src/convert/anki-text.test.ts src/convert/anki-sample.test.ts \
+  src/convert/test-decks.ts scripts/anki_check.py Makefile AGENTS.md docs/deck-format.md docs/architecture.md
 git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
 - [ ] **Step 8: Review, look forward, close.**
   1. **Review (Tier 2):** say at dispatch, in one line: "Tier 2: two-axis code-review from <base7>." Then run Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, with Standards and Spec in two subagents, each given this task, scenario rows S31 and the spec. Fix every Critical and Important finding, each in its own commit (`fix(convert): 🤖 …`, with this task's `Plan:` trailer). Allow at most one re-review, with superpowers' `re-review-prompt.md`, and only if a fix changed behaviour beyond its finding.
-  2. **Forward:** read the Consumes lines of Task 6 (`readAnkiText`, `isAnkiText`, `ImportResult`), Task 8 (`writeAnkiText`), Task 10 (the constant and `make anki-sample`), and Phase 4's plan (it consumes `ImportedDeck`, `ImportResult`, `fileBase` and `suggestedPath`). Rewrite now, in this plan or theirs, every listing that uses what this task changed, and name each one under `Forward:`.
-  3. **Docs:** fix what this task made untrue. Grep `docs/` and `README.md` for each name it added or changed, and for "not yet", "planned" and "unverified" near them. In the spec, set S31 `built` (its manual check comes at Task 10), and add "Phase 3, Task 5" to the "Phase and task" cell of S31.
+  2. **Forward:** read the Consumes lines of Task 6 (`readAnkiText`, `isAnkiText`, `ImportResult`), Task 8 (`writeAnkiText`), and Phase 4's plan (it consumes `ImportedDeck`, `ImportResult`, `chooseAnkiKey`, `fileBase`, `suggestedPath`, and extends `scripts/anki_check.py` and `make anki-check`). Rewrite now, in this plan or theirs, every listing that uses what this task changed, and name each one under `Forward:`.
+  3. **Docs:** fix what this task made untrue. Grep `docs/` and `README.md` for each name it added or changed, and for "not yet", "planned" and "unverified" near them. In the spec, set S31 `built`, its proof now `src/convert/anki-text.test.ts`; `make anki-check` (Anki's own import), and make sure the "Phase and task" cell of S31 names Task 5.
   4. **Close:**
      - Tick this task's boxes, and set **Now** to `Task 6: One entry point for importing a file, open.`
      - Under the task, put any "Built differently" note and "Ruling:" line. On the phase-end list, put any deferred finding.
@@ -2073,14 +1996,14 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S32
 
-Listing run: at Phase 3's start (consumes code from Phases 1–2). On 2026-11-30 against Phase 1's working build: 7 passed, including the blocks `.md` read through Phase 1's YAML front matter.
+Listing run: at Phase 3's start (consumes code from Phases 1–2). On 2026-11-30 against Phase 1's post-council build: 7 passed.
 
 **Files:**
 - Create: `src/convert/import.ts`, `src/convert/import.test.ts`, `src/convert/index.ts` (the barrel)
-- Modify: `docs/architecture.md`
+- Modify: `docs/architecture.md` (the `src/convert` block)
 
 **Interfaces:**
-- Consumes: Phase 1's `parseDeck`; Tasks 1–5's exports.
+- Consumes: Phase 1's `parseDeck`, whose ok result's `flagged` issues join a deck's warnings here; Tasks 1–5's exports.
 - Produces:
   - `src/convert/import.ts`:
     - `const IMPORT_EXTENSIONS: string[]`, which is `['.txt', '.md', '.csv', '.tsv', '.xlsx']`
@@ -2164,7 +2087,14 @@ function single(read: ParseResult, format: DeckFormat): ImportResult {
   if (!read.ok) return read;
   return {
     ok: true,
-    decks: [{ deck: read.deck, media: new Map(), suggestedPath: suggestedPath(read.deck.settings.deck, format), warnings: read.warnings }],
+    decks: [
+      {
+        deck: read.deck,
+        media: new Map(),
+        suggestedPath: suggestedPath(read.deck.settings.deck, format),
+        warnings: [...read.warnings, ...read.flagged],
+      },
+    ],
   };
 }
 
@@ -2203,16 +2133,16 @@ export async function readImport(file: File): Promise<ImportResult> {
 `src/convert/index.ts`:
 
 ```ts
+export { ANKI_ID_SIDE, chooseAnkiKey, type AnkiKeyChoice } from './anki-key';
 export { ANKI_TEXT_APP_HEADERS, isAnkiText, readAnkiText, writeAnkiText, type AppHeaders } from './anki-text';
-export { convertDeck, firstDifference, NEW_TABLE_LAYOUT, type ConvertResult } from './convert';
-export { BOM, readDelimited, writeCsv } from './csv';
-export { htmlToMarkdown, markdownToHtml } from './html';
+export { convertDeck, ConvertError, type ConvertResult } from './convert';
+export { BOM, writeCsv } from './csv';
+export { exportTarget, htmlToMarkdown, markdownToHtml, ttsFromAnki, ttsToAnki } from './html';
 export { IMPORT_EXTENSIONS, readImport } from './import';
 export { fileBase, suggestedPath } from './paths';
-export { columnLetter, directionsText, rowsFromGrid, rowsToDeck, type Rows, type SheetSettings } from './rows';
 export { decodeUtf8, readSpreadsheet } from './spreadsheet';
 export type { ImportedDeck, ImportResult } from './types';
-export { readXlsx, SETTINGS_SHEET, writeXlsx } from './xlsx';
+export { cellText, columnLetter, readXlsx, SETTINGS_SHEET, writeXlsx } from './xlsx';
 ```
 
 - [ ] **Step 4: Update the docs.** In `docs/architecture.md`'s `src/convert` block, under the Phase 3 lines, add:
@@ -2230,10 +2160,10 @@ export { readXlsx, SETTINGS_SHEET, writeXlsx } from './xlsx';
 feat(convert): 🤖 one entry point for importing a file
 
 readImport takes any file from the device and returns the decks it holds,
-each with a suggested path and its warnings (S32): .xlsx, .csv and .tsv
-through readSpreadsheet, .md and table .txt through parseDeck, and a .txt
-with Anki's headers through readAnkiText. A thrown error becomes a message.
-src/convert/index.ts is the module's barrel.
+each with a suggested path and its warnings, flagged keys included (S32):
+.xlsx, .csv and .tsv through readSpreadsheet, .md and table .txt through
+parseDeck, and a .txt with Anki's headers through readAnkiText. A thrown
+error becomes a message. src/convert/index.ts is the module's barrel.
 
 Failing first: Failed to resolve import "./import" from "src/convert/import.test.ts".
 
@@ -2281,50 +2211,69 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S32
 
-Listing run: at Phase 3's start (consumes code from Phases 1–2). On 2026-11-30 against Phase 1's working build, with `src/github` mocked in the unit test:
-- `importActions.test.ts`: 10 passed;
-- `e2e/import.spec.ts`: 3 of 5 passed on the built site, including the Study page showing the imported deck ticked;
-- the two save tests were not run, because they need Phase 2's sign-in form (a "Sign in" button, then "GitHub login" and "Token") and Phase 2's `fakeGitHub`, which must answer `GET /user`, `canWrite`'s permissions and the Git Data API writes. Check both against Phase 2's plan at Phase 3's start.
+Listing run: at Phase 3's start (consumes code from Phases 1–2). On 2026-11-30 against Phase 1's post-council build, with `src/github` mocked in the unit test:
+- `importActions.test.ts`: 13 passed;
+- `e2e/import.spec.ts` on the built site: 4 of 6 passed. They covered the preview and "Study on this device" (with the Study page showing the deck ticked), the `.xlsx` row flagged, the signed-out message, and the page's lazy chunk (`ImportExportPanels-<hash>.js`) loading only when the page opens;
+- the two save tests wait for Phase 2's `e2e/fake-github.ts` and sign-in page. They type-check against the signatures plan-phase-2 gave.
 
-The tier is 2 because this task changes nothing in `src/github`. It commits through Phase 2's `commitFiles`, never overwrites unasked, and git history keeps every version.
+The tier is 2 because this task changes nothing in `src/github`. It commits through Phase 2's `commitFiles`, never replaces a file unasked, and git history keeps every version.
 
 **Files:**
-- Create: `src/ui/import-export/importActions.ts`, `src/ui/import-export/importActions.test.ts`, `src/ui/import-export/IssueList.tsx`, `src/ui/import-export/ImportPanel.tsx`, `src/ui/import-export/ImportExportPage.tsx`, `e2e/import.spec.ts`
-- Modify: `src/ui/pages.tsx` (one entry), `docs/architecture.md` (a `src/ui/import-export` block)
+- Create:
+  - `src/ui/import-export/importActions.ts`, `src/ui/import-export/importActions.test.ts`
+  - `src/ui/import-export/IssueList.tsx`, `src/ui/import-export/ImportPanel.tsx`
+  - `src/ui/import-export/ImportExportPage.tsx`, `src/ui/import-export/ImportExportPanels.tsx`
+  - `e2e/import.spec.ts`
+- Modify:
+  - `src/ui/pages.tsx` (one entry)
+  - `src/ui/guide/GuidePage.tsx` (the photo-prompt paragraph, council G6)
+  - `docs/architecture.md` (one line for the page, council Y7)
 
 **Interfaces:**
 - Consumes:
   - Phase 1:
-    - `LoadedDeck`, `putDeck`, `putMedia`, `getDeck`, `getMedia`, `listRepos` and `resetDb` (`src/store`; the store's tests call `await resetDb()` in `beforeEach`)
-    - `resolveUrl(url: string, deckUrl: string): string`, imported from `src/render/classify`, not the `src/render` barrel: the barrel loads DOMPurify, which needs a `window` when the module loads
-    - `APP_REPO: RepoRef` (`src/github`), so that this app's own repo is never offered as a save target
-    - `listFiles(ref: RepoRef): Promise<RepoFile[]>` (repo-relative paths, filtered to `ref.folder`)
-    - `useAppData(): { decks; reloadDecks(): Promise<void>; … }` (`src/ui/AppData.tsx`)
-    - `href(path: string): string` (`src/ui/router.ts`)
-    - `PAGES` (`src/ui/pages.tsx`)
-    - `fakeGitHub(page, repos)` (`e2e/fake-github.ts`)
+    - `src/store`:
+      - `LoadedDeck`, `putDeck`, `getDeck`, `getMedia`, `listRepos` and `resetDb`;
+      - `mediaKey(repo: RepoRef | null, path: string, sha: string | null, deckId?: string): string`, giving `local:${deckId}:${path}` for a local deck, with `path` taken from the deck's root;
+      - `putMedia(key, blob)`, which refuses off-list bytes with `MediaTypeError` and stores the sniffed type;
+      - `sniffMediaType(bytes: Uint8Array): string | null`, the one allowlist (council S5).
+    - `localDeckUrl(deckId: string, path: string): string` (`src/render/deckMedia`; `https://local.invalid/<id>/<path>`).
+    - `listFiles(ref: RepoRef): Promise<RepoFile[]>`, `RateLimitError` (`resetAt: Date`) and `APP_REPO: RepoRef` (`src/github`).
+    - `useAppData(): { decks; reloadDecks(): Promise<void>; … }`, `href(path)` and `PAGES`.
+    - The Guide's photo-prompt paragraph.
   - Phase 2:
-    - `signedIn(): string | null`
-    - `canWrite(ref: RepoRef): Promise<boolean>`
-    - `commitFiles(ref, changes: FileChange[], message): Promise<{ commitSha: string; shas: Record<string, string> }>`, where `expectedSha: null` means the file must not exist yet, and a string means the blob sha it must still have
-    - `ConflictError`
-  - Tasks 3 and 6: `convertDeck`, `writeCsv`, `readImport`, `IMPORT_EXTENSIONS`, `ImportedDeck`, `ImportResult`.
+    - `signedIn(): string | null`, `canWrite(ref): Promise<boolean>`, `ConflictError`;
+    - `commitFiles(ref, changes: FileChange[], message): Promise<{ commitSha: string; shas: Record<string, string> }>`, where `expectedSha: null` means the file must not exist yet and a string means the blob sha it must still have;
+    - in `e2e/fake-github.ts`:
+      - `fakeGitHub(page, repos, auth?: { login; token }): Promise<FakeGitHub>`, whose `FakeGitHub` has `commits: { owner; repo; message; paths }[]` and `file(owner, repo, path)`;
+      - `fakeToken()`;
+      - `signInAs(page, login, token)`, which lands on `#/library`. After it, the spec moves by hash only, since a reload forgets the token.
+  - Tasks 2, 3 and 6: `convertDeck`, `ConvertError`, `writeCsv`, `readImport`, `IMPORT_EXTENSIONS`, `ImportedDeck`, `ImportResult`.
 - Produces, in `src/ui/import-export/importActions.ts` (Phase 4 consumes these as they are):
-  - `type SaveFormat = 'table' | 'blocks' | 'csv' | 'tsv'`
-  - `const SAVE_FORMATS: { format: SaveFormat; label: string }[]`
-  - `interface SaveTarget { ref: RepoRef; folder: string; format: SaveFormat }`
-  - `type SaveOutcome = { kind: 'saved'; commitSha: string; paths: string[] } | { kind: 'exists'; paths: string[] } | { kind: 'conflict' }`
-  - `class SaveError extends Error { issues: Issue[] }`
-  - `localDeck(imported: ImportedDeck, baseUrl: string, now: Date): LoadedDeck`. The id is `local:${suggestedPath}`, and the url is `new URL('local/' + suggestedPath, baseUrl).href`.
-  - `studyHere(decks: ImportedDeck[], baseUrl: string, now: Date): Promise<LoadedDeck[]>`. Each media file is stored with `putMedia(resolveUrl(rel, url), blob)`.
-  - `deckFilePath(imported: ImportedDeck, target: SaveTarget): string`
-  - `importChanges(decks: ImportedDeck[], target: SaveTarget, existing: Map<string, string>): FileChange[]`
-  - `saveToRepo(decks: ImportedDeck[], target: SaveTarget, replace: boolean): Promise<SaveOutcome>`
+  - Saving:
+    - `type SaveFormat = 'table' | 'blocks' | 'csv' | 'tsv'` and `const SAVE_FORMATS`
+    - `const IMPORT_CHUNK = 40` and `const IMPORT_PAUSE_MS = 60_000` (council R17)
+    - `interface SaveTarget { ref: RepoRef; folder: string; format: SaveFormat }`
+    - `interface SaveOptions { shown?: Record<string, string>; chunk?: number; pause?: (ms: number) => Promise<void>; onProgress?: (done: number, total: number) => void }`
+    - `type SaveOutcome`, which is `{ kind: 'saved'; commitSha; paths; warnings }`, `{ kind: 'exists'; shas: Record<string, string> }`, `{ kind: 'conflict'; saved: string[] }` or `{ kind: 'limited'; resetAt: Date; saved: string[] }`
+    - `class SaveError extends Error { issues: Issue[] }`
+    - `deckFilePath(imported, target): string`
+    - `importChanges(decks, target, expected: ReadonlyMap<string, string>): { changes: FileChange[]; warnings: Issue[] }`, with media first and off-list media left out
+    - `saveToRepo(decks, target, options?: SaveOptions): Promise<SaveOutcome>`
+  - Studying here:
+    - `type StudyOutcome = { kind: 'studied'; decks: LoadedDeck[]; warnings: Issue[] } | { kind: 'exists'; names: string[] }`
+    - `localDeck(imported: ImportedDeck, now: Date): LoadedDeck`
+    - `studyHere(decks: ImportedDeck[], now: Date, replace?: boolean): Promise<StudyOutcome>`
 - Produces, the page:
-  - `ImportExportPage`, at `#/import-export` with the label "Import / Export"
-  - `ImportPanel`
-  - `IssueList({ issues, unit?, label })`
-  - Accessible names: the "Choose a file" input; an `article` named "Preview of <deck>" holding `N cards · sides: … · key: …`; lists named "Import errors" and "Import warnings"; the buttons "Study on this device", "Save to a repo", "Commit" and "Replace"; the fields "Repo", "Folder" and "Save as"; the link "Study it".
+  - `ImportExportPage`, at `#/import-export` with the label "Import / Export". It loads `ImportExportPanels` lazily (council Y4), so its code isn't on the study path.
+  - `ImportPanel` and `IssueList({ issues, label })`.
+  - Accessible names:
+    - the "Choose a file" input;
+    - an `article` named "Preview of <deck>", holding `N cards · sides: … · key: …`;
+    - lists named "Import errors", "Import warnings", "Study warnings" and "Save warnings";
+    - the buttons "Study on this device", "Replace on this device", "Save to a repo", "Commit" and "Replace";
+    - the fields "Repo", "Folder" and "Save as";
+    - the link "Study it".
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
@@ -2336,26 +2285,27 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ImportedDeck } from '../../convert';
 import { content, sampleDeck } from '../../convert/test-decks';
 import { parseDeck } from '../../format';
-import { getDeck, getMedia, resetDb } from '../../store';
-import { deckFilePath, importChanges, localDeck, SaveError, saveToRepo, studyHere } from './importActions';
+import { getDeck, getMedia, mediaKey, resetDb } from '../../store';
+import { deckFilePath, IMPORT_PAUSE_MS, importChanges, localDeck, SaveError, saveToRepo, studyHere } from './importActions';
 
 const github = vi.hoisted(() => {
   class ConflictError extends Error {}
-  return { ConflictError, listFiles: vi.fn(), commitFiles: vi.fn() };
+  class RateLimitError extends Error {
+    constructor(readonly resetAt: Date) {
+      super('slow down');
+    }
+  }
+  return { ConflictError, RateLimitError, listFiles: vi.fn(), commitFiles: vi.fn() };
 });
 vi.mock('../../github', () => github);
 
-const BASE = 'https://example.github.io/flashcards/';
 const NOW = new Date('2026-12-01T09:30:00Z');
 const REF = { owner: 'deck-owner', repo: 'decks', branch: 'main' };
+const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const MP3 = [0x49, 0x44, 0x33, 0x04, 0x00];
 
-function imported(media: [string, string][] = []): ImportedDeck {
-  return {
-    deck: sampleDeck(),
-    media: new Map(media.map(([path, text]) => [path, new TextEncoder().encode(text)])),
-    suggestedPath: 'hsk-1-first-words.txt',
-    warnings: [],
-  };
+function imported(media: [string, number[]][] = [], suggestedPath = 'hsk-1-first-words.txt'): ImportedDeck {
+  return { deck: sampleDeck(), media: new Map(media.map(([path, bytes]) => [path, new Uint8Array(bytes)])), suggestedPath, warnings: [] };
 }
 
 beforeEach(async () => {
@@ -2365,49 +2315,54 @@ beforeEach(async () => {
 });
 
 describe('studyHere', () => {
-  it('keeps each deck on this device with a local id and URL', async () => {
-    expect(localDeck(imported(), BASE, NOW)).toEqual({
-      id: 'local:hsk-1-first-words.txt',
-      repo: null,
-      path: 'hsk-1-first-words.txt',
-      url: 'https://example.github.io/flashcards/local/hsk-1-first-words.txt',
-      sha: null,
-      deck: sampleDeck(),
-      fetchedAt: '2026-12-01T09:30:00.000Z',
-    });
-    const [loaded] = await studyHere([imported()], BASE, NOW);
-    expect(loaded && (await getDeck(loaded.id))?.deck).toEqual(sampleDeck());
+  it('keeps each deck on this device under a local id (S32)', async () => {
+    const deck = localDeck(imported(), NOW);
+    expect(deck).toMatchObject({ id: 'local:hsk-1-first-words.txt', repo: null, path: 'hsk-1-first-words.txt', sha: null, fetchedAt: '2026-12-01T09:30:00.000Z' });
+    expect(await studyHere([imported()], NOW)).toMatchObject({ kind: 'studied', warnings: [] });
+    expect((await getDeck('local:hsk-1-first-words.txt'))?.deck).toEqual(sampleDeck());
   });
 
-  it("stores a deck's media under the URL its sides resolve to", async () => {
-    await studyHere([imported([['media/hello.mp3', 'sound']])], BASE, NOW);
-    const blob = await getMedia('https://example.github.io/flashcards/local/media/hello.mp3');
-    expect(blob && (await blob.text())).toBe('sound');
+  it('asks before replacing a deck already on this device at the same path (R21)', async () => {
+    await studyHere([imported()], NOW);
+    expect(await studyHere([imported()], NOW)).toEqual({ kind: 'exists', names: ['HSK 1 · first words'] });
+    expect(await studyHere([imported()], NOW, true)).toMatchObject({ kind: 'studied' });
+  });
+
+  it("stores allowlisted media, typed, under the path from the deck's root, and skips the rest (S5)", async () => {
+    const result = await studyHere([imported([['media/a.png', PNG], ['media/x.html', [0x3c, 0x68]]], 'languages/chinese.txt')], NOW);
+    expect(result.kind === 'studied' && result.warnings.map((w) => w.message)).toEqual([
+      "media/x.html isn't a picture or sound this app keeps (PNG, JPEG, GIF, WebP, SVG, MP3, M4A, Ogg or WAV), so it was left out.",
+    ]);
+    const stored = await getMedia(mediaKey(null, 'languages/media/a.png', null, 'local:languages/chinese.txt'));
+    expect(stored?.type).toBe('image/png');
   });
 });
 
 describe('importChanges', () => {
-  it('writes each deck in the chosen format into the folder, and media beside it', () => {
+  it('writes each deck in the chosen format into the folder, media first and beside it', () => {
     const target = { ref: REF, folder: '/chinese/', format: 'table' as const };
     expect(deckFilePath(imported(), target)).toBe('chinese/hsk-1-first-words.txt');
-    const changes = importChanges([imported([['media/hello.mp3', 'sound']])], target, new Map([['chinese/media/hello.mp3', 'abc123']]));
+    const { changes } = importChanges([imported([['media/hello.mp3', MP3]])], target, new Map([['chinese/media/hello.mp3', 'abc123']]));
     expect(changes.map((c) => [c.path, c.expectedSha])).toEqual([
-      ['chinese/hsk-1-first-words.txt', null],
       ['chinese/media/hello.mp3', 'abc123'],
+      ['chinese/hsk-1-first-words.txt', null],
     ]);
-    const text = changes[0]?.content;
+    const text = changes[1]?.content;
     const reread = typeof text === 'string' ? parseDeck(text, 'hsk-1-first-words.txt') : null;
     expect(reread?.ok && content(reread.deck)).toEqual(content(sampleDeck()));
   });
 
   it('writes CSV with the UTF-8 mark, and blocks as .md', () => {
-    const csv = importChanges([imported()], { ref: REF, folder: '', format: 'csv' }, new Map())[0];
+    const [csv] = importChanges([imported()], { ref: REF, folder: '', format: 'csv' }, new Map()).changes;
     expect(csv?.path).toBe('hsk-1-first-words.csv');
     expect(typeof csv?.content === 'string' && csv.content.startsWith('\uFEFF#')).toBe(true);
-    expect(importChanges([imported()], { ref: REF, folder: '', format: 'blocks' }, new Map())[0]?.path).toBe('hsk-1-first-words.md');
+    expect(importChanges([imported()], { ref: REF, folder: '', format: 'blocks' }, new Map()).changes[0]?.path).toBe('hsk-1-first-words.md');
   });
 
-  it('refuses two decks that would land on one path', () => {
+  it('leaves out media off the allowlist, and refuses two decks on one path', () => {
+    const { changes, warnings } = importChanges([imported([['media/run.js', [0x61]]])], { ref: REF, folder: '', format: 'table' }, new Map());
+    expect(changes.map((c) => c.path)).toEqual(['hsk-1-first-words.txt']);
+    expect(warnings).toHaveLength(1);
     expect(() => importChanges([imported(), imported()], { ref: REF, folder: '', format: 'table' }, new Map())).toThrow(SaveError);
   });
 });
@@ -2416,11 +2371,7 @@ describe('saveToRepo', () => {
   const target = { ref: REF, folder: 'chinese', format: 'table' as const };
 
   it('commits a new deck file once, as a file that must not exist yet (S32)', async () => {
-    expect(await saveToRepo([imported()], target, false)).toEqual({
-      kind: 'saved',
-      commitSha: 'c0ffee1',
-      paths: ['chinese/hsk-1-first-words.txt'],
-    });
+    expect(await saveToRepo([imported()], target)).toEqual({ kind: 'saved', commitSha: 'c0ffee1', paths: ['chinese/hsk-1-first-words.txt'], warnings: [] });
     expect(github.listFiles).toHaveBeenCalledWith({ owner: 'deck-owner', repo: 'decks', branch: 'main', folder: 'chinese' });
     const [ref, changes, message] = github.commitFiles.mock.calls[0] ?? [];
     expect(ref).toEqual(REF);
@@ -2428,26 +2379,51 @@ describe('saveToRepo', () => {
     expect(message).toBe('flashcards: import chinese/hsk-1-first-words.txt (3 cards)');
   });
 
-  it('stops before committing when the file is already in the repo', async () => {
+  it('stops before committing when the file is already in the repo, showing its sha', async () => {
     github.listFiles.mockResolvedValue([{ path: 'chinese/hsk-1-first-words.txt', sha: 'old5ha', size: 10 }]);
-    expect(await saveToRepo([imported()], target, false)).toEqual({ kind: 'exists', paths: ['chinese/hsk-1-first-words.txt'] });
+    expect(await saveToRepo([imported()], target)).toEqual({ kind: 'exists', shas: { 'chinese/hsk-1-first-words.txt': 'old5ha' } });
     expect(github.commitFiles).not.toHaveBeenCalled();
   });
 
-  it('replaces it when asked, only if it is unchanged since it was listed', async () => {
-    github.listFiles.mockResolvedValue([{ path: 'chinese/hsk-1-first-words.txt', sha: 'old5ha', size: 10 }]);
-    await saveToRepo([imported()], target, true);
+  it('replaces only the version that was shown, even if the repo moved on since (R21)', async () => {
+    github.listFiles.mockResolvedValue([{ path: 'chinese/hsk-1-first-words.txt', sha: 'new5ha', size: 10 }]);
+    await saveToRepo([imported()], target, { shown: { 'chinese/hsk-1-first-words.txt': 'old5ha' } });
     expect(github.commitFiles.mock.calls[0]?.[1]).toEqual([expect.objectContaining({ expectedSha: 'old5ha' })]);
   });
 
   it('reports a conflict when the repo changed meanwhile, overwriting nothing', async () => {
     github.commitFiles.mockRejectedValue(new github.ConflictError('changed'));
-    expect(await saveToRepo([imported()], target, false)).toEqual({ kind: 'conflict' });
+    expect(await saveToRepo([imported()], target)).toEqual({ kind: 'conflict', saved: [] });
+  });
+
+  it('commits a large import in chunks, media first, pausing between commits (R17)', async () => {
+    const media: [string, number[]][] = [1, 2, 3, 4, 5].map((n) => [`media/${n}.png`, PNG]);
+    const pause = vi.fn(() => Promise.resolve());
+    const progress: number[] = [];
+    const result = await saveToRepo([imported(media)], target, { chunk: 2, pause, onProgress: (done) => progress.push(done) });
+    expect(github.commitFiles.mock.calls.map((call) => [(call[1] as { path: string }[]).map((c) => c.path), call[2]])).toEqual([
+      [['chinese/media/1.png', 'chinese/media/2.png'], 'flashcards: import media for chinese/hsk-1-first-words.txt (part 1 of 3)'],
+      [['chinese/media/3.png', 'chinese/media/4.png'], 'flashcards: import media for chinese/hsk-1-first-words.txt (part 2 of 3)'],
+      [['chinese/media/5.png', 'chinese/hsk-1-first-words.txt'], 'flashcards: import chinese/hsk-1-first-words.txt (3 cards)'],
+    ]);
+    expect(pause.mock.calls).toEqual([[IMPORT_PAUSE_MS], [IMPORT_PAUSE_MS]]);
+    expect(progress).toEqual([2, 4, 6]);
+    expect(result.kind).toBe('saved');
+  });
+
+  it('stops when GitHub asks it to slow down, saying what was saved and when to try again', async () => {
+    const resetAt = new Date('2026-12-01T10:00:00Z');
+    github.commitFiles.mockResolvedValueOnce({ commitSha: 'c1', shas: {} }).mockRejectedValueOnce(new github.RateLimitError(resetAt));
+    const media: [string, number[]][] = [1, 2, 3].map((n) => [`media/${n}.png`, PNG]);
+    expect(await saveToRepo([imported(media)], target, { chunk: 2, pause: () => Promise.resolve() })).toEqual({
+      kind: 'limited',
+      resetAt,
+      saved: ['chinese/media/1.png', 'chinese/media/2.png'],
+    });
   });
 
   it('names several decks in one commit message', async () => {
-    const second = { ...imported(), suggestedPath: 'hsk-2.txt' };
-    await saveToRepo([imported(), second], target, false);
+    await saveToRepo([imported(), imported([], 'hsk-2.txt')], target);
     expect(github.commitFiles.mock.calls[0]?.[2]).toBe('flashcards: import 2 decks (6 cards)');
   });
 });
@@ -2459,51 +2435,21 @@ describe('saveToRepo', () => {
 // Import (S32): a file previews, then studies on this device only or commits to a deck repo.
 import { expect, test, type Page } from '@playwright/test';
 import writeXlsxFile from 'write-excel-file/universal';
-import { fakeGitHub } from './fake-github';
+import { fakeGitHub, fakeToken, signInAs } from './fake-github';
 
 test.use({ serviceWorkers: 'block' });
 
 const CSV = '\uFEFF#separator:Comma\n#deck:HSK sample\n#key:Hanzi\n#columns:English,Hanzi,Pinyin\nhello,你好,nǐ hǎo\nthanks,谢谢,xièxie\ntea,茶,chá\n';
 const OWNER = 'deck-owner';
 
+/** Opens Import / Export from the nav (a hash change: a reload would forget a token) and picks a file. */
 async function choose(page: Page, name: string, body: string | Buffer, mimeType: string) {
-  await page.goto('#/import-export');
+  await page.getByRole('link', { name: 'Import / Export' }).click();
   await page.getByLabel('Choose a file').setInputFiles({ name, mimeType, buffer: Buffer.isBuffer(body) ? body : Buffer.from(body) });
 }
 
-/** Phase 2's sign-in form, as a password manager fills it: the GitHub login, then the token. */
-async function signIn(page: Page) {
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByLabel('GitHub login').fill(OWNER);
-  await page.getByLabel('Token').fill('not-a-real-token');
-  await page.getByRole('button', { name: 'Sign in' }).last().click();
-  await expect(page.getByText(OWNER)).toBeVisible();
-}
-
-/** The text of every file the app sent to GitHub: Git Data API blobs, or tree entries with content. */
-function sentTexts(bodies: string[]): string[] {
-  const texts: string[] = [];
-  const visit = (value: unknown): void => {
-    if (Array.isArray(value)) value.forEach(visit);
-    else if (value && typeof value === 'object') {
-      const record = value as Record<string, unknown>;
-      if (typeof record.content === 'string') {
-        texts.push(record.encoding === 'base64' ? Buffer.from(record.content, 'base64').toString('utf8') : record.content);
-      }
-      Object.values(record).forEach(visit);
-    }
-  };
-  for (const body of bodies) {
-    try {
-      visit(JSON.parse(body));
-    } catch {
-      // not JSON: nothing to read
-    }
-  }
-  return texts;
-}
-
 test('a CSV previews, then studies on this device only (S32)', async ({ page }) => {
+  await page.goto('#/study');
   await choose(page, 'hsk-sample.csv', CSV, 'text/csv');
   const preview = page.getByRole('article', { name: 'Preview of HSK sample' });
   await expect(preview).toContainText('3 cards · sides: English, Hanzi, Pinyin · key: Hanzi');
@@ -2515,73 +2461,79 @@ test('a CSV previews, then studies on this device only (S32)', async ({ page }) 
   await expect(page.getByRole('checkbox', { name: /HSK sample/ })).toBeChecked();
 });
 
-test('an .xlsx with a repeated key names its row, and offers nothing to save', async ({ page }) => {
+test('an .xlsx with a repeated key previews, flagged at its row', async ({ page }) => {
   const blob = await writeXlsxFile([{ sheet: 'cards', data: [['Hanzi', 'English'], ['你好', 'hello'], ['谢谢', 'thanks'], ['你好', 'hi']] }]).toBlob();
+  await page.goto('#/study');
   await choose(page, 'dup.xlsx', Buffer.from(await blob.arrayBuffer()), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  await expect(page.getByRole('list', { name: 'Import errors' })).toContainText('Row 4: Card 3 repeats the key "你好" of card 1.');
-  await expect(page.getByRole('button', { name: 'Study on this device' })).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Import warnings' })).toContainText('Row 4: Card 3 repeats the key "你好" of card 1.');
 });
 
 test('saving to a repo while signed out says to sign in first', async ({ page }) => {
+  await page.goto('#/study');
   await choose(page, 'hsk-sample.csv', CSV, 'text/csv');
   await page.getByRole('button', { name: 'Save to a repo' }).click();
   await expect(page.getByText('Sign in first, then press "Save to a repo" again.')).toBeVisible();
 });
 
-/** Signs in, imports the sample CSV and fills the save form; returns the writes sent to GitHub. */
-async function saveSample(page: Page, files: { path: string; text: string }[]) {
-  await fakeGitHub(page, [{ owner: OWNER, repo: 'decks', branch: 'main', files }]);
-  const writes: { method: string; path: string; body: string }[] = [];
+test("the page's code loads only when the page opens (Y4)", async ({ page }) => {
+  const scripts: string[] = [];
   page.on('request', (request) => {
-    if (request.url().startsWith('https://api.github.com/') && request.method() !== 'GET') {
-      writes.push({ method: request.method(), path: new URL(request.url()).pathname, body: request.postData() ?? '' });
-    }
+    if (request.resourceType() === 'script') scripts.push(request.url());
   });
-  await page.goto('#/import-export');
-  await signIn(page);
+  await page.goto('#/study');
+  await page.waitForLoadState('networkidle');
+  expect(scripts.some((url) => /ImportExportPanels-[\w-]+\.js$/.test(url))).toBe(false);
+  await page.getByRole('link', { name: 'Import / Export' }).click();
+  await expect(page.getByLabel('Choose a file')).toBeVisible();
+  expect(scripts.some((url) => /ImportExportPanels-[\w-]+\.js$/.test(url))).toBe(true);
+});
+
+/** Signs in with Phase 2's fake (council R12), imports the sample CSV and fills the save form. */
+async function saveSample(page: Page, files: { path: string; text: string }[]) {
+  const token = fakeToken();
+  const fake = await fakeGitHub(page, [{ owner: OWNER, repo: 'decks', branch: 'main', private: true, files }], { login: OWNER, token });
+  await page.goto('#/study');
+  await signInAs(page, OWNER, token);
   await choose(page, 'hsk-sample.csv', CSV, 'text/csv');
   await page.getByRole('button', { name: 'Save to a repo' }).click();
   await page.getByLabel('Repo').fill(`${OWNER}/decks`);
   await page.getByLabel('Folder').fill('chinese');
   await page.getByLabel('Save as').selectOption('table');
   await page.getByRole('button', { name: 'Commit' }).click();
-  return writes;
-}
-
-function expectCommitted(writes: { method: string; path: string; body: string }[]) {
-  expect(sentTexts(writes.map((w) => w.body)).some((t) => t.includes('#deck:HSK sample') && t.includes('谢谢'))).toBe(true);
-  expect(writes.some((w) => w.method === 'PATCH' && w.path === `/repos/${OWNER}/decks/git/refs/heads/main`)).toBe(true);
+  return fake;
 }
 
 test('saving to a repo commits the deck file (S32)', async ({ page }) => {
-  const writes = await saveSample(page, [{ path: 'README.md', text: '# decks\n' }]);
+  const fake = await saveSample(page, [{ path: 'README.md', text: '# decks\n' }]);
   await expect(page.getByText(`Saved to ${OWNER}/decks: chinese/hsk-sample.txt`)).toBeVisible();
-  expectCommitted(writes);
+  expect(fake.commits.at(-1)).toMatchObject({ message: 'flashcards: import chinese/hsk-sample.txt (3 cards)', paths: ['chinese/hsk-sample.txt'] });
+  expect(fake.file(OWNER, 'decks', 'chinese/hsk-sample.txt')).toContain('#deck:HSK sample');
 });
 
 test('a file already in the repo is replaced only after asking', async ({ page }) => {
-  const writes = await saveSample(page, [{ path: 'chinese/hsk-sample.txt', text: 'English|Hanzi\nhi|嗨\n' }]);
+  const fake = await saveSample(page, [{ path: 'chinese/hsk-sample.txt', text: 'English|Hanzi\nhi|嗨\n' }]);
   await expect(page.getByText(`Already in ${OWNER}/decks: chinese/hsk-sample.txt.`)).toBeVisible();
-  expect(writes).toEqual([]);
+  const before = fake.commits.length;
   await page.getByRole('button', { name: 'Replace' }).click();
   await expect(page.getByText(`Saved to ${OWNER}/decks: chinese/hsk-sample.txt`)).toBeVisible();
-  expectCommitted(writes);
+  expect(fake.commits.length).toBe(before + 1);
+  expect(fake.file(OWNER, 'decks', 'chinese/hsk-sample.txt')).toContain('#deck:HSK sample');
 });
 ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/ui/import-export/importActions.test.ts`. Expected: FAIL with `Failed to resolve import "./importActions"`. Then `make e2e ARGS=e2e/import.spec.ts`. Expected: every test FAILs, timing out on `getByLabel('Choose a file')`, since there is no such page yet.
+- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/ui/import-export/importActions.test.ts`. Expected: FAIL with `Failed to resolve import "./importActions"`. Then `make e2e ARGS=e2e/import.spec.ts`. Expected: every test FAILs, timing out on the "Import / Export" link, since there is no such page yet.
 
 - [ ] **Step 3: Write the code.** `src/ui/import-export/importActions.ts`:
 
 ```ts
 // What Import does with the decks a file held (S32): study them on this device only, or commit
-// them to a deck repo. Never overwrites: a file already in the repo is replaced only when asked,
-// and then only if it is unchanged since it was listed (expectedSha).
-import { convertDeck, writeCsv, type ImportedDeck } from '../../convert';
+// them to a deck repo. Nothing is replaced unasked: a deck already on the device, or a file already
+// in the repo, waits for Replace, and Replace commits only over the version that was shown.
+import { convertDeck, ConvertError, writeCsv, type ImportedDeck } from '../../convert';
 import type { Issue } from '../../format';
-import { commitFiles, ConflictError, listFiles, type FileChange, type RepoRef } from '../../github';
-import { resolveUrl } from '../../render/classify'; // not the barrel: it loads DOMPurify, which needs a window
-import { putDeck, putMedia, type LoadedDeck } from '../../store';
+import { commitFiles, ConflictError, listFiles, RateLimitError, type FileChange, type RepoRef } from '../../github';
+import { localDeckUrl } from '../../render/deckMedia';
+import { getDeck, mediaKey, putDeck, putMedia, sniffMediaType, type LoadedDeck } from '../../store';
 
 export type SaveFormat = 'table' | 'blocks' | 'csv' | 'tsv';
 export const SAVE_FORMATS: { format: SaveFormat; label: string }[] = [
@@ -2592,16 +2544,32 @@ export const SAVE_FORMATS: { format: SaveFormat; label: string }[] = [
 ];
 const EXTENSION: Record<SaveFormat, string> = { table: 'txt', blocks: 'md', csv: 'csv', tsv: 'tsv' };
 
+/** At most this many files a commit, and this long between commits, so a large import stays under
+ * GitHub's limit on content-creating requests (council R17). */
+export const IMPORT_CHUNK = 40;
+export const IMPORT_PAUSE_MS = 60_000;
+
 export interface SaveTarget {
   ref: RepoRef;
   folder: string;
   format: SaveFormat;
 }
 
+export interface SaveOptions {
+  /** Path → blob sha of the files the person was shown and chose to replace (council R21). */
+  shown?: Record<string, string>;
+  chunk?: number;
+  pause?: (ms: number) => Promise<void>;
+  onProgress?: (done: number, total: number) => void;
+}
+
 export type SaveOutcome =
-  | { kind: 'saved'; commitSha: string; paths: string[] }
-  | { kind: 'exists'; paths: string[] }
-  | { kind: 'conflict' };
+  | { kind: 'saved'; commitSha: string; paths: string[]; warnings: Issue[] }
+  | { kind: 'exists'; shas: Record<string, string> }
+  | { kind: 'conflict'; saved: string[] }
+  | { kind: 'limited'; resetAt: Date; saved: string[] };
+
+export type StudyOutcome = { kind: 'studied'; decks: LoadedDeck[]; warnings: Issue[] } | { kind: 'exists'; names: string[] };
 
 export class SaveError extends Error {
   constructor(readonly issues: Issue[]) {
@@ -2616,31 +2584,46 @@ const join = (...parts: string[]) =>
     .filter((p) => p !== '')
     .join('/');
 const dirname = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const skipped = (name: string): Issue => ({ line: 0, message: `${name} isn't a picture or sound this app keeps (PNG, JPEG, GIF, WebP, SVG, MP3, M4A, Ogg or WAV), so it was left out.` });
 
-/** A deck imported to this device only: id `local:<path>`, relative URLs under the app's `local/`. */
-export function localDeck(imported: ImportedDeck, baseUrl: string, now: Date): LoadedDeck {
+/** A deck imported to this device only: id `local:<path>`, its url Phase 1's localDeckUrl. */
+export function localDeck(imported: ImportedDeck, now: Date): LoadedDeck {
   const path = imported.suggestedPath;
+  const id = `local:${path}`;
   return {
-    id: `local:${path}`,
+    id,
     repo: null,
     path,
-    url: new URL(`local/${path}`, baseUrl).href,
+    url: localDeckUrl(id, path),
     sha: null,
     deck: imported.deck,
     fetchedAt: now.toISOString(),
   };
 }
 
-/** Keeps the decks, and any media they carry, on this device; a deck of the same path is replaced. */
-export async function studyHere(decks: ImportedDeck[], baseUrl: string, now: Date): Promise<LoadedDeck[]> {
-  const loaded: LoadedDeck[] = [];
-  for (const imported of decks) {
-    const deck = localDeck(imported, baseUrl, now);
-    for (const [rel, bytes] of imported.media) await putMedia(resolveUrl(rel, deck.url), new Blob([bytes.slice()]));
-    await putDeck(deck);
-    loaded.push(deck);
+/** Keeps the decks, and their allowlisted media, on this device. A deck already there at the same
+ * path is replaced only with `replace`: it may hold progress made on this device. */
+export async function studyHere(decks: ImportedDeck[], now: Date, replace = false): Promise<StudyOutcome> {
+  const loaded = decks.map((d) => localDeck(d, now));
+  if (!replace) {
+    const there = (await Promise.all(loaded.map((d) => getDeck(d.id)))).flatMap((d) => (d ? [d.deck.settings.deck] : []));
+    if (there.length > 0) return { kind: 'exists', names: there };
   }
-  return loaded;
+  const warnings: Issue[] = [];
+  for (const [i, imported] of decks.entries()) {
+    const deck = loaded[i];
+    if (!deck) continue;
+    for (const [rel, bytes] of imported.media) {
+      const type = sniffMediaType(bytes);
+      if (type === null) warnings.push(skipped(rel));
+      // Keyed by the path from the deck's root, as a repo path would be: "media/x.mp3" beside
+      // "languages/chinese.txt" is "languages/media/x.mp3".
+      else await putMedia(mediaKey(null, join(dirname(deck.path), rel), null, deck.id), new Blob([bytes.slice()], { type }));
+    }
+    await putDeck(deck);
+  }
+  return { kind: 'studied', decks: loaded, warnings };
 }
 
 /** The repo path a deck is saved at: the folder, then the suggested name with the format's extension. */
@@ -2648,38 +2631,56 @@ export function deckFilePath(imported: ImportedDeck, target: SaveTarget): string
   return join(target.folder, `${imported.suggestedPath.replace(/\.[^./]*$/, '')}.${EXTENSION[target.format]}`);
 }
 
-function deckText(imported: ImportedDeck, format: SaveFormat, path: string): string {
-  if (format === 'csv') return writeCsv(imported.deck, ',');
-  if (format === 'tsv') return writeCsv(imported.deck, '\t');
-  const converted = convertDeck(imported.deck, format, path.slice(path.lastIndexOf('/') + 1));
+function deckText(imported: ImportedDeck, format: SaveFormat): string {
+  try {
+    if (format === 'csv') return writeCsv(imported.deck, ',');
+    if (format === 'tsv') return writeCsv(imported.deck, '\t');
+  } catch (error) {
+    throw error instanceof ConvertError ? new SaveError(error.issues) : error;
+  }
+  const converted = convertDeck(imported.deck, format);
   if (!converted.ok) throw new SaveError(converted.errors);
   return converted.text;
 }
 
-/** One change per deck file and per media file (beside its deck); expectedSha null = must be new. */
-export function importChanges(decks: ImportedDeck[], target: SaveTarget, existing: Map<string, string>): FileChange[] {
-  const changes: FileChange[] = [];
+/** The files to commit, media before their decks: each media file beside its deck, if allowlisted.
+ * expectedSha is `expected`'s sha for a path being replaced, else null: the file must be new. */
+export function importChanges(
+  decks: ImportedDeck[],
+  target: SaveTarget,
+  expected: ReadonlyMap<string, string>,
+): { changes: FileChange[]; warnings: Issue[] } {
+  const media: FileChange[] = [];
+  const files: FileChange[] = [];
+  const warnings: Issue[] = [];
   for (const imported of decks) {
     const path = deckFilePath(imported, target);
-    if (changes.some((c) => c.path === path)) {
+    if (files.some((c) => c.path === path)) {
       throw new SaveError([{ line: 0, message: `Two decks would both be saved as ${path}; save them one at a time, or rename one.` }]);
     }
-    changes.push({ path, content: deckText(imported, target.format, path), expectedSha: existing.get(path) ?? null });
+    files.push({ path, content: deckText(imported, target.format), expectedSha: expected.get(path) ?? null });
     for (const [rel, bytes] of imported.media) {
       const mediaPath = join(dirname(path), rel);
-      changes.push({ path: mediaPath, content: bytes, expectedSha: existing.get(mediaPath) ?? null });
+      if (sniffMediaType(bytes) === null) warnings.push(skipped(rel));
+      else media.push({ path: mediaPath, content: bytes, expectedSha: expected.get(mediaPath) ?? null });
     }
   }
-  return changes;
+  return { changes: [...media, ...files], warnings };
 }
 
-function commitMessage(decks: ImportedDeck[], paths: string[]): string {
+function commitMessage(decks: ImportedDeck[], paths: string[], part: number, parts: number): string {
+  const what = decks.length === 1 ? (paths[0] ?? '') : `${decks.length} decks`;
+  if (part < parts) return `flashcards: import media for ${what} (part ${part} of ${parts})`;
   const cards = decks.reduce((n, d) => n + d.deck.cards.length, 0);
-  return decks.length === 1 ? `flashcards: import ${paths[0] ?? ''} (${cards} cards)` : `flashcards: import ${decks.length} decks (${cards} cards)`;
+  return `flashcards: import ${what} (${cards} cards)`;
 }
 
-/** Commits the decks in one commit. A path already in the repo stops it, unless `replace`. */
-export async function saveToRepo(decks: ImportedDeck[], target: SaveTarget, replace: boolean): Promise<SaveOutcome> {
+/**
+ * Commits the decks, media first, in commits of at most `chunk` files with a pause between them.
+ * A path already in the repo stops it, unless `shown` holds the sha the person saw for it.
+ */
+export async function saveToRepo(decks: ImportedDeck[], target: SaveTarget, options: SaveOptions = {}): Promise<SaveOutcome> {
+  const { shown = {}, chunk = IMPORT_CHUNK, pause = wait, onProgress } = options;
   const folder = join(target.folder);
   const listRef: RepoRef = {
     owner: target.ref.owner,
@@ -2688,17 +2689,28 @@ export async function saveToRepo(decks: ImportedDeck[], target: SaveTarget, repl
     ...(folder ? { folder } : {}),
   };
   const existing = new Map((await listFiles(listRef)).map((f) => [f.path, f.sha]));
-  const changes = importChanges(decks, target, existing);
-  const taken = changes.filter((c) => existing.has(c.path)).map((c) => c.path);
-  if (taken.length > 0 && !replace) return { kind: 'exists', paths: taken };
+  const { changes, warnings } = importChanges(decks, target, new Map(Object.entries(shown)));
+  const taken = changes.filter((c) => existing.has(c.path) && shown[c.path] === undefined);
+  if (taken.length > 0) return { kind: 'exists', shas: Object.fromEntries(taken.map((c) => [c.path, existing.get(c.path) ?? ''])) };
+
   const deckPaths = decks.map((d) => deckFilePath(d, target));
+  const parts = Math.max(1, Math.ceil(changes.length / chunk));
+  const saved: string[] = [];
+  let commitSha = '';
   try {
-    const { commitSha } = await commitFiles(target.ref, changes, commitMessage(decks, deckPaths));
-    return { kind: 'saved', commitSha, paths: changes.map((c) => c.path) };
+    for (let part = 1; part <= parts; part += 1) {
+      if (part > 1) await pause(IMPORT_PAUSE_MS);
+      const slice = changes.slice((part - 1) * chunk, part * chunk);
+      ({ commitSha } = await commitFiles(target.ref, slice, commitMessage(decks, deckPaths, part, parts)));
+      saved.push(...slice.map((c) => c.path));
+      onProgress?.(saved.length, changes.length);
+    }
   } catch (error) {
-    if (error instanceof ConflictError) return { kind: 'conflict' };
+    if (error instanceof ConflictError) return { kind: 'conflict', saved };
+    if (error instanceof RateLimitError) return { kind: 'limited', resetAt: error.resetAt, saved };
     throw error;
   }
+  return { kind: 'saved', commitSha, paths: saved, warnings };
 }
 ```
 
@@ -2707,13 +2719,13 @@ export async function saveToRepo(decks: ImportedDeck[], target: SaveTarget, repl
 ```tsx
 import type { Issue } from '../../format';
 
-/** Issues as a list: "Row 7: …" for a workbook, "Line 7: …" for text, the bare message for line 0. */
-export function IssueList({ issues, unit = 'Line', label }: { issues: Issue[]; unit?: 'Line' | 'Row'; label: string }) {
+/** Issues as a list. Their messages already say where ("Line 7: …", "Row 7: …"), or need no place. */
+export function IssueList({ issues, label }: { issues: Issue[]; label: string }) {
   if (issues.length === 0) return null;
   return (
     <ul className="issues" aria-label={label}>
       {issues.map((issue, i) => (
-        <li key={i}>{issue.line > 0 ? `${unit} ${issue.line}: ${issue.message}` : issue.message}</li>
+        <li key={i}>{issue.message}</li>
       ))}
     </ul>
   );
@@ -2728,16 +2740,17 @@ export function IssueList({ issues, unit = 'Line', label }: { issues: Issue[]; u
 import { useState, type ChangeEvent } from 'react';
 import { IMPORT_EXTENSIONS, readImport, type ImportResult } from '../../convert';
 import { APP_REPO, canWrite, signedIn, type RepoRef } from '../../github';
-import { listRepos, type LoadedDeck } from '../../store';
+import { listRepos } from '../../store';
 import { useAppData } from '../AppData';
 import { href } from '../router';
-import { SAVE_FORMATS, SaveError, saveToRepo, studyHere, type SaveFormat, type SaveOutcome } from './importActions';
+import { SAVE_FORMATS, SaveError, saveToRepo, studyHere, type SaveFormat, type SaveOutcome, type StudyOutcome } from './importActions';
 import { IssueList } from './IssueList';
 
 const PREVIEW_CARDS = 5;
 // This app's own repo: its decks are bundled with the site, so imports aren't saved there.
 const isAppRepo = (ref: RepoRef) => ref.owner === APP_REPO.owner && ref.repo === APP_REPO.repo;
 const short = (text: string) => (text.length > 80 ? `${text.slice(0, 79)}…` : text);
+const saved = (paths: string[]) => (paths.length > 0 ? ` after saving ${paths.length} files` : '');
 const repoName = (ref: RepoRef) => `${ref.owner}/${ref.repo}${ref.branch ? `@${ref.branch}` : ''}`;
 
 export function ImportPanel() {
@@ -2745,7 +2758,7 @@ export function ImportPanel() {
   const [fileName, setFileName] = useState('');
   const [result, setResult] = useState<ImportResult | null>(null);
   const [busy, setBusy] = useState(false);
-  const [studied, setStudied] = useState<LoadedDeck[] | null>(null);
+  const [studied, setStudied] = useState<StudyOutcome | null>(null);
   const [saving, setSaving] = useState(false);
   const [known, setKnown] = useState<RepoRef[]>([]);
   const [repoText, setRepoText] = useState('');
@@ -2753,6 +2766,7 @@ export function ImportPanel() {
   const [folder, setFolder] = useState('');
   const [format, setFormat] = useState<SaveFormat>('table');
   const [outcome, setOutcome] = useState<SaveOutcome | null>(null);
+  const [progress, setProgress] = useState('');
   const [problem, setProblem] = useState('');
 
   async function choose(event: ChangeEvent<HTMLInputElement>) {
@@ -2769,10 +2783,11 @@ export function ImportPanel() {
     setBusy(false);
   }
 
-  async function study() {
+  async function study(replace: boolean) {
     if (!result?.ok) return;
-    setStudied(await studyHere(result.decks, document.baseURI, new Date()));
-    await reloadDecks();
+    const done = await studyHere(result.decks, new Date(), replace);
+    setStudied(done);
+    if (done.kind === 'studied') await reloadDecks();
   }
 
   async function openSave() {
@@ -2788,7 +2803,7 @@ export function ImportPanel() {
     setSaving(true);
   }
 
-  async function save(replace: boolean) {
+  async function save(shown?: Record<string, string>) {
     if (!result?.ok) return;
     const match = /^\s*([\w.-]+)\/([\w.-]+)\s*$/.exec(repoText);
     if (!match?.[1] || !match[2]) {
@@ -2806,16 +2821,21 @@ export function ImportPanel() {
         return;
       }
       setSavedTo(ref);
-      setOutcome(await saveToRepo(result.decks, { ref, folder, format }, replace));
+      setOutcome(
+        await saveToRepo(result.decks, { ref, folder, format }, {
+          ...(shown ? { shown } : {}),
+          onProgress: (done, total) => setProgress(`Committed ${done} of ${total} files…`),
+        }),
+      );
     } catch (error) {
       setOutcome(null);
       setProblem(error instanceof SaveError ? error.message : `Saving failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       setBusy(false);
+      setProgress('');
     }
   }
 
-  const unit = fileName.toLowerCase().endsWith('.xlsx') ? 'Row' : 'Line';
   const where = savedTo ? repoName(savedTo) : 'the repo';
   return (
     <div className="import">
@@ -2828,7 +2848,7 @@ export function ImportPanel() {
       {result && !result.ok && (
         <>
           <p role="alert">{fileName} can't be imported:</p>
-          <IssueList issues={result.errors} unit={unit} label="Import errors" />
+          <IssueList issues={result.errors} label="Import errors" />
         </>
       )}
       {result?.ok && (
@@ -2837,9 +2857,9 @@ export function ImportPanel() {
             <article key={index} className="import-preview" aria-label={`Preview of ${deck.settings.deck}`}>
               <h3>{deck.settings.deck}</h3>
               <p>
-                {deck.cards.length} cards · sides: {deck.settings.sides.join(', ')} · key: {deck.settings.key}
+                {deck.cards.length} cards · sides: {deck.settings.sides.join(', ')} · key: {deck.settings.key.join(', ')}
               </p>
-              <IssueList issues={warnings} unit={unit} label="Import warnings" />
+              <IssueList issues={warnings} label="Import warnings" />
               <table>
                 <thead>
                   <tr>
@@ -2861,25 +2881,37 @@ export function ImportPanel() {
             </article>
           ))}
           <div className="import-actions">
-            <button type="button" onClick={() => void study()} disabled={busy}>
+            <button type="button" onClick={() => void study(false)} disabled={busy}>
               Study on this device
             </button>
             <button type="button" onClick={() => void openSave()} disabled={busy}>
               Save to a repo
             </button>
           </div>
-          {studied && (
-            <p role="status">
-              On this device now: {studied.map((d) => d.deck.settings.deck).join(', ')}.{' '}
-              <a href={href(`/study?deck=${encodeURIComponent(studied[0]?.id ?? '')}`)}>Study it</a>
+          {studied?.kind === 'exists' && (
+            <p role="alert">
+              Already on this device: {studied.names.join(', ')}. Replacing keeps the progress made on this device for cards with
+              the same key.{' '}
+              <button type="button" onClick={() => void study(true)} disabled={busy}>
+                Replace on this device
+              </button>
             </p>
+          )}
+          {studied?.kind === 'studied' && (
+            <>
+              <p role="status">
+                On this device now: {studied.decks.map((d) => d.deck.settings.deck).join(', ')}.{' '}
+                <a href={href(`/study?deck=${encodeURIComponent(studied.decks[0]?.id ?? '')}`)}>Study it</a>
+              </p>
+              <IssueList issues={studied.warnings} label="Study warnings" />
+            </>
           )}
           {saving && (
             <form
               className="import-save"
               onSubmit={(event) => {
                 event.preventDefault();
-                void save(false);
+                void save();
               }}
             >
               <label>
@@ -2910,20 +2942,31 @@ export function ImportPanel() {
               </button>
             </form>
           )}
+          {progress && <p role="status">{progress}</p>}
           {outcome?.kind === 'exists' && (
             <p role="alert">
-              Already in {where}: {outcome.paths.join(', ')}.{' '}
-              <button type="button" onClick={() => void save(true)} disabled={busy}>
+              Already in {where}: {Object.keys(outcome.shas).join(', ')}.{' '}
+              <button type="button" onClick={() => void save(outcome.shas)} disabled={busy}>
                 Replace
               </button>
             </p>
           )}
-          {outcome?.kind === 'conflict' && <p role="alert">The repo changed while saving, so nothing was overwritten. Commit again to retry.</p>}
-          {outcome?.kind === 'saved' && (
-            <p role="status">
-              Saved to {where}: {outcome.paths.join(', ')} (commit {outcome.commitSha.slice(0, 7)}). Add the repo in the{' '}
-              <a href={href('/library')}>Library</a>, or refresh it there, to study the deck from it.
+          {outcome?.kind === 'conflict' && (
+            <p role="alert">The repo changed while saving, so nothing was overwritten{saved(outcome.saved)}. Commit again to retry.</p>
+          )}
+          {outcome?.kind === 'limited' && (
+            <p role="alert">
+              GitHub asked this app to slow down{saved(outcome.saved)}. Try again after {outcome.resetAt.toLocaleTimeString()}.
             </p>
+          )}
+          {outcome?.kind === 'saved' && (
+            <>
+              <p role="status">
+                Saved to {where}: {outcome.paths.join(', ')} (commit {outcome.commitSha.slice(0, 7)}). Add the repo in the{' '}
+                <a href={href('/library')}>Library</a>, or refresh it there, to study the deck from it.
+              </p>
+              <IssueList issues={outcome.warnings} label="Save warnings" />
+            </>
           )}
         </>
       )}
@@ -2933,25 +2976,44 @@ export function ImportPanel() {
 }
 ```
 
-`src/ui/import-export/ImportExportPage.tsx` (Task 8 adds the export section):
+`src/ui/import-export/ImportExportPage.tsx`:
 
 ```tsx
-import { ImportPanel } from './ImportPanel';
+import { lazy, Suspense } from 'react';
+
+// The panels pull in the spreadsheet libraries, turndown and (Phase 4) the .apkg code, so they
+// load only when this page opens, never on the study path (council Y4).
+const Panels = lazy(() => import('./ImportExportPanels'));
 
 export function ImportExportPage() {
   return (
     <div className="page import-export">
       <h1>Import / Export</h1>
-      <section aria-labelledby="import-heading">
-        <h2 id="import-heading">Import</h2>
-        <ImportPanel />
-      </section>
+      <Suspense fallback={<p role="status">Loading…</p>}>
+        <Panels />
+      </Suspense>
     </div>
   );
 }
 ```
 
-In `src/ui/pages.tsx`, import the page with the other page imports, and add its entry to `PAGES` after the Library's:
+`src/ui/import-export/ImportExportPanels.tsx` (Task 8 adds the export section):
+
+```tsx
+import { ImportPanel } from './ImportPanel';
+
+/** The page's body, loaded lazily by ImportExportPage. Task 8 adds the export section. */
+export default function ImportExportPanels() {
+  return (
+    <section aria-labelledby="import-heading">
+      <h2 id="import-heading">Import</h2>
+      <ImportPanel />
+    </section>
+  );
+}
+```
+
+In `src/ui/pages.tsx`, import the page with the other page imports, and add its entry to `PAGES` after the Library's. The page module is small, and its panels load lazily:
 
 ```tsx
 import { ImportExportPage } from './import-export/ImportExportPage';
@@ -2961,25 +3023,13 @@ import { ImportExportPage } from './import-export/ImportExportPage';
   { path: '/import-export', label: 'Import / Export', nav: true, Component: ImportExportPage },
 ```
 
-- [ ] **Step 4: Update the docs.** In `docs/architecture.md`, after the `src/convert` block, add:
+In `src/ui/guide/GuidePage.tsx` (council G6, unconditional), the paragraph above the photo prompt reads "Take a photo of a vocabulary sheet. Paste this prompt, with the photo, into an AI chat. Paste its answer into the Library's "Paste a deck" box to study it on this device, or save it as a .txt file in your deck repo and refresh the Library. The app itself never sends anything to an AI." Its second-to-last sentence becomes: "Paste its answer into the Library's "Paste a deck" box to study it on this device, or save it as a `.txt` file and open it in <a href={href('/import-export')}>Import / Export</a>, which can also commit it to a deck repo." Update Phase 1's `e2e/guide.spec.ts` if it pins the old sentence.
 
-  ````markdown
-  ### `src/ui/import-export` (Phase 3)
+- [ ] **Step 4: Update the docs.** In `docs/architecture.md`, add one line after the `src/convert` block (council Y7: UI-internal modules get a line, not their internals):
 
-  ```ts
-  // importActions.ts: what Import does with the decks a file held
-  export type SaveFormat = 'table' | 'blocks' | 'csv' | 'tsv';
-  export interface SaveTarget { ref: RepoRef; folder: string; format: SaveFormat }
-  export type SaveOutcome = { kind: 'saved'; commitSha: string; paths: string[] } | { kind: 'exists'; paths: string[] } | { kind: 'conflict' };
-  export function localDeck(imported: ImportedDeck, baseUrl: string, now: Date): LoadedDeck; // id `local:<path>`, url `<base>local/<path>`
-  export function studyHere(decks: ImportedDeck[], baseUrl: string, now: Date): Promise<LoadedDeck[]>; // putDeck, and putMedia per media file
-  export function importChanges(decks: ImportedDeck[], target: SaveTarget, existing: Map<string, string>): FileChange[]; // media beside its deck
-  export function saveToRepo(decks: ImportedDeck[], target: SaveTarget, replace: boolean): Promise<SaveOutcome>; // one commit; never overwrites unasked
-  // The page: #/import-export, "Import / Export" (ImportExportPage.tsx, ImportPanel.tsx)
+  ```markdown
+  `src/ui/import-export` (Phase 3): the Import / Export page at `#/import-export`, its panels loaded lazily; `importActions.ts` studies imports on the device or commits them (`studyHere`, `saveToRepo`), and `exportFormats.ts`'s `EXPORT_OPTIONS` lists the export formats, which Phase 4 extends.
   ```
-  ````
-
-  Then grep `docs/` and `src/ui/guide/` for "import" together with "not yet" or "planned". If the Guide's photo-to-table prompt says how to import a table, point it at the Import / Export page.
 
 - [ ] **Step 5: Run the checks; they pass.** `make check`.
 
@@ -2988,13 +3038,14 @@ import { ImportExportPage } from './import-export/ImportExportPage';
 ```text
 feat(ui): 🤖 Import previews a file, then studies it here or commits it
 
-The Import / Export page (#/import-export) reads any file readImport knows
-and previews each deck: its card count, sides, key, warnings and first five
-cards as plain text (S32). "Study on this device" keeps the decks, and any
-media, in the store under local ids. "Save to a repo" asks for owner/repo,
-a folder and a format, checks canWrite, and commits every file in one
-commitFiles call: a path already in the repo stops it until Replace, which
-commits only if that file is unchanged since it was listed.
+The Import / Export page (#/import-export, its panels loaded lazily, council
+Y4) reads any file readImport knows and previews each deck: card count,
+sides, key, warnings and first five cards as plain text (S32). "Study on this
+device" keeps the decks and their allowlisted media (council S5) on the
+device, asking before it replaces a deck at the same path. "Save to a repo"
+commits through commitFiles, media first, in chunks of 40 files a minute
+apart (R17). A file already in the repo waits for Replace, which commits only
+over the version shown (R21). The Guide's photo prompt points here (G6).
 
 Failing first: Failed to resolve import "./importActions" from "src/ui/import-export/importActions.test.ts".
 
@@ -3005,15 +3056,17 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```bash
 git add src/ui/import-export/importActions.ts src/ui/import-export/importActions.test.ts \
   src/ui/import-export/IssueList.tsx src/ui/import-export/ImportPanel.tsx src/ui/import-export/ImportExportPage.tsx \
-  src/ui/pages.tsx e2e/import.spec.ts docs/architecture.md
+  src/ui/import-export/ImportExportPanels.tsx src/ui/pages.tsx src/ui/guide/GuidePage.tsx e2e/import.spec.ts docs/architecture.md
 git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
+  Add `e2e/guide.spec.ts` to `git add` if Step 3 changed it.
+
 - [ ] **Step 7: Review, look forward, close.**
   1. **Review (Tier 2):** say at dispatch, in one line: "Tier 2: two-axis code-review from <base7>." Then run Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, with Standards and Spec in two subagents, each given this task, scenario rows S32 and the spec. Fix every Critical and Important finding, each in its own commit (`fix(ui): 🤖 …`, with this task's `Plan:` trailer). Allow at most one re-review, with superpowers' `re-review-prompt.md`, and only if a fix changed behaviour beyond its finding.
-  2. **Forward:** read the Consumes lines of Task 8 (`IssueList`, the page), Task 9 (the page's labels), Phase 4's plan (it consumes `studyHere`, `saveToRepo`, `importChanges` and the accessible names above), and Phase 5's plan if its editor reuses `saveToRepo`. Rewrite now, in this plan or theirs, every listing that uses what this task changed, and name each one under `Forward:`.
-  3. **Docs:** fix what this task made untrue. Grep `docs/` and `README.md` for each name it added or changed, and for "not yet", "planned" and "unverified" near them. In the spec, set S32 `built`, and add "Phase 3, Task 7" to the "Phase and task" cell of S32.
+  2. **Forward:** read the Consumes lines of Task 8 (`IssueList`, the panels), Task 9 (the page's labels), Phase 4's plan (it consumes `studyHere`, `saveToRepo`, `importChanges`, `StudyOutcome`, `SaveOutcome` and the accessible names above), and Phase 5's plan if its editor reuses `saveToRepo`. Rewrite now, in this plan or theirs, every listing that uses what this task changed, and name each one under `Forward:`.
+  3. **Docs:** fix what this task made untrue. Grep `docs/` and `README.md` for each name it added or changed, and for "not yet", "planned" and "unverified" near them. In the spec, set S32 `built`, and make sure the "Phase and task" cell of S32 names Task 7.
   4. **Close:**
      - Tick this task's boxes, and set **Now** to `Task 8: The Import / Export page: export, open.`
      - Under the task, put any "Built differently" note and "Ruling:" line. On the phase-end list, put any deferred finding.
@@ -3044,22 +3097,32 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S29, S30, S31
 
-Listing run: at Phase 3's start (consumes code from Phases 1–2). On 2026-11-30 against Phase 1's working build: `exportFormats.test.ts` 9 passed, and `e2e/export.spec.ts` 3 passed on the built site.
+Listing run: at Phase 3's start (consumes code from Phases 1–2). On 2026-11-30 against Phase 1's post-council build, with Phase 2's `downloadBlob` stood in: `exportFormats.test.ts` 10 passed, and `e2e/export.spec.ts` passed 3 on the built site.
 
 **Files:**
-- Create: `src/ui/import-export/exportFormats.ts`, `src/ui/import-export/exportFormats.test.ts`, `src/ui/download.ts`, `src/ui/import-export/ExportPanel.tsx`, `e2e/export.spec.ts`
-- Modify: `src/ui/import-export/ImportExportPage.tsx` (the export section), `docs/architecture.md`
+- Create: `src/ui/import-export/exportFormats.ts`, `src/ui/import-export/exportFormats.test.ts`, `src/ui/import-export/ExportPanel.tsx`, `e2e/export.spec.ts`
+- Modify: `src/ui/import-export/ImportExportPanels.tsx` (the export section)
 
 **Interfaces:**
-- Consumes: Phase 1's `LoadedDeck` and `useAppData().decks`; `convertDeck`, `writeCsv`, `writeXlsx`, `writeAnkiText`, `fileBase` and `readImport`; Task 7's `IssueList` and page.
-- Produces, in `src/ui/import-export/exportFormats.ts` (Phase 4 appends its `.apkg` entry):
+- Consumes:
+  - Phase 1's `LoadedDeck` and `useAppData().decks`;
+  - Phase 2's `downloadBlob(name: string, blob: Blob): void` (`src/ui/download.ts`, council Y11);
+  - `convertDeck`, `ConvertError`, `writeCsv`, `writeXlsx`, `writeAnkiText`, `fileBase` and `readImport`;
+  - Task 7's `IssueList` and panels.
+- Produces, in `src/ui/import-export/exportFormats.ts` (Phase 4 appends its `.apkg` entry, with a direction picker as its `Settings`, council G4):
   - `interface ExportFile { name: string; blob: Blob; warnings?: Issue[] }`
-  - `interface ExportOption { id: string; label: string; hint?: string; build(decks: LoadedDeck[]): Promise<ExportFile[]> }`
+  - `interface ExportSettingsProps { decks: LoadedDeck[]; value: unknown; onChange: (value: unknown) => void }`
+  - `interface ExportOption { id: string; label: string; hint?: string; Settings?: (props: ExportSettingsProps) => JSX.Element; build(decks: LoadedDeck[], settings?: unknown): Promise<ExportFile[]> }`
   - `class ExportError extends Error { issues: Issue[] }`
+  - `formulaWarnings(deck: Deck): Issue[]` (council S14)
   - `exportNames(decks: LoadedDeck[], extension: string): string[]`
   - `const EXPORT_OPTIONS: ExportOption[]`, with ids `table`, `blocks`, `csv`, `tsv`, `xlsx` and `anki-text`
-- Produces, in `src/ui/download.ts`: `downloadBlob(name: string, blob: Blob): void`.
-- Produces, the page's accessible names: a checkbox per deck, named `<deck> (<owner/repo | this device>)`; the "Format" select, whose option values are the ids; `#export-hint`; the "Export" button; lists named "Export errors" and "Export notes".
+- Produces, the page's accessible names:
+  - a checkbox per deck, named `<deck> (<owner/repo | this device>)`;
+  - the "Format" select, whose option values are the ids;
+  - `#export-hint`, with the chosen option's `Settings` under it;
+  - the "Export" button;
+  - lists named "Export errors" and "Export notes".
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
@@ -3071,7 +3134,7 @@ import { describe, expect, it } from 'vitest';
 import { readImport } from '../../convert';
 import { content, sampleDeck } from '../../convert/test-decks';
 import type { LoadedDeck } from '../../store';
-import { EXPORT_OPTIONS, exportNames } from './exportFormats';
+import { EXPORT_OPTIONS, exportNames, formulaWarnings } from './exportFormats';
 
 const loaded = (name = 'HSK 1 · first words'): LoadedDeck => {
   const deck = sampleDeck();
@@ -3105,6 +3168,19 @@ describe('EXPORT_OPTIONS', () => {
     const [file] = (await EXPORT_OPTIONS.find((o) => o.id === 'anki-text')?.build([loaded()])) ?? [];
     expect(file?.name).toBe('hsk-1-first-words.anki.txt');
     expect((await file?.blob.text())?.startsWith('#separator:tab\n#html:true\n')).toBe(true);
+  });
+});
+
+describe('formulaWarnings', () => {
+  it('warns about CSV and TSV values Excel would read as formulas, and changes none (S14)', async () => {
+    expect(formulaWarnings(loaded().deck)).toEqual([
+      { line: 0, message: '1 value starts with =, +, - or @, which Excel reads as a formula when it opens this file. To edit in Excel, export .xlsx instead.' },
+    ]);
+    const [csv] = (await EXPORT_OPTIONS.find((o) => o.id === 'csv')?.build([loaded()])) ?? [];
+    expect(csv?.warnings).toEqual(formulaWarnings(loaded().deck));
+    expect(await csv?.blob.text()).toContain('=SUM(A1:A3) @dataclass');
+    const [xlsx] = (await EXPORT_OPTIONS.find((o) => o.id === 'xlsx')?.build([loaded()])) ?? [];
+    expect(xlsx?.warnings).toBeUndefined();
   });
 });
 
@@ -3183,8 +3259,9 @@ test('an .xlsx download imports back as the same cards (S29)', async ({ page }) 
 ```ts
 // The formats Export offers, one entry each (spec, The editor, import and export › Export).
 // Phase 4 appends the .apkg entry; ExportPanel needs no change for it.
-import { convertDeck, fileBase, writeAnkiText, writeCsv, writeXlsx } from '../../convert';
-import type { DeckFormat, Issue } from '../../format';
+import type { JSX } from 'react';
+import { convertDeck, ConvertError, fileBase, writeAnkiText, writeCsv, writeXlsx } from '../../convert';
+import type { Deck, DeckFormat, Issue } from '../../format';
 import type { LoadedDeck } from '../../store';
 
 export interface ExportFile {
@@ -3193,11 +3270,19 @@ export interface ExportFile {
   warnings?: Issue[];
 }
 
+export interface ExportSettingsProps {
+  decks: LoadedDeck[];
+  value: unknown;
+  onChange: (value: unknown) => void;
+}
+
 export interface ExportOption {
   id: string;
   label: string;
   hint?: string;
-  build(decks: LoadedDeck[]): Promise<ExportFile[]>;
+  /** Option-specific choices, drawn under the hint; Phase 4's .apkg direction picker (council G4). */
+  Settings?: (props: ExportSettingsProps) => JSX.Element;
+  build(decks: LoadedDeck[], settings?: unknown): Promise<ExportFile[]>;
 }
 
 export class ExportError extends Error {
@@ -3220,29 +3305,55 @@ export function exportNames(decks: LoadedDeck[], extension: string): string[] {
 
 const textBlob = (text: string, type: string) => new Blob([text], { type: `${type};charset=utf-8` });
 
-function perDeck(extension: string, make: (d: LoadedDeck, name: string) => Blob | Promise<Blob>) {
+/** Values Excel would read as a formula in a CSV or TSV (council S14): a warning, never a rewrite. */
+export function formulaWarnings(deck: Deck): Issue[] {
+  const count = deck.cards.reduce((n, card) => n + Object.values(card.values).filter((v) => /^[=+\-@]/.test(v)).length, 0);
+  if (count === 0) return [];
+  const values = count === 1 ? '1 value starts' : `${count} values start`;
+  return [{ line: 0, message: `${values} with =, +, - or @, which Excel reads as a formula when it opens this file. To edit in Excel, export .xlsx instead.` }];
+}
+
+function perDeck(extension: string, make: (d: LoadedDeck) => Blob | Promise<Blob>, warn?: (deck: Deck) => Issue[]) {
   return async (decks: LoadedDeck[]): Promise<ExportFile[]> => {
     const names = exportNames(decks, extension);
-    return Promise.all(decks.map(async (d, i) => ({ name: names[i] ?? '', blob: await make(d, names[i] ?? '') })));
+    return Promise.all(
+      decks.map(async (d, i) => {
+        const warnings = warn?.(d.deck) ?? [];
+        return { name: names[i] ?? '', blob: await make(d), ...(warnings.length > 0 ? { warnings } : {}) };
+      }),
+    );
   };
 }
 
-function inFormat(d: LoadedDeck, to: DeckFormat, name: string): string {
-  const converted = convertDeck(d.deck, to, name);
+function inFormat(d: LoadedDeck, to: DeckFormat): string {
+  const converted = convertDeck(d.deck, to);
   if (!converted.ok) throw new ExportError(converted.errors.map((e) => ({ ...e, message: `${d.deck.settings.deck}: ${e.message}` })));
   return converted.text;
 }
 
+function csv(d: LoadedDeck, separator: ',' | '\t'): string {
+  try {
+    return writeCsv(d.deck, separator);
+  } catch (error) {
+    if (error instanceof ConvertError) throw new ExportError(error.issues.map((e) => ({ ...e, message: `${d.deck.settings.deck}: ${e.message}` })));
+    throw error;
+  }
+}
+
 export const EXPORT_OPTIONS: ExportOption[] = [
-  { id: 'table', label: 'Table (.txt)', build: perDeck('txt', (d, name) => textBlob(inFormat(d, 'table', name), 'text/plain')) },
-  { id: 'blocks', label: 'Blocks (.md)', build: perDeck('md', (d, name) => textBlob(inFormat(d, 'blocks', name), 'text/markdown')) },
+  { id: 'table', label: 'Table (.txt)', build: perDeck('txt', (d) => textBlob(inFormat(d, 'table'), 'text/plain')) },
+  { id: 'blocks', label: 'Blocks (.md)', build: perDeck('md', (d) => textBlob(inFormat(d, 'blocks'), 'text/markdown')) },
   {
     id: 'csv',
     label: 'CSV (.csv)',
     hint: 'For scripts and spreadsheets. To edit in Excel, choose .xlsx: Excel reads a CSV value that starts with = as a formula.',
-    build: perDeck('csv', (d) => textBlob(writeCsv(d.deck, ','), 'text/csv')),
+    build: perDeck('csv', (d) => textBlob(csv(d, ','), 'text/csv'), formulaWarnings),
   },
-  { id: 'tsv', label: 'TSV (.tsv)', build: perDeck('tsv', (d) => textBlob(writeCsv(d.deck, '\t'), 'text/tab-separated-values')) },
+  {
+    id: 'tsv',
+    label: 'TSV (.tsv)',
+    build: perDeck('tsv', (d) => textBlob(csv(d, '\t'), 'text/tab-separated-values'), formulaWarnings),
+  },
   {
     id: 'xlsx',
     label: 'Excel workbook (.xlsx)',
@@ -3258,27 +3369,11 @@ export const EXPORT_OPTIONS: ExportOption[] = [
 ];
 ```
 
-`src/ui/download.ts`:
-
-```ts
-/** Hands a file to the browser's downloads: a temporary blob: link, clicked, then let go. */
-export function downloadBlob(name: string, blob: Blob): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.rel = 'noopener';
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-```
-
 `src/ui/import-export/ExportPanel.tsx`:
 
 ```tsx
 // Export: any deck, or several, in any format; one file per deck (Phase 4's .apkg: one for all).
+// downloadBlob is Phase 2's (src/ui/download.ts).
 import { useState } from 'react';
 import type { Issue } from '../../format';
 import { useAppData } from '../AppData';
@@ -3293,23 +3388,25 @@ export function ExportPanel() {
   const [issues, setIssues] = useState<Issue[]>([]);
   const [notes, setNotes] = useState<Issue[]>([]);
   const [busy, setBusy] = useState(false);
+  const [settings, setSettings] = useState<unknown>(undefined);
   const option = EXPORT_OPTIONS.find((o) => o.id === formatId);
+  const picked = decks.filter((d) => chosen.has(d.id));
 
   function toggle(id: string) {
     const next = new Set(chosen);
     if (next.has(id)) next.delete(id);
     else next.add(id);
     setChosen(next);
+    setSettings(undefined);
   }
 
   async function run() {
-    const picked = decks.filter((d) => chosen.has(d.id));
     if (!option || picked.length === 0) return;
     setBusy(true);
     setIssues([]);
     setNotes([]);
     try {
-      const files = await option.build(picked);
+      const files = await option.build(picked, settings);
       for (const file of files) downloadBlob(file.name, file.blob);
       setNotes(files.flatMap((f) => (f.warnings ?? []).map((w) => ({ line: 0, message: `${f.name}: ${w.message}` }))));
     } catch (error) {
@@ -3333,13 +3430,21 @@ export function ExportPanel() {
       </fieldset>
       <label>
         Format
-        <select value={formatId} onChange={(e) => setFormatId(e.target.value)} aria-describedby="export-hint">
+        <select
+          value={formatId}
+          onChange={(e) => {
+            setFormatId(e.target.value);
+            setSettings(undefined);
+          }}
+          aria-describedby="export-hint"
+        >
           {EXPORT_OPTIONS.map((o) => (
             <option key={o.id} value={o.id}>{o.label}</option>
           ))}
         </select>
       </label>
       <p id="export-hint" className="hint">{option?.hint ?? ''}</p>
+      {option?.Settings && <option.Settings decks={picked} value={settings} onChange={setSettings} />}
       <button type="button" onClick={() => void run()} disabled={busy || chosen.size === 0}>
         Export
       </button>
@@ -3350,16 +3455,16 @@ export function ExportPanel() {
 }
 ```
 
-`src/ui/import-export/ImportExportPage.tsx`, now with both sections:
+`src/ui/import-export/ImportExportPanels.tsx`, now with both sections:
 
 ```tsx
 import { ExportPanel } from './ExportPanel';
 import { ImportPanel } from './ImportPanel';
 
-export function ImportExportPage() {
+/** The page's body, loaded lazily by ImportExportPage. */
+export default function ImportExportPanels() {
   return (
-    <div className="page import-export">
-      <h1>Import / Export</h1>
+    <>
       <section aria-labelledby="import-heading">
         <h2 id="import-heading">Import</h2>
         <ImportPanel />
@@ -3368,36 +3473,25 @@ export function ImportExportPage() {
         <h2 id="export-heading">Export</h2>
         <ExportPanel />
       </section>
-    </div>
+    </>
   );
 }
 ```
 
-- [ ] **Step 4: Update the docs.** In `docs/architecture.md`'s `src/ui/import-export` block, add:
+- [ ] **Step 4: Run the checks; they pass.** `make check`.
 
-  ```ts
-  // exportFormats.ts: one entry per format; Phase 4 appends { id: 'apkg', … }
-  export interface ExportFile { name: string; blob: Blob; warnings?: Issue[] }
-  export interface ExportOption { id: string; label: string; hint?: string; build(decks: LoadedDeck[]): Promise<ExportFile[]> }
-  export class ExportError extends Error { issues: Issue[] }
-  export const EXPORT_OPTIONS: ExportOption[];                            // table, blocks, csv, tsv, xlsx, anki-text
-  // src/ui/download.ts
-  export function downloadBlob(name: string, blob: Blob): void;
-  ```
-
-- [ ] **Step 5: Run the checks; they pass.** `make check`.
-
-- [ ] **Step 6: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
+- [ ] **Step 5: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
 
 ```text
 feat(ui): 🤖 Export decks as table, blocks, CSV, TSV, .xlsx or Anki text
 
 The export section ticks any decks on the device, picks a format from
-EXPORT_OPTIONS and downloads one file per deck (S29, S30, S31). Table and
-blocks go through convertDeck, so a deck that can't be written in a format
-is refused with the card named; CSV and TSV start with the UTF-8 mark; Anki
-text downloads as <name>.anki.txt. Each option can carry a hint, and a file
-its warnings, which Phase 4's .apkg entry uses.
+EXPORT_OPTIONS and downloads one file per deck with Phase 2's downloadBlob
+(S29, S30, S31). Table and blocks go through convertDeck's read-back check;
+CSV and TSV start with the UTF-8 mark and warn about values Excel would read
+as formulas (council S14); Anki text downloads as <name>.anki.txt. An option
+may carry a hint and a Settings component, and a file its warnings, for
+Phase 4's .apkg entry (council G4).
 
 Failing first: Failed to resolve import "./exportFormats" from "src/ui/import-export/exportFormats.test.ts".
 
@@ -3406,16 +3500,16 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
 ```bash
-git add src/ui/import-export/exportFormats.ts src/ui/import-export/exportFormats.test.ts src/ui/download.ts \
-  src/ui/import-export/ExportPanel.tsx src/ui/import-export/ImportExportPage.tsx e2e/export.spec.ts docs/architecture.md
+git add src/ui/import-export/exportFormats.ts src/ui/import-export/exportFormats.test.ts \
+  src/ui/import-export/ExportPanel.tsx src/ui/import-export/ImportExportPanels.tsx e2e/export.spec.ts
 git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-- [ ] **Step 7: Review, look forward, close.**
+- [ ] **Step 6: Review, look forward, close.**
   1. **Review (Tier 2):** say at dispatch, in one line: "Tier 2: two-axis code-review from <base7>." Then run Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, with Standards and Spec in two subagents, each given this task, scenario rows S29, S30, S31 and the spec. Fix every Critical and Important finding, each in its own commit (`fix(ui): 🤖 …`, with this task's `Plan:` trailer). Allow at most one re-review, with superpowers' `re-review-prompt.md`, and only if a fix changed behaviour beyond its finding.
-  2. **Forward:** read the Consumes lines of Task 9 (its e2e test uses the export section), and Phase 4's plan (it appends to `EXPORT_OPTIONS` and relies on `hint`, `warnings` and `ExportError`). Rewrite now, in this plan or theirs, every listing that uses what this task changed, and name each one under `Forward:`.
-  3. **Docs:** fix what this task made untrue. Grep `docs/` and `README.md` for each name it added or changed, and for "not yet", "planned" and "unverified" near them. In the spec, set S29, S30 and S31: proof columns gain `e2e/export.spec.ts` alongside their unit tests, and add "Phase 3, Task 8" to the "Phase and task" cell of S29, S30, S31.
+  2. **Forward:** read the Consumes lines of Task 9 (its e2e test uses the export section), and Phase 4's plan (it appends to `EXPORT_OPTIONS` and relies on `hint`, `Settings`, `warnings` and `ExportError`). Rewrite now, in this plan or theirs, every listing that uses what this task changed, and name each one under `Forward:`.
+  3. **Docs:** fix what this task made untrue. Grep `docs/` and `README.md` for each name it added or changed, and for "not yet", "planned" and "unverified" near them. In the spec, set S29, S30 and S31: proof columns gain `e2e/export.spec.ts` alongside their unit tests, and make sure the "Phase and task" cell of S29, S30, S31 names Task 8.
   4. **Close:**
      - Tick this task's boxes, and set **Now** to `Task 9: Large spreadsheets under the Content Security Policy, open.`
      - Under the task, put any "Built differently" note and "Ruling:" line. On the phase-end list, put any deferred finding.
@@ -3446,52 +3540,41 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 1 · **Scenarios:** S28, S29 (Review Focus 1)
 
-Listing run: at Phase 3's start (consumes code from Phases 1–2). The thresholds were checked on 2026-11-30 in fflate 0.8.2's `esm/browser.js`:
+Listing run: at Phase 3's start (consumes code from Phases 1–2).
+
+The thresholds were checked on 2026-11-30 in fflate's `esm/browser.js`, version 0.8.2 and again in 0.8.3, the one copy both libraries resolve (council R20):
 - `unzip` inflates an entry in a Worker when it is 512 KB or more uncompressed and shrank by more than 20%;
 - `zip` deflates a file in a Worker when it is 160 KB or more;
 - each Worker starts from `new Worker(URL.createObjectURL(new Blob([…])))`.
 
 Both libraries use fflate this way (`unzipFromArrayBuffer.js`, `zipToArrayBuffer.js`), and neither offers a synchronous option. A 6,000-card deck writes a 735 KB `sheet1.xml`.
 
-On 2026-11-30 against Phase 1's working build:
-- before the change, `e2e/large-spreadsheet.spec.ts` failed: no download within 120 s, and the Export button stayed busy;
-- after it, the spec passed in 1.4 s with no violation;
-- `src/csp-workers.test.ts` failed, then passed;
-- Phase 1's own `src/csp.test.ts` and `e2e/csp.spec.ts` still pass.
+On 2026-11-30, against Phase 1's post-council build:
+- before the change, `e2e/large-spreadsheet.spec.ts` failed (no download within 120 s, the Export button busy), and the new `csp.test.ts` test failed with `expected [ '\'self\'' ] to include 'blob:'`;
+- after it, both passed, and Phase 1's own `src/csp.test.ts` and `e2e/csp.spec.ts` still passed.
 
-**Ruling,** decided without Dan, to log on the phase's Q&A page in Step 5: Phase 1's policy says `worker-src 'self'`, and it becomes `worker-src 'self' blob:`. The spec names both libraries, and neither can be steered away from blob: workers. Without the change, Chrome hangs on a large export. A `blob:` URL can only be made by script already running in the page, so the change opens no path for a deck's text. A worker started from a `blob:` URL inherits the page's policy, so its requests stay GitHub-only, and `script-src` is unchanged. Cost if wrong: a script injection that got past the sanitiser could also start workers, though it could already run in the page itself. The alternative was patching fflate through a Vite alias, which would have to be maintained against every fflate update.
+**Ruling,** a planning call already recorded in the spec's *Constraints* ("`worker-src blob:` for the spreadsheet code's workers (Phase 3)"): `worker-src` gains `blob:`. The spec names both libraries, and neither can be steered away from blob: workers. Without it, Chrome hangs on a large export. A `blob:` URL can only be made by script already running in the page, so the change opens no path for a deck's text. A worker started from a `blob:` URL inherits the page's policy, so its requests stay GitHub-only, and `script-src` is unchanged. Cost if wrong: an injected script could also start workers, though it could already run in the page.
 
 **Files:**
-- Modify: `src/csp.ts`, `docs/superpowers/specs/2026-11-30-flashcards-design.md` (*Deck repos, tokens and security*, the policy sentence)
-- Create: `src/csp-workers.test.ts`, `e2e/large-spreadsheet.spec.ts`; and `docs/superpowers/plans/2026-11-30-flashcards-phase-3-qa.md` if the phase has no Q&A page yet
+- Modify: `src/csp.ts`, `src/csp.test.ts` (one test, council Y12)
+- Create: `e2e/large-spreadsheet.spec.ts`
 
 **Interfaces:**
-- Consumes: Phase 1's `src/csp.ts`. `export const CONTENT_SECURITY_POLICY` is an array of directives joined with `'; '`, and includes the entries `"worker-src 'self'"` and `"connect-src 'self' https://api.github.com"`; it is injected into `index.html` at build. Also Tasks 7–8's page.
-- Produces: `CONTENT_SECURITY_POLICY` with `worker-src 'self' blob:`.
+- Consumes:
+  - Phase 1's `src/csp.ts`: `export const CONTENT_SECURITY_POLICY`, an array of directives joined with `'; '`, with a `worker-src` entry; its sources name the app's own path (council S1);
+  - `cspDirectives(policy?): Map<string, string[]>`, and `src/csp.test.ts`'s `const csp = cspDirectives()`;
+  - Tasks 7–8's page.
+- Produces: `CONTENT_SECURITY_POLICY` whose `worker-src` also allows `blob:`.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
-- [ ] **Step 1: Write the failing tests.** `src/csp-workers.test.ts`:
+- [ ] **Step 1: Write the failing tests.** Inside `src/csp.test.ts`'s `describe('the Content Security Policy', …)`, add the test below (council Y12: no second test file). If Phase 1's test pins `worker-src` exactly, change that expectation to include `blob:`.
 
 ```ts
-import { describe, expect, it } from 'vitest';
-import { CONTENT_SECURITY_POLICY } from './csp';
-
-const directive = (name: string) =>
-  CONTENT_SECURITY_POLICY.split(';')
-    .map((d) => d.trim().replace(/\s+/g, ' '))
-    .find((d) => d.startsWith(`${name} `));
-
-describe('the Content Security Policy for workers', () => {
-  it("lets the site start workers from its own blob: URLs, as the spreadsheet libraries' zip code does", () => {
-    expect(directive('worker-src')).toBe("worker-src 'self' blob:");
+  it("lets workers start from the site's own blob: URLs, as the spreadsheet libraries' zip code does (Phase 3)", () => {
+    expect(csp.get('worker-src')).toContain('blob:');
+    expect(csp.get('script-src')).not.toContain('blob:');
   });
-
-  it('still runs scripts only from the site and sends requests only to GitHub', () => {
-    expect(directive('script-src')?.split(' ')).not.toContain('blob:');
-    expect(directive('connect-src')).toBe("connect-src 'self' https://api.github.com");
-  });
-});
 ```
 
 `e2e/large-spreadsheet.spec.ts`:
@@ -3535,55 +3618,43 @@ test('a 6,000-card deck goes out to .xlsx and back in under the CSP', async ({ p
 });
 ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/csp-workers.test.ts`. Expected: FAIL with `expected "worker-src 'self'" to be "worker-src 'self' blob:"`. Then `make e2e ARGS=e2e/large-spreadsheet.spec.ts`. Expected: FAIL with `page.waitForEvent: Test timeout of 120000ms exceeded … waiting for event "download"`. The Export button stays disabled, because fflate waits on a worker the policy blocked.
+- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/csp.test.ts`. Expected: the new test FAILs with `expected [ … ] to include 'blob:'`, the brackets holding `worker-src`'s current sources. Then `make e2e ARGS=e2e/large-spreadsheet.spec.ts`. Expected: FAIL with `page.waitForEvent: Test timeout of 120000ms exceeded … waiting for event "download"`. The Export button stays disabled, because fflate waits on a worker the policy blocked.
 
-- [ ] **Step 3: Write the code.** In `src/csp.ts`, change the array entry `"worker-src 'self'",` to `"worker-src 'self' blob:",`, and add these lines to the comment above the constant:
+- [ ] **Step 3: Write the code.** In `src/csp.ts`, append ` blob:` to the `worker-src` entry of `CONTENT_SECURITY_POLICY`, keeping its other sources. Add these lines to the comment above the constant:
 
 ```ts
-// worker-src allows blob: because read-excel-file and write-excel-file zip through fflate, which runs
-// work on parts over 160 KB (zip) or 512 KB (unzip) in Workers started from blob: URLs the site's own
-// bundle makes. Such a worker inherits this policy: scripts and requests stay as limited.
+// worker-src also allows blob:, because read-excel-file and write-excel-file zip through fflate, which
+// runs work on parts over 160 KB (zip) or 512 KB (unzip) in Workers started from blob: URLs the
+// site's own bundle makes. Such a worker inherits this policy: scripts and requests stay as limited.
 ```
 
-- [ ] **Step 4: Update the spec and log the ruling.**
-  1. In the spec's *Deck repos, tokens and security*, change "the `<meta>` policy allows scripts only from the site and requests only to GitHub, while images and audio may load from any `https` address (Q&A 5)." to "the `<meta>` policy allows scripts only from the site and requests only to GitHub, while images and audio may load from any `https` address (Q&A 5); workers may also start from `blob:` URLs the site's own code makes, as the bundled zip code does for large spreadsheets (agent's ruling in Phase 3, decided without Dan)."
-  2. On `docs/superpowers/plans/2026-11-30-flashcards-phase-3-qa.md`, add this row under `## Decided without Dan`, creating the page and the heading if they don't exist yet:
+- [ ] **Step 4: Run the checks; they pass.** `make check`.
 
-     ```markdown
-     | # | Question | Ruling | Why | Cost if wrong |
-     |---|---|---|---|---|
-     | R1 | The `.xlsx` libraries start Web Workers from `blob:` URLs for large files, which Phase 1's `worker-src 'self'` blocks. Loosen the policy, or patch the libraries? | `worker-src 'self' blob:` (Task 9) | The spec names both libraries, and neither has a synchronous option; only script already in the page can make a `blob:` URL, and such a worker inherits the page's policy, so requests stay GitHub-only. | An injected script could also start workers; it could already run in the page. |
-     ```
-
-- [ ] **Step 5: Run the checks; they pass.** `make check`.
-
-- [ ] **Step 6: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
+- [ ] **Step 5: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
 
 ```text
 fix(csp): 🤖 let the spreadsheet libraries' zip workers start
 
 A 6,000-card deck failed to export to .xlsx and to import from one: both
 libraries hand fflate's zip work for parts over 160 KB (zip) or 512 KB
-(unzip) to Workers started from blob: URLs, which worker-src 'self' blocked
+(unzip) to Workers started from blob: URLs, which worker-src didn't allow
 (S28, S29). worker-src now allows blob:; script-src and connect-src are
-unchanged, and such a worker inherits the page's policy. Ruling, decided
-without Dan, logged on the phase's Q&A page; the spec's policy sentence says
-so.
+unchanged, and such a worker inherits the page's policy. The spec's
+Constraints already record this planning call.
 
-Failing first: expected "worker-src 'self'" to be "worker-src 'self' blob:".
+Failing first: expected [ …(1) ] to include 'blob:'.
 
 Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-3.md Task 9
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
 ```bash
-git add src/csp.ts src/csp-workers.test.ts e2e/large-spreadsheet.spec.ts \
-  docs/superpowers/specs/2026-11-30-flashcards-design.md docs/superpowers/plans/2026-11-30-flashcards-phase-3-qa.md
+git add src/csp.ts src/csp.test.ts e2e/large-spreadsheet.spec.ts
 git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-- [ ] **Step 7: Review, look forward, close.**
+- [ ] **Step 6: Review, look forward, close.**
   1. **Review (Tier 1):** say at dispatch, in one line: "Tier 1: two-axis code-review from <base7> plus the security checklist." Then run Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, with Standards and Spec in two subagents, each given this task, scenario rows S28, S29 and the spec. Fix every Critical and Important finding, each in its own commit (`fix(csp): 🤖 …`, with this task's `Plan:` trailer). Allow at most one re-review, with superpowers' `re-review-prompt.md`. Then the security checklist, one line each under `Rounds:`, each fine, a finding, or not applicable and why:
      - **secrets:** no token, key or private address in the policy, the tests or the messages;
      - **permissions:** workers get only `'self'` and `blob:`, and `script-src` is unchanged;
@@ -3593,10 +3664,10 @@ git log -1 --format='%(trailers)'
      - **logging:** violations reach the console only.
 
      A Critical finding goes to Dan.
-  2. **Forward:** read the Consumes lines of Phase 4's plan (it adds `'wasm-unsafe-eval'` to `script-src` in its own Tier 1 task; its test must keep `worker-src 'self' blob:`), Phase 6's plan (the Android build serves the same policy). Rewrite now, in this plan or theirs, every listing that uses what this task changed, and name each one under `Forward:`.
+  2. **Forward:** read the Consumes lines of Phase 4's plan (it adds `'wasm-unsafe-eval'` to `script-src` in its own Tier 1 task; its test must keep `worker-src`'s `blob:`), Phase 6's plan (the Android build serves the same policy). Rewrite now, in this plan or theirs, every listing that uses what this task changed, and name each one under `Forward:`.
   3. **Docs:** fix what this task made untrue. Grep `docs/` and `README.md` for each name it added or changed, and for "not yet", "planned" and "unverified" near them. The spec: none (S28 and S29 stay `built`).
   4. **Close:**
-     - Tick this task's boxes, and set **Now** to `Task 10: [Dan] Check Anki-text export in Anki, open.`
+     - Tick this task's boxes, and set **Now** to `Task 10: [Dan, optional] Check Anki-text export by eye in Anki desktop, open.`
      - Under the task, put any "Built differently" note and "Ruling:" line. On the phase-end list, put any deferred finding.
      - Write this message to `$(git rev-parse --git-dir)/COMMIT_MSG`, with every field filled in:
 
@@ -3621,66 +3692,41 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ***
 
-### Task 10: [Dan] Check Anki-text export in Anki
+### Task 10: [Dan, optional] Check Anki-text export by eye in Anki desktop
 
 **Tier:** 3 · **Scenarios:** S31
 
-Runs on Dan's Mac, in Anki desktop 2.1.55 or later. There is no listing to run.
+Optional (council Y6). `make anki-check` (Task 5) already imports the export with Anki's own code, so this task never blocks the phase. Skip it unless Dan asks for a look by eye. If he doesn't, its close commit says "skipped: `make anki-check` covers S31", and **Now** moves on to the phase end. It runs on Dan's Mac, in Anki desktop 2.1.55 or later. There is no listing to run.
 
 **Files:**
-- Modify: `docs/superpowers/plans/2026-11-30-flashcards-phase-3-qa.md` (Dan's answer); `docs/superpowers/specs/2026-11-30-flashcards-design.md` (the open item, and S31's status)
-- Only if Anki refuses the app's headers: `src/convert/anki-text.ts` (the constant), `docs/deck-format.md` (the writing paragraph)
+- Modify: `docs/superpowers/specs/2026-11-30-flashcards-design.md` (the open item, if Dan's look adds anything)
 
 **Interfaces:**
-- Consumes: Task 5's `ANKI_TEXT_APP_HEADERS` and `make anki-sample`.
-- Produces: `ANKI_TEXT_APP_HEADERS` set from what Anki does.
+- Consumes: `make anki-check DIR=<folder>`, which keeps the two sample files.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`. Set **Now** to `waiting on Dan: [Dan] import the Anki-text sample in Anki (Task 10, Step 2)` in the plan, and commit that line alone as `chore(plan): 🤖 wip Task 10: waiting on Dan's check in Anki`, with the `wip.txt` body and this task's `Plan:` trailer.
+- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
-- [ ] **Step 1: Make the files.** Run `make anki-sample` and give Dan the two paths it prints.
+- [ ] **Step 1: Ask, once.** Ask with the *Asking Dan* format, as "Question 1 of 1". Write the self-review line just before it; the recommendation rests on `make anki-check`'s result.
 
-- [ ] **Step 2: [Dan, in Anki desktop] Import the sample.** Ask with the *Asking Dan* format: one question, "Question 1 of 1".
-
-  > Scenario: in Anki, **File › Import**, choose `flashcards-keep.txt` (the path above). The import screen should show the separator as Tab, "Allow HTML" ticked, the deck "flashcards Anki check" and the note type Basic (pick Basic if it isn't). Map the fields Front → Front, Back → Back and Tags → Tags, then import. What do you see?
+  > Scenario: `make anki-check` imported the app's Anki-text export with Anki's own code: 4 notes, Basic, the app's headers skipped. Do you also want to import it in Anki desktop and look?
   >
-  > **A.** (Recommended) 3 notes added; in the Browser the deck holds 你好, 谢谢 and #hashtag on the fronts, with tags, and no note or field contains `#key`, `#tts` or `#directions`.
-  > **B.** Anki refuses the file, or adds notes or field text made from the `#key`, `#tts` or `#directions` lines. If so, import `flashcards-strip.txt` the same way and say whether that one works.
-  > **C.** Something else: describe it.
-  >
-  > Afterwards, delete the deck "flashcards Anki check" in Anki.
+  > **A.** (Recommended) No: `make anki-check` is enough.
+  > **B.** Yes. I run `make anki-check DIR=<folder>` and give you the path; you import `flashcards-keep.txt` (**File › Import**, note type Basic), look at the four notes, then delete the deck "flashcards Anki check".
+  > **C.** Something else.
 
-  Before asking, write the self-review line. The recommendation rests on Anki's source (unknown `#` keys are ignored, and `#` rows are comments), on Task 5's tests, and on the risk that the installed Anki is older than 2.1.55, which would show up as C.
+- [ ] **Step 2: For B only,** record what Dan saw, in his words, on the phase's Q&A page. If it differs from `make anki-check`, rewrite the spec's open item to say so.
 
-- [ ] **Step 3: Record the answer** on the phase's Q&A page with Dan's words. Then commit: `docs(plan): 🤖 record the Anki check: <A, B or C, in a few words>`, with a body and this task's `Plan:` trailer.
-
-- [ ] **Step 4: Only for B.** In `src/convert/anki-text.ts`, set `export const ANKI_TEXT_APP_HEADERS: AppHeaders = 'strip';`. In `docs/deck-format.md`'s Anki section, change "then the app's `#key:`, `#tts:` and `#directions:`, which Anki's import skips" to "and not the app's own settings, which Anki refuses". Run `make check` and commit:
-
-```text
-fix(convert): 🤖 leave the app's own headers out of Anki text
-
-Dan's check in Anki (Task 10, Q&A) found that <what Anki did with #key,
-#tts and #directions>, so Anki-text export now leaves them out
-(ANKI_TEXT_APP_HEADERS = 'strip'), as the spec's open item says (S31).
-
-Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-3.md Task 10
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-```
-
-  `git add src/convert/anki-text.ts docs/deck-format.md`, then `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, then `git log -1 --format='%(trailers)'`.
-
-- [ ] **Step 5: The spec.** Rewrite the open item "**Anki and unknown header lines:** …" as what happened. For A: "Checked in Anki <version> on <date>: its text import ignores `#key`, `#tts` and `#directions`, so Anki-text export keeps them (S31)." Set S31's status to `verified`, and add "manual check in Anki, Phase 3 Task 10" to its proof.
-
-- [ ] **Step 6: Review, look forward, close.**
+- [ ] **Step 3: Review, look forward, close.**
   1. **Review (Tier 3):** a self-review under the two headings, Standards and Spec, against this task, scenario row S31 and the spec, plus the mechanical checks. A Minor finding is recorded and never looped; an Important one is fixed and counted.
-  2. **Forward:** read the Consumes lines of Phase 4's plan, only if B (its Anki notes mention the text export's headers). Rewrite now, in this plan or theirs, every listing that uses what this task changed, and name each one under `Forward:`.
-  3. **Docs:** fix what this task made untrue. Grep `docs/` and `README.md` for each name it added or changed, and for "not yet", "planned" and "unverified" near them. In the spec, set S31 `verified`, and add "Phase 3, Task 10" to the "Phase and task" cell of S31.
+  2. **Forward:** nothing later consumes this task; say so under `Forward:`.
+  3. **Docs:** fix what this task made untrue. Grep `docs/` and `README.md` for each name it added or changed, and for "not yet", "planned" and "unverified" near them. In the spec, set S31 `verified` once `make anki-check` has passed (Task 5); for B, add Dan's look to its proof, and make sure the "Phase and task" cell of S31 names Task 10.
   4. **Close:**
      - Tick this task's boxes, and set **Now** to `Phase end, step 1: The final whole-branch review.`
      - Under the task, put any "Built differently" note and "Ruling:" line. On the phase-end list, put any deferred finding.
      - Write this message to `$(git rev-parse --git-dir)/COMMIT_MSG`, with every field filled in:
 
 ```text
-docs(plan): 🤖 close Task 10: [Dan] Check Anki-text export in Anki
+docs(plan): 🤖 close Task 10: [Dan, optional] Check Anki-text export by eye in Anki desktop
 
 Drift: <how the build departed from the plan, and why; or "none">
 Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
@@ -3706,14 +3752,22 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it did>`, with the trailer `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-3.md Phase end`. That commit ticks the step's box and sets **Now** to the next step (`references/phase-end.md`). Step 10, Dan's closing commit, belongs to Phase 6 only.
 
-- [ ] **1. The final whole-branch review.** Run Matt Pocock's two-axis review (`mattpocock-skills:code-review`) from `git merge-base main HEAD`, then superpowers' one fix dispatch and one scoped re-review, with a ruling on whatever is left. Each fix is its own commit. Two things get a look across tasks: every request is still made in `src/github`, and no Phase 3 file names a token.
+- [ ] **1. The final whole-branch review.** Run Matt Pocock's two-axis review (`mattpocock-skills:code-review`) from `git merge-base main HEAD`, then superpowers' one fix dispatch and one scoped re-review, with a ruling on whatever is left. Each fix is its own commit. Three things get a look across tasks:
+  - every request is still made in `src/github`;
+  - no Phase 3 file names a token;
+  - `make anki-check` still passes.
 - [ ] **2. The rest of the ledger copied into the plan:** whatever `.superpowers/sdd/2026-11-30-flashcards-phase-3/progress.md` holds that no closing commit carries, under the task it belongs to.
 - [ ] **3. The phase-end council:** four read-only reviewers (goal fit and scenarios, reliability, security, simplicity) on the whole branch. Their report goes in `docs/superpowers/plans/2026-11-30-flashcards-phase-3-end-council.md`, committed first. Check each claim, then give each finding a severity and a decision. The security reviewer re-checks Task 9's ruling and every task's tier.
 - [ ] **4. The phase-end list worked through:** each row is fixed at the tier of what it touches, or moved to the spec's Later with a reason. Write the missing docs:
   - the README's *Planned* list loses CSV, TSV, `.xlsx` and Anki plain text, which are now built;
   - the About page mentions Import / Export, if it lists the pages;
   - in `docs/architecture.md`, the `src/convert` and `src/ui` nodes are drawn solid for what Phase 3 built, and `src/convert`'s label reads "CSV, TSV, xlsx, Anki text (Phase 3); .apkg (Phase 4)".
-- [ ] **5. The forward look** over Phases 4–6: rewrite their plans to fit what was built. Phase 4 consumes `ImportedDeck`, `ImportResult`, `readImport`, `IMPORT_EXTENSIONS`, `htmlToMarkdown`, `markdownToHtml`, `EXPORT_OPTIONS`, `ExportFile`, `ExportOption`, `ExportError`, `studyHere`, `saveToRepo`, `fileBase`, `suggestedPath`, the barrel and the page's accessible names. Phase 5's editor may reuse `saveToRepo` and `convertDeck`.
+- [ ] **5. The forward look** over Phases 4–6: rewrite their plans to fit what was built.
+  - Phase 4 consumes:
+    - from `src/convert`: `ImportedDeck`, `ImportResult`, `readImport`, `IMPORT_EXTENSIONS`, `htmlToMarkdown`, `markdownToHtml`, `ttsToAnki`, `ttsFromAnki`, `exportTarget`, `chooseAnkiKey`, `fileBase`, `suggestedPath` and the barrel;
+    - from the page: `EXPORT_OPTIONS`, `ExportFile`, `ExportOption` (with `Settings`), `ExportError`, `studyHere`, `saveToRepo` and its accessible names;
+    - `scripts/anki_check.py` and `make anki-check`.
+  - Phase 5's editor may reuse `saveToRepo` and `convertDeck`.
 - [ ] **6. The retro,** `docs/superpowers/plans/2026-11-30-flashcards-phase-3-retro.md`: departures, items carried forward, metrics per tier, and starting over. Then apply the retuning rules to Phase 4's tiers.
 - [ ] **7. A dated `CHANGELOG.md` entry** ("Phase 3: spreadsheets and Anki text"), and the spec's status line for Phase 3 set to `PR open (#N)`.
 - [ ] **8. The PR,** by `references/phase-end.md` › *The PR*. The title is `chore(repo): 🤖 merge Phase 3: Spreadsheets and Anki text`. The body lists every file the leak check couldn't scan; there should be none, since every listing is text. Fully vibed: merge once CI is green and steps 1–7 are done.
