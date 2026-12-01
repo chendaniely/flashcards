@@ -129,12 +129,13 @@ function Practice({ only }: { only: string | null }) {
     };
   }, [only]);
   // Choices that no longer fit drop out quietly (standards M2): a ticked deck that is no longer on
-  // the device, every deck when none of the ticked ones is left, and a start side no ticked deck has.
+  // the device (every deck when none of the ticked ones is left), and a start side no ticked deck has.
   const here = choices.deckIds?.filter((id) => decks.some((loaded) => loaded.id === id));
   const allGone = here !== undefined && here.length === 0 && (choices.deckIds?.length ?? 0) > 0;
   const deckIds = here && !allGone ? here : only ? [only] : decks.map((loaded) => loaded.id);
   const ticked = decks.filter((loaded) => deckIds.includes(loaded.id));
-  const start = choices.start.kind === 'side' && !unionSides(ticked).includes(choices.start.side) ? FIRST_CHOICES.start : choices.start;
+  // A start side no ticked deck has: each deck's first side, as buildPractice does for a deck without it.
+  const start = choices.start.kind === 'side' && !unionSides(ticked).includes(choices.start.side) ? { kind: 'first' as const } : choices.start;
   const full: StudyChoices = { ...choices, deckIds, start };
   const change = (next: StudyChoices) => {
     const sameDecks = next.deckIds.length === deckIds.length && next.deckIds.every((id) => deckIds.includes(id));

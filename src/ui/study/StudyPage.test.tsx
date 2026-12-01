@@ -280,15 +280,23 @@ describe('Study: Practice', () => {
       expect(screen.queryByRole('heading', { name: 'No cards to study' })).toBeNull();
     });
 
-    it('standards M2: a kept start side that no ticked deck has is dropped quietly', async () => {
+    it("standards M2: a kept start side that no ticked deck has becomes each deck's first side, quietly", async () => {
       await savePracticeChoices({ deckIds: ['rx'], start: { kind: 'side', side: 'Hanzi' }, hidden: [], order: 'deck', reveal: 'one', typed: [] });
       render(<App />);
       await screen.findByText('Study settings');
-      expect((screen.getByLabelText('Start each card from') as HTMLSelectElement).value).toBe('random');
+      expect((screen.getByLabelText('Start each card from') as HTMLSelectElement).value).toBe('first');
       expect(screen.queryByText(/has no Hanzi side/)).toBeNull();
-      expect(screen.getByText(/^1 deck · random side · in order$/)).toBeTruthy();
+      expect(screen.getByText(/^1 deck · first side · in order$/)).toBeTruthy();
       await userEvent.click(screen.getByRole('radio', { name: 'Shuffle the cards' }));
-      await waitFor(async () => expect(await getPracticeChoices()).toMatchObject({ deckIds: ['rx'], start: { kind: 'random' }, order: 'shuffle' }));
+      await waitFor(async () => expect(await getPracticeChoices()).toMatchObject({ deckIds: ['rx'], start: { kind: 'first' }, order: 'shuffle' }));
+    });
+
+    it("rereview 4b Minor 3: in a session, unticking the decks that have the start side starts each card from its deck's first side", async () => {
+      await openStudy();
+      await userEvent.click(screen.getByRole('checkbox', { name: /HSK 1/ }));
+      expect((screen.getByLabelText('Start each card from') as HTMLSelectElement).value).toBe('first');
+      expect(within(card()).getByText('Name')).toBeTruthy();
+      expect(within(card()).getByText('SN2')).toBeTruthy();
     });
   });
 
