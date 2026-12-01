@@ -14,14 +14,14 @@ flowchart LR
   classDef planned stroke-dasharray: 5 5
 
   subgraph Device["Browser on a laptop or phone"]
-    UI["src/ui: React screens<br/>(Phase 1: shell, Settings, About, Study,<br/>Library, Guide)"]
+    UI["src/ui: React screens<br/>(built in Phase 1: shell, Settings, About,<br/>Practice, Library, Guide; Phases 2–5:<br/>sign-in, Review, Import / Export, Editor)"]
     FMT["src/format: read and write decks<br/>(Phase 1, built)"]
     REN["src/render: cleaned Markdown, KaTeX,<br/>code, SMILES, Hanzi grid, speech<br/>(Phase 1, built)"]
-    STU["src/study: practice and typed answers<br/>(Phase 1, built); FSRS review (Phase 2)"]
+    STU["src/study<br/>(built in Phase 1: practice and typed answers;<br/>Phase 2: FSRS review)"]
     PRO["src/progress: review log<br/>(Phase 2)"]:::planned
     CON["src/convert: CSV, xlsx, Anki text,<br/>.apkg via sql.js WASM (Phase 3–4)"]:::planned
-    GH["src/github: the only network code<br/>(Phase 1 public reads, built;<br/>Phase 2 token and commits)"]
-    ST[("src/store: IndexedDB<br/>decks, media, unsaved reviews<br/>(Phase 1; unsaved reviews Phase 2)")]
+    GH["src/github: the only network code<br/>(built in Phase 1: public reads;<br/>Phase 2: the token and commits)"]
+    ST[("src/store: IndexedDB<br/>(built in Phase 1: decks, media, settings,<br/>Practice's choices, the repo list;<br/>Phase 2: unsaved reviews)")]
     SW["service worker: offline shell<br/>(Phase 1, built)<br/>caches app files and cross-site images once shown<br/>(CacheFirst, flashcards-media, 100 entries,<br/>emptied when storage is full, no age limit);<br/>never an API response"]
   end
 
@@ -37,7 +37,7 @@ flowchart LR
   STU -.-> PRO
   UI --> ST
   UI --> GH
-  APPJS["decks/ folder, bundled into<br/>the app's JavaScript at build"] -- "builtinDecks: parsed once in memory,<br/>never stored, no network" --> UI
+  APPJS["decks/ folder, bundled into<br/>the app's JavaScript at build"] -- "parsed once in memory,<br/>never stored, no network" --> UI
   GH -- "list, read (Phase 1); commit<br/>(Phase 2, token only here)" --> API
   REN -- "img (a full https address)" --> SW
   REN -- "audio (online only)" --> MEDIA
@@ -261,32 +261,18 @@ export function getLog(deckId: string): Promise<{ events: LogEvent[]; sha: strin
 
 ### `src/ui/library` (Phase 1: the Library page, refresh and bundled decks)
 
+UI modules get a line each (kickoff council Y7); the names listed are the ones a later phase uses.
+
 ```ts
-// location.ts: one id and URL for a repo deck however it was opened (Phase 5's editor uses it so its ids match)
+// location.ts: one id and URL for a repo deck however it was opened, so Phase 5's editor's ids match; which Library entry covers a deck
 export function deckLocation(ref: RepoRef, path: string): Promise<{ id: string; url: string; branch: string }>;  // id `${owner}/${repo}@${branch}:${path}`, url its raw URL
-export function repoPrefix(ref: RepoRef, branch: string): string;        // "owner/repo@branch:"
-export function inFolder(ref: RepoRef, path: string): boolean;           // inside the ref's folder, or it names none
-export function covers(ref: RepoRef, deck: LoadedDeck): boolean;        // the entry's repo, its branch (any when it names none), inside its folder: the Library's decks of an entry, and what forgetRepo removes
-// refresh.ts
-export interface SkippedFile { path: string; reason: string; kept?: boolean }   // kept: an earlier readable copy stays on the device (council R8)
-export interface RefreshReport { decks: LoadedDeck[]; skipped: SkippedFile[]; fetched: number; limited?: { resetAt: Date; unread: number }; truncated: boolean }
-export const MAX_DECK_BYTES: number;                                     // 2_000_000: a larger deck, or one with no size, is skipped with the reason (S16)
-export function isDeckCandidate(path: string): boolean;                  // a deck extension, not *.reviews.tsv
-export function mediaShas(deck: Deck, deckUrl: string, ref: RepoRef & { branch: string }, shas: Map<string, string>): Record<string, string>; // repo path → sha, for relative and full raw links inside the deck's own repo and branch (S3)
-export function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<RefreshReport>;  // decks only, never media (G8); a deck that stops reading is kept (R8); a truncated list deletes nothing (R19); a file GitHub won't give, or whose reading throws, is skipped with the reason and read again next time, while offline, a timeout or the hourly limit stops it (R13); once signal aborts (Remove), it rejects before its next read or write
-export function forgetRepo(ref: RepoRef, remaining?: RepoRef[]): Promise<void>;  // its decks, except those a remaining entry covers; its media (forgetMedia) and skipped memos, unless a remaining entry names the repo
-// builtin.ts: this repo's decks/ folder, bundled into the app's JavaScript by import.meta.glob at build; kept in memory, never in the store
-export function builtinDecks(): { decks: LoadedDeck[]; skipped: SkippedFile[] };   // parsed on the first call, the same objects after
-export function builtinFile(path: string): string | undefined;
-export function builtinId(path: string): string;
-export function isBuiltin(deck: LoadedDeck): boolean;
-export function withBuiltinDecks(stored: LoadedDeck[]): LoadedDeck[];  // the bundled decks plus the stored ones, by id; a stored copy of a bundled deck (an earlier build's) is ignored
-// LibraryPage.tsx: #/library, in this order: an add form (Repo, Branch, Folder), this app's own decks/, "Paste a deck", "On this device", then one article per added repo
-export function parseRepoInput(text: string): { owner: string; repo: string; branch?: string; folder?: string } | null;  // owner/repo, or a github.com address with /tree/<branch>/<folder>; refuses ".", "..", empty segments and backslashes anywhere (S17)
-export function fencedDeck(text: string): string | null;   // the text inside the one ``` block the text holds, among sentences or not; null for none, two, an open one, or a deck that starts before it (goal F1)
-export function LibraryPage(): JSX.Element;   // Add refuses this app's own repo (F4) and a typed branch or folder with ".", ".." or a backslash; Paste a deck reads an answer's one code block and says so (S63, goal F1; the box then shows the deck), stores `local:<file name>` on this device only (G6), the file named as typed, else after the deck's own name, else pasted-N, and numbered when taken, so a second paste never replaces the first (goal F8); a flag shows on its deck, in the repo lists and "On this device", with its line ("Line N: …", from LoadedDeck.flagged): "Review leaves the card out", or "leaves out the clashing directions" when it has no card (G12, S05, S57); skipped files and the refresh report live in page state, not the store; Remove stops a refresh of that entry and waits for it, then calls forgetRepo with the entries left (R5)
-// messages.ts
-export function errorMessage(error: unknown): string;                    // a sentence for RateLimitError (local time), NotFoundError, a network TypeError, else error.message
+// refresh.ts: a repo's deck files into the store, only those whose SHA changed, never media (council G8); a file that doesn't read is skipped with its reason; Remove stops it (signal) and forgets the entry's decks and media
+export function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<RefreshReport>;  // RefreshReport: the decks, the skipped files and why, how many were read, and whether the hourly limit or a partial list stopped it
+// builtin.ts: this repo's decks/ folder, bundled into the app's JavaScript at build, parsed once in memory and never stored
+// LibraryPage.tsx: #/library: add a repo, this app's decks/, Paste a deck, On this device, then each repo entry with its decks, flags and skipped files
+export function LibraryPage(): JSX.Element;
+// messages.ts: GitHub's errors as sentences
+export function errorMessage(error: unknown): string;
 ```
 
 ### `src/study` (Phase 1 practice and typing; Phase 2 review)
@@ -309,42 +295,30 @@ export function buildReview(decks: LoadedDeck[], logs: Map<string, LogEvent[]>, 
 
 ### `src/ui` (Phase 1: shell, Settings, About, Study, Library, Guide)
 
-Start-up (`src/main.tsx` calls `startApp(root)` in `start.tsx`): `watchForTrouble()` first, before anything opens the database; then `<App />` renders at once, with the bundled decks from memory (AppData merges the device's decks in when the store answers; with storage refused, or a store that answers late, the bundled decks still list and study); then `askPersistentStorage()`, not awaited, asks the browser to keep the storage (council R22, reliability 4). Alongside, `watchAppUpdates(registerSW)` registers the service worker.
+UI modules get a line each (kickoff council Y7); the names listed are the ones a later phase uses.
 
 ```ts
-// router.ts: hash routes, #/path?query
-export function parseRoute(hash: string): Route;   // default /study
-export function useRoute(): Route;  export function href(path: string): string;  export function navigate(path: string): void;
-// notices.ts: banners that offer a reload (council R4, R18)
-export type Notice = 'update-ready' | 'close-other-tabs' | 'storage-failed' | 'stale-app' | 'app-update';  // 'update-ready': a newer database in another tab; 'app-update': a new app version waiting in the service worker
-export const NOTICE_TEXT: Record<Notice, string>;
-export function notify(notice: Notice | null): void;  export function useNotice(): Notice | null;  export function watchForTrouble(): () => void;  // 'storage-failed' never replaces 'update-ready', 'stale-app' or 'app-update'
-export function announceAppUpdate(apply: () => void): void;   // shows 'app-update'; its Reload runs `apply`
-export function reloadForNotice(notice: Notice): void;        // the banner's Reload: apply a waiting app update, else reload the page
-// appUpdate.ts: the service worker's updates (ruling F2): nothing reloads by itself
-export function watchAppUpdates(register: typeof registerSW): void;   // a waiting version shows 'app-update'; the pressing tab reloads when the new worker takes control (at once if none is left waiting); every other tab shows 'stale-app'
-// AppData.tsx: the decks and settings every page shares
-export function useAppData(): { decks: LoadedDeck[]; settings: Settings; ready: boolean; reloadDecks(): Promise<void>; setSettings(s: Settings): Promise<void> };  // reloadDecks keeps the decks it has on SupersededError
-// guide/: the Guide at #/guide: four recipes (each Study this, which opens #/study?deck=<id>), the CC BY 4.0 note, and the photo prompt with a copy button
-export const RECIPES: { path: string; title: string; what: string }[];   // GuidePage.tsx
-export function GuidePage(): JSX.Element;
-export const PHOTO_PROMPT: string;   // photoPrompt.ts: the HSK recipe's #key and #directions, as a table-deck header
-// study/: Practice at #/study (#/study?deck=<id> starts afresh with only that deck ticked); memory only, never the store
-export interface PracticeState { queue: StudyItem[]; index: number; revealed: number; cards: number; firstTry: number; agains: number; againIds: string[] }
-export function startPractice(decks: LoadedDeck[], opts: PracticeOptions, rand: () => number): PracticeState;   // usePractice.ts
-export function revealSides(state: PracticeState, all: boolean): PracticeState;
-export function answerItem(state: PracticeState, grade: Grade): PracticeState;   // Again requeues three cards later; other grades move on
-export function usePractice(decks: LoadedDeck[], opts: PracticeOptions, rand?: () => number): { state; item; reveal(all: boolean): void; answer(grade: Grade): void; restart(): void };
-export interface GradeButton { grade: Grade; label: string }                     // CardView.tsx
-export const PRACTICE_GRADES: GradeButton[];   // Again, Got it (keys 1, 2; council G15)
-export const REVIEW_GRADES: GradeButton[];     // Again, Hard, Good, Easy (keys 1 to 4; Phase 2)
-export function CardView(props: CardViewProps): JSX.Element;   // { item, deck, card, revealed, typedSides, autoplay, allowOnlineVoices, onOnlineVoices(allow), again, grades, onReveal(all), onGrade(grade, typed?) }
-export interface StudyChoices extends PracticeOptions { deckIds: string[]; reveal: 'one' | 'all'; typed: string[] }   // PracticeSettings.tsx
-export function unionSides(decks: LoadedDeck[]): string[];
-export function PracticeSettings(props: { decks: LoadedDeck[]; choices: StudyChoices; onChange(next: StudyChoices): void; onRestart(): void }): JSX.Element;
-export function StudyPage(): JSX.Element;      // StudyPage.tsx; with no deck in the address, opens on the last Practice choices, a deck no longer here dropped; each change is saved (goal F2)
+// start.tsx: start-up, from main.tsx: watches for storage trouble before anything opens the database, draws the app at once with the bundled decks, asks the browser to keep the storage, and registers the service worker
+// router.ts: hash routes, #/path?query, defaulting to /study
+export function parseRoute(hash: string): Route;  export function useRoute(): Route;  export function href(path: string): string;  export function navigate(path: string): void;
+// App.tsx: the shell: the header, the notice banner, and the route's page inside an error boundary and <Suspense>
+export function Header(): JSX.Element;   // Header.tsx: the app name and the page nav
+// notices.ts, appUpdate.ts: banners that offer a reload: a newer database in another tab, storage refused, a new app version; nothing reloads by itself
+// AppData.tsx: the decks (bundled at once, the device's once the store answers) and the settings every page shares
+export function AppDataProvider(props: { children: ReactNode }): JSX.Element;
+export function useAppData(): { decks: LoadedDeck[]; settings: Settings; ready: boolean; reloadDecks(): Promise<void>; setSettings(s: Settings): Promise<void> };
 // pages.tsx: one entry per page
 export const PAGES: { path: string; label: string; nav: boolean; Component: ComponentType }[];
+export function SettingsPage(): JSX.Element;   // settings/SettingsPage.tsx: #/settings, each change saved at once
+export function AboutPage(): JSX.Element;      // about/AboutPage.tsx: #/about, what leaves the device and what stays
+export function GuidePage(): JSX.Element;      // guide/: #/guide, four recipes each with Study this, and the photo prompt with a copy button
+// study/: Practice at #/study (#/study?deck=<id> opens with only that deck); its last choices kept on the device (goal F2); usePractice.ts holds a session in memory
+export function StudyPage(): JSX.Element;      // StudyPage.tsx
+export interface StudyChoices extends PracticeOptions { deckIds: string[]; reveal: 'one' | 'all'; typed: string[] }   // PracticeSettings.tsx
+export function PracticeSettings(props: { decks: LoadedDeck[]; choices: StudyChoices; onChange(next: StudyChoices): void; onRestart(): void }): JSX.Element;
+export interface GradeButton { grade: Grade; label: string }   // CardView.tsx, with PRACTICE_GRADES (Again, Got it) and REVIEW_GRADES (Again, Hard, Good, Easy; keys 1 to 4)
+export const REVIEW_GRADES: GradeButton[];
+export function CardView(props: CardViewProps): JSX.Element;   // { item, deck, card, revealed, typedSides, autoplay, allowOnlineVoices, onOnlineVoices(allow), again, grades, onReveal(all), onGrade(grade, typed?) }
 ```
 
 ### `src/progress` (Phase 2)
