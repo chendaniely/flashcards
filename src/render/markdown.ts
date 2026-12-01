@@ -137,13 +137,40 @@ function nonce(): string {
   return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
+/** What a side that couldn't be drawn says above its text. */
+export const UNDRAWN = "This side couldn't be drawn, so it shows as plain text.";
+
+/** The side's own text under a note: set as text, never parsed, so it is escaped when serialised. */
+function plainText(md: string, note: string): string {
+  const said = document.createElement('p');
+  said.className = 'note';
+  said.textContent = note;
+  const text = document.createElement('p');
+  text.className = 'plain';
+  text.textContent = md;
+  const box = document.createElement('template');
+  box.content.append(said, text);
+  return box.innerHTML;
+}
+
 /**
  * A side's Markdown as HTML that is safe to insert: rendered, cleaned (no style attribute, no
  * script, every URL resolved, ids and names prefixed so they can't clash with the app's), and then
  * the formulas put back in their placeholders. `holdMedia` names the deck's own media: those
- * elements lose their src and carry data-media-key and data-media-path instead.
+ * elements lose their src and carry data-media-key and data-media-path instead. Never throws: a side
+ * that marked, the cleaning or a formula fails on (a hostile one overflows the stack at about 2,000
+ * nested quotes) comes back as its own text with a note, as a SMILES drawing does (council
+ * reliability 1).
  */
 export function renderMarkdown(md: string, deckUrl: string, holdMedia?: (url: string) => { key: string; path: string } | null): string {
+  try {
+    return draw(md, deckUrl, holdMedia);
+  } catch {
+    return plainText(md, UNDRAWN);
+  }
+}
+
+function draw(md: string, deckUrl: string, holdMedia?: (url: string) => { key: string; path: string } | null): string {
   slots = { nonce: nonce(), html: [], tex: [] };
   holdForHook = holdMedia ?? null;
   const current = slots;

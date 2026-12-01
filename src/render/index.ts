@@ -3,6 +3,7 @@
 export type { ValueKind } from './classify';
 export { classifyValue, mediaRefs, resolveUrl, valueBody } from './classify';
 export { deckMediaRef, displayUrl, fetchDeckMedia, getDeckMedia, LOCAL_MEDIA_ROOT, localDeckUrl, type DeckMediaRef } from './deckMedia';
+export { ErrorBoundary } from './ErrorBoundary';
 export { renderMarkdown } from './markdown';
 export { loadVoices, pickVoice, speak, whenVoicesReady, type SpeakResult } from './speech';
 export { drawSmiles } from './smiles';

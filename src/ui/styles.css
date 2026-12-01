@@ -143,6 +143,8 @@ span.math { display: inline-block; max-width: 100%; vertical-align: baseline; }
 .value .md > :first-child { margin-top: 0; }
 .value .md > :last-child { margin-bottom: 0; }
 .value img { max-width: 100%; height: auto; }
+/* A side drawn as plain text (too large, nested too deep, or it failed to draw): its own line breaks kept. */
+.value .plain { white-space: pre-wrap; margin: 0; }
 .side.rest .value .md, .side.prompt .v-markdown { font-size: inherit; }
 .hanzi-grid { display: inline-flex; flex-wrap: wrap; gap: 6px; font-family: var(--f-han); }
 .side.prompt .hanzi-grid { font-size: clamp(2.6rem, 10vw, 3.6rem); }

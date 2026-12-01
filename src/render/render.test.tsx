@@ -105,6 +105,20 @@ describe('S06: SideValue draws each kind of value', () => {
     expect(await screen.findByText("Couldn't draw the SMILES not-smiles")).toBeTruthy();
   });
 
+  it('R1: a value that fails to draw shows as its text with a note, and the rest of the page stays', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined); // React reports the caught error
+    const broken = { ...loaded, deck: {} as Deck }; // a stored deck that lost its settings
+    render(
+      <>
+        <p>beside it</p>
+        <SideValue value="tts:你好" deck={broken} />
+      </>,
+    );
+    expect(screen.getByText("This side couldn't be drawn, so it shows as plain text.")).toBeTruthy();
+    expect(screen.getByText('tts:你好')).toBeTruthy();
+    expect(screen.getByText('beside it')).toBeTruthy();
+  });
+
   it('1 to 6 Hanzi: one 田字格 cell per character', () => {
     const { container } = render(<SideValue value="谢谢" deck={loaded} />);
     expect([...container.querySelectorAll('.tzg')].map((cell) => cell.textContent)).toEqual(['谢', '谢']);

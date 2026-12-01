@@ -7,7 +7,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LoadedDeck } from '../store';
 import { classifyValue, resolveUrl, valueBody } from './classify';
 import { deckMediaRef, displayUrl, fetchDeckMedia, mediaFailure } from './deckMedia';
-import { renderMarkdown } from './markdown';
+import { ErrorBoundary } from './ErrorBoundary';
+import { renderMarkdown, UNDRAWN } from './markdown';
 import { drawSmiles } from './smiles';
 import { speak, whenVoicesReady, type SpeakResult } from './speech';
 
@@ -127,8 +128,28 @@ function Smiles({ code }: { code: string }) {
   return <div className="smiles-drawing" role="img" aria-label={`Structure drawn from the SMILES ${code}`} dangerouslySetInnerHTML={markup} />;
 }
 
-/** One side's value, drawn as its kind. */
-export function SideValue({ value, deck, autoplay = false, allowOnlineVoices = false }: SideValueProps) {
+/**
+ * One side's value, drawn as its kind. If drawing it throws, the value shows as its own text with a
+ * note, and the card and the page around it stay (council reliability 1).
+ */
+export function SideValue(props: SideValueProps) {
+  return (
+    <ErrorBoundary resetKey={props.value} fallback={<ValueAsText value={props.value} />}>
+      <DrawnValue {...props} />
+    </ErrorBoundary>
+  );
+}
+
+function ValueAsText({ value }: { value: string }) {
+  return (
+    <div className="value v-text">
+      <p className="note">{UNDRAWN}</p>
+      <p className="plain">{value}</p>
+    </div>
+  );
+}
+
+function DrawnValue({ value, deck, autoplay = false, allowOnlineVoices = false }: SideValueProps) {
   const box = useRef<HTMLDivElement>(null);
   const kind = classifyValue(value);
   const body = valueBody(value);

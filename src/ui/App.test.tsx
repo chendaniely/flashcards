@@ -1,9 +1,10 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DB_NAME, DB_VERSION, getSettings, openDb, resetDb } from '../store';
 import { App } from './App';
 import { notify } from './notices';
+import { PAGES } from './pages';
 import { parseRoute } from './router';
 
 beforeEach(async () => {
@@ -42,6 +43,27 @@ describe('App', () => {
     await waitFor(() => expect(box.checked).toBe(false));
     await userEvent.click(box);
     await waitFor(async () => expect((await getSettings()).allowOnlineVoices).toBe(true));
+  });
+
+  it('R1: a page that fails to draw keeps the header, says so with a link to the Library, and the next route draws', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined); // React reports the caught error
+    const about = PAGES.find((candidate) => candidate.path === '/about');
+    if (!about) throw new Error('no About page');
+    const real = about.Component;
+    about.Component = () => {
+      throw new Error('a page that fails');
+    };
+    try {
+      render(<App />);
+      await go('#/about');
+      expect(screen.getByRole('heading', { level: 1, name: 'Flashcards' })).toBeTruthy();
+      expect(screen.getByText("This page couldn't be shown.", { exact: false })).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'the Library' }).getAttribute('href')).toBe('#/library');
+      await go('#/library');
+      expect(await screen.findByRole('heading', { level: 2, name: 'Library' })).toBeTruthy();
+    } finally {
+      about.Component = real;
+    }
   });
 
   it('applies the theme setting to the page', async () => {

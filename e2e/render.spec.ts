@@ -47,3 +47,25 @@ test('N2: rendering a side requests none of its images; showing it does', async 
   }, html);
   await expect.poll(() => requests).toContain('https://pictures.example/a.svg');
 });
+
+// Council reliability 1: shapes that overflow Chromium's stack (or its regex stack) and blanked the
+// app. Each is drawn as its own text, with a note, and nothing is thrown. The emphasis run is short
+// and not nested, so only renderMarkdown's catch keeps it from throwing.
+test('R1: a side that overflows the stack in Chromium shows as plain text with a note', async ({ page }) => {
+  await page.setContent('<!doctype html><title>render</title>');
+  await page.addScriptTag({ content: bundle });
+  const shapes = ['>'.repeat(2000), `$${'{'.repeat(2000)}$`, `${'*'.repeat(5000)}a${'*'.repeat(5000)}`];
+  const drawn = await page.evaluate(
+    (values) =>
+      values.map((md) => {
+        const box = document.createElement('div');
+        box.innerHTML = (window as unknown as Rendering).markdown.renderMarkdown(md, 'https://example.org/deck.txt');
+        return { note: box.querySelector('p.note')?.textContent ?? null, text: box.querySelector('.plain')?.textContent ?? null };
+      }),
+    shapes,
+  );
+  for (const [index, md] of shapes.entries()) {
+    expect(drawn[index].note, `shape ${index}`).toMatch(/plain text/);
+    expect(drawn[index].text, `shape ${index}`).toBe(md);
+  }
+});

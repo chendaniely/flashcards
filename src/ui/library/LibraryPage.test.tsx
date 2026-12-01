@@ -173,6 +173,19 @@ describe('Paste a deck', () => {
     expect(flag.textContent).toMatch(/ Practice still studies the deck; Review leaves the card out\.$/);
   });
 
+  it('R1: a pasted deck whose card would overflow the renderer is studied, its side shown as plain text, and the app stays', async () => {
+    const hostile = '>'.repeat(2000);
+    render(<App />);
+    const box = await screen.findByRole('form', { name: 'Paste a deck' });
+    await userEvent.click(box.querySelector('textarea') as HTMLTextAreaElement);
+    await userEvent.paste(`#columns:Front|Back\n${hostile}|${hostile}\n`);
+    await userEvent.click(screen.getByRole('button', { name: 'Study this deck' }));
+    const card = await screen.findByRole('article', { name: /^Card from / });
+    expect(within(card).getByText("This side couldn't be drawn, so it shows as plain text.")).toBeTruthy();
+    expect(card.querySelector('.plain')?.textContent).toBe(hostile);
+    expect(screen.getByRole('navigation', { name: 'Pages' })).toBeTruthy();
+  });
+
   it('G6: studies a pasted table on this device, and names the line of a mistake', async () => {
     render(<App />);
     const box = await screen.findByRole('form', { name: 'Paste a deck' });
