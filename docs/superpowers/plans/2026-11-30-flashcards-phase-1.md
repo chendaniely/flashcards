@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 24: The Guide: four recipes and the photo prompt, open.
+**Now:** Task 25: Offline install: the service worker, manifest and icons, open.
 
 ***
 
@@ -10823,9 +10823,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 - Consumes: Task 22: `builtinFile`, `builtinId`; Task 18: `href`, `navigate`; Tasks 20–21: the decks; Task 7: `parseDeck`.
 - Produces: `RECIPES: { path: string; title: string; what: string }[]`, `GuidePage` at `#/guide` (each recipe an `article` named by its title, with "Study this" opening `#/study?deck=<id>` and "See the deck file"; the recipes' CC BY 4.0 licence linked; where to put media for offline use, council G5); `PHOTO_PROMPT: string` with a "Copy the prompt" button: the HSK recipe's `#key:Hanzi,Pinyin` and three `#directions`, homographs as two lines (G1, G13), and the answer pasted into the Library's "Paste a deck" box or saved in a repo (G6); the link "the deck format spec" to `https://github.com/chendaniely/flashcards/blob/main/docs/deck-format.md`. The four titles: "Chinese vocabulary: HSK 1", "Organic chemistry: named reactions", "Data wrangling Rosetta: pandas, dplyr and SQL", "Machine learning concepts". The paragraph before the prompt, which Phase 3 may reword word for word: `Take a photo of a vocabulary sheet. Paste this prompt, with the photo, into an AI chat. Paste its answer into the Library's "Paste a deck" box to study it on this device, or save it as a .txt file in your deck repo and refresh the Library. The app itself never sends anything to an AI.`
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** The photo prompt's header, with two homograph rows, parses as a deck keyed on Hanzi and Pinyin with three directions (council G13). Then S14 in the browser, with clipboard permission so the copy can be read back; "Study this" for two recipes, checking the drawn reaction and a KaTeX formula show under the Content Security Policy with no violation.
+- [x] **Step 1: Write the failing test.** The photo prompt's header, with two homograph rows, parses as a deck keyed on Hanzi and Pinyin with three directions (council G13). Then S14 in the browser, with clipboard permission so the copy can be read back; "Study this" for two recipes, checking the drawn reaction and a KaTeX formula show under the Content Security Policy with no violation.
 
   Create `src/ui/guide/photoPrompt.test.ts`:
 
@@ -10906,9 +10906,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/ui/guide/photoPrompt.test.ts`. Expected: FAIL, `Failed to resolve import "./photoPrompt"`; `make e2e ARGS=e2e/guide.spec.ts` fails too, with no heading "Guide" (an unknown route shows the first page). The kickoff run printed: `Error: Failed to resolve import "./photoPrompt" from "src/ui/guide/photoPrompt.test.ts". Does the file exist?`
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/ui/guide/photoPrompt.test.ts`. Expected: FAIL, `Failed to resolve import "./photoPrompt"`; `make e2e ARGS=e2e/guide.spec.ts` fails too, with no heading "Guide" (an unknown route shows the first page). The kickoff run printed: `Error: Failed to resolve import "./photoPrompt" from "src/ui/guide/photoPrompt.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** The photo prompt asks an AI chat for a table deck in this app's format; the app never calls an AI itself (Q&A 2).
+- [x] **Step 3: Write the code.** The photo prompt asks an AI chat for a table deck in this app's format; the app never calls an AI itself (Q&A 2).
 
   Create `src/ui/guide/photoPrompt.ts`:
 
@@ -11095,9 +11095,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
     { path: '/guide', label: 'Guide', nav: true, Component: GuidePage },
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [x] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
-- [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
+- [x] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -11122,7 +11122,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 3: a self-review under the two headings (Standards: the repo's rules; Spec: the task, its scenario rows and the spec) plus the mechanical checks; Minor findings recorded, never looped; an Important one fixed and counted. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 25: Offline install: the service worker, manifest and icons, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S14, S64 set to "Phase 1, Task 24" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [x] **Step 6: Review, look forward, close.** Tier 3: a self-review under the two headings (Standards: the repo's rules; Spec: the task, its scenario rows and the spec) plus the mechanical checks; Minor findings recorded, never looped; an Important one fixed and counted. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 25: Offline install: the service worker, manifest and icons, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S14, S64 set to "Phase 1, Task 24" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 24: The Guide: four recipes and the photo prompt
@@ -11148,6 +11148,8 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   ```
 
   Then the ledger line, `Task 24: complete (commits <base7>..<close7>, review clean)` (or `, <K> parked`), and the push. The task is closed once CI is green on the closing commit or a later one; a red run reopens it (`docs(plan): 🤖 reopen Task 24: CI red`).
+
+**Built differently:** none. The first commit (ad427fc) added two phrases the listing lacks; b3f3bd2 puts the prompt back to the listing's words.
 
 ***
 

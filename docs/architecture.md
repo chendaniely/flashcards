@@ -14,7 +14,7 @@ flowchart LR
   classDef planned stroke-dasharray: 5 5
 
   subgraph Device["Browser on a laptop or phone"]
-    UI["src/ui: React screens<br/>(Phase 1: shell, Settings, About, Study,<br/>Library; the Guide is Task 24)"]
+    UI["src/ui: React screens<br/>(Phase 1: shell, Settings, About, Study,<br/>Library, Guide)"]
     FMT["src/format: read and write decks<br/>(Phase 1, built)"]
     REN["src/render: cleaned Markdown, KaTeX,<br/>code, SMILES, Hanzi grid, speech<br/>(Phase 1, built)"]
     STU["src/study: practice, FSRS review,<br/>typed answers (Phase 1–2)"]:::planned
@@ -280,7 +280,7 @@ export function checkTyped(typed: string, expected: string): { suggestion: Sugge
 export function buildReview(decks: LoadedDeck[], logs: Map<string, LogEvent[]>, now: Date, s: Settings): StudyItem[];
 ```
 
-### `src/ui` (Phase 1: shell, Settings, About, Study, Library; the Guide is Task 24)
+### `src/ui` (Phase 1: shell, Settings, About, Study, Library, Guide)
 
 Start-up (`src/main.tsx`): `syncBuiltinDecks()` first, so every page sees the bundled decks (a failure is swallowed and the app starts anyway); then `<App />` renders; then `askPersistentStorage()`, not awaited, asks the browser to keep the storage (council R22).
 
@@ -293,6 +293,10 @@ export type Notice = 'update-ready' | 'close-other-tabs' | 'storage-failed' | 's
 export function notify(notice: Notice | null): void;  export function useNotice(): Notice | null;  export function watchForTrouble(): () => void;
 // AppData.tsx: the decks and settings every page shares
 export function useAppData(): { decks: LoadedDeck[]; settings: Settings; ready: boolean; reloadDecks(): Promise<void>; setSettings(s: Settings): Promise<void> };
+// guide/: the Guide at #/guide: four recipes (each Study this, which opens #/study?deck=<id>), the CC BY 4.0 note, and the photo prompt with a copy button
+export const RECIPES: { path: string; title: string; what: string }[];   // GuidePage.tsx
+export function GuidePage(): JSX.Element;
+export const PHOTO_PROMPT: string;   // photoPrompt.ts: the HSK recipe's #key and #directions, as a table-deck header
 // study/: Practice at #/study (#/study?deck=<id> starts afresh with only that deck ticked); memory only, never the store
 export interface PracticeState { queue: StudyItem[]; index: number; revealed: number; cards: number; firstTry: number; agains: number; againIds: string[] }
 export function startPractice(decks: LoadedDeck[], opts: PracticeOptions, rand: () => number): PracticeState;   // usePractice.ts
