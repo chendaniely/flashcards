@@ -27,7 +27,7 @@ flowchart LR
 
   PAGES["GitHub Pages<br/>chendaniely.github.io/flashcards"]:::planned
   API["api.github.com<br/>deck repos: decks, media,<br/>*.reviews.tsv logs"]
-  MEDIA["any https host<br/>images and audio by URL"]:::planned
+  MEDIA["any https host<br/>images and audio by URL"]
 
   PAGES -. "app files" .-> SW
   UI -.-> FMT & REN & STU & CON
@@ -35,7 +35,9 @@ flowchart LR
   UI -.-> ST
   UI -.-> GH
   GH -- "list, read (Phase 1); commit<br/>(Phase 2, token only here)" --> API
-  REN -. "img and audio tags" .-> MEDIA
+  REN -- "img and audio tags" --> MEDIA
+  REN -- "a deck's own media, first show (readBytes)" --> GH
+  REN -- "keeps and reads media" --> ST
 ```
 
 ## Studying and saving progress
@@ -51,7 +53,8 @@ sequenceDiagram
   Note over L,P: all dashed: planned, Phase 1 (Library) and Phase 2 (Review, saving)
   L->>G: listTree(repo), readText(path)
   G-->>L: deck text, sha
-  L->>S: putDeck(parsed deck), putMedia(...)
+  L->>S: putDeck(parsed deck)
+  Note over L,S: media is not fetched at refresh: SideValue (src/render) reads it through src/github on its first show and keeps it with putMedia
   R->>S: getDeck(id), unsaved events
   R->>P: replay(log + unsaved) → due items
   R->>S: addUnsaved(review event)

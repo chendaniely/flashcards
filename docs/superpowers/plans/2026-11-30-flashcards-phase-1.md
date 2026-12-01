@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 15: SideValue: draw any side by its kind, with the deck's media from the device, open.
+**Now:** Task 16: Typed answers and pinyin tone numbers, open.
 
 ***
 
@@ -6305,9 +6305,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 - Consumes: Tasks 9–12: `classifyValue`, `valueBody`, `resolveUrl`, `renderMarkdown`, `drawSmiles`, `speak`; Task 13: `readBytes`, `repoPathFromRawUrl`, `FakeGitHub`; Task 14: `getMedia`, `putMedia`, `mediaKey`, `LoadedDeck`.
 - Produces: `LOCAL_MEDIA_ROOT = 'https://local.invalid/'` and `localDeckUrl(deckId: string, path: string): string` (the URL a device-only deck's links resolve against); `interface DeckMediaRef { key: string; path: string }`; `deckMediaRef(deck: LoadedDeck, url: string): DeckMediaRef | null` (the key for a URL that is one of the deck's own files, inside its repo branch or local root; null otherwise, a path climbing into another repo included, council S3); `getDeckMedia(deck: LoadedDeck, ref: string): Promise<Blob | undefined>` (a stored file, from a link as the side writes it); `fetchDeckMedia(deck, ref): Promise<Blob | undefined>` (stored, or, for a repo deck online, fetched through the API on first show, checked and kept, council G8); `displayUrl(blob): Promise<{ url: string; revoke: boolean }>` (SVG as a `data:` URL, never a `blob:` document; anything else an object URL, council S5). `interface SideValueProps { value: string; deck: LoadedDeck; autoplay?: boolean; allowOnlineVoices?: boolean }` and `SideValue(props): JSX.Element`: a Play button for `tts:`, an audio player for `[sound:]`, a drawing for `smiles:` (a wrapper with `role="img"` named `Structure drawn from the SMILES <code>`), a 田字格 cell per Hanzi, cleaned Markdown otherwise. The `src/render` barrel.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** S06 with every kind; the deck's own media held back, never loading from its URL; S12's media from the device, kept across a re-render; G8's first showing, fetched through the API and kept, an SVG shown as `data:`; G5's offline card whose picture was never shown, marked; and S3's climbing path, not the deck's media.
+- [x] **Step 1: Write the failing test.** S06 with every kind; the deck's own media held back, never loading from its URL; S12's media from the device, kept across a re-render; G8's first showing, fetched through the API and kept, an SVG shown as `data:`; G5's offline card whose picture was never shown, marked; and S3's climbing path, not the deck's media.
 
   Create `src/render/render.test.tsx`:
 
@@ -6437,9 +6437,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   });
   ````
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/render/render.test.tsx`. Expected: FAIL, `Failed to resolve import "./SideValue"`. The kickoff run printed: `Error: Failed to resolve import "./SideValue" from "src/render/render.test.tsx". Does the file exist?`
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/render/render.test.tsx`. Expected: FAIL, `Failed to resolve import "./SideValue"`. The kickoff run printed: `Error: Failed to resolve import "./SideValue" from "src/render/render.test.tsx". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** Deck text reaches the DOM only as `renderMarkdown`'s or `cleanSvg`'s output, or as React text. The deck's own media never loads from its URL: `renderMarkdown` holds the `src` back, and an effect puts in a URL to the device's copy, fetching it through the API the first time. Each `dangerouslySetInnerHTML` object is memoised: React re-sets `innerHTML` whenever that prop is a new object, which would undo the media URLs on every re-render (a bug the listing run caught in the browser).
+- [x] **Step 3: Write the code.** Deck text reaches the DOM only as `renderMarkdown`'s or `cleanSvg`'s output, or as React text. The deck's own media never loads from its URL: `renderMarkdown` holds the `src` back, and an effect puts in a URL to the device's copy, fetching it through the API the first time. Each `dangerouslySetInnerHTML` object is memoised: React re-sets `innerHTML` whenever that prop is a new object, which would undo the media URLs on every re-render (a bug the listing run caught in the browser).
 
   Create `src/render/deckMedia.ts`:
 
@@ -6720,9 +6720,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
       REN["src/render: cleaned Markdown, KaTeX,<br/>code, SMILES, Hanzi grid, speech<br/>(Phase 1, built)"]
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [x] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
-- [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
+- [x] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -6748,7 +6748,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist on the insertion points: the two `dangerouslySetInnerHTML` take only `renderMarkdown` and `cleanSvg` output; media keys come from `deckMediaRef`, which accepts only the deck's own branch or local root (a climbing path can't plant a file under another repo's key); stored media are typed by their bytes, and SVG is shown only through `data:` in an `<img>`; object URLs are revoked on unmount; secrets, permissions and logging not applicable, with why. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 16: Typed answers and pinyin tone numbers, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S06, S12, S61 set to "Phase 1, Task 15" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [x] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist on the insertion points: the two `dangerouslySetInnerHTML` take only `renderMarkdown` and `cleanSvg` output; media keys come from `deckMediaRef`, which accepts only the deck's own branch or local root (a climbing path can't plant a file under another repo's key); stored media are typed by their bytes, and SVG is shown only through `data:` in an `<img>`; object URLs are revoked on unmount; secrets, permissions and logging not applicable, with why. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 16: Typed answers and pinyin tone numbers, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S06, S12, S61 set to "Phase 1, Task 15" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 15: SideValue: draw any side by its kind, with the deck's media from the device
@@ -6774,6 +6774,8 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   ```
 
   Then the ledger line, `Task 15: complete (commits <base7>..<close7>, review clean)` (or `, <K> parked`), and the push. The task is closed once CI is green on the closing commit or a later one; a red run reopens it (`docs(plan): 🤖 reopen Task 15: CI red`).
+
+**Built differently:** after review (commit 2c9ff2b), a deck's own `[sound:]` audio autoplays when its device `src` is set, not at mount (it has none then); a fetched file is kept and looked up under the sha the deck names, not the sha the API returned; and a file refused by its bytes or size, or not found, is remembered for the session and not fetched again, its reason shown as the element's title (`mediaFailure`, `forgetMediaFailures` in `deckMedia.ts`). The code was written before its test; RED was shown afterwards by moving `SideValue.tsx` aside. Commits c49d617, 2c9ff2b.
 
 ***
 
