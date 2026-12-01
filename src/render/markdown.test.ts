@@ -1,4 +1,5 @@
 import katex from 'katex';
+import { Tokenizer } from 'marked';
 import { describe, expect, it, vi } from 'vitest';
 import { blockMathAt, nextBlockMath, renderMarkdown } from './markdown';
 
@@ -140,6 +141,23 @@ describe("a side's budget (council reliability 2, security F1)", () => {
     const { box } = shown('The loss:\n$$\nL = x\n$$\nafter');
     expect(box.querySelector('p')?.textContent).toBe('The loss:');
     expect(box.querySelector('div.math-display .katex-display')).toBeTruthy();
+  });
+
+  // Under the cap, through renderMarkdown and the extension as wired (start: nextBlockMath). A $$
+  // line that opens no formula must not cut the paragraph: after each cut marked runs its block
+  // readers again, and its setext-heading reader (lheading) reads to the end of the side. With a cut
+  // at every line, as before, this side took 243 ms against 42 ms in jsdom, and lheading ran once a
+  // line. \$ is a dollar sign, so no formula is drawn and the time is the tokenizers'.
+  it('F1: 19 KB of $$ lines that open no formula are one paragraph: marked reads it once, not once a line', () => {
+    const lheading = vi.spyOn(Tokenizer.prototype, 'lheading');
+    const side = '$$\\$\n'.repeat(3_800);
+    const start = performance.now();
+    const { box, note } = shown(side);
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(note).toBeNull();
+    expect(box.querySelectorAll('p')).toHaveLength(1);
+    expect(box.querySelector('.katex')).toBeNull();
+    expect(lheading.mock.calls.length).toBeLessThan(5);
   });
 
   it('F1: display formulas still read: on one line, over several, and with spaces after the closing $$', () => {
