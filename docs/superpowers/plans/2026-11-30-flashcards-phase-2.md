@@ -7,12 +7,14 @@ FSRS-scheduled Review whose progress is a plain-text review log beside each deck
 committed without ever overwriting, auto saved, exported and imported.
 
 **Architecture:** `src/github/` gains the token (one module's memory, keyed by owner), the host
-check inside Phase 1's `request()`, `canWrite`, and `commitFiles` over GitHub's Git Data API.
-`src/progress/` is new and pure apart from its saving: the log's layout (parse, write, merge), its
-replay through `ts-fsrs` keyed by (card key, prompt side), whose log counts, and saving. `src/store/`
-keeps unsaved events and a cache of each committed log in IndexedDB, so Review works signed out and
-offline. `src/study/review.ts` builds Review's queue; `src/ui/` adds the sign-in page, the Review
-screen, the save bar, the settings and each deck's progress line.
+and path checks inside Phase 1's `request()`, `canWrite` and `isPublicRepo`, and `commitFiles`
+over GitHub's Git Data API. `src/progress/` is new: the log's layout (parse, write, merge), its
+replay through `ts-fsrs` keyed by (card key, directionId), whose log counts, and one read, merge,
+commit and retry helper that saving and Phase 5's editor share. `src/store/` keeps unsaved events,
+a cache of each committed log and the public-repo answers in IndexedDB, so Review works signed out
+and offline. `src/study/review.ts` builds Review's queue; `src/ui/` adds the sign-in page, the
+Review screen with its save bar, the settings, each deck's progress line, the progress left behind
+by removed decks, and the one download helper.
 
 **Tech Stack:** TypeScript 6.0.3, React 19.1.10, Vite 8.3.8, Vitest 5.1.0 with jsdom 31.0.1 and
 fake-indexeddb 6.2.8, Playwright 1.65.1, idb 8.0.4 (all pinned by Phase 1); new in this phase:
@@ -46,15 +48,25 @@ Every task's requirements include these, copied from the spec.
 - **The scheduler:** "FSRS via `ts-fsrs`, target retention 90% by default, changeable."
 - **The log:** "`hsk1/chapter-3.txt` → `hsk1/chapter-3.reviews.tsv`. One line per event,
   tab-separated: time (UTC, ISO 8601), key, event (`review` or `rename`), direction
-  (`Prompt>Shown,…`, written in full for people reading the log; replay uses only the prompt side)
-  or the new key, grade, the typed answer if any." Plus `rename-side` (old name, new name).
-- **History:** tied to "the card's key and the direction's prompt side. The sides it reveals can
-  change, and sides can be added, without any card starting over."
+  (`Prompt>Shown,…`, written in full for people reading the log; replay uses only the prompt side
+  and the first shown side) or the new key, grade, the typed answer if any." Plus `rename-side`
+  (old name, new name).
+- **History:** "the card's key, the direction's prompt side and its first revealed side, so
+  Hanzi→Pinyin and Hanzi→English are scheduled on their own … Revealed sides after the first can
+  change, and sides can be added, without any card starting over; changing the first revealed side
+  starts that direction over." `docs/architecture.md`: `directionId` is "prompt and first revealed
+  side: "English>Hanzi""; replay keeps an old→new alias after a rename.
+- **Flagged decks:** "A key may name several sides (`#key:Hanzi,Pinyin`), joined into one key …
+  A deck that breaks either rule is flagged, with the line, but still studied in Practice; Review
+  leaves out only the cards with an empty or repeated key, or the clashing directions, and says
+  which." "Two decks whose logs would share a path (`ch3.txt` and `ch3.md` both give
+  `ch3.reviews.tsv`) are flagged, and Review studies neither until one is renamed."
 - **Whose log counts:** "a committed `.reviews.tsv` is read and replayed only when the signed-in
-  token can write to its repo … Decks in this app's own repo (`decks/`, the recipes) are never
-  given a committed log". Ruling, logged in the spec as decided without Dan: whether a log is
-  mine is decided while signed in, and only then is it cached; Review uses a cached committed log
-  whenever one exists, signed in or not, online or not.
+  token can write to its repo … a log that passes it is cached on the device; from then on, signed
+  out or offline (a new tab, the subway), Review uses the cached log plus the reviews not yet saved
+  … Decks in this app's own repo (`decks/`, the recipes) are never given a committed log".
+- **Public repos:** "Before the first log commit to a public repo, the app asks once for that repo:
+  commit the log, or keep it on this device. It remembers the answer, and About says so."
 - **Merging:** "logs merge by union, duplicates dropped, sorted by time. A commit that finds the
   file changed on GitHub fetches it, merges and tries again; it never overwrites."
 - **Saving:** "auto save commits at a session's end and at most every 5 minutes; Save commits now;
@@ -66,6 +78,9 @@ Every task's requirements include these, copied from the spec.
 - **Failure even if it works:** "review history lost without you being told"; "the token stored on
   the device, logged, or sent anywhere but `api.github.com`".
 - **Dependencies:** exact versions published on or before 2026-11-16; all computing in the browser.
+- **The kickoff council's rows for this phase** (`docs/superpowers/specs/2026-11-30-flashcards-kickoff-council.md`,
+  *Decisions*): G1, G3, G9, R1, R3, R4, R5, R7, R8, R9, R11, R16, R17, R22, S7, S11, S17, S18, S21,
+  Y5, Y9, Y11. Each task names the rows it carries; the phase-end review checks every one.
 
 ## Review Focus
 
@@ -76,12 +91,14 @@ test that pins it:
    Review uses the readable lines; saving refuses, naming the lines, and never rewrites the file
    without them. Task 6 `logProblems`; Task 9 "keeps the cached copy when the committed log has
    lines it can't read"; Task 10 "refuses to save over lines it can't read, and says which".
-2. **Two saves at once, or a review graded while a save runs:** one commit, nothing lost, the new
-   review left for the next save. Task 10 "runs one save per deck at a time" and "keeps a review
-   graded while the save runs for the next save".
-3. **The browser's HTTP cache:** GitHub answers with `Cache-Control: private, max-age=60`, so a
-   re-read after a conflict could get the stale log and loop. Every request revalidates. Task 2
-   "asks GitHub afresh each time rather than trusting the browser's cache".
+2. **Two saves at once, or a review or an older import arriving while a save runs:** one commit,
+   nothing lost, and only the records the save committed deleted, by id (council R3). Task 10
+   "runs one save per repo at a time", "keeps a review graded while the save runs …" and "keeps
+   older events imported while the save runs …".
+3. **The browser's HTTP cache:** GitHub answers `Cache-Control: private, max-age=60`. With the token,
+   nothing is cached (`no-store`, council S7); without it, every answer is revalidated, so a re-read
+   after a conflict never gets a stale log. Task 2 "keeps nothing in the browser's cache while it
+   carries the token, and revalidates without it".
 4. **A key or typed answer holding a tab, a line break or a backslash:** escaped in the log and
    read back unchanged. Task 6 "escapes tabs, line breaks and backslashes inside a field".
 5. **Dan's own deck in a new tab, signed out or offline:** the token is gone, but his schedule
@@ -89,50 +106,67 @@ test that pins it:
    signed-in save. Task 9 "signed out and offline: a deck with a cached log replays it …"; Task 10
    "reviews made signed out are committed at the next save signed in with write access".
 
+## Listings
+
+Every listing below ran on 2026-11-30, after the kickoff council. The build was a scratch copy of
+Phase 1's revised listings as Phase 1's writer had them, with all fourteen Phase 2 tasks applied:
+`ts-fsrs` 6.0.0 installed with `--ignore-scripts`, Phase 2's files, and the edits to Phase 1's
+files exactly as quoted. The results:
+- the whole Vitest suite, 417 of 417, again under `TZ=UTC` and `America/New_York`;
+- `tsc --noEmit` and ESLint, clean;
+- the browser tests, built for the test server (`APP_SITE`, as `make e2e` builds), 14 of 14.
+
+Each task's line gives its own files' counts. Every listing is run again at Phase 2's start,
+against Phase 1 as merged, because it consumes Phase 1's code.
+
 ***
 
-### Task 1: The shared GitHub fake
+### Task 1: The shared GitHub fake: sign-in, private repos and commits
 
-**Tier:** 3 · **Scenarios:** none of its own; it is the GitHub that S17, S19, S21, S23–S26 and S55's
-tests run against (Tier 3: test-only code)
+**Tier:** 3 · **Scenarios:** none of its own; it is the GitHub that S17, S19, S21, S23–S26, S55 and
+S60's tests run against (Tier 3: test-only code) · **Council:** Y5
 
-Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan writer ran them that day (all green there: 190 unit tests, 11 browser tests), with every Phase 2 task applied (313 of 313 unit tests, again under `TZ=UTC`; 14 of 14 browser tests): `src/test/fake-github.test.ts` 6 of 6; with the rewritten `e2e/fake-github.ts`, Phase 1's own browser specs (`library`, `csp`, `guide`, `offline`, `smoke`) 11 of 11 in Chromium; `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
+Listing run: 2026-11-30, in the scratch build described under *Listings* above: `fake-github-writes.test.ts` 6 of 6; Phase 1's unit and browser tests green on the extended fake; `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
+
+Council Y5: one fake. Phase 1 creates `src/test/fake-github.ts` (reads only, with `answer()` for
+canned replies) and `e2e/fake-github.ts` wrapping it; this task adds the sign-in, private repos and
+the Git Data API writes to the same class, and `signInAs` to the wrapper. Both files are given
+whole below; the parts Phase 1 wrote stay as Phase 1 wrote them, and the diff should show only
+Phase 2's additions. If Phase 1's merged file differs from the listing in its own parts, keep
+Phase 1's and add Phase 2's members to it.
 
 **Files:**
-- Create: `src/test/fake-github.ts`, `src/test/fake-github.test.ts`
-- Modify: `e2e/fake-github.ts` (Phase 1's): the whole file below, on the shared fake, its API kept
+- Modify: `src/test/fake-github.ts`, `e2e/fake-github.ts` (both Phase 1's)
+- Test: `src/test/fake-github-writes.test.ts` (Phase 1's `fake-github.test.ts` keeps the reads)
 
 **Interfaces:**
-- Consumes: Phase 1's `e2e/fake-github.ts` API, kept: `FakeFile { path; text?; bytes?: Buffer }`,
-  `FakeRepo { owner; repo; branch; files: FakeFile[] }`, `blobSha(bytes)`,
-  `fakeGitHub(page, repos): Promise<{ requests: string[] }>`, with its CORS and rate-limit headers.
+- Consumes: Phase 1's `FakeFile`, `FakeRepo`, `FakeResponse { status; body; headers? }`, `blobSha`,
+  `fakeToken`, `class FakeGitHub` (`constructor({ repos })`, `requests`, `fetch`, `handle`, `file`,
+  `sha`, `setFile`, `answer(path, response)`), and `fakeGitHub(page, repos)` in `e2e/fake-github.ts`.
 - Produces (Phases 2–5's tests use these):
-  - `src/test/fake-github.ts`: `class FakeGitHub` with
-    `constructor(opts: { repos: FakeRepo[]; login?: string; token?: string })`; `fetch: typeof fetch`;
-    `handle(method: string, url: string, headers: Record<string, string>, body: string | null): FakeResponse`;
-    `requests: string[]` (path and query, as Phase 1's); `calls: FakeCall[]` (`{ method; path; authorized }`);
-    `commits: FakeCommit[]` (`{ owner; repo; message; paths }`); `file(owner, repo, path): string | undefined`;
-    `sha(owner, repo, path): string | undefined`; `setFile(owner, repo, path, text: string | null): void`
-    (another device's commit: the head moves); `failNextPatch(status: 409 | 422): void`.
-    Also `fakeToken(): string` (`fake-token-<uuid>`, fresh per test, so a search for it can't hit
-    anything else and no token is ever a fixture), `blobSha(bytes: Uint8Array): string`, and
-    `FakeRepo` gains `private?: boolean`.
+  - `FakeRepo` gains `private?: boolean`; the constructor takes `login?`, `token?` and
+    `classicToken?` (then `/user` answers with `X-OAuth-Scopes: repo`).
+  - `calls: { method; path; authorized }[]`; `commits: { owner; repo; message; paths }[]` (the
+    changed paths, sorted).
+  - It answers `GET /user`, permissions in `GET /repos/o/r` (`push` only for the login's own
+    repos), and the Git Data API writes: `POST git/blobs`, `git/trees`, `git/commits`, and `PATCH
+    git/refs/heads/{b}`, fast-forward only (else 422 "Update is not a fast forward"). It keeps
+    state: a commit changes later reads, trees and the head.
   - `e2e/fake-github.ts`: `fakeGitHub(page: Page, repos: FakeRepo[], auth?: { login: string; token: string }): Promise<FakeGitHub>`;
-    `signInAs(page: Page, login: string, token: string): Promise<void>` (it drives Task 5's page);
-    re-exports `blobSha`, `FakeGitHub`, `fakeToken`, `FakeFile`, `FakeRepo`.
+    `signInAs(page: Page, login: string, token: string): Promise<void>` (it drives Task 5's page;
+    never reload after it, which forgets the token by design).
 
-The fake's rules, as GitHub's: a request with an `Authorization` that isn't `Bearer <token>` gets
-401; a private repo read without it gets 404; writes need the token and the owner's login (else 401
-or 403); `PATCH …/git/refs/heads/<branch>` refuses with 422 unless the new commit's parent is the
-head (`force: false`). Playwright 1.65.1 answers a routed request's CORS preflight itself (the
-scratch run's route handler never saw an `OPTIONS`); the `OPTIONS` branch stays as Phase 1 wrote it.
+The rules, as GitHub's: a wrong `Authorization` gets 401; a private repo read without it gets 404;
+writes need the token and the owner's login (else 401 or 403). Playwright 1.65.1 answers a routed
+request's CORS preflight itself (checked in a scratch probe: the route handler never saw an
+`OPTIONS`); the `OPTIONS` branch stays as Phase 1 wrote it.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
-- [ ] **Step 1: Write the failing test,** `src/test/fake-github.test.ts`:
+- [ ] **Step 1: Write the failing test,** `src/test/fake-github-writes.test.ts`:
 
   ```ts
   import { describe, expect, it } from 'vitest';
-  import { FakeGitHub, blobSha, fakeToken } from './fake-github';
+  import { FakeGitHub, fakeToken } from './fake-github';
 
   const token = fakeToken();
   const auth = { authorization: `Bearer ${token}` };
@@ -144,11 +178,7 @@ scratch run's route handler never saw an `OPTIONS`); the `OPTIONS` branch stays 
   const api = (path: string): string => `https://api.github.com${path}`;
   const post = (fake: FakeGitHub, path: string, body: unknown) => fake.handle('POST', api(path), auth, JSON.stringify(body));
 
-  describe('the fake GitHub', () => {
-    it('names blobs as git does', () => {
-      expect(blobSha(new Uint8Array())).toBe('e69de29bb2d1d6434b8b29ae775ad8c2e48c5391');
-    });
-
+  describe('the fake GitHub signed in, and writing', () => {
     it('reads public repos without a token, and private ones only with it', () => {
       const fake = new FakeGitHub({ repos, login: 'deck-owner', token });
       expect(fake.handle('GET', api('/repos/deck-owner/decks/contents/hsk1/a.txt?ref=main'), {}, null).status).toBe(200);
@@ -187,39 +217,47 @@ scratch run's route handler never saw an `OPTIONS`); the `OPTIONS` branch stays 
       expect(fake.file('deck-owner', 'decks', 'hsk1/a.txt')).toBe('changed elsewhere');
     });
 
+    it('refuses the next branch update when told to', () => {
+      const fake = new FakeGitHub({ repos, login: 'deck-owner', token });
+      fake.failNextPatch();
+      const head = (fake.handle('GET', api('/repos/deck-owner/decks/git/ref/heads/main'), auth, null).body as { object: { sha: string } }).object.sha;
+      expect(fake.handle('PATCH', api('/repos/deck-owner/decks/git/refs/heads/main'), auth, JSON.stringify({ sha: head, force: false }))).toEqual({ status: 422, body: { message: 'Update is not a fast forward' } });
+    });
+
     it('refuses writes without a token, or to another owner\'s repo', () => {
       const fake = new FakeGitHub({ repos, login: 'deck-owner', token });
       expect(fake.handle('POST', api('/repos/deck-owner/decks/git/blobs'), {}, '{}').status).toBe(401);
       expect(post(fake, '/repos/someone-else/course/git/blobs', { content: 'x' }).status).toBe(403);
     });
 
-    it('works as fetch', async () => {
-      const fake = new FakeGitHub({ repos, login: 'deck-owner', token });
-      const res = await fake.fetch(api('/repos/deck-owner/decks/git/trees/main?recursive=1'), { headers: { Accept: 'application/vnd.github+json' } });
-      const body = (await res.json()) as { tree: { path: string; type: string }[] };
-      expect(body.tree.filter((e) => e.type === 'blob').map((e) => e.path)).toEqual(['hsk1/a.txt']);
-      await expect(fake.fetch('https://example.com/x')).rejects.toThrow(TypeError);
+    it('says a classic token has OAuth scopes, as GitHub does', async () => {
+      const classic = new FakeGitHub({ repos, login: 'deck-owner', token, classicToken: true });
+      const res = await classic.fetch(api('/user'), { headers: auth });
+      expect(res.headers.get('x-oauth-scopes')).toBe('repo');
+      const fine = await new FakeGitHub({ repos, login: 'deck-owner', token }).fetch(api('/user'), { headers: auth });
+      expect(fine.headers.get('x-oauth-scopes')).toBeNull();
     });
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/test/fake-github.test.ts`. Expected:
-  FAIL, `Error: Cannot find module './fake-github' imported from …/src/test/fake-github.test.ts`.
-- [ ] **Step 3: Write the code.** `src/test/fake-github.ts`:
+- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/test/fake-github-writes.test.ts`.
+  Expected: FAIL, `expected 200 to be 404` (a private repo read without the token) and `expected
+  404 to be 201` (no writes yet).
+- [ ] **Step 3: Write the code.** `src/test/fake-github.ts`, the whole file after this task:
 
   ```ts
   // A stateful stand-in for api.github.com, shared by the unit tests (`vi.stubGlobal('fetch',
-  // fake.fetch)`) and the browser tests (e2e/fake-github.ts routes the page through `handle`). It
-  // answers the calls src/github makes: the user, the repo, trees, contents and blobs for reads, and
-  // the Git Data API for commits. A commit changes what later reads return. Test-only: nothing in
-  // the app imports it.
+  // github.fetch)`) and the browser tests (e2e/fake-github.ts routes the page through `handle`). It
+  // answers the reads src/github makes: the repo, trees, contents, blobs, the branch ref and commits.
+  // Phase 2 added the sign-in (`login`, `token`), private repos and the Git Data API writes: a
+  // commit changes what later reads return. Test-only: nothing in the app imports it.
   import { createHash, randomUUID } from 'node:crypto';
 
   export interface FakeFile { path: string; text?: string; bytes?: Buffer }
   export interface FakeRepo { owner: string; repo: string; branch: string; files: FakeFile[]; private?: boolean }
+  export interface FakeResponse { status: number; body: unknown; headers?: Record<string, string> }
   export interface FakeCall { method: string; path: string; authorized: boolean }
   export interface FakeCommit { owner: string; repo: string; message: string; paths: string[] }
-  export interface FakeResponse { status: number; body: unknown }
 
   /** A token made fresh for each test, so a search of the page's storage can't match anything else. */
   export function fakeToken(): string {
@@ -242,15 +280,18 @@ scratch run's route handler never saw an `OPTIONS`); the `OPTIONS` branch stays 
     readonly commits: FakeCommit[] = [];
     private readonly login: string | undefined;
     private readonly token: string | undefined;
+    private readonly classicToken: boolean;
+    private nextPatchFailure: FakeResponse | null = null;
     private readonly repos = new Map<string, RepoState>();
     private readonly blobs = new Map<string, Buffer>();
     private readonly trees = new Map<string, Tree>();
     private readonly commitObjects = new Map<string, CommitObject>();
-    private nextPatchFailure: 409 | 422 | null = null;
+    private readonly answers = new Map<string, FakeResponse>();
 
-    constructor(opts: { repos: FakeRepo[]; login?: string; token?: string }) {
+    constructor(opts: { repos: FakeRepo[]; login?: string; token?: string; classicToken?: boolean }) {
       this.login = opts.login;
       this.token = opts.token;
+      this.classicToken = opts.classicToken ?? false;
       for (const def of opts.repos) {
         const tree: Tree = new Map();
         for (const f of def.files) tree.set(f.path, this.putBlob(f.bytes ?? Buffer.from(f.text ?? '', 'utf8')));
@@ -263,12 +304,14 @@ scratch run's route handler never saw an `OPTIONS`); the `OPTIONS` branch stays 
     readonly fetch: typeof fetch = async (input, init) => {
       const request = new Request(input, init);
       const headers: Record<string, string> = {};
-      request.headers.forEach((value, name) => { headers[name] = value; });
+      request.headers.forEach((value, name) => {
+        headers[name] = value;
+      });
       const body = request.method === 'GET' ? null : await request.text();
       const res = this.handle(request.method, request.url, headers, body);
       return new Response(res.status === 204 ? null : JSON.stringify(res.body), {
         status: res.status,
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...res.headers },
       });
     };
 
@@ -293,9 +336,14 @@ scratch run's route handler never saw an `OPTIONS`); the `OPTIONS` branch stays 
       state.head = this.putCommit({ tree: this.putTree(tree), parents: [state.head], message: `edit ${path}` });
     }
 
-    /** The next branch update answers this status, as if the head moved during the commit. */
-    failNextPatch(status: 409 | 422): void {
-      this.nextPatchFailure = status;
+    /** The next branch update is refused, as if the head moved during the commit (or, with another sentence, as GitHub refuses otherwise). */
+    failNextPatch(status: 409 | 422 = 422, message = 'Update is not a fast forward'): void {
+      this.nextPatchFailure = { status, body: { message } };
+    }
+
+    /** The next request for exactly this path (no query) gets this answer, once: a 403, a 409, a truncated tree. */
+    answer(path: string, response: FakeResponse): void {
+      this.answers.set(path, response);
     }
 
     handle(method: string, url: string, headers: Record<string, string>, body: string | null): FakeResponse {
@@ -306,10 +354,16 @@ scratch run's route handler never saw an `OPTIONS`); the `OPTIONS` branch stays 
       const auth = headers.authorization ?? headers.Authorization;
       const authorized = auth !== undefined && this.token !== undefined && auth === `Bearer ${this.token}`;
       this.calls.push({ method, path, authorized });
+      const canned = this.answers.get(u.pathname);
+      if (canned) {
+        this.answers.delete(u.pathname);
+        return canned;
+      }
       if (auth !== undefined && !authorized) return { status: 401, body: { message: 'Bad credentials' } };
 
       if (method === 'GET' && path === '/user') {
-        return authorized ? { status: 200, body: { login: this.login, id: 1, type: 'User' } } : { status: 401, body: { message: 'Requires authentication' } };
+        if (!authorized) return { status: 401, body: { message: 'Requires authentication' } };
+        return { status: 200, body: { login: this.login, id: 1, type: 'User' }, ...(this.classicToken ? { headers: { 'x-oauth-scopes': 'repo' } } : {}) };
       }
       const m = /^\/repos\/([^/]+)\/([^/]+)(\/.*)?$/.exec(path);
       if (!m) return notFound();
@@ -408,9 +462,9 @@ scratch run's route handler never saw an `OPTIONS`); the `OPTIONS` branch stays 
       if (method === 'PATCH' && patch) {
         if (patch[1] !== state.def.branch) return { status: 422, body: { message: 'Reference does not exist' } };
         if (this.nextPatchFailure !== null) {
-          const status = this.nextPatchFailure;
+          const failure = this.nextPatchFailure;
           this.nextPatchFailure = null;
-          return { status, body: { message: 'Update is not a fast forward' } };
+          return failure;
         }
         const b = json(body);
         const next = this.commitObjects.get(String(b.sha));
@@ -486,7 +540,7 @@ scratch run's route handler never saw an `OPTIONS`); the `OPTIONS` branch stays 
   }
   ```
 
-  `e2e/fake-github.ts`, the whole file:
+  `e2e/fake-github.ts`, the whole file after this task:
 
   ```ts
   // A fake api.github.com for the browser tests, through Playwright's routing, with the CORS headers
@@ -502,7 +556,7 @@ scratch run's route handler never saw an `OPTIONS`); the `OPTIONS` branch stays 
 
   const CORS = {
     'access-control-allow-origin': '*',
-    'access-control-expose-headers': 'ETag, Link, Retry-After, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, X-RateLimit-Used, X-RateLimit-Resource',
+    'access-control-expose-headers': 'ETag, Link, Retry-After, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, X-RateLimit-Used, X-RateLimit-Resource, X-OAuth-Scopes',
   };
 
   /** Answers GitHub API requests for these repos (and, with `auth`, that login's token). */
@@ -525,7 +579,7 @@ scratch run's route handler never saw an `OPTIONS`); the `OPTIONS` branch stays 
       await route.fulfill({
         status: res.status,
         contentType: 'application/json',
-        headers: { ...CORS, 'x-ratelimit-limit': '60', 'x-ratelimit-remaining': '59' },
+        headers: { ...CORS, 'x-ratelimit-limit': '60', 'x-ratelimit-remaining': '59', ...res.headers },
         body: JSON.stringify(res.body),
       });
     });
@@ -546,21 +600,21 @@ scratch run's route handler never saw an `OPTIONS`); the `OPTIONS` branch stays 
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
-  test(github): 🤖 share one stateful GitHub fake between unit and browser tests
+  test(github): 🤖 teach the shared GitHub fake sign-in, private repos and commits
 
-  The unit tests and the browser tests now answer api.github.com from one fake, which also
-  takes commits through the Git Data API, so Phase 2's sign-in, private-repo and saving tests, and
-  Phase 5's editor tests, see the same GitHub. Phase 1's fakeGitHub(page, repos) keeps its API and
-  its answers.
+  Phase 1's one fake of api.github.com now also answers the sign-in, hides private repos from
+  requests without the token, reports push permission, and takes commits through the Git Data API,
+  fast-forward only, so a commit changes what later reads return. The browser wrapper gains the
+  sign-in and signInAs. Phase 2's sign-in, private-repo and saving tests, and Phase 3 and 5's, run
+  against it (council Y5: one fake, not two).
 
-  New test failed first with: Error: Cannot find module './fake-github' imported from
-  src/test/fake-github.test.ts
+  New test failed first with: expected 200 to be 404
 
   Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-2.md Task 1
   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
   ```
 
-  Then `git add src/test/fake-github.ts src/test/fake-github.test.ts e2e/fake-github.ts`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
+  Then `git add src/test/fake-github.ts src/test/fake-github-writes.test.ts e2e/fake-github.ts`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
 - [ ] **Step 6: Review, look forward, close.**
 
@@ -568,14 +622,14 @@ scratch run's route handler never saw an `OPTIONS`); the `OPTIONS` branch stays 
 
   Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Grep the docs for every name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
 
-  Forward: Tasks 2–5, 9, 10 and 13 and Phase 5's plan consume the fake as Produces gives it (`FakeGitHub`, `fakeToken`, `setFile`, `failNextPatch`, `signInAs`, `fake.fetch`); check each still matches.
+  Forward: Tasks 2–5, 9, 10, 13 and 14 and Phases 3 and 5 consume the fake as Produces gives it (`FakeGitHub`, `fakeToken`, `setFile`, `answer`, `signInAs`, `fake.fetch`, `commits`, `calls`); check each still matches.
 
   Docs: none expected (test-only); if a Phase 1 spec needed a change to pass, name it under `Drift:`.
 
   Close, in its own commit: tick this task's boxes, set **Now** to the next task, add any "Built differently" note and "Ruling:" lines, put deferred findings on the phase-end list, fill this task's scenarios in the spec's Phase and task column and set their status to `built`. The message:
 
   ```text
-  docs(plan): 🤖 close Task 1: The shared GitHub fake
+  docs(plan): 🤖 close Task 1: The shared GitHub fake: sign-in, private repos and commits
 
   Drift: <how the build departed from the plan, and why; or "none">
   Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
@@ -595,42 +649,51 @@ scratch run's route handler never saw an `OPTIONS`); the `OPTIONS` branch stays 
 
 ### Task 2: The memory-only token, sent only to api.github.com
 
-**Tier:** 1 · **Scenarios:** S17 (the unit part), S18, S27 (the error)
+**Tier:** 1 · **Scenarios:** S17 (the unit part), S18, S27 (the error) · **Council:** S7, S17,
+S18 (the detection), R11 and R17 (GitHub's sentence and the secondary limit)
 
-Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan writer ran them that day (all green there: 190 unit tests, 11 browser tests), with every Phase 2 task applied (313 of 313 unit tests, again under `TZ=UTC`; 14 of 14 browser tests): `token.test.ts` 7 of 7, `client.test.ts` 11 of 11, Phase 1's `read.test.ts` 11 of 11; `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
+Listing run: 2026-11-30, in the scratch build described under *Listings* above: `token.test.ts` 8 of 8, `client.test.ts` 19 of 19, Phase 1's `read.test.ts` 15 of 15; `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
 
 **Files:**
 - Create: `src/github/token.ts` (the token's only home), `src/github/auth.ts` (sign-in)
-- Modify: `src/github/errors.ts` (four errors), `src/github/client.ts` (the whole file below),
-  `src/github/index.ts`
+- Modify: `src/github/errors.ts` (Phase 1's `RateLimitError` and `StatusError` extended; three
+  errors added), `src/github/client.ts` (the whole file below), `src/github/index.ts`
 - Test: `src/github/token.test.ts`, `src/github/client.test.ts`
 
 **Interfaces:**
-- Consumes: Phase 1's `request(path, init?)`, `requestJson<T>(path, init?)`, `API_ORIGIN`,
-  `RateLimitError` (`constructor(resetAt: Date)`), `NotFoundError` (`constructor(message: string)`),
+- Consumes: Phase 1's `request(path, init?)` (with its 30-second timeout and `RequestTimeoutError`,
+  council R10), `requestJson`, `API_ORIGIN`, `RateLimitError`, `NotFoundError`, `StatusError`,
   `readText(ref, path)`; Task 1's `FakeGitHub`, `fakeToken`.
 - Produces:
-  - From the `src/github` barrel: `signIn(login: string, token: string): Promise<{ login: string }>`
-    (checks `GET /user`; refuses a token that belongs to another login), `signOut(): void`,
-    `signedIn(): string | null`, **added** `onAuthChange(listener: () => void): () => void` (for
-    React's `useSyncExternalStore`); `class AuthRequiredError` and `class ConflictError`
-    (`constructor(message: string, options?: ErrorOptions)`), `class HostRefusedError`
-    (`constructor(message = 'Refused a request outside https://api.github.com.')`, Phase 1's words),
-    **added** `class StatusError` (`readonly status: number`; message `GitHub answered <status> for <path>.`,
-    Phase 1's words).
-  - Inside `src/github` only, never from the barrel: `token.ts`'s `holdToken(login, token)`,
-    `tokenFor(owner): string | undefined`, `heldLogin(): string | null`, `forgetTokens()`,
-    `onTokenChange(listener)`; `client.ts`'s `tokenForPath(path): string | undefined`, and a third
-    parameter on `request(path, init = {}, token = tokenForPath(path))` and on `requestJson`.
+  - From the `src/github` barrel: `signIn(login: string, token: string): Promise<{ login: string; classic: boolean }>`
+    (checks `GET /user`; refuses a token that belongs to another login; `classic` when GitHub
+    reports OAuth scopes for it), `signOut(): void`, `signedIn(): string | null`, **added**
+    `onAuthChange(listener: () => void): () => void`; `class AuthRequiredError`
+    (`constructor(message, options?: ErrorOptions)`), `class ConflictError`
+    (`constructor(message, options?: ErrorOptions & { path?: string })`, **added** `readonly path`:
+    the file whose expected sha didn't match, undefined when the branch moved), `class
+    HostRefusedError` (`constructor(message = 'Refused a request outside https://api.github.com.')`,
+    Phase 1's words). Phase 1's `StatusError` gains `readonly detail: string | undefined` (GitHub's
+    own sentence; message `GitHub answered <status> for <path>: <detail>`, or Phase 1's words
+    without one) and `RateLimitError` gains `readonly secondary: boolean`
+    (`constructor(resetAt, secondary = false)`).
+  - Inside `src/github` only: `token.ts`'s `holdToken`, `tokenFor(owner)`, `heldLogin`,
+    `forgetTokens`, `onTokenChange`; `client.ts`'s `tokenForPath(pathname)` and a third parameter
+    on `request(path, init = {}, token?)` and `requestJson`.
 
-What changes in `request()`: the off-origin refusal becomes `HostRefusedError` (S18), still before
-`fetch`. The token goes in `Authorization: Bearer …`, by default the one held for the owner in
-`/repos/{owner}/…`. With a token, a redirect is not followed (`redirect: 'manual'`; an opaque
-redirect throws `HostRefusedError`). Every request is `cache: 'no-cache'`, because GitHub answers
-`Cache-Control: private, max-age=60` and a save that re-reads a log after a conflict must not get
-the browser's copy (Review Focus 3). A 401 becomes `AuthRequiredError`, and any other failure
-`StatusError`, with Phase 1's message. Phase 1's `credentials: 'omit'` and
-`referrerPolicy: 'no-referrer'` stay.
+What changes in `request()`:
+- A path with a `.` or `..` segment (`%2e` too) or a backslash is refused before it is sent, and
+  the owner whose token goes along is read from the normalised path (council S17). Every off-origin
+  refusal is `HostRefusedError` (S18).
+- With a token: `Authorization: Bearer …`; `cache: 'no-store'`, so nothing authenticated reaches
+  the disk cache (council S7); `redirect: 'manual'`, so a redirect is refused, never followed.
+  Without one: `cache: 'no-cache'`, every answer revalidated, so a save never works from GitHub's
+  60-second copy.
+- A 401 is `AuthRequiredError`.
+- A 403 or 429 with `retry-after` is `RateLimitError(…, true)`, GitHub's secondary limit (council
+  R17).
+- Any other failure is `StatusError` with GitHub's `message` from the body, one line, at most 300
+  characters (council R11), and never a header.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 - [ ] **Step 1: Write the failing tests.** `src/github/token.test.ts` (S17):
@@ -687,7 +750,7 @@ the browser's copy (Review Focus 3). A 401 becomes `AuthRequiredError`, and any 
     it('signs in with a login and token, and shows the login, never the token', async () => {
       const gh = fake();
       vi.stubGlobal('fetch', gh.fetch);
-      await expect(signIn('deck-owner', token)).resolves.toEqual({ login: 'deck-owner' });
+      await expect(signIn('deck-owner', token)).resolves.toEqual({ login: 'deck-owner', classic: false });
       expect(signedIn()).toBe('deck-owner');
       expect(gh.calls).toEqual([{ method: 'GET', path: '/user', authorized: true }]);
     });
@@ -750,6 +813,11 @@ the browser's copy (Review Focus 3). A 401 becomes `AuthRequiredError`, and any 
       expect(gh.calls.at(-1)?.authorized).toBe(false);
     });
 
+    it('says when the token is a classic one, which reaches every repo the account can (council S18)', async () => {
+      vi.stubGlobal('fetch', new FakeGitHub({ login: 'deck-owner', token, classicToken: true, repos: [] }).fetch);
+      await expect(signIn('deck-owner', token)).resolves.toEqual({ login: 'deck-owner', classic: true });
+    });
+
     it('asks for both fields', async () => {
       await expect(signIn(' ', token)).rejects.toThrow('Enter your GitHub login and a token.');
       await expect(signIn('deck-owner', '')).rejects.toThrow('Enter your GitHub login and a token.');
@@ -757,13 +825,13 @@ the browser's copy (Review Focus 3). A 401 becomes `AuthRequiredError`, and any 
   });
   ```
 
-  `src/github/client.test.ts` (S18; S27):
+  `src/github/client.test.ts` (S18, S27; council S7, S17, R11, R17):
 
   ```ts
   import { afterEach, describe, expect, it, vi } from 'vitest';
   import { FakeGitHub, fakeToken } from '../test/fake-github';
   import { request } from './client';
-  import { HostRefusedError, RateLimitError, signIn, signOut } from './index';
+  import { HostRefusedError, RateLimitError, signIn, signOut, StatusError } from './index';
 
   const token = fakeToken();
 
@@ -807,10 +875,30 @@ the browser's copy (Review Focus 3). A 401 becomes `AuthRequiredError`, and any 
       expect(spy.mock.calls[0]?.[1]?.redirect).toBe('manual');
     });
 
-    it('asks GitHub afresh each time rather than trusting the browser\'s cache', async () => {
+    it('keeps nothing in the browser\'s cache while it carries the token, and revalidates without it (council S7)', async () => {
       const spy = await signInWithFake();
-      await request('/user').catch(() => undefined);
-      expect(spy.mock.calls[0]?.[1]?.cache).toBe('no-cache');
+      await request('/repos/deck-owner/x').catch(() => undefined);
+      expect(spy.mock.calls[0]?.[1]?.cache).toBe('no-store');
+      await request('/repos/a-course/x').catch(() => undefined);
+      expect(spy.mock.calls[1]?.[1]?.cache).toBe('no-cache');
+    });
+
+    it.each([
+      '/repos/a-course/../deck-owner/x',
+      '/repos/a-course/%2e%2e/deck-owner/x',
+      '/repos/a-course/./x',
+      '/repos/deck-owner\\x',
+    ])('refuses %s, a path with a dot segment or a backslash (council S17)', async (target) => {
+      const spy = await signInWithFake();
+      await expect(request(target)).rejects.toBeInstanceOf(HostRefusedError);
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    it('takes the owner from the path as GitHub will read it', async () => {
+      const spy = await signInWithFake();
+      await request('/repos/Deck-Owner/x').catch(() => undefined);
+      await request('/repos/deck%2Downer/x').catch(() => undefined);
+      for (const call of spy.mock.calls) expect(new Headers(call[1]?.headers).get('Authorization')).toBe(`Bearer ${token}`);
     });
   });
 
@@ -828,23 +916,107 @@ the browser's copy (Review Focus 3). A 401 becomes `AuthRequiredError`, and any 
       expect(new Headers(spy.mock.calls[0]?.[1]?.headers).has('Authorization')).toBe(false);
     });
 
-    it('a 429 with retry-after counts from now', async () => {
+    it.each([403, 429])('a %i with retry-after is the secondary limit: try again after that (council R17)', async (status) => {
       vi.useFakeTimers({ now: new Date(2026, 11, 1, 14, 0) });
       try {
-        vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => new Response('{}', { status: 429, headers: { 'retry-after': '120' } })));
+        vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => new Response('{"message":"You have exceeded a secondary rate limit."}', { status, headers: { 'retry-after': '120' } })));
         const err = await request('/repos/a-course/decks').catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(RateLimitError);
         expect((err as RateLimitError).resetAt).toEqual(new Date(2026, 11, 1, 14, 2));
+        expect((err as RateLimitError).secondary).toBe(true);
       } finally {
         vi.useRealTimers();
       }
+    });
+  });
+
+  describe('any other refusal', () => {
+    it('carries GitHub\'s own sentence, and its status', async () => {
+      vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => new Response('{"message":"Protected branch update failed for refs/heads/main."}', { status: 422 })));
+      const err = await request('/repos/a-course/decks/git/refs/heads/main', { method: 'PATCH' }).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(StatusError);
+      expect((err as StatusError).status).toBe(422);
+      expect((err as StatusError).message).toBe('GitHub answered 422 for /repos/a-course/decks/git/refs/heads/main: Protected branch update failed for refs/heads/main.');
+    });
+
+    it('without a sentence, says the status and the path', async () => {
+      vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => new Response('oops', { status: 500 })));
+      await expect(request('/repos/a-course/decks')).rejects.toThrow('GitHub answered 500 for /repos/a-course/decks.');
     });
   });
   ```
 
 - [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/github/token.test.ts`, then
   `make test ARGS=src/github/client.test.ts`. Expected: FAIL, `TypeError: signIn is not a function`
-  in both. The two S27 tests pass already on Phase 1's code: they pin it.
+  in both. The first S27 test passes already on Phase 1's code: it pins it.
 - [ ] **Step 3: Write the code.**
+
+  In `src/github/errors.ts`, replace
+
+  ```ts
+  export class RateLimitError extends Error {
+    readonly resetAt: Date;
+
+    constructor(resetAt: Date) {
+      super(`GitHub's hourly request limit is used up; it resets at ${resetAt.toISOString()}.`);
+      this.name = 'RateLimitError';
+      this.resetAt = resetAt;
+    }
+  }
+  ```
+
+  with
+
+  ```ts
+  export class RateLimitError extends Error {
+    readonly resetAt: Date;
+    /** GitHub's secondary limit (a 403 or 429 with retry-after): try again at resetAt. */
+    readonly secondary: boolean;
+
+    constructor(resetAt: Date, secondary = false) {
+      super(
+        secondary
+          ? `GitHub asked this app to slow down; try again after ${resetAt.toISOString()}.`
+          : `GitHub's hourly request limit is used up; it resets at ${resetAt.toISOString()}.`,
+      );
+      this.name = 'RateLimitError';
+      this.resetAt = resetAt;
+      this.secondary = secondary;
+    }
+  }
+  ```
+
+  In `src/github/errors.ts`, replace
+
+  ```ts
+  /** Any other answer GitHub refused with: its status and the path, never a header or the body. */
+  export class StatusError extends Error {
+    readonly status: number;
+
+    constructor(status: number, path: string) {
+      super(`GitHub answered ${status} for ${path}.`);
+      this.name = 'StatusError';
+      this.status = status;
+    }
+  }
+  ```
+
+  with
+
+  ```ts
+  /** Any other answer GitHub refused with: its status, the path, and GitHub's own sentence when it sent one (never a header). */
+  export class StatusError extends Error {
+    readonly status: number;
+    readonly detail: string | undefined;
+
+    constructor(status: number, path: string, detail?: string) {
+      super(detail === undefined ? `GitHub answered ${status} for ${path}.` : `GitHub answered ${status} for ${path}: ${detail}`);
+      this.name = 'StatusError';
+      this.status = status;
+      this.detail = detail;
+    }
+  }
+  ```
 
   Add to the end of `src/github/errors.ts`:
 
@@ -859,30 +1031,25 @@ the browser's copy (Review Focus 3). A 401 becomes `AuthRequiredError`, and any 
     }
   }
 
-  /** A file changed on GitHub since it was loaded, or the branch moved during a commit. Nothing was written. */
+  /**
+   * A file changed on GitHub since it was loaded (`path` names it), or the branch moved during the
+   * commit (`path` undefined). Nothing was written.
+   */
   export class ConflictError extends Error {
-    constructor(message: string, options?: ErrorOptions) {
+    readonly path: string | undefined;
+
+    constructor(message: string, options?: ErrorOptions & { path?: string }) {
       super(message, options);
       this.name = 'ConflictError';
+      this.path = options?.path;
     }
   }
 
-  /** A request that would have left api.github.com, refused before it was sent. */
+  /** A request that would have left api.github.com, or whose path was malformed, refused before it was sent. */
   export class HostRefusedError extends Error {
     constructor(message = 'Refused a request outside https://api.github.com.') {
       super(message);
       this.name = 'HostRefusedError';
-    }
-  }
-
-  /** Any other answer GitHub gives that isn't OK, with its status; the message is Phase 1's. */
-  export class StatusError extends Error {
-    readonly status: number;
-
-    constructor(status: number, path: string) {
-      super(`GitHub answered ${status} for ${path}.`);
-      this.name = 'StatusError';
-      this.status = status;
     }
   }
   ```
@@ -930,66 +1097,116 @@ the browser's copy (Review Focus 3). A 401 becomes `AuthRequiredError`, and any 
   }
   ```
 
-  `src/github/client.ts`, the whole file:
+  `src/github/client.ts`, the whole file after this task (Phase 1's timeout lines are Phase 1's):
 
   ```ts
   // The only code in the app that makes network requests. Every request goes through request(),
   // which can reach api.github.com and nowhere else (Tier 1).
-  import { AuthRequiredError, HostRefusedError, NotFoundError, RateLimitError, StatusError } from './errors';
+  import { AuthRequiredError, HostRefusedError, NotFoundError, RateLimitError, RequestTimeoutError, StatusError } from './errors';
   import { tokenFor } from './token';
 
   export const API_ORIGIN = 'https://api.github.com';
+  /** How long a request may wait for GitHub's answer before it is abandoned. */
+  export const REQUEST_TIMEOUT_MS = 30_000;
 
-  /** The token held for the owner a path names (`/repos/{owner}/…`), if any. */
-  export function tokenForPath(path: string): string | undefined {
-    const owner = /^\/repos\/([^/?#]+)(?:[/?#]|$)/.exec(path)?.[1];
-    return owner === undefined ? undefined : tokenFor(decodeURIComponent(owner));
+  /** True when a path would leave the API's own paths: a // start, a backslash, or a . or .. segment. */
+  function unsafePath(path: string): boolean {
+    if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) return true;
+    const segments = path.split(/[?#]/)[0].split('/');
+    return segments.some((segment) => {
+      try {
+        const decoded = decodeURIComponent(segment);
+        return decoded === '.' || decoded === '..';
+      } catch {
+        return true;
+      }
+    });
+  }
+
+  /** The token held for the owner a normalised path names (`/repos/{owner}/…`), if any (council S17). */
+  export function tokenForPath(pathname: string): string | undefined {
+    const owner = /^\/repos\/([^/]+)(?:\/|$)/.exec(pathname)?.[1];
+    if (owner === undefined) return undefined;
+    try {
+      return tokenFor(decodeURIComponent(owner));
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** GitHub's own sentence from a refused request's body, if it sent one: one line, at most 300 characters. */
+  async function githubMessage(response: Response): Promise<string | undefined> {
+    try {
+      const body = (await response.json()) as { message?: unknown };
+      return typeof body.message === 'string' ? body.message.replace(/\s+/g, ' ').trim().slice(0, 300) : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   /**
-   * Sends one request to GitHub's API. `path` starts with "/" and may carry a query. With a token
-   * (by default the one held for the owner the path names) it sends `Authorization: Bearer …` and
-   * follows no redirect. Every answer is revalidated (`cache: 'no-cache'`): GitHub's are cacheable
-   * for 60 seconds, and a save must never work from a stale copy. Errors: anything off
-   * api.github.com is HostRefusedError, before it is sent; a 404 is NotFoundError; a 403 or 429 for
-   * the rate limit is RateLimitError; a 401 is AuthRequiredError; any other failure is StatusError,
-   * naming the status and the path, never a header or the response body.
+   * Sends one request to GitHub's API. `path` starts with "/" and may carry a query; anything that
+   * could leave the API's paths is refused before it is sent. No cookies, no referrer, and at most
+   * REQUEST_TIMEOUT_MS for the answer. The token (the third argument, or by default the one held
+   * for the owner the normalised path names) goes in `Authorization: Bearer …`; with it, no redirect
+   * is followed and nothing is kept in the browser's cache (`no-store`, council S7); without it,
+   * every answer is revalidated (`no-cache`), so a save never works from a stale copy. Errors: an
+   * unsafe path or another origin is HostRefusedError; a 404 is NotFoundError; a 401 is
+   * AuthRequiredError; a 403 or 429 for the rate limit is RateLimitError (`secondary` when GitHub
+   * says when to retry, council R17); a timeout is RequestTimeoutError; any other failure is
+   * StatusError, with GitHub's own sentence (council R11), never a header.
    */
-  export async function request(path: string, init: RequestInit = {}, token: string | undefined = tokenForPath(path)): Promise<Response> {
+  export async function request(path: string, init: RequestInit = {}, token?: string): Promise<Response> {
     const url = new URL(path, API_ORIGIN);
-    if (!path.startsWith('/') || path.startsWith('//') || url.origin !== API_ORIGIN) {
-      throw new HostRefusedError();
-    }
+    if (unsafePath(path) || url.origin !== API_ORIGIN) throw new HostRefusedError();
+    const auth = token ?? tokenForPath(url.pathname);
     const headers = new Headers(init.headers);
     if (!headers.has('Accept')) headers.set('Accept', 'application/vnd.github+json');
-    if (token !== undefined) headers.set('Authorization', `Bearer ${token}`);
-    const response = await fetch(url, {
-      ...init,
-      headers,
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer',
-      cache: 'no-cache',
-      redirect: token === undefined ? 'follow' : 'manual',
-    });
+    if (auth !== undefined) headers.set('Authorization', `Bearer ${auth}`);
+
+    const timeout = new AbortController();
+    const timer = setTimeout(() => timeout.abort(new RequestTimeoutError()), REQUEST_TIMEOUT_MS);
+    const outer = init.signal;
+    if (outer) {
+      if (outer.aborted) timeout.abort(outer.reason);
+      else outer.addEventListener('abort', () => timeout.abort(outer.reason), { once: true });
+    }
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        ...init,
+        headers,
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        cache: auth === undefined ? 'no-cache' : 'no-store',
+        redirect: auth === undefined ? 'follow' : 'manual',
+        signal: timeout.signal,
+      });
+    } catch (error) {
+      if (timeout.signal.reason instanceof RequestTimeoutError) throw timeout.signal.reason;
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
     if (response.type === 'opaqueredirect') {
       throw new HostRefusedError(`GitHub redirected ${url.pathname}; a request carrying the token never follows a redirect.`);
     }
     if (response.ok) return response;
 
     if (response.status === 404) throw new NotFoundError(`GitHub has nothing at ${url.pathname}.`);
-    if (response.status === 401) throw new AuthRequiredError('GitHub refused the token. Sign in again with one that hasn\'t expired.');
+    if (response.status === 401) throw new AuthRequiredError("GitHub refused the token. Sign in again with one that hasn't expired.");
     if (response.status === 403 || response.status === 429) {
       const remaining = response.headers.get('x-ratelimit-remaining');
       const reset = Number(response.headers.get('x-ratelimit-reset'));
       const retryAfter = Number(response.headers.get('retry-after'));
       if (remaining === '0' && reset > 0) throw new RateLimitError(new Date(reset * 1000));
-      if (retryAfter > 0) throw new RateLimitError(new Date(Date.now() + retryAfter * 1000));
+      if (retryAfter > 0) throw new RateLimitError(new Date(Date.now() + retryAfter * 1000), true);
     }
-    throw new StatusError(response.status, url.pathname);
+    throw new StatusError(response.status, url.pathname, await githubMessage(response));
   }
 
   /** request(), then the body as JSON. */
-  export async function requestJson<T>(path: string, init?: RequestInit, token: string | undefined = tokenForPath(path)): Promise<T> {
+  export async function requestJson<T>(path: string, init?: RequestInit, token?: string): Promise<T> {
     return (await request(path, init, token)).json() as Promise<T>;
   }
   ```
@@ -997,26 +1214,29 @@ the browser's copy (Review Focus 3). A 401 becomes `AuthRequiredError`, and any 
   `src/github/auth.ts`:
 
   ```ts
-  import { requestJson } from './client';
+  import { request } from './client';
   import { AuthRequiredError } from './errors';
   import { forgetTokens, heldLogin, holdToken, onTokenChange } from './token';
 
   /**
    * Checks the token with GitHub (GET /user) and, if it belongs to `login`, holds it in memory for
-   * that owner. Throws AuthRequiredError, naming the login but never the token, when GitHub refuses
-   * it or it belongs to someone else.
+   * that owner. `classic` is true when GitHub reports OAuth scopes for it (`X-OAuth-Scopes`): a
+   * classic token, which reaches every repo the account can, where a fine-grained one reaches only
+   * the repos it names. Throws AuthRequiredError, naming the login but never the token, when GitHub
+   * refuses it or it belongs to someone else.
    */
-  export async function signIn(login: string, token: string): Promise<{ login: string }> {
+  export async function signIn(login: string, token: string): Promise<{ login: string; classic: boolean }> {
     const name = login.trim();
     const secret = token.trim();
     if (name === '' || secret === '') throw new AuthRequiredError('Enter your GitHub login and a token.');
-    const user = await requestJson<{ login?: unknown }>('/user', {}, secret);
+    const response = await request('/user', {}, secret);
+    const user = (await response.json()) as { login?: unknown };
     if (typeof user.login !== 'string') throw new AuthRequiredError('GitHub sent no login for that token.');
     if (user.login.toLowerCase() !== name.toLowerCase()) {
       throw new AuthRequiredError(`That token belongs to ${user.login}, not ${name}.`);
     }
     holdToken(user.login, secret);
-    return { login: user.login };
+    return { login: user.login, classic: (response.headers.get('x-oauth-scopes') ?? '').trim() !== '' };
   }
 
   /** Forgets every token held. */
@@ -1038,13 +1258,13 @@ the browser's copy (Review Focus 3). A 401 becomes `AuthRequiredError`, and any 
   In `src/github/index.ts`, replace
 
   ```ts
-  export { NotFoundError, RateLimitError } from './errors';
+  export { FileTooLargeError, NotFoundError, RateLimitError, RequestTimeoutError, StatusError } from './errors';
   ```
 
   with
 
   ```ts
-  export { AuthRequiredError, ConflictError, HostRefusedError, NotFoundError, RateLimitError, StatusError } from './errors';
+  export { AuthRequiredError, ConflictError, FileTooLargeError, HostRefusedError, NotFoundError, RateLimitError, RequestTimeoutError, StatusError } from './errors';
   ```
 
   and add to its end (`token.ts` is never exported):
@@ -1060,10 +1280,12 @@ the browser's copy (Review Focus 3). A 401 becomes `AuthRequiredError`, and any 
   feat(github): 🤖 hold the token in memory and send it only to api.github.com
 
   Sign-in checks the token with GET /user and holds it in one module's memory, keyed by
-  owner; nothing writes it to storage, a URL, a log or an error message (S17). request() sends it only
-  with its owner's repos, refuses any origin but api.github.com before fetch (S18), follows no
-  redirect while carrying it, and revalidates every answer so a save never works from the browser's
-  60-second copy. The hourly limit's RateLimitError is pinned by tests (S27).
+  owner; nothing writes it to storage, a URL, a log or an error message (S17), and a classic token is
+  reported so the page can warn. request() sends it only with its owner's repos, reading the owner
+  from the normalised path and refusing dot segments and backslashes; it refuses any origin but
+  api.github.com before fetch (S18), follows no redirect and caches nothing while carrying the token,
+  and revalidates every other answer. A 403 with retry-after is GitHub's secondary limit, and any
+  other refusal carries GitHub's own sentence (council S7, S17, R11, R17).
 
   New tests failed first with: TypeError: signIn is not a function
 
@@ -1078,18 +1300,18 @@ the browser's copy (Review Focus 3). A 401 becomes `AuthRequiredError`, and any 
   Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `TASK_BASE`, its two axes (Standards, Spec) in two subagents, given this task, its scenario rows and the spec; plus the security checklist below; at most one re-review (superpowers' `re-review-prompt.md`). Say at dispatch: "Tier 1; two-axis code-review plus the security checklist; one re-review at most."
 
   Security checklist, one line each in the review and under `Rounds:`:
-  - **Secrets:** the token lives in `token.ts`'s Map and the one request header; grep the diff for `localStorage`, `sessionStorage`, `indexedDB`, `console.` and any string built from the token besides the header. Messages name a login, a path or a host.
-  - **Permissions:** the token goes only with its owner's `/repos/{owner}/…` paths and `/user` at sign-in; another owner's public repo is read without it (test "sends it with requests for its owner's repos, and with no others").
-  - **Network exposure:** each refused form has a test: another host, protocol-relative, `http:`, a look-alike host, another port, `data:`; no redirect is followed while signed in.
-  - **Failing closed:** a refused host throws before `fetch`; a refused or mismatched token holds nothing; an unreadable `/user` answer holds nothing.
-  - **Injection:** the owner only selects a token; URLs come from `new URL(path, API_ORIGIN)` with Phase 1's path checks, never by joining a host.
+  - **Secrets:** the token lives in `token.ts`'s Map and the one request header; grep the diff for `localStorage`, `sessionStorage`, `indexedDB`, `console.` and any string built from the token besides the header. Messages name a login, a path or a host; GitHub's `detail` is its own sentence, capped.
+  - **Permissions:** the token goes only with its owner's `/repos/{owner}/…` paths, the owner read from the normalised path, and with `/user` at sign-in (tests "sends it with requests for its owner's repos, and with no others", "takes the owner from the path as GitHub will read it").
+  - **Network exposure:** each refused form has a test: another host, protocol-relative, `http:`, a look-alike host, another port, `data:`, `..`, `%2e%2e`, `.`, a backslash; no redirect is followed and nothing is cached while signed in.
+  - **Failing closed:** a refused path throws before `fetch`; a refused or mismatched token holds nothing; an unreadable `/user` answer holds nothing.
+  - **Injection:** the owner only selects a token; URLs come from `new URL(path, API_ORIGIN)` after Phase 1's and these path checks, never by joining a host.
   - **Logging:** nothing in `src/github` logs; the test spies every console level through sign-in, success and failure.
 
   Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Grep the docs for every name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
 
-  Forward: Tasks 3–5, 9, 10 and 13 consume `signIn`, `signedIn`, `onAuthChange`, `tokenFor`, the errors and `request`'s third parameter; Phase 5 consumes `ConflictError` and `signIn`. Rewrite any listing the build changed.
+  Forward: Tasks 3–5, 9, 10 and 13 consume `signIn`, `signedIn`, `onAuthChange`, `tokenFor`, the errors and `request`'s third parameter; Phases 3 and 5 consume `ConflictError.path`, `StatusError.detail` and `RateLimitError.secondary`. Rewrite any listing the build changed.
 
-  Docs: `docs/architecture.md`'s `src/github` block: add `onAuthChange` and `StatusError`, and say `request` takes a token as its third parameter inside `src/github` only.
+  Docs: `docs/architecture.md`'s `src/github` block: `signIn`'s `classic`, `onAuthChange`, `ConflictError.path`, `StatusError.detail`, `RateLimitError.secondary`, and that `request` takes a token as its third parameter inside `src/github` only.
 
   Close, in its own commit: tick this task's boxes, set **Now** to the next task, add any "Built differently" note and "Ruling:" lines, put deferred findings on the phase-end list, fill this task's scenarios in the spec's Phase and task column and set their status to `built`. The message:
 
@@ -1112,38 +1334,41 @@ the browser's copy (Review Focus 3). A 401 becomes `AuthRequiredError`, and any 
 
 ***
 
-### Task 3: Private repos and write access
+### Task 3: Private repos, write access, and whether a repo is public
 
-**Tier:** 1 · **Scenarios:** S19 (the unit part)
+**Tier:** 1 · **Scenarios:** S19 (the unit part); S60 (whether a repo is public) · **Council:** G3
 
-Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan writer ran them that day (all green there: 190 unit tests, 11 browser tests), with every Phase 2 task applied (313 of 313 unit tests, again under `TZ=UTC`; 14 of 14 browser tests): `access.test.ts` 5 of 5, Phase 1's `read.test.ts` 11 of 11 with its one edit below; `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
+Listing run: 2026-11-30, in the scratch build described under *Listings* above: `access.test.ts` 6 of 6, Phase 1's `read.test.ts` 15 of 15 with its one edit below; `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
 
 **Files:**
-- Create: `src/github/access.ts` (`canWrite`)
+- Create: `src/github/access.ts` (`canWrite`, `isPublicRepo`)
 - Modify: `src/github/repo.ts` (a repo hidden without a token reads as "sign in to read this
-  repo"), `src/github/read.test.ts` (one of Phase 1's tests, whose expectation this changes),
+  repo", from `defaultBranch` and `listTree`), `src/github/read.test.ts` (one of Phase 1's tests,
+  whose expectation this changes),
   `src/github/index.ts`
 - Test: `src/github/access.test.ts`
 
 **Interfaces:**
 - Consumes: Task 2's `tokenFor`, `onTokenChange`, `requestJson`, `AuthRequiredError`; Phase 1's
-  `NotFoundError`, `defaultBranch`, `listFiles`, `RepoRef` (`src/github/types.ts`).
-- Produces: `canWrite(ref: RepoRef): Promise<boolean>`. With no token held for `ref.owner` it
-  answers false without a request. Otherwise it reads `GET /repos/{owner}/{repo}` and answers
-  `permissions.push === true`, false on a 404, and caches the answer per repo until the sign-in
-  changes. `defaultBranch(ref)` and `listFiles(ref)` throw `AuthRequiredError` with the message
-  `<owner>/<repo> wasn't found. If it's private, sign in to read this repo.` when GitHub answers
-  404 and no token is held for the owner.
+  `NotFoundError`, `StatusError`, `defaultBranch`, `listTree`, `listFiles`, `RepoRef`
+  (`src/github/types.ts`).
+- Produces: `canWrite(ref: RepoRef): Promise<boolean>`. No token for `ref.owner` is false without a
+  request; otherwise `GET /repos/{owner}/{repo}`'s `permissions.push === true`, false on a 404.
+  **Added:** `isPublicRepo(ref: RepoRef): Promise<boolean>`, `private === false` from the same
+  answer. Both are asked once per repo until the sign-in changes. `defaultBranch(ref)`,
+  `listTree(ref)` and so `listFiles(ref)` throw `AuthRequiredError` with the message `<owner>/<repo> wasn't found. If it's
+  private, sign in to read this repo.` when GitHub answers 404 and no token is held for the owner.
 
-Phase 1's Library calls `defaultBranch` before `listFiles` (`refreshRepo`), so both map the 404.
+Phase 1's Library calls `defaultBranch` before `listFiles` (`refreshRepo`), so both map the 404:
+`defaultBranch` in its promise, `listTree` (which `listFiles` reads) in its catch.
 Phase 1's test "maps a 404 to NotFoundError" listed a missing repo without a token, which now reads
 as `AuthRequiredError` (S19); it moves to a missing file, still `NotFoundError`.
 
-**Verify at Phase 2's start:** GitHub's docs don't say whether `permissions.push` in
-`GET /repos/{owner}/{repo}` reflects a fine-grained token's own grant or only the user's role.
-Check with a real token covering one repo with "Contents: read and write" and one with "Contents:
-read" only, and record the answer under this task. If it is the role only, `canWrite` stays, a
-commit's 403 surfaces as `StatusError` and the save says so; rule on it then and log the ruling.
+**Verify at Phase 2's start:** GitHub's docs don't say whether `permissions.push` reflects a
+fine-grained token's own grant or only the user's role. Check with a real token covering one repo
+with "Contents: read and write" and one with "Contents: read", and record the answer here. If it is
+the role only, `canWrite` stays, a commit's 403 shows GitHub's sentence (`StatusError.detail`); rule
+on it then and log the ruling.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 - [ ] **Step 1: Write the failing test,** `src/github/access.test.ts`:
@@ -1151,7 +1376,7 @@ commit's 403 surfaces as `StatusError` and the save says so; rule on it then and
   ```ts
   import { afterEach, describe, expect, it, vi } from 'vitest';
   import { FakeGitHub, fakeToken } from '../test/fake-github';
-  import { AuthRequiredError, canWrite, defaultBranch, listFiles, NotFoundError, signIn, signOut } from './index';
+  import { AuthRequiredError, canWrite, defaultBranch, isPublicRepo, listFiles, NotFoundError, signIn, signOut } from './index';
 
   const token = fakeToken();
   const fake = (): FakeGitHub => new FakeGitHub({
@@ -1209,6 +1434,18 @@ commit's 403 surfaces as `StatusError` and the save says so; rule on it then and
       expect(await canWrite({ owner: 'deck-owner', repo: 'public-decks' })).toBe(false);
     });
   });
+
+  describe('isPublicRepo', () => {
+    it('says whether anyone can read the repo, so committed progress there would be public (council G3)', async () => {
+      const gh = fake();
+      vi.stubGlobal('fetch', gh.fetch);
+      await signIn('deck-owner', token);
+      expect(await isPublicRepo({ owner: 'deck-owner', repo: 'public-decks' })).toBe(true);
+      expect(await isPublicRepo({ owner: 'deck-owner', repo: 'private-decks' })).toBe(false);
+      expect(await canWrite({ owner: 'deck-owner', repo: 'public-decks' })).toBe(true);
+      expect(gh.calls.filter((c) => c.path === '/repos/deck-owner/public-decks')).toHaveLength(1);
+    });
+  });
   ```
 
 - [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/github/access.test.ts`. Expected:
@@ -1222,42 +1459,54 @@ commit's 403 surfaces as `StatusError` and the save says so; rule on it then and
   import type { RepoRef } from './types';
   import { onTokenChange, tokenFor } from './token';
 
-  // Answers per repo for this sign-in; a sign-in or sign-out starts them over.
-  const answers = new Map<string, boolean>();
+  // What GitHub says about each repo, for this sign-in; a sign-in or sign-out starts over.
+  const answers = new Map<string, Promise<{ push: boolean; public: boolean }>>();
   onTokenChange(() => answers.clear());
 
+  function repoAccess(ref: RepoRef): Promise<{ push: boolean; public: boolean }> {
+    const key = `${ref.owner}/${ref.repo}`.toLowerCase();
+    let answer = answers.get(key);
+    if (!answer) {
+      answer = requestJson<{ private?: boolean; permissions?: { push?: boolean } }>(
+        `/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}`,
+      ).then(
+        (repo) => ({ push: repo.permissions?.push === true, public: repo.private === false }),
+        (error: unknown) => {
+          if (error instanceof NotFoundError) return { push: false, public: false };
+          throw error;
+        },
+      );
+      answer.catch(() => answers.delete(key));
+      answers.set(key, answer);
+    }
+    return answer;
+  }
+
   /**
-   * Whether the token held for the repo's owner can write to it: GitHub's `permissions.push` for the
-   * repo. No token for that owner means no, without a request.
+   * Whether the token held for the repo's owner can write to it: GitHub's `permissions.push` for
+   * the repo. No token for that owner means no, without a request.
    */
   export async function canWrite(ref: RepoRef): Promise<boolean> {
     if (tokenFor(ref.owner) === undefined) return false;
-    const key = `${ref.owner}/${ref.repo}`.toLowerCase();
-    const known = answers.get(key);
-    if (known !== undefined) return known;
-    let can: boolean;
-    try {
-      const repo = await requestJson<{ permissions?: { push?: boolean } }>(`/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}`);
-      can = repo.permissions?.push === true;
-    } catch (e) {
-      if (!(e instanceof NotFoundError)) throw e;
-      can = false;
-    }
-    answers.set(key, can);
-    return can;
+    return (await repoAccess(ref)).push;
+  }
+
+  /** Whether anyone can read the repo, so progress committed there is public (asked with the token, when one is held). */
+  export async function isPublicRepo(ref: RepoRef): Promise<boolean> {
+    return (await repoAccess(ref)).public;
   }
   ```
 
   In `src/github/repo.ts`, replace
 
   ```ts
-  import { NotFoundError } from './errors';
+  import { FileTooLargeError, NotFoundError, StatusError } from './errors';
   ```
 
   with
 
   ```ts
-  import { AuthRequiredError, NotFoundError } from './errors';
+  import { AuthRequiredError, FileTooLargeError, NotFoundError, StatusError } from './errors';
   import { tokenFor } from './token';
   ```
 
@@ -1298,44 +1547,22 @@ commit's 403 surfaces as `StatusError` and the save says so; rule on it then and
       );
   ```
 
-  then replace (Phase 1's `listFiles` keeps its body under a new, unexported name)
+  and, in `listTree`'s catch (Phase 1's: a 409 is an empty repo),
 
   ```ts
-  /** Every file in the repo's branch (the default one when the ref names none), inside its folder. */
-  export async function listFiles(ref: RepoRef): Promise<RepoFile[]> {
+      if (error instanceof StatusError && error.status === 409) return { files: [], truncated: false };
+      throw error;
   ```
 
   with
 
   ```ts
-  /** Every file in the repo's branch (the default one when the ref names none), inside its folder. */
-  async function listRepoFiles(ref: RepoRef): Promise<RepoFile[]> {
-  ```
-
-  and replace
-
-  ```ts
-  function fromBase64(base64: string): Uint8Array {
-  ```
-
-  with
-
-  ```ts
-  /** listRepoFiles, with a repo GitHub hides without a token read as "sign in to read this repo". */
-  export async function listFiles(ref: RepoRef): Promise<RepoFile[]> {
-    try {
-      return await listRepoFiles(ref);
-    } catch (error) {
+      if (error instanceof StatusError && error.status === 409) return { files: [], truncated: false };
       throw hiddenRepo(ref, error);
-    }
-  }
-
-  function fromBase64(base64: string): Uint8Array {
   ```
 
-  In `src/github/read.test.ts`, the test "maps a 404 to NotFoundError" lists a missing repo
-  without a token, which now reads as `AuthRequiredError`; it reads a missing file instead, so it
-  still pins the 404 mapping. Replace
+  In `src/github/read.test.ts`, the test "maps a 404 to NotFoundError" reads a missing file instead
+  of listing a missing repo without a token. Replace
 
   ```ts
       await expect(listFiles({ owner: 'learner', repo: 'missing', branch: 'main' })).rejects.toBeInstanceOf(NotFoundError);
@@ -1350,7 +1577,7 @@ commit's 403 surfaces as `StatusError` and the save says so; rule on it then and
   Add to the end of `src/github/index.ts`:
 
   ```ts
-  export { canWrite } from './access';
+  export { canWrite, isPublicRepo } from './access';
   ```
 
 - [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
@@ -1361,8 +1588,9 @@ commit's 403 surfaces as `StatusError` and the save says so; rule on it then and
 
   Without a token, a repo GitHub hides reads as "sign in to read this repo" rather than
   "not found", from defaultBranch and listFiles alike (S19). canWrite asks GitHub for the repo's push
-  permission once per repo per sign-in, and says no without a request when no token is held for the
-  owner; saving uses it to decide whose log counts. Phase 1's 404 test moves to a missing file.
+  permission, and isPublicRepo whether anyone can read it, once per repo per sign-in; no token for the
+  owner is no, without a request. Saving uses both: whose log counts, and whether to ask before the
+  first commit to a public repo (council G3). Phase 1's 404 test moves to a missing file.
 
   New test failed first with: TypeError: canWrite is not a function
 
@@ -1380,20 +1608,20 @@ commit's 403 surfaces as `StatusError` and the save says so; rule on it then and
   - **Secrets:** no new place holds the token; `access.ts` caches booleans.
   - **Permissions:** `canWrite` answers only for the token's owner; any other owner is false with no request; the cache empties on every sign-in and sign-out (test).
   - **Network exposure:** one `GET /repos/{owner}/{repo}` per repo per sign-in, through `request()`.
-  - **Failing closed:** a 404 is "can't write"; any other failure (offline, the rate limit) propagates rather than answering yes.
+  - **Failing closed:** a 404 is "can't write" and "not public"; any other failure (offline, the rate limit) propagates rather than answering yes.
   - **Injection:** owner and repo are `encodeURIComponent`-ed into the path.
   - **Logging:** none added; the message names the repo only.
 
   Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Grep the docs for every name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
 
-  Forward: Task 5's specs quote the exact message; Task 9 consumes `canWrite`; Phase 5 uses `canWrite` to offer repos. Rewrite any listing the build changed.
+  Forward: Task 5's specs quote the exact message; Tasks 9 and 10 consume `canWrite` and `isPublicRepo`; Phase 5 uses `canWrite` to offer repos. Rewrite any listing the build changed.
 
-  Docs: `docs/architecture.md`: `canWrite`'s comment becomes "push permission, asked once per repo per sign-in".
+  Docs: `docs/architecture.md`: add `isPublicRepo`; `canWrite`'s comment becomes "push permission, asked once per repo per sign-in".
 
   Close, in its own commit: tick this task's boxes, set **Now** to the next task, add any "Built differently" note and "Ruling:" lines, put deferred findings on the phase-end list, fill this task's scenarios in the spec's Phase and task column and set their status to `built`. The message:
 
   ```text
-  docs(plan): 🤖 close Task 3: Private repos and write access
+  docs(plan): 🤖 close Task 3: Private repos, write access, and whether a repo is public
 
   Drift: <how the build departed from the plan, and why; or "none">
   Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
@@ -1414,17 +1642,20 @@ commit's 403 surfaces as `StatusError` and the save says so; rule on it then and
 ### Task 4: Commits through the Git Data API
 
 **Tier:** 1 · **Scenarios:** S24 (the check that never overwrites; Task 10 adds fetch, merge, retry)
+· **Council:** R11 (only a refused fast-forward is a conflict), Y9 (`ConflictError.path`)
 
-Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan writer ran them that day (all green there: 190 unit tests, 11 browser tests), with every Phase 2 task applied (313 of 313 unit tests, again under `TZ=UTC`; 14 of 14 browser tests): `commit.test.ts` 10 of 10; `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
+Listing run: 2026-11-30, in the scratch build described under *Listings* above: `commit.test.ts` 11 of 11; `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
 
 GitHub's REST docs, read 2026-11-30: `GET …/git/ref/heads/{b}` (singular `ref`); `GET
 …/git/commits/{sha}` (`tree.sha`); `GET …/git/trees/{sha}?recursive=1` (`truncated` past 100,000
 entries or 7 MB); `POST …/git/blobs` (`encoding: "base64"`); `POST …/git/trees` (`base_tree`; an
 entry with `sha: null` deletes, and deleting a path that isn't there is an error); `POST
 …/git/commits` (`parents: [head]`); `PATCH …/git/refs/heads/{b}` (plural `refs`; `force: false`
-allows a fast-forward only; 409 and 422 listed). **Verify at Phase 2's start:** the docs don't tie
-the 409 on the ref read to an empty repository; check with a new empty repo, and correct the
-"no commits yet" test's status if GitHub answers otherwise.
+allows a fast-forward only; 409 and 422 listed). **Verify at Phase 2's start:** the status and
+sentence GitHub gives for a refused fast-forward (the fake says 422 "Update is not a fast
+forward"), for a protected branch (council R11: unverified), and for the ref of an empty repository
+(the docs don't tie it to 409). Correct the tests' statuses and the matched sentence if GitHub
+answers otherwise.
 
 **Files:**
 - Create: `src/github/commit.ts`
@@ -1433,16 +1664,19 @@ the 409 on the ref read to an empty repository; check with a new empty repo, and
 
 **Interfaces:**
 - Consumes: Task 2's `request`, `requestJson`, `tokenFor`, `AuthRequiredError`, `ConflictError`,
-  `StatusError`; Phase 1's `defaultBranch(ref): Promise<string>`, `RepoRef`.
+  `StatusError`; Phase 1's `defaultBranch(ref)`, `RepoRef`.
 - Produces (as `docs/architecture.md` gives them; Phase 5 builds on them):
   - `interface FileChange { path: string; content: string | Uint8Array | null; expectedSha?: string | null }`:
     content null deletes; `expectedSha` undefined, don't check; null, the file must not exist yet;
     a sha, the file must still have it. Paths are from the repo root.
   - `commitFiles(ref: RepoRef, changes: FileChange[], message: string): Promise<{ commitSha: string; shas: Record<string, string> }>`:
-    one commit for every change; `shas`, each written path's new blob sha. A mismatch, or a head
-    that moved meanwhile, throws `ConflictError` and changes nothing on the branch. No token for
-    `ref.owner`: `AuthRequiredError`, nothing sent. A repo with no commits: `Error('<owner>/<repo>
-    has no commits yet: add a README on GitHub first, then save again.')`.
+    one commit for every change; `shas`, each written path's new blob sha. An expected sha that
+    doesn't match throws `ConflictError` with that `path`; a branch that moved meanwhile (GitHub's
+    422 "not a fast forward") throws `ConflictError` with no path; any other refusal of the branch
+    update is GitHub's `StatusError`, with its sentence, and is not a conflict (council R11).
+    Nothing is written on the branch in any of these cases. No token for `ref.owner`:
+    `AuthRequiredError`, nothing sent. A repo with no commits: `Error('<owner>/<repo> has no commits
+    yet: add a README on GitHub first, then save again.')`.
 
 The calls, in order: [`GET /repos/{o}/{r}` for the default branch, when `ref.branch` is unset] →
 `GET git/ref/heads/{b}` → `GET git/commits/{head}` → [`GET git/trees/{tree}?recursive=1`, when a
@@ -1455,7 +1689,7 @@ change has an `expectedSha` or deletes] → `POST git/blobs` per written file �
   ```ts
   import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
   import { FakeGitHub, fakeToken } from '../test/fake-github';
-  import { AuthRequiredError, ConflictError, commitFiles, signIn, signOut } from './index';
+  import { AuthRequiredError, ConflictError, commitFiles, signIn, signOut, StatusError } from './index';
 
   const token = fakeToken();
   const ref = { owner: 'deck-owner', repo: 'decks', branch: 'main' };
@@ -1535,9 +1769,24 @@ change has an `expectedSha` or deletes] → `POST git/blobs` per written file �
       expect(gh.file('deck-owner', 'decks', 'hsk1/ch3.reviews.tsv')).toBeUndefined();
     });
 
-    it.each([409, 422] as const)('turns a %i on the branch update into ConflictError', async (status) => {
-      gh.failNextPatch(status);
-      await expect(commitFiles(ref, [{ path: 'a.txt', content: 'x' }], 'm')).rejects.toBeInstanceOf(ConflictError);
+    it('names the file whose expected sha didn\'t match, and no file when the branch moved', async () => {
+      const stale = await commitFiles(ref, [{ path: 'hsk1/ch3.txt', content: 'x', expectedSha: 'a'.repeat(40) }], 'm').catch((e: unknown) => e);
+      expect((stale as ConflictError).path).toBe('hsk1/ch3.txt');
+      gh.answer('/repos/deck-owner/decks/git/refs/heads/main', { status: 422, body: { message: 'Update is not a fast forward' } });
+      const moved = await commitFiles(ref, [{ path: 'a.txt', content: 'x' }], 'm').catch((e: unknown) => e);
+      expect(moved).toBeInstanceOf(ConflictError);
+      expect((moved as ConflictError).path).toBeUndefined();
+    });
+
+    it.each([
+      [422, 'Protected branch update failed for refs/heads/main.'],
+      [409, 'Reference update failed'],
+    ])('shows any other refusal of the branch update (%i) as GitHub says it, not as a conflict (council R11)', async (status, message) => {
+      gh.answer('/repos/deck-owner/decks/git/refs/heads/main', { status, body: { message } });
+      const err = await commitFiles(ref, [{ path: 'a.txt', content: 'x' }], 'm').catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(StatusError);
+      expect((err as StatusError).message).toBe(`GitHub answered ${status} for /repos/deck-owner/decks/git/refs/heads/main: ${message}`);
+      expect(gh.file('deck-owner', 'decks', 'a.txt')).toBeUndefined();
     });
 
     it('deletes a file with content null, and skips deleting one that is not there', async () => {
@@ -1598,9 +1847,10 @@ change has an `expectedSha` or deletes] → `POST git/blobs` per written file �
   /**
    * Writes every change as one commit on the branch, through GitHub's Git Data API: blobs, a tree on
    * the head's tree, a commit whose parent is the head, then a fast-forward-only branch update. Every
-   * expectedSha is checked against the head's tree before anything is written. A mismatch, or a head
-   * that moved meanwhile, throws ConflictError and writes nothing: a commit never overwrites. Returns
-   * the commit and the new blob sha of each written path.
+   * expectedSha is checked against the head's tree before anything is written. A mismatch throws
+   * ConflictError naming the path, a head that moved meanwhile ConflictError with no path, and
+   * either way nothing is written: a commit never overwrites. Any other refusal of the branch update
+   * is GitHub's StatusError, with its message. Returns the commit and each written path's new blob sha.
    */
   export async function commitFiles(
     ref: RepoRef,
@@ -1635,7 +1885,7 @@ change has an `expectedSha` or deletes] → `POST git/blobs` per written file �
         const sha = current.get(c.path) ?? null;
         if (sha === null && tree.truncated) throw new Error(`${repoName} is too large to check ${c.path} before saving.`);
         if (c.expectedSha !== undefined && sha !== c.expectedSha) {
-          throw new ConflictError(`${c.path} changed on GitHub since it was loaded.`);
+          throw new ConflictError(`${c.path} changed on GitHub since it was loaded.`, { path: c.path });
         }
       }
     }
@@ -1658,7 +1908,9 @@ change has an `expectedSha` or deletes] → `POST git/blobs` per written file �
     try {
       await request(`${base}/git/refs/heads/${branch}`, send('PATCH', { sha: commit.sha, force: false }));
     } catch (e) {
-      if (e instanceof StatusError && (e.status === 409 || e.status === 422)) {
+      // Only a refused fast-forward means the branch moved; any other refusal (a protected branch,
+      // a deleted one) is GitHub's to explain, and retrying wouldn't help.
+      if (e instanceof StatusError && e.status === 422 && /not a fast.?forward/i.test(e.detail ?? '')) {
         throw new ConflictError(`${repoName} changed on GitHub while saving.`, { cause: e });
       }
       throw e;
@@ -1681,9 +1933,10 @@ change has an `expectedSha` or deletes] → `POST git/blobs` per written file �
 
   commitFiles writes every change as one commit through GitHub's Git Data API. It checks
   each expected blob sha against the head's tree before writing anything (null: the file must not
-  exist yet), and moves the branch fast-forward only, so a file or branch that changed on GitHub
-  meanwhile raises ConflictError instead of being overwritten (S24). It returns each written path's
-  new blob sha for the caller to keep.
+  exist yet) and moves the branch fast-forward only, so a file or branch that changed on GitHub
+  meanwhile raises ConflictError, naming the file when it was one, instead of being overwritten
+  (S24). Any other refusal of the branch update shows GitHub's own sentence rather than posing as a
+  conflict (council R11). It returns each written path's new blob sha for the caller to keep.
 
   New test failed first with: TypeError: commitFiles is not a function
 
@@ -1701,15 +1954,15 @@ change has an `expectedSha` or deletes] → `POST git/blobs` per written file �
   - **Secrets:** the token is only in `request()`'s header; messages and contents come from the caller.
   - **Permissions:** writing needs the owner's token (AuthRequiredError otherwise, nothing sent); a 403 from GitHub surfaces as `StatusError` and is never retried.
   - **Network exposure:** seven or eight requests per commit, all through `request()`; no `force: true` anywhere (the test reads the PATCH body).
-  - **Failing closed:** every expected sha is checked before the first POST; a truncated tree that hides a checked path throws; a 409 or 422 on the branch update is ConflictError, never a forced retry.
+  - **Failing closed:** every expected sha is checked before the first POST; a truncated tree that hides a checked path throws; only a refused fast-forward is a conflict; nothing is ever forced.
   - **Injection:** paths travel in JSON bodies, never in URLs; branch segments are `encodeURIComponent`-ed; the message is the caller's plain text.
   - **Logging:** none; ConflictError names a path or the repo.
 
   Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Grep the docs for every name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
 
-  Forward: Task 10's `saveProgress` consumes `commitFiles`, `FileChange` and `shas`; Phase 5's save of a deck, its log and uploads consumes them too. Rewrite any listing that quotes a call or message the build changed.
+  Forward: Task 10's `commitWithLogs` consumes `commitFiles`, `FileChange`, `shas` and `ConflictError.path`; Phase 5's save goes through `commitWithLogs`. Rewrite any listing that quotes a call or message the build changed.
 
-  Docs: `docs/architecture.md`'s saving sequence diagram stays true ("commit log (expected sha)"); add "Git Data API, one commit" to `commitFiles`'s comment.
+  Docs: `docs/architecture.md`'s `commitFiles` comment: "only a refused fast-forward is a conflict; `ConflictError.path` names a stale file".
 
   Close, in its own commit: tick this task's boxes, set **Now** to the next task, add any "Built differently" note and "Ruling:" lines, put deferred findings on the phase-end list, fill this task's scenarios in the spec's Phase and task column and set their status to `built`. The message:
 
@@ -1734,9 +1987,10 @@ change has an `expectedSha` or deletes] → `POST git/blobs` per written file �
 
 ### Task 5: The sign-in page, Forget token, and private repos in the Library
 
-**Tier:** 1 · **Scenarios:** S17 (the browser part), S19 (the browser part), S27 (the message)
+**Tier:** 1 · **Scenarios:** S17 (the browser part), S19 (the browser part), S27 (the message) ·
+**Council:** S11, S18 (the warning), S21, R17 (the sentence)
 
-Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan writer ran them that day (all green there: 190 unit tests, 11 browser tests), with every Phase 2 task applied (313 of 313 unit tests, again under `TZ=UTC`; 14 of 14 browser tests): `SignIn.test.tsx` 4 of 4, `messages.test.ts` 3 of 3; in Chromium, `e2e/signin.spec.ts` and `e2e/private-repo.spec.ts` 1 of 1 each, Phase 1's `e2e/library.spec.ts` 2 of 2 with its one edit below; `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
+Listing run: 2026-11-30, in the scratch build described under *Listings* above: `SignIn.test.tsx` 7 of 7, `messages.test.ts` 4 of 4; in Chromium, `signin.spec.ts` 1 of 1, `private-repo.spec.ts` 1 of 1, Phase 1's `library.spec.ts` 2 of 2 with its one edit below; `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
 
 **Files:**
 - Create: `src/ui/signin/useSignedIn.ts`, `src/ui/signin/SignInPage.tsx`,
@@ -1747,20 +2001,28 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
 - Test: `src/ui/signin/SignIn.test.tsx`, `src/ui/library/messages.test.ts`
 
 **Interfaces:**
-- Consumes: Task 2's `signIn`, `signOut`, `signedIn`, `onAuthChange`; Task 3's message; Task 1's
-  `fakeGitHub(page, repos, auth)`, `signInAs`, `fakeToken`; Phase 1's `PAGES`, `Header`,
-  `useRoute`, `navigate`, `href`, `errorMessage(error: unknown): string`, the Library's labels
-  ("Repo", "Add", "Refresh", each repo an `article` named `<owner>/<repo> decks`).
+- Consumes: Task 2's `signIn` (with `classic`), `signOut`, `signedIn`, `onAuthChange`,
+  `RateLimitError.secondary`; Task 3's message; Task 1's `fakeGitHub(page, repos, auth)`,
+  `signInAs`, `fakeToken`; Phase 1's `PAGES`, `Header`, `useRoute`, `navigate`, `href`,
+  `errorMessage(error: unknown): string`, the Library's labels ("Repo", "Add", "Refresh", each repo
+  an `article` named `<owner>/<repo> decks`).
 - Produces: route `#/signin` (`?back=<path>` returns there; else `#/library`); labels "GitHub login"
-  (`autocomplete="username"`) and "Token" (`type="password"`, `autocomplete="current-password"`),
-  button "Sign in", in a `<form method="post">` whose inputs have no `name`; the header's
-  `role="group"` named "GitHub sign-in" holding a "Sign in" link or "Signed in as <login>" and a
-  "Forget token" button; `useSignedIn(): string | null`.
+  (`autocomplete="username"`, controlled) and "Token" (`type="password"`,
+  `autocomplete="current-password"`, **uncontrolled**: read once at submit, then emptied, so React
+  never writes it into the page, council S11), button "Sign in", in a `<form method="post">` whose
+  inputs have no `name`. After a classic token, the page stays and warns (council S18). Inside a
+  frame there is no form (council S21). The header's `role="group"` named "GitHub sign-in" holds a
+  "Sign in" link or "Signed in as <login>" and a "Forget token" button. `useSignedIn(): string | null`.
+  `errorMessage` says when to try again after GitHub's secondary limit.
 
 Why no `name` on the inputs: a native submission (script failed, or a stray Enter before React
 loads) sends only named fields, so the token can't reach a URL or a server. Phase 1's policy also
 has `form-action 'none'`, which blocks native submission outright. Password managers fill by
 `autocomplete` and the field types.
+
+**Verify at Phase 2's start:** that GitHub sends no `X-OAuth-Scopes` value for a fine-grained
+token and a non-empty one for a classic token (the council found the header exposed to CORS);
+correct the detection in `signIn` if not.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 - [ ] **Step 1: Write the failing tests.** `src/ui/signin/SignIn.test.tsx`:
@@ -1783,6 +2045,11 @@ has `form-action 'none'`, which blocks native submission outright. Password mana
   });
   afterEach(() => signOut());
 
+  async function fill(secret: string) {
+    await userEvent.type(await screen.findByLabelText('GitHub login'), 'deck-owner');
+    await userEvent.type(screen.getByLabelText('Token'), secret);
+  }
+
   describe('the sign-in form (S17)', () => {
     it('is a real form a password manager can fill: a username field and a password field, neither named', async () => {
       render(<App />);
@@ -1797,33 +2064,54 @@ has `form-action 'none'`, which blocks native submission outright. Password mana
       expect(secret.hasAttribute('name')).toBe(false);
     });
 
+    it('never writes the typed token into the page (council S11)', async () => {
+      render(<App />);
+      await fill(token);
+      expect((screen.getByLabelText('Token') as HTMLInputElement).value).toBe(token);
+      expect(document.documentElement.outerHTML).not.toContain(token);
+    });
+
     it('signs in, goes on to the Library, and shows the login in the header', async () => {
       render(<App />);
-      await userEvent.type(await screen.findByLabelText('GitHub login'), 'deck-owner');
-      await userEvent.type(screen.getByLabelText('Token'), token);
+      await fill(token);
       await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
       expect(await within(screen.getByRole('group', { name: 'GitHub sign-in' })).findByText('Signed in as deck-owner')).toBeTruthy();
       expect(signedIn()).toBe('deck-owner');
       expect(window.location.hash).toBe('#/library');
-      expect(document.body.innerHTML).not.toContain(token);
+      expect(document.documentElement.outerHTML).not.toContain(token);
     });
 
-    it('says why when GitHub refuses the token, and shows no token', async () => {
+    it('says why when GitHub refuses the token, empties the field, and shows no token', async () => {
       render(<App />);
       const wrong = fakeToken();
-      await userEvent.type(await screen.findByLabelText('GitHub login'), 'deck-owner');
-      await userEvent.type(screen.getByLabelText('Token'), wrong);
+      await fill(wrong);
       await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-      expect((await screen.findByRole('alert')).textContent).toBe('GitHub refused the token. Sign in again with one that hasn\'t expired.');
+      expect((await screen.findByRole('alert')).textContent).toBe("GitHub refused the token. Sign in again with one that hasn't expired.");
       expect((screen.getByLabelText('Token') as HTMLInputElement).value).toBe('');
-      expect(document.body.innerHTML).not.toContain(wrong);
+      expect(document.documentElement.outerHTML).not.toContain(wrong);
       expect(signedIn()).toBeNull();
+    });
+
+    it('warns about a classic token, and stays to say so (council S18)', async () => {
+      vi.stubGlobal('fetch', new FakeGitHub({ login: 'deck-owner', token, classicToken: true, repos: [] }).fetch);
+      render(<App />);
+      await fill(token);
+      await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+      expect((await screen.findByRole('alert')).textContent).toMatch(/^This is a classic token: it reaches every repo your account can\./);
+      expect(window.location.hash).toBe('#/signin');
+      expect(signedIn()).toBe('deck-owner');
+    });
+
+    it('shows no form when the app is inside another site\'s frame (council S21)', async () => {
+      vi.spyOn(window, 'top', 'get').mockReturnValue({} as Window);
+      render(<App />);
+      expect(await screen.findByText('This page is shown inside another site. Open the app in its own tab to sign in.')).toBeTruthy();
+      expect(screen.queryByLabelText('Token')).toBeNull();
     });
 
     it('Forget token in the header signs out', async () => {
       render(<App />);
-      await userEvent.type(await screen.findByLabelText('GitHub login'), 'deck-owner');
-      await userEvent.type(screen.getByLabelText('Token'), token);
+      await fill(token);
       await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
       const status = await screen.findByRole('group', { name: 'GitHub sign-in' });
       await userEvent.click(await within(status).findByRole('button', { name: 'Forget token' }));
@@ -1850,6 +2138,12 @@ has `form-action 'none'`, which blocks native submission outright. Password mana
       expect(errorMessage(new RateLimitError(reset))).toBe(`GitHub's hourly limit for this device (60 requests without sign-in) is used up. It resets at ${time}. Signing in raises it to 5,000.`);
     });
 
+    it('GitHub\'s secondary limit: when to try again (council R17)', () => {
+      const reset = new Date(2026, 11, 1, 14, 5);
+      const time = reset.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      expect(errorMessage(new RateLimitError(reset, true))).toBe(`GitHub asked this app to slow down. Try again after ${time}.`);
+    });
+
     it('the same limit signed in', async () => {
       const token = fakeToken();
       vi.stubGlobal('fetch', new FakeGitHub({ login: 'deck-owner', token, repos: [] }).fetch);
@@ -1866,7 +2160,8 @@ has `form-action 'none'`, which blocks native submission outright. Password mana
   });
   ```
 
-  `e2e/signin.spec.ts` (S17 in the browser: storage, address, page, console, every request):
+  `e2e/signin.spec.ts` (S17 in the browser: storage, address, page, console, every request; the
+  typed token before it is sent):
 
   ```ts
   // S17: signing in with a login and a token from a password manager. The token is held in memory
@@ -1921,6 +2216,11 @@ has `form-action 'none'`, which blocks native submission outright. Password mana
     page.on('pageerror', (error) => logs.push(String(error)));
     const sent: { url: string; auth: string | undefined; body: string | null }[] = [];
     page.on('request', (request) => sent.push({ url: request.url(), auth: request.headers().authorization, body: request.postData() }));
+
+    // Typed but not yet sent: the page holds it only in the field's value (council S11).
+    await page.goto('#/signin');
+    await page.getByLabel('Token').fill(token);
+    expect(await everythingKept(page)).not.toContain(token);
 
     await signInAs(page, 'deck-owner', token);
     await page.getByLabel('Repo').fill('deck-owner/private-decks');
@@ -1989,7 +2289,7 @@ has `form-action 'none'`, which blocks native submission outright. Password mana
 - [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/ui/signin/SignIn.test.tsx`:
   FAIL, `Unable to find a label with the text of: GitHub login` (the route shows Study).
   `make test ARGS=src/ui/library/messages.test.ts`: FAIL on the sentences. `make e2e
-  ARGS=e2e/signin.spec.ts`: FAIL in `signInAs`, `getByLabel('GitHub login')` not found.
+  ARGS=e2e/signin.spec.ts`: FAIL, `getByLabel('Token')` not found.
 - [ ] **Step 3: Write the code.** `src/ui/signin/useSignedIn.ts`:
 
   ```ts
@@ -2006,43 +2306,63 @@ has `form-action 'none'`, which blocks native submission outright. Password mana
 
   ```tsx
   // Sign-in: a GitHub login and a fine-grained token, in a form a password manager can fill (the
-  // token is the password). The token goes to src/github's memory and nowhere else: the inputs have
-  // no name, so even a native submission couldn't carry it, and the policy's form-action 'none'
-  // blocks one anyway.
-  import { useState, type FormEvent } from 'react';
+  // token is the password). The token goes to src/github's memory and nowhere else: its input is
+  // uncontrolled, so React never writes it into the page, and is read once at submit, then emptied;
+  // neither input has a name, so even a native submission couldn't carry it, and the policy's
+  // form-action 'none' blocks one anyway. Inside a frame there is no form at all.
+  import { useRef, useState, type FormEvent } from 'react';
   import { signIn, signOut } from '../../github';
-  import { navigate, useRoute } from '../router';
+  import { href, navigate, useRoute } from '../router';
   import { useSignedIn } from './useSignedIn';
+
+  const CLASSIC =
+    'This is a classic token: it reaches every repo your account can. A fine-grained token with "Contents: read and write" on your deck repos only is safer; you can make one in GitHub\'s settings and sign in again.';
 
   export function SignInPage() {
     const login = useSignedIn();
     const { params } = useRoute();
+    const tokenInput = useRef<HTMLInputElement>(null);
     const [name, setName] = useState('');
-    const [token, setToken] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [warning, setWarning] = useState<string | null>(null);
+    const next = params.get('back') ?? '/library';
 
     const submit = async (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
+      const token = tokenInput.current?.value ?? '';
+      if (tokenInput.current) tokenInput.current.value = '';
       setBusy(true);
       setError(null);
       try {
-        await signIn(name, token);
-        navigate(params.get('back') ?? '/library');
+        const result = await signIn(name, token);
+        if (result.classic) setWarning(CLASSIC);
+        else navigate(next);
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Signing in failed.');
       } finally {
-        setToken('');
         setBusy(false);
       }
     };
 
+    if (window.top !== window.self) {
+      return (
+        <section className="page">
+          <h2>Sign in to GitHub</h2>
+          <p className="note">This page is shown inside another site. Open the app in its own tab to sign in.</p>
+        </section>
+      );
+    }
     if (login !== null) {
       return (
         <section className="page">
           <h2>Signed in</h2>
           <p>{`You're signed in to GitHub as ${login}. The token is held in this tab's memory only: closing the tab forgets it.`}</p>
-          <button type="button" className="btn" onClick={signOut}>Forget token</button>
+          {warning !== null && <p className="note error" role="alert">{warning}</p>}
+          <p>
+            <a href={href(next)}>Go on</a>{' '}
+            <button type="button" className="btn" onClick={signOut}>Forget token</button>
+          </p>
         </section>
       );
     }
@@ -2058,7 +2378,7 @@ has `form-action 'none'`, which blocks native submission outright. Password mana
           <label className="lbl" htmlFor="signin-login">GitHub login</label>
           <input id="signin-login" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={name} onChange={(event) => setName(event.target.value)} />
           <label className="lbl" htmlFor="signin-token">Token</label>
-          <input id="signin-token" type="password" autoComplete="current-password" required value={token} onChange={(event) => setToken(event.target.value)} />
+          <input id="signin-token" ref={tokenInput} type="password" autoComplete="current-password" required />
           <button type="submit" className="btn primary" disabled={busy}>Sign in</button>
           {error !== null && <p className="note error" role="alert">{error}</p>}
         </form>
@@ -2154,6 +2474,19 @@ has `form-action 'none'`, which blocks native submission outright. Password mana
   then
 
   ```ts
+      const time = error.resetAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  ```
+
+  with
+
+  ```ts
+      const time = error.resetAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      if (error.secondary) return `GitHub asked this app to slow down. Try again after ${time}.`;
+  ```
+
+  then
+
+  ```ts
       return `GitHub's hourly limit for this device (60 requests without sign-in) is used up. It resets at ${time}.`;
   ```
 
@@ -2198,11 +2531,13 @@ has `form-action 'none'`, which blocks native submission outright. Password mana
   feat(ui): 🤖 sign in from a password manager, forget the token, read private repos
 
   A sign-in page at #/signin takes the GitHub login and the token in a form a password
-  manager fills (username and current-password fields, unnamed, so no native submission can carry
-  the token); the header shows who is signed in, with Forget token. The browser test searches every
-  storage, the address, the page, the console and every request for the token, and checks a new tab
-  starts signed out (S17). A private repo in the Library says "sign in to read this repo", then reads
-  once signed in (S19); the hourly-limit sentence says signing in raises it (S27).
+  manager fills. The token field is uncontrolled and unnamed, so neither React nor a native
+  submission can carry it; there is no form inside a frame; a classic token gets a warning. The
+  header shows who is signed in, with Forget token. The browser test searches every storage, the
+  address, the page, the console and every request for the token, before and after it is sent, and
+  checks a new tab starts signed out (S17). A private repo in the Library says "sign in to read this
+  repo", then reads once signed in (S19); the rate-limit sentences say when to try again (S27,
+  council S11, S18, S21, R17).
 
   New tests failed first with: Unable to find a label with the text of: GitHub login
 
@@ -2217,18 +2552,18 @@ has `form-action 'none'`, which blocks native submission outright. Password mana
   Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `TASK_BASE`, its two axes (Standards, Spec) in two subagents, given this task, its scenario rows and the spec; plus the security checklist below; at most one re-review (superpowers' `re-review-prompt.md`). Say at dispatch: "Tier 1; two-axis code-review plus the security checklist; one re-review at most."
 
   Security checklist, one line each in the review and under `Rounds:`:
-  - **Secrets:** the token sits in the form's React state until submit, then is cleared on success and failure alike; the browser test searches localStorage, sessionStorage, every IndexedDB store, Cache Storage, cookies, the address and the page.
-  - **Permissions:** Forget token drops it at once (test); a new tab starts signed out (browser test).
+  - **Secrets:** the token is never in React state: the uncontrolled field is read once at submit and emptied on success and failure alike; tests check `outerHTML` while it is typed and after; the browser test searches localStorage, sessionStorage, every IndexedDB store, Cache Storage, cookies, the address and the page.
+  - **Permissions:** Forget token drops it at once (test); a new tab starts signed out (browser test); a classic token is named as such (test).
   - **Network exposure:** every request that carried an Authorization header went to api.github.com (browser test over all requests); no request body or URL holds the token.
-  - **Failing closed:** the inputs are unnamed and the form is `method="post"`; with the policy's `form-action 'none'` a native submission goes nowhere. Check `src/csp.ts` still holds `form-action 'none'` (Phase 1's).
+  - **Failing closed:** the inputs are unnamed and the form is `method="post"`; with the policy's `form-action 'none'` a native submission goes nowhere; framed, there is no form (test). Check `src/csp.ts` still holds `form-action 'none'` (Phase 1's).
   - **Injection:** the login and any error are rendered as React text, never as HTML.
   - **Logging:** the browser test collects console messages and page errors through the whole flow: none holds the token.
 
   Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Grep the docs for every name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
 
-  Forward: Phase 5's editor specs use `signInAs` and the "GitHub sign-in" group; Task 13's browser test signs in through this page. Rewrite any listing that quotes a label the build changed.
+  Forward: Phases 3 and 5's specs use `signInAs` and the "GitHub sign-in" group; Task 13's browser test signs in through this page. Rewrite any listing that quotes a label the build changed.
 
-  Docs: the README's feature list (if it lists pages) gains Sign in; About (Phase 1's) says "only requests to GitHub leave the device" and stays true; the spec's Scenarios: S17 and S19 proofs as built.
+  Docs: the README's feature list (if it lists pages) gains Sign in; the spec's Scenarios: S17 and S19 proofs as built.
 
   Close, in its own commit: tick this task's boxes, set **Now** to the next task, add any "Built differently" note and "Ruling:" lines, put deferred findings on the phase-end list, fill this task's scenarios in the spec's Phase and task column and set their status to `built`. The message:
 
@@ -2255,9 +2590,7 @@ has `form-action 'none'`, which blocks native submission outright. Password mana
 
 **Tier:** 2 · **Scenarios:** S21, S22 (the merge)
 
-Listing run: in a scratch folder with only these files, `ts-fsrs` not needed, `Grade` and `Issue`
-declared locally, 2026-11-30: `log.test.ts` 7 of 7, `merge.test.ts` 5 of 5, under `TZ=UTC` and
-`Pacific/Auckland` too; and 2026-11-30, in a scratch build of Phase 1's listings as its plan writer ran them that day (all green there: 190 unit tests, 11 browser tests), with every Phase 2 task applied (313 of 313 unit tests, again under `TZ=UTC`; 14 of 14 browser tests), the same. `tsc` and ESLint clean with Phase 1's config.
+Listing run: 2026-11-30, in the scratch build described under *Listings* above: `log.test.ts` 7 of 7, `merge.test.ts` 5 of 5, also under `TZ=UTC` and `America/New_York`; `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
 
 **Files:**
 - Create: `src/progress/types.ts`, `src/progress/log.ts`, `src/progress/index.ts`
@@ -2582,12 +2915,17 @@ there is one; a tab, a line break or a backslash inside a field is escaped (Revi
 
   - **time:** UTC, ISO 8601, as `2026-12-01T09:30:00.000Z`. By hand, seconds and milliseconds may be
     left out; the app writes every time back in the long form.
-  - **key:** the card's value on the deck's key side.
+  - **key:** the card's key: its value on the key side, or the key sides' values joined with ` · `
+    (`行 · xíng`).
   - **direction:** written in full, `Prompt>Shown,Shown`, for people reading the log. The app uses
-    only the prompt side: a direction's history belongs to the card's key and its prompt side, so
-    adding sides, or changing the sides a direction reveals, starts nothing over.
+    only the prompt side and the first side shown: a direction's history belongs to the card's key,
+    its prompt side and its first revealed side, so adding sides, or changing the sides revealed
+    after the first, starts nothing over; changing the first revealed side starts it over.
   - **grade:** `again`, `hard`, `good` or `easy`.
   - **typed answer:** `Side: answer`, several joined by `; `.
+  - **renames:** after a `rename` or `rename-side`, the old name's history belongs to the new one,
+    and so does a review logged later under the old name (by a device that hadn't seen the rename),
+    until the old name is used again.
   - A tab, a line break or a backslash inside a field is written `\t`, `\n` or `\\` (a carriage
     return `\r`).
 
@@ -2610,22 +2948,13 @@ there is one; a tab, a line break or a backslash inside a field is escaped (Revi
   - **2** (<the same date>): review logs, `<deck>.reviews.tsv`, beside each deck.
   ```
 
-  In the spec's *Studying and progress*, replace
+  In the spec's *Studying and progress*, the review log's bullet: replace `event (`review` or `rename`)` with
+  `event (`review`, `rename` or `rename-side`)`, and replace `the typed answer if any.` (its one occurrence, in that bullet) with:
 
   ```markdown
-  One line per event, tab-separated: time (UTC, ISO 8601), key, event (`review` or `rename`),
-    direction (`Prompt>Shown,…`, written in full for people reading the log; replay uses only the
-    prompt side) or the new key, grade, the typed answer if any.
-  ```
-
-  with
-
-  ```markdown
-  One line per event, tab-separated: time (UTC, ISO 8601), key, event (`review`, `rename` or
-    `rename-side`), direction (`Prompt>Shown,…`, written in full for people reading the log; replay
-    uses only the prompt side) or the new key, grade, the typed answer if any; a `rename-side` line
-    has an empty key, then the old and new side names. A tab, line break or backslash inside a field
-    is escaped (`\t`, `\n`, `\\`). `docs/deck-format.md` gives the layout in full.
+  the typed answer if any. A `rename-side` line has an empty key, then the old and new side
+    names; a tab, line break or backslash inside a field is escaped (`\t`, `\n`, `\\`).
+    `docs/deck-format.md` gives the layout in full.
   ```
 
 - [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
@@ -2682,11 +3011,11 @@ there is one; a tab, a line break or a backslash inside a field is escaped (Revi
 
 ### Task 7: Replay through FSRS
 
-**Tier:** 2 · **Scenarios:** S56 (the log part), S22 (the same schedule on both devices)
+**Tier:** 2 · **Scenarios:** S56 (the log part), S22 (the same schedule on both devices) ·
+**Council:** G9 (a direction is its prompt and first revealed side), R9 (aliases; merging, never
+overwriting)
 
-Listing run: in a scratch folder with `ts-fsrs` 6.0.0 and local stand-ins for `Grade`, `Direction`
-and `cardKey`, 2026-11-30: `replay.test.ts` green under `TZ=UTC` and `Pacific/Auckland`; and
-2026-11-30, in a scratch build of Phase 1's listings as its plan writer ran them that day (all green there: 190 unit tests, 11 browser tests), with every Phase 2 task applied (313 of 313 unit tests, again under `TZ=UTC`; 14 of 14 browser tests): `replay.test.ts` 13 of 13. `tsc` and ESLint clean.
+Listing run: 2026-11-30, in the scratch build described under *Listings* above: `replay.test.ts` 18 of 18, also under `TZ=UTC` and `America/New_York`; `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
 
 `ts-fsrs` 6.0.0 (published 2026-10-28; 6.0.1 came 2026-11-22, after the cutoff), read in the
 package itself: `fsrs()`, `createEmptyCard`, `repeat` and `next` remain but are deprecated and run
@@ -2699,8 +3028,17 @@ a dynamic import) and defaults to FSRS-7, with `newCard({ now, cardId? })` and
 (`defineScheduler({ model: FSRS7Model, chrono: dateChrono })`, its seven middlewares,
 `FSRS7_DEFAULT_WEIGHTS`, learning steps `1m, 10m`, relearning `10m`, no fuzz), and a test checks it
 against `DefaultScheduler()` card for card. `ts-fsrs` 6 asks for Node 24 or later; Phase 1 pins 24.
-`cardId` is set to the direction's key so the result is deterministic (fuzz is off; were it on, it
-would seed from `cardId`).
+`cardId` is the state key, so the result is deterministic.
+
+How replay works now (council G9, R9): it takes the events in time order and sorts each review into
+a history by (current key, current prompt, current first revealed side). A `rename` re-keys the
+histories of the old key and leaves an alias, old → new, so a review logged afterwards under the
+old key (a device that hadn't seen the rename) joins the new key; the alias goes when the old key
+is used again (a swap through a spare key keeps each card's own reviews). A `rename-side` does the
+same for a side, as prompt or as first revealed side. Histories that end up under one identity are
+merged in time order, so a rename onto a key that already has history merges the two rather than
+overwriting one (Phase 5's editor refuses that rename anyway). Then each history is graded through
+FSRS in time order.
 
 **Files:**
 - Modify: `package.json`, `package-lock.json` (`ts-fsrs` 6.0.0, exact)
@@ -2709,24 +3047,25 @@ would seed from `cardId`).
 - Test: `src/progress/replay.test.ts`
 
 **Interfaces:**
-- Consumes: Task 6's `LogEvent`, `mergeLogs`; Phase 1's `Grade`, `Direction`, `Deck`, `cardKey`.
+- Consumes: Task 6's `LogEvent`, `ReviewEvent`, `mergeLogs`, `eventLine`; Phase 1's `Grade`,
+  `Direction`, `Deck`, `cardKey`.
 - Produces:
-  - `directionId(d: Direction): string` (the prompt side);
-    `replay(events: LogEvent[], now: Date, retention: number): Map<string, ScheduleState>`, keyed
-    `` `${cardKey}␟${promptSide}` `` (U+241F): events in time order; a `review` grades (key,
-    prompt side); `rename` moves a key's history to the new key; `rename-side` moves the history of
-    directions prompted by the old side; events dated after `now` wait.
-  - **Added:** `interface ScheduleState { cardKey: string; prompt: string; due: Date; card: FsrsCard; firstReview: string; lastReview: string }`
-    (the type `docs/architecture.md` names but doesn't define); `type FsrsCard`; `type Scheduler`;
+  - `directionId(d: Direction): string`, as `docs/architecture.md` now gives it: `${prompt}>${reveal[0]}`,
+    "English>Hanzi"; `replay(events: LogEvent[], now: Date, retention: number): Map<string, ScheduleState>`,
+    keyed `` `${cardKey}␟${directionId}` `` (U+241F); events dated after `now` wait.
+  - **Added:** `interface ScheduleState { cardKey: string; direction: string; due: Date; card: FsrsCard; firstReview: string; lastReview: string }`
+    (`direction` is the directionId); `type FsrsCard`; `type Scheduler`;
     `schedulerFor(retention: number): Scheduler`;
-    `applyReview(prev: ScheduleState | undefined, cardKey: string, prompt: string, grade: Grade, time: string, retention: number): ScheduleState`;
-    `stateKey(cardKey: string, prompt: string): string`; `promptOf(direction: string): string`;
-    `unmatchedCards(states, keys: Set<string>, prompts: Set<string>): number` and
+    `applyReview(prev: ScheduleState | undefined, key: string, direction: string, grade: Grade, time: string, retention: number): ScheduleState`;
+    `stateKey(cardKey: string, direction: string): string`; `directionIdOf(logged: string): string`
+    ("Hanzi>English,Pinyin" → "Hanzi>English"); `unmatchedCards(states, keys: Set<string>, directions: Set<string>): number`;
     `unmatchedHistory(deck: Deck, events: LogEvent[]): number` (the Library's "history no longer
-    matches" count, spec *What a direction's history is tied to*).
+    matches" count); `keysWithHistory(events: LogEvent[]): Set<string>` (Phase 5's editor refuses a
+    rename onto one of them).
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
-- [ ] **Step 1: Add the scheduler package.** `npm install --save-exact ts-fsrs@6.0.0`; check
+- [ ] **Step 1: Add the scheduler package.** `npm install --save-exact --ignore-scripts ts-fsrs@6.0.0`
+  (council S8: no install scripts run; the Makefile also exports `npm_config_ignore_scripts`); check
   `package.json` gains `"ts-fsrs": "6.0.0"` under `dependencies` and nothing else changes.
 - [ ] **Step 2: Write the failing test,** `src/progress/replay.test.ts`:
 
@@ -2736,7 +3075,7 @@ would seed from `cardId`).
   import { describe, expect, it } from 'vitest';
   import type { Grade } from '../study/types';
   import type { Deck } from '../format';
-  import { applyReview, directionId, replay, schedulerFor, stateKey, unmatchedCards, unmatchedHistory } from './replay';
+  import { applyReview, directionId, directionIdOf, keysWithHistory, replay, schedulerFor, stateKey, unmatchedCards, unmatchedHistory } from './replay';
   import type { LogEvent } from './types';
 
   const DAY = 86_400_000;
@@ -2764,38 +3103,37 @@ would seed from `cardId`).
     });
 
     it('schedules further out at a lower target retention', () => {
-      const at90 = applyReview(undefined, 'k', 'A', 'good', at(0), 0.9);
-      const at80 = applyReview(undefined, 'k', 'A', 'good', at(0), 0.8);
+      const at90 = applyReview(undefined, 'k', 'A>B', 'good', at(0), 0.9);
+      const at80 = applyReview(undefined, 'k', 'A>B', 'good', at(0), 0.8);
       expect(at80.due.getTime()).toBeGreaterThan(at90.due.getTime());
     });
   });
 
   describe('replay', () => {
-    it('schedules each direction of a card on its own', () => {
+    it('schedules each direction of a card on its own, two from one prompt side included (council G9)', () => {
       const states = replay([
         review(at(0), '你好', 'Hanzi>English', 'good'),
-        review(at(0), '你好', 'English>Hanzi', 'again'),
+        review(at(0), '你好', 'Hanzi>Pinyin', 'again'),
+        review(at(0), '你好', 'English>Hanzi', 'good'),
       ], later, 0.9);
-      const hanzi = states.get(stateKey('你好', 'Hanzi'));
-      const english = states.get(stateKey('你好', 'English'));
-      expect(hanzi?.card.reps).toBe(1);
-      expect(english?.card.reps).toBe(1);
-      expect(hanzi?.due.getTime()).toBeGreaterThan(english?.due.getTime() ?? Infinity);
-      expect(states.size).toBe(2);
+      expect([...states.keys()].sort()).toEqual([stateKey('你好', 'English>Hanzi'), stateKey('你好', 'Hanzi>English'), stateKey('你好', 'Hanzi>Pinyin')].sort());
+      const english = states.get(stateKey('你好', 'Hanzi>English'));
+      const pinyin = states.get(stateKey('你好', 'Hanzi>Pinyin'));
+      expect(english?.due.getTime()).toBeGreaterThan(pinyin?.due.getTime() ?? Infinity);
     });
 
     it('matches applying the same reviews one by one', () => {
-      const one = applyReview(undefined, 'k', 'A', 'good', at(0), 0.9);
-      const two = applyReview(one, 'k', 'A', 'hard', at(5), 0.9);
-      const states = replay([review(at(5), 'k', 'A>B', 'hard'), review(at(0), 'k', 'A>B', 'good')], later, 0.9);
-      expect(states.get(stateKey('k', 'A'))).toEqual(two);
+      const one = applyReview(undefined, 'k', 'A>B', 'good', at(0), 0.9);
+      const two = applyReview(one, 'k', 'A>B', 'hard', at(5), 0.9);
+      const states = replay([review(at(5), 'k', 'A>B,C', 'hard'), review(at(0), 'k', 'A>B', 'good')], later, 0.9);
+      expect(states.get(stateKey('k', 'A>B'))).toEqual(two);
       expect(two.firstReview).toBe(at(0));
       expect(two.lastReview).toBe(at(5));
     });
 
     it('waits on events dated after now', () => {
       const states = replay([review(at(0), 'k', 'A>B', 'good'), review(at(10), 'k', 'A>B', 'good')], new Date(at(1)), 0.9);
-      expect(states.get(stateKey('k', 'A'))?.card.reps).toBe(1);
+      expect(states.get(stateKey('k', 'A>B'))?.card.reps).toBe(1);
     });
 
     it('gives the same schedule from either device\'s merge (S22)', () => {
@@ -2806,14 +3144,19 @@ would seed from `cardId`).
   });
 
   describe('what a direction\'s history is tied to (S56, the log part)', () => {
-    it('keeps a card\'s history when sides are added to the deck or to a direction\'s reveal list', () => {
+    it('keeps a card\'s history when sides are added, or revealed after the first', () => {
       const states = replay([
         review(at(0), '茶', 'Hanzi>English', 'good'),
         review(at(5), '茶', 'Hanzi>English,Pinyin', 'good'),
-        review(at(30), '茶', 'Hanzi>English,Pinyin,Audio', 'good'),
+        review(at(30), '茶', 'Hanzi>English,Audio,Pinyin', 'good'),
       ], later, 0.9);
-      expect(states.get(stateKey('茶', 'Hanzi'))?.card.reps).toBe(3);
+      expect(states.get(stateKey('茶', 'Hanzi>English'))?.card.reps).toBe(3);
       expect(states.size).toBe(1);
+    });
+
+    it('starts a direction over when its first revealed side changes', () => {
+      const states = replay([review(at(0), '茶', 'Hanzi>English,Pinyin', 'good'), review(at(5), '茶', 'Hanzi>Pinyin,English', 'good')], later, 0.9);
+      expect(states.size).toBe(2);
     });
 
     it('carries a key\'s history to its new key on rename', () => {
@@ -2823,58 +3166,109 @@ would seed from `cardId`).
         { time: at(1), key: '茶', event: 'rename', newKey: '茶叶' },
         review(at(5), '茶叶', 'Hanzi>English', 'good'),
       ], later, 0.9);
-      expect(states.get(stateKey('茶叶', 'Hanzi'))?.card.reps).toBe(2);
-      expect(states.get(stateKey('茶叶', 'English'))?.card.reps).toBe(1);
-      expect(states.has(stateKey('茶', 'Hanzi'))).toBe(false);
-      expect(states.get(stateKey('茶叶', 'Hanzi'))?.firstReview).toBe(at(0));
+      expect(states.get(stateKey('茶叶', 'Hanzi>English'))?.card.reps).toBe(2);
+      expect(states.get(stateKey('茶叶', 'English>Hanzi'))?.card.reps).toBe(1);
+      expect(states.has(stateKey('茶', 'Hanzi>English'))).toBe(false);
+      expect(states.get(stateKey('茶叶', 'Hanzi>English'))?.firstReview).toBe(at(0));
     });
 
-    it('carries the history of directions prompted by a side to its new name on rename-side', () => {
+    it('carries history to a side\'s new name on rename-side, as prompt or as first revealed side', () => {
       const states = replay([
         review(at(0), 'a', 'English>Hanzi', 'good'),
-        review(at(0), 'b', 'English>Hanzi', 'good'),
         review(at(0), 'a', 'Hanzi>English', 'good'),
         { time: at(1), key: '', event: 'rename-side', from: 'English', to: 'Meaning' },
         review(at(5), 'a', 'Meaning>Hanzi', 'good'),
+        review(at(5), 'a', 'Hanzi>Meaning,Pinyin', 'good'),
       ], later, 0.9);
-      expect(states.get(stateKey('a', 'Meaning'))?.card.reps).toBe(2);
-      expect(states.get(stateKey('b', 'Meaning'))?.card.reps).toBe(1);
-      expect(states.get(stateKey('a', 'Hanzi'))?.card.reps).toBe(1);
-      expect([...states.keys()].some((k) => k.endsWith('␟English'))).toBe(false);
+      expect(states.get(stateKey('a', 'Meaning>Hanzi'))?.card.reps).toBe(2);
+      expect(states.get(stateKey('a', 'Hanzi>Meaning'))?.card.reps).toBe(2);
+      expect([...states.keys()].some((k) => k.includes('English'))).toBe(false);
     });
 
     it('applies renames in time order, whatever the order given', () => {
-      const events: LogEvent[] = [
+      const states = replay([
         review(at(5), 'c', 'A>B', 'good'),
         { time: at(2), key: 'b', event: 'rename', newKey: 'c' },
         { time: at(1), key: 'a', event: 'rename', newKey: 'b' },
         review(at(0), 'a', 'A>B', 'good'),
-      ];
-      const states = replay(events, later, 0.9);
-      expect(states.get(stateKey('c', 'A'))?.card.reps).toBe(2);
+      ], later, 0.9);
+      expect(states.get(stateKey('c', 'A>B'))?.card.reps).toBe(2);
+      expect(states.size).toBe(1);
+    });
+  });
+
+  describe('after a rename (council R9)', () => {
+    it('a review logged later under the old key, by a device that hadn\'t seen the rename, joins the new key', () => {
+      const states = replay([
+        review(at(0), '茶', 'Hanzi>English', 'good'),
+        { time: at(1), key: '茶', event: 'rename', newKey: '茶叶' },
+        review(at(2), '茶', 'Hanzi>English', 'good'),
+      ], later, 0.9);
+      expect(states.get(stateKey('茶叶', 'Hanzi>English'))?.card.reps).toBe(2);
       expect(states.size).toBe(1);
     });
 
-    it('starts a direction over when its prompt side is renamed outside the editor, and counts it', () => {
-      const states = replay([review(at(0), 'a', 'English>Hanzi', 'good'), review(at(0), 'b', 'English>Hanzi', 'good')], later, 0.9);
-      expect(unmatchedCards(states, new Set(['a', 'b']), new Set(['Meaning', 'Hanzi']))).toBe(2);
-      expect(unmatchedCards(states, new Set(['a', 'b']), new Set(['English']))).toBe(0);
-      expect(unmatchedCards(states, new Set(['a']), new Set(['English']))).toBe(1);
+    it('a later review under the old side name joins the new side', () => {
+      const states = replay([
+        review(at(0), 'a', 'English>Hanzi', 'good'),
+        { time: at(1), key: '', event: 'rename-side', from: 'English', to: 'Meaning' },
+        review(at(2), 'a', 'English>Hanzi', 'good'),
+      ], later, 0.9);
+      expect(states.get(stateKey('a', 'Meaning>Hanzi'))?.card.reps).toBe(2);
     });
 
-    it('counts a deck\'s cards whose history no longer matches it', () => {
+    it('a rename onto a key that has history merges the two in time order, overwriting neither', () => {
+      const states = replay([
+        review(at(0), 'a', 'A>B', 'good'),
+        review(at(1), 'b', 'A>B', 'again'),
+        { time: at(2), key: 'a', event: 'rename', newKey: 'b' },
+      ], later, 0.9);
+      const merged = states.get(stateKey('b', 'A>B'));
+      expect(merged?.card.reps).toBe(2);
+      expect(merged?.firstReview).toBe(at(0));
+      expect(states.size).toBe(1);
+    });
+
+    it('a swap through a spare key keeps each card\'s own later reviews', () => {
+      const states = replay([
+        review(at(0), 'a', 'A>B', 'good'),
+        review(at(0), 'b', 'A>B', 'again'),
+        { time: '2026-12-02T09:00:00.000Z', key: 'a', event: 'rename', newKey: 'tmp' },
+        { time: '2026-12-02T09:00:00.001Z', key: 'b', event: 'rename', newKey: 'a' },
+        { time: '2026-12-02T09:00:00.002Z', key: 'tmp', event: 'rename', newKey: 'b' },
+        review(at(3), 'a', 'A>B', 'easy'),
+      ], later, 0.9);
+      expect(states.get(stateKey('a', 'A>B'))?.card.reps).toBe(2);
+      expect(states.get(stateKey('b', 'A>B'))?.card.reps).toBe(1);
+    });
+
+    it('names the keys a log holds history for', () => {
+      expect(keysWithHistory([
+        review(at(0), 'a', 'A>B', 'good'),
+        review(at(0), 'b', 'A>B', 'good'),
+        { time: at(1), key: 'a', event: 'rename', newKey: 'c' },
+      ])).toEqual(new Set(['b', 'c']));
+    });
+  });
+
+  describe('history that no longer matches the deck', () => {
+    it('counts a deck\'s cards whose key or direction changed outside the editor', () => {
       const deck: Deck = {
         format: 'table',
-        settings: { deck: 'd', sides: ['Meaning', 'Hanzi'], key: 'Hanzi', directions: [{ prompt: 'Meaning', reveal: ['Hanzi'] }] },
+        settings: { deck: 'd', sides: ['Meaning', 'Hanzi'], key: ['Hanzi'], directions: [{ prompt: 'Meaning', reveal: ['Hanzi'] }] },
         cards: [{ values: { Meaning: 'tea', Hanzi: '茶' }, tags: [] }, { values: { Meaning: 'hello', Hanzi: '你好' }, tags: [] }],
       };
       const log = [review(at(0), '茶', 'English>Hanzi', 'good'), review(at(0), '你好', 'Meaning>Hanzi', 'good'), review(at(0), '再见', 'Meaning>Hanzi', 'good')];
       expect(unmatchedHistory(deck, log)).toBe(2);
       expect(unmatchedHistory(deck, [...log, { time: at(1), key: '', event: 'rename-side', from: 'English', to: 'Meaning' }])).toBe(1);
+      const states = replay(log, later, 0.9);
+      expect(unmatchedCards(states, new Set(['茶', '你好', '再见']), new Set(['English>Hanzi', 'Meaning>Hanzi']))).toBe(0);
     });
 
-    it('names a direction by its prompt side', () => {
-      expect(directionId({ prompt: 'English', reveal: ['Hanzi', 'Pinyin'] })).toBe('English');
+    it('names a direction by its prompt and first revealed side, as written or as logged', () => {
+      expect(directionId({ prompt: 'English', reveal: ['Hanzi', 'Pinyin'] })).toBe('English>Hanzi');
+      expect(directionIdOf('English>Hanzi,Pinyin')).toBe('English>Hanzi');
+      expect(directionIdOf('English>Hanzi')).toBe('English>Hanzi');
     });
   });
   ```
@@ -2902,8 +3296,8 @@ would seed from `cardId`).
   import { FSRS7Model, FSRS7_DEFAULT_WEIGHTS } from 'ts-fsrs/models/fsrs-7';
   import { cardKey, type Deck, type Direction } from '../format';
   import type { Grade } from '../study/types';
-  import { mergeLogs } from './log';
-  import type { LogEvent } from './types';
+  import { eventLine, mergeLogs } from './log';
+  import type { LogEvent, ReviewEvent } from './types';
 
   // ts-fsrs 6's DefaultScheduler preset (FSRS-7, no fuzz), built synchronously so replay() can stay
   // synchronous. replay.test.ts checks it against DefaultScheduler() itself.
@@ -2947,7 +3341,7 @@ would seed from `cardId`).
   /** Where a direction's schedule stands after its history is replayed. */
   export interface ScheduleState {
     cardKey: string;
-    prompt: string;
+    direction: string; // its directionId: "Hanzi>English"
     due: Date;
     card: FsrsCard;
     firstReview: string; // ISO time of the direction's first review: counts it against new cards a day
@@ -2956,20 +3350,24 @@ would seed from `cardId`).
 
   const SEP = '␟'; // ␟
 
-  /** The key of replay()'s map: `${cardKey}␟${promptSide}`. */
-  export function stateKey(cardKey: string, prompt: string): string {
-    return `${cardKey}${SEP}${prompt}`;
+  /** The key of replay()'s map: `${cardKey}␟${directionId}`. */
+  export function stateKey(cardKey: string, direction: string): string {
+    return `${cardKey}${SEP}${direction}`;
   }
 
-  /** A direction's identity in the log: its prompt side ("English"). Reveal lists may change freely. */
+  /**
+   * A direction's identity in the log: its prompt side and its first revealed side, "English>Hanzi"
+   * (council G9). Sides revealed after the first may change freely without starting it over.
+   */
   export function directionId(d: Direction): string {
-    return d.prompt;
+    return `${d.prompt}>${d.reveal[0] ?? ''}`;
   }
 
-  /** The prompt side of a logged direction: the text before its ">" (side names can't hold one). */
-  export function promptOf(direction: string): string {
-    const i = direction.indexOf('>');
-    return i < 0 ? direction : direction.slice(0, i);
+  /** The identity of a direction as the log writes it: "Hanzi>English,Pinyin" → "Hanzi>English". Side names hold no ">" or ",". */
+  export function directionIdOf(direction: string): string {
+    const arrow = direction.indexOf('>');
+    if (arrow < 0) return `${direction}>`;
+    return `${direction.slice(0, arrow)}>${direction.slice(arrow + 1).split(',')[0] ?? ''}`;
   }
 
   const RATING = { again: Rating.Again, hard: Rating.Hard, good: Rating.Good, easy: Rating.Easy } as const;
@@ -2977,63 +3375,107 @@ would seed from `cardId`).
   /** One graded review applied to a direction's state (undefined: its first review). */
   export function applyReview(
     prev: ScheduleState | undefined,
-    cardKey: string,
-    prompt: string,
+    key: string,
+    direction: string,
     grade: Grade,
     time: string,
     retention: number,
   ): ScheduleState {
     const scheduler = schedulerFor(retention);
     const now = new Date(time);
-    const card = prev?.card ?? scheduler.newCard({ now, cardId: stateKey(cardKey, prompt) });
+    const card = prev?.card ?? scheduler.newCard({ now, cardId: stateKey(key, direction) });
     const next = scheduler.review({ card, grade: RATING[grade], now }).card;
-    return { cardKey, prompt, due: next.dueAt, card: next, firstReview: prev?.firstReview ?? time, lastReview: time };
+    return { cardKey: key, direction, due: next.dueAt, card: next, firstReview: prev?.firstReview ?? time, lastReview: time };
   }
 
-  function move(states: Map<string, ScheduleState>, rename: (s: ScheduleState) => ScheduleState | null): void {
-    const moves: ScheduleState[] = [];
-    for (const [id, s] of [...states]) {
-      const moved = rename(s);
-      if (moved) {
-        states.delete(id);
-        moves.push(moved);
-      }
+  interface Group {
+    key: string;
+    prompt: string;
+    first: string;
+    reviews: ReviewEvent[];
+  }
+
+  /** Follows old→new names to the name in use now. */
+  function current(aliases: Map<string, string>, name: string): string {
+    let n = name;
+    const seen = new Set<string>();
+    while (aliases.has(n) && !seen.has(n)) {
+      seen.add(n);
+      n = aliases.get(n) ?? n;
     }
-    for (const s of moves) states.set(stateKey(s.cardKey, s.prompt), s);
+    return n;
   }
 
   /**
-   * Every direction's schedule from a log, applying its events in time order: a review grades
-   * (key, prompt side); `rename` moves a key's history to the new key; `rename-side` moves the
-   * history of directions prompted by the old side to the new side. Events after `now` wait.
+   * Every direction's schedule from a log, its events taken in time order (events dated after `now`
+   * wait). Each review belongs to (card key, directionId). A `rename` moves a key's history to the
+   * new key, and a `rename-side` moves every history whose prompt or first revealed side is the old
+   * side; each also leaves an old→new alias, so a review logged afterwards under the old name (by a
+   * device that hadn't seen the rename) joins the new one, until the old name is used again (council
+   * R9). Histories that end up under one identity merge, in time order: nothing is overwritten.
    */
   export function replay(events: LogEvent[], now: Date, retention: number): Map<string, ScheduleState> {
-    const states = new Map<string, ScheduleState>();
     const until = now.toISOString();
+    let groups = new Map<string, Group>();
+    const keys = new Map<string, string>();
+    const sides = new Map<string, string>();
+    const regroup = () => {
+      const next = new Map<string, Group>();
+      for (const g of groups.values()) {
+        const id = stateKey(g.key, `${g.prompt}>${g.first}`);
+        const same = next.get(id);
+        if (same) same.reviews.push(...g.reviews);
+        else next.set(id, g);
+      }
+      groups = next;
+    };
     for (const e of mergeLogs(events, [])) {
       if (e.time > until) break;
       if (e.event === 'review') {
-        const prompt = promptOf(e.direction);
-        const id = stateKey(e.key, prompt);
-        states.set(id, applyReview(states.get(id), e.key, prompt, e.grade, e.time, retention));
+        const [prompt = '', first = ''] = directionIdOf(e.direction).split('>');
+        const g: Group = { key: current(keys, e.key), prompt: current(sides, prompt), first: current(sides, first), reviews: [e] };
+        const id = stateKey(g.key, `${g.prompt}>${g.first}`);
+        const same = groups.get(id);
+        if (same) same.reviews.push(e);
+        else groups.set(id, g);
       } else if (e.event === 'rename') {
-        move(states, (s) => (s.cardKey === e.key ? { ...s, cardKey: e.newKey } : null));
+        if (e.key === e.newKey) continue;
+        for (const g of groups.values()) if (g.key === e.key) g.key = e.newKey;
+        keys.set(e.key, e.newKey);
+        keys.delete(e.newKey);
+        regroup();
       } else {
-        move(states, (s) => (s.prompt === e.from ? { ...s, prompt: e.to } : null));
+        if (e.from === e.to) continue;
+        for (const g of groups.values()) {
+          if (g.prompt === e.from) g.prompt = e.to;
+          if (g.first === e.from) g.first = e.to;
+        }
+        sides.set(e.from, e.to);
+        sides.delete(e.to);
+        regroup();
       }
+    }
+    const states = new Map<string, ScheduleState>();
+    for (const [id, g] of groups) {
+      const direction = `${g.prompt}>${g.first}`;
+      const ordered = g.reviews
+        .map((e) => ({ e, line: eventLine(e) }))
+        .sort((a, b) => (a.e.time === b.e.time ? (a.line < b.line ? -1 : a.line > b.line ? 1 : 0) : a.e.time < b.e.time ? -1 : 1));
+      let state: ScheduleState | undefined;
+      for (const { e } of ordered) state = applyReview(state, g.key, direction, e.grade, e.time, retention);
+      if (state) states.set(id, state);
     }
     return states;
   }
 
   /**
-   * How many cards have history that matches nothing in the deck: their key, or the prompt side of
-   * a direction, was changed outside the editor (spec: "the Library says how many cards' history no
-   * longer matches").
+   * How many cards have history that matches nothing in the deck: their key, or a direction's prompt
+   * or first revealed side, was changed outside the editor.
    */
-  export function unmatchedCards(states: Map<string, ScheduleState>, keys: Set<string>, prompts: Set<string>): number {
+  export function unmatchedCards(states: Map<string, ScheduleState>, keys: Set<string>, directions: Set<string>): number {
     const unmatched = new Set<string>();
     for (const s of states.values()) {
-      if (!keys.has(s.cardKey) || !prompts.has(s.prompt)) unmatched.add(s.cardKey);
+      if (!keys.has(s.cardKey) || !directions.has(s.direction)) unmatched.add(s.cardKey);
     }
     return unmatched.size;
   }
@@ -3042,17 +3484,21 @@ would seed from `cardId`).
 
   /** unmatchedCards for a deck and its log: the Library's "history no longer matches" count. */
   export function unmatchedHistory(deck: Deck, events: LogEvent[]): number {
-    const states = replay(events, LAST_DAY, 0.9);
     const keys = new Set(deck.cards.map((card) => cardKey(deck, card)));
-    const prompts = new Set(deck.settings.directions.map(directionId));
-    return unmatchedCards(states, keys, prompts);
+    const directions = new Set(deck.settings.directions.map(directionId));
+    return unmatchedCards(replay(events, LAST_DAY, 0.9), keys, directions);
+  }
+
+  /** The keys a log holds history for, every rename applied: the editor refuses to rename a card onto one. */
+  export function keysWithHistory(events: LogEvent[]): Set<string> {
+    return new Set([...replay(events, LAST_DAY, 0.9).values()].map((s) => s.cardKey));
   }
   ```
 
   Add to the end of `src/progress/index.ts`:
 
   ```ts
-  export { applyReview, directionId, promptOf, replay, schedulerFor, stateKey, unmatchedCards, unmatchedHistory, type FsrsCard, type ScheduleState } from './replay';
+  export { applyReview, directionId, directionIdOf, keysWithHistory, replay, schedulerFor, stateKey, unmatchedCards, unmatchedHistory, type FsrsCard, type ScheduleState } from './replay';
   ```
 
 - [ ] **Step 5: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
@@ -3062,9 +3508,11 @@ would seed from `cardId`).
   feat(progress): 🤖 replay the review log through FSRS, direction by direction
 
   replay() turns a deck's log into each direction's schedule with ts-fsrs 6.0.0 (FSRS-7,
-  target retention as set), keyed by the card's key and the prompt side: sides added or revealed
-  differently keep their history, and rename and rename-side lines carry it to the new name (S56).
-  The same merged log gives the same schedule on any device (S22). The scheduler is ts-fsrs's own
+  target retention as set), keyed by the card's key and the direction's prompt and first revealed
+  side, so Hanzi>Pinyin and Hanzi>English are scheduled apart and sides revealed later can change
+  freely (S56, council G9). rename and rename-side carry history to the new name, keep an alias for
+  reviews logged later under the old one, and merge histories rather than overwrite (council R9). The
+  same merged log gives the same schedule on any device (S22). The scheduler is ts-fsrs's own
   DefaultScheduler preset, built synchronously, and a test holds it to DefaultScheduler.
 
   New test failed first with: Error: Cannot find module './replay' imported from
@@ -3082,9 +3530,9 @@ would seed from `cardId`).
 
   Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Grep the docs for every name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
 
-  Forward: Tasks 12–14 consume `replay`, `applyReview`, `stateKey`, `ScheduleState`, `unmatchedHistory`; Phase 6's reminders count due directions with `replay`/`buildReview`. Check their listings use these names.
+  Forward: Tasks 12–14 consume `replay`, `applyReview`, `stateKey`, `directionId`, `directionIdOf`, `ScheduleState`, `unmatchedHistory`; Phase 5 consumes `keysWithHistory` and writes `rename`/`rename-side`; Phase 6's reminders count due directions with `buildReview`. Check their listings use these names.
 
-  Docs: `docs/architecture.md`'s `src/progress` block: define `ScheduleState` and list `applyReview`, `schedulerFor`, `unmatchedHistory`; the spec's Tech line or Constraints if it names an FSRS version (it names `ts-fsrs` only).
+  Docs: `docs/architecture.md`'s `src/progress` block: define `ScheduleState` and list `applyReview`, `schedulerFor`, `directionIdOf`, `unmatchedHistory`, `keysWithHistory`.
 
   Close, in its own commit: tick this task's boxes, set **Now** to the next task, add any "Built differently" note and "Ruling:" lines, put deferred findings on the phase-end list, fill this task's scenarios in the spec's Phase and task column and set their status to `built`. The message:
 
@@ -3107,41 +3555,50 @@ would seed from `cardId`).
 
 ***
 
-### Task 8: Unsaved reviews and the cached log on the device
+### Task 8: Unsaved reviews, the cached log and the public-repo answer on the device
 
-**Tier:** 2 · **Scenarios:** S25 and S55 (the device side: a device-only log lives here)
+**Tier:** 2 · **Scenarios:** S25 and S55 (the device side: a device-only log lives here), S60 (the
+remembered answer) · **Council:** R3 (delete by id), R4 (the two-tab upgrade), R8 (which decks
+have progress), G3
 
-Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan writer ran them that day (all green there: 190 unit tests, 11 browser tests), with every Phase 2 task applied (313 of 313 unit tests, again under `TZ=UTC`; 14 of 14 browser tests): `reviews.test.ts` 5 of 5 (one of them upgrades a version-1 database holding a deck), Phase 1's `store.test.ts` 5 of 5; `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
+Listing run: 2026-11-30, in the scratch build described under *Listings* above: `reviews.test.ts` 8 of 8 (two of them upgrade a version-1 database holding a deck, one while a version-1 connection stays open), Phase 1's store tests green; `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
 
 **Files:**
 - Create: `src/store/reviews.ts`
-- Modify: `src/store/db.ts` (version 2: `unsaved` and `logs`), `src/store/index.ts`
+- Modify: `src/store/db.ts` (version 2: `unsaved` and `logs`; `publicLogs` in `meta`), `src/store/index.ts`
 - Test: `src/store/reviews.test.ts`
 
 **Interfaces:**
-- Consumes: Phase 1's `openDb()`, `resetDb()`, `FlashcardsDB`, the `if (oldVersion < 1)` upgrade;
-  Task 6's `LogEvent`.
-- Produces (as `docs/architecture.md` gives them): `addUnsaved(deckId: string, e: LogEvent): Promise<void>`,
+- Consumes: Phase 1's `openDb()`, `resetDb()`, `FlashcardsDB`, the `if (oldVersion < 1)` upgrade
+  and its `blocking` handler (council R4: an older tab closes its connection when a newer version
+  opens); Task 6's `LogEvent`.
+- Produces: `addUnsaved(deckId: string, e: LogEvent): Promise<void>`,
   `listUnsaved(deckId: string): Promise<LogEvent[]>` (in the order added),
-  `clearUnsaved(deckId: string, upTo: string): Promise<void>` (that deck's events with
-  `time <= upTo`), `putLog(deckId: string, events: LogEvent[], sha: string | null): Promise<void>`,
-  `getLog(deckId: string): Promise<{ events: LogEvent[]; sha: string | null } | undefined>`;
-  **added** in `db.ts`: `interface UnsavedRecord { id?: number; deckId: string; event: LogEvent }`,
-  `interface LogRecord { deckId: string; events: LogEvent[]; sha: string | null }`, `DB_VERSION = 2`.
+  `putLog(deckId: string, events: LogEvent[], sha: string | null): Promise<void>`,
+  `getLog(deckId: string): Promise<{ events: LogEvent[]; sha: string | null } | undefined>`, as
+  `docs/architecture.md` gives them. **Replacing** `clearUnsaved(deckId, upTo)` (council R3: by
+  time, a save could delete an older event imported while it ran):
+  `listUnsavedRecords(deckId: string): Promise<{ id: number; event: LogEvent }[]>` and
+  `deleteUnsaved(ids: number[]): Promise<void>` (one transaction). **Added:**
+  `progressDeckIds(): Promise<string[]>` (every deck id with unsaved events or a cached log, for
+  the Library's orphaned progress), `type RepoChoice = 'commit' | 'device'`,
+  `getRepoChoice(repo: string): Promise<RepoChoice | undefined>` and
+  `setRepoChoice(repo: string, choice: RepoChoice): Promise<void>` (by `owner/repo`, any case);
+  in `db.ts`, `UnsavedRecord`, `LogRecord`, `DB_VERSION = 2`.
 
-A deck whose log isn't the user's to commit keeps its whole log in `unsaved`: `clearUnsaved` runs
-only after a commit (Task 10), so that log is never cleared. `putLog` is called only for logs that
+A deck whose log isn't the user's to commit keeps its whole log in `unsaved`: a save deletes only
+records it committed (Task 10), so that log is never cleared. `putLog` is called only for logs that
 are the user's own (Tasks 9 and 10), so a cached log on the device is the record that it is.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 - [ ] **Step 1: Write the failing test,** `src/store/reviews.test.ts`:
 
   ```ts
+  import { openDB } from 'idb';
   import { beforeEach, describe, expect, it } from 'vitest';
   import type { LogEvent } from '../progress/types';
-  import { openDB } from 'idb';
   import { openDb, resetDb } from './db';
-  import { addUnsaved, clearUnsaved, getLog, listUnsaved, putLog } from './reviews';
+  import { addUnsaved, deleteUnsaved, getLog, getRepoChoice, listUnsaved, listUnsavedRecords, progressDeckIds, putLog, setRepoChoice } from './reviews';
 
   const review = (time: string, key: string): LogEvent => ({ time, key, event: 'review', direction: 'A>B', grade: 'good' });
 
@@ -3159,18 +3616,19 @@ are the user's own (Tasks 9 and 10), so a cached log on the device is the record
       expect(await listUnsaved('deck-3')).toEqual([]);
     });
 
-    it('are cleared up to a time, for that deck only', async () => {
-      await addUnsaved('deck-1', review('2026-12-01T09:00:00.000Z', 'a'));
-      await addUnsaved('deck-1', review('2026-12-01T09:05:00.000Z', 'b'));
+    it('are deleted exactly by id, whatever their times', async () => {
+      await addUnsaved('deck-1', review('2026-12-01T09:05:00.000Z', 'saved'));
+      await addUnsaved('deck-1', review('2026-12-01T09:00:00.000Z', 'older, added later'));
       await addUnsaved('deck-2', review('2026-12-01T09:00:00.000Z', 'x'));
-      await clearUnsaved('deck-1', '2026-12-01T09:00:00.000Z');
-      expect((await listUnsaved('deck-1')).map((e) => e.key)).toEqual(['b']);
+      const [first] = await listUnsavedRecords('deck-1');
+      await deleteUnsaved([first?.id ?? -1]);
+      expect((await listUnsaved('deck-1')).map((e) => e.key)).toEqual(['older, added later']);
       expect(await listUnsaved('deck-2')).toHaveLength(1);
     });
 
     it('keep every kind of event as it was given', async () => {
       const events: LogEvent[] = [
-        { time: '2026-12-01T09:00:00.000Z', key: 'a', event: 'review', direction: 'A>B', grade: 'hard', typed: 'Pinyin: cha2' },
+        { time: '2026-12-01T09:00:00.000Z', key: '行 · xíng', event: 'review', direction: 'A>B', grade: 'hard', typed: 'Pinyin: chá' },
         { time: '2026-12-01T09:01:00.000Z', key: 'a', event: 'rename', newKey: 'b' },
         { time: '2026-12-01T09:02:00.000Z', key: '', event: 'rename-side', from: 'A', to: 'C' },
       ];
@@ -3189,25 +3647,58 @@ are the user's own (Tasks 9 and 10), so a cached log on the device is the record
       await putLog('deck-1', [], 'b'.repeat(40));
       expect(await getLog('deck-1')).toEqual({ events: [], sha: 'b'.repeat(40) });
     });
+  });
 
+  describe('progress the device holds', () => {
+    it('lists every deck id with unsaved events or a cached log, once', async () => {
+      await addUnsaved('b', review('2026-12-01T09:00:00.000Z', 'x'));
+      await addUnsaved('b', review('2026-12-01T09:01:00.000Z', 'y'));
+      await putLog('a', [], null);
+      await putLog('b', [], null);
+      expect(await progressDeckIds()).toEqual(['a', 'b']);
+    });
+
+    it('remembers the answer about a public repo, per repo', async () => {
+      expect(await getRepoChoice('Deck-Owner/Decks')).toBeUndefined();
+      await setRepoChoice('Deck-Owner/Decks', 'device');
+      await setRepoChoice('deck-owner/other', 'commit');
+      expect(await getRepoChoice('deck-owner/decks')).toBe('device');
+      expect(await getRepoChoice('deck-owner/other')).toBe('commit');
+    });
   });
 
   describe('the database upgrade', () => {
-    it('adds the two stores to a Phase 1 database and keeps its decks', async () => {
+    async function phase1Database() {
       const v1 = await openDB('flashcards', 1, {
         upgrade(db) {
           db.createObjectStore('decks', { keyPath: 'id' });
           db.createObjectStore('media', { keyPath: 'url' });
           db.createObjectStore('meta');
         },
+        // As Phase 1's openDb does (council R4): give way when a newer version opens.
+        blocking() {
+          v1.close();
+        },
       });
       await v1.put('decks', { id: 'kept' });
-      v1.close();
+      return v1;
+    }
+
+    it('adds the two stores to a Phase 1 database and keeps its decks', async () => {
+      (await phase1Database()).close();
       await addUnsaved('kept', review('2026-12-01T09:00:00.000Z', 'a'));
       const db = await openDb();
       expect(db.version).toBe(2);
       expect(await db.get('decks', 'kept')).toEqual({ id: 'kept' });
       expect(await listUnsaved('kept')).toHaveLength(1);
+    });
+
+    it('upgrades while another tab still has version 1 open (council R4)', async () => {
+      await phase1Database();
+      await addUnsaved('kept', review('2026-12-01T09:00:00.000Z', 'a'));
+      const db = await openDb();
+      expect(db.version).toBe(2);
+      expect(await db.get('decks', 'kept')).toEqual({ id: 'kept' });
     });
   });
   ```
@@ -3265,22 +3756,34 @@ are the user's own (Tasks 9 and 10), so a cached log on the device is the record
   }
   ```
 
-  and, in `upgrade`,
+  then
 
   ```ts
-          db.createObjectStore('meta');
-        }
+    meta: { key: 'settings' | 'repos'; value: Settings | RepoRef[] };
   ```
 
   with
 
   ```ts
-          db.createObjectStore('meta');
-        }
-        if (oldVersion < 2) {
-          db.createObjectStore('unsaved', { keyPath: 'id', autoIncrement: true }).createIndex('deckId', 'deckId');
-          db.createObjectStore('logs', { keyPath: 'deckId' });
-        }
+    meta: { key: 'settings' | 'repos' | 'publicLogs'; value: Settings | RepoRef[] | Record<string, 'commit' | 'device'> };
+  ```
+
+  and, in `upgrade`,
+
+  ```ts
+            db.createObjectStore('meta');
+          }
+  ```
+
+  with
+
+  ```ts
+            db.createObjectStore('meta');
+          }
+          if (oldVersion < 2) {
+            db.createObjectStore('unsaved', { keyPath: 'id', autoIncrement: true }).createIndex('deckId', 'deckId');
+            db.createObjectStore('logs', { keyPath: 'deckId' });
+          }
   ```
 
   `src/store/reviews.ts`:
@@ -3289,9 +3792,10 @@ are the user's own (Tasks 9 and 10), so a cached log on the device is the record
   import type { LogEvent } from '../progress/types';
   import { openDb } from './db';
 
-  // Reviews not yet committed, and each deck's committed log as last read or written. A deck whose
-  // log isn't Dan's to commit (someone else's repo, this app's own decks) keeps its whole log in
-  // `unsaved`: clearUnsaved runs only after a commit, so that log is never cleared.
+  // Reviews not yet committed, each deck's committed log as last read or written, and the answer to
+  // "commit progress to this public repo?" per repo. A deck whose log isn't the user's to commit
+  // (someone else's repo, this app's own decks, a public repo kept on this device) keeps its whole
+  // log in `unsaved`: a save deletes only records it committed, so that log is never cleared.
 
   /** Keeps one event for a deck until it is committed. */
   export async function addUnsaved(deckId: string, e: LogEvent): Promise<void> {
@@ -3300,19 +3804,34 @@ are the user's own (Tasks 9 and 10), so a cached log on the device is the record
 
   /** A deck's events not yet committed, in the order they were added. */
   export async function listUnsaved(deckId: string): Promise<LogEvent[]> {
-    const records = await (await openDb()).getAllFromIndex('unsaved', 'deckId', deckId);
-    return records.sort((a, b) => (a.id ?? 0) - (b.id ?? 0)).map((r) => r.event);
+    return (await listUnsavedRecords(deckId)).map((r) => r.event);
   }
 
-  /** Drops a deck's unsaved events with time <= upTo: those a commit has just saved. */
-  export async function clearUnsaved(deckId: string, upTo: string): Promise<void> {
+  /** The same, with each record's id, so a save can delete exactly what it committed. */
+  export async function listUnsavedRecords(deckId: string): Promise<{ id: number; event: LogEvent }[]> {
+    const records = await (await openDb()).getAllFromIndex('unsaved', 'deckId', deckId);
+    return records
+      .flatMap((r) => (r.id === undefined ? [] : [{ id: r.id, event: r.event }]))
+      .sort((a, b) => a.id - b.id);
+  }
+
+  /** Deletes these unsaved records, all in one transaction: the ones a commit has just saved. */
+  export async function deleteUnsaved(ids: number[]): Promise<void> {
     const tx = (await openDb()).transaction('unsaved', 'readwrite');
-    let cursor = await tx.store.index('deckId').openCursor(deckId);
+    await Promise.all([...ids.map((id) => tx.store.delete(id)), tx.done]);
+  }
+
+  /** Every deck id the device holds progress for: unsaved events or a cached log. */
+  export async function progressDeckIds(): Promise<string[]> {
+    const db = await openDb();
+    const ids = new Set<string>();
+    let cursor = await db.transaction('unsaved').store.index('deckId').openKeyCursor(null, 'nextunique');
     while (cursor) {
-      if (cursor.value.event.time <= upTo) await cursor.delete();
+      ids.add(cursor.key);
       cursor = await cursor.continue();
     }
-    await tx.done;
+    for (const id of await db.getAllKeys('logs')) ids.add(id);
+    return [...ids].sort();
   }
 
   /** Caches a deck's committed log and its blob sha (null: no log committed yet). Only for logs that are the user's own. */
@@ -3325,23 +3844,42 @@ are the user's own (Tasks 9 and 10), so a cached log on the device is the record
     const record = await (await openDb()).get('logs', deckId);
     return record ? { events: record.events, sha: record.sha } : undefined;
   }
+
+  export type RepoChoice = 'commit' | 'device';
+
+  /** The answer to "commit progress to this public repo, or keep it on this device?", by `owner/repo` (lower case). */
+  export async function getRepoChoice(repo: string): Promise<RepoChoice | undefined> {
+    const saved = (await (await openDb()).get('meta', 'publicLogs')) as Record<string, RepoChoice> | undefined;
+    return saved?.[repo.toLowerCase()];
+  }
+
+  export async function setRepoChoice(repo: string, choice: RepoChoice): Promise<void> {
+    const db = await openDb();
+    const tx = db.transaction('meta', 'readwrite');
+    const saved = ((await tx.store.get('publicLogs')) as Record<string, RepoChoice> | undefined) ?? {};
+    await tx.store.put({ ...saved, [repo.toLowerCase()]: choice }, 'publicLogs');
+    await tx.done;
+  }
   ```
 
   Add to the end of `src/store/index.ts`:
 
   ```ts
-  export { addUnsaved, clearUnsaved, getLog, listUnsaved, putLog } from './reviews';
+  export { addUnsaved, deleteUnsaved, getLog, getRepoChoice, listUnsaved, listUnsavedRecords, progressDeckIds, putLog, setRepoChoice, type RepoChoice } from './reviews';
   ```
 
 - [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
-  feat(store): 🤖 keep unsaved reviews and each committed log on the device
+  feat(store): 🤖 keep unsaved reviews, each committed log and the public-repo answers
 
-  The database moves to version 2 with two stores: each deck's events not yet committed
-  (a device-only log stays there for good), and a cache of each committed log with its blob sha, so
-  Review works signed out and offline. Upgrading keeps every deck already stored.
+  The database moves to version 2 with two stores: each deck's events not yet committed (a
+  device-only log stays there for good), deleted only by id, exactly the records a save committed
+  (council R3); and a cache of each committed log with its blob sha, so Review works signed out and
+  offline. The answer to "commit to this public repo?" is kept per repo (council G3), and the Library
+  can list every deck the device holds progress for (council R8). The upgrade keeps every stored deck,
+  also while an older tab still holds version 1 open (council R4).
 
   New test failed first with: Error: Cannot find module './reviews' imported from
   src/store/reviews.test.ts
@@ -3358,14 +3896,14 @@ are the user's own (Tasks 9 and 10), so a cached log on the device is the record
 
   Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Grep the docs for every name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
 
-  Forward: Tasks 9–14 consume these five functions; Phase 5 uses `putLog`/`getLog` after an editor save that writes the log; Phase 6's reminders read through `loadReviewLogs`. Check their listings.
+  Forward: Tasks 9–14 consume these functions; Phase 5 commits through `commitWithLogs` (which calls `putLog`); Phase 6's reminders read through `loadReviewLogs`. `clearUnsaved` is gone: grep every plan for it.
 
-  Docs: `docs/architecture.md`'s Overview diagram: `src/store` already names "unsaved reviews"; add "cached logs".
+  Docs: `docs/architecture.md`'s `src/store` block: `clearUnsaved` replaced by `listUnsavedRecords` and `deleteUnsaved`; add `progressDeckIds`, `getRepoChoice`, `setRepoChoice`; the Overview diagram's store box adds "cached logs".
 
   Close, in its own commit: tick this task's boxes, set **Now** to the next task, add any "Built differently" note and "Ruling:" lines, put deferred findings on the phase-end list, fill this task's scenarios in the spec's Phase and task column and set their status to `built`. The message:
 
   ```text
-  docs(plan): 🤖 close Task 8: Unsaved reviews and the cached log on the device
+  docs(plan): 🤖 close Task 8: Unsaved reviews, the cached log and the public-repo answer on the device
 
   Drift: <how the build departed from the plan, and why; or "none">
   Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
@@ -3383,11 +3921,12 @@ are the user's own (Tasks 9 and 10), so a cached log on the device is the record
 
 ***
 
-### Task 9: Whose log counts
+### Task 9: Whose log counts, colliding logs, and progress left behind
 
-**Tier:** 2 · **Scenarios:** S55
+**Tier:** 2 · **Scenarios:** S55 · **Council:** G3 (a public repo kept on this device), R7
+(colliding log paths), R8 (progress for decks no longer here)
 
-Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan writer ran them that day (all green there: 190 unit tests, 11 browser tests), with every Phase 2 task applied (313 of 313 unit tests, again under `TZ=UTC`; 14 of 14 browser tests): `mine.test.ts` 9 of 9; `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
+Listing run: 2026-11-30, in the scratch build described under *Listings* above: `mine.test.ts` 11 of 11; `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
 
 **Ruling** (the spec's, logged there as decided without Dan): whether a log is mine is decided
 while signed in, and only then is it cached; `loadReviewLogs` uses a cached committed log whenever
@@ -3403,15 +3942,19 @@ commit at the next save signed in with write access.
 **Interfaces:**
 - Consumes: Task 2's `signedIn`, `signIn`, `signOut`; Task 3's `canWrite`; Phase 1's `APP_REPO`,
   `readText`, `NotFoundError`, `LoadedDeck`; Task 6's `logPath`, `logProblems`, `parseLog`,
-  `mergeLogs`; Task 8's `getLog`, `putLog`, `listUnsaved`.
+  `mergeLogs`; Task 8's `getLog`, `putLog`, `listUnsaved`, `getRepoChoice`, `progressDeckIds`.
 - Produces: `logIsMine(deck: LoadedDeck): Promise<boolean>` (signed in as the repo's owner, the
-  token can write, not `APP_REPO`); `loadReviewLogs(decks: LoadedDeck[]): Promise<Map<string, LogEvent[]>>`
-  (device only, per the ruling); **added** `refreshLogs(decks: LoadedDeck[]): Promise<void>`
-  (fetches each mine deck's committed log into the cache; best effort; never caches a log with
-  unreadable lines), `readCommittedLog(deck: LoadedDeck): Promise<{ text: string; sha: string | null }>`
-  (a missing log is empty, sha null), and
-  `progressOf(deck: LoadedDeck): Promise<{ committed: boolean; unsavedReviews: number }>` (for the
-  save bar and the Library).
+  token can write, not `APP_REPO`, and not a public repo the user chose to keep on the device);
+  `loadReviewLogs(decks: LoadedDeck[]): Promise<Map<string, LogEvent[]>>` (device only, per the
+  ruling). **Added:** `loadReviewLog(deckId: string): Promise<LogEvent[]>` (the same for one deck
+  id, on the device or not); `refreshLogs(decks): Promise<void>` (fetches each mine deck's
+  committed log into the cache; best effort; never caches a log with unreadable lines);
+  `readCommittedLog(deck): Promise<{ text: string; sha: string | null }>` (a missing log is
+  empty, sha null); `progressOf(deck): Promise<{ committed: boolean; unsavedReviews: number }>`;
+  `logCollisions(decks: LoadedDeck[]): Map<string, string[]>` (deck id → the paths of the other
+  decks whose log would be the same file; council R7); `orphanedProgress(decks): Promise<{ deckId:
+  string; reviews: number }[]>` (progress for deck ids not on the device; council R8);
+  `repoName(ref): string` (`owner/repo`).
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 - [ ] **Step 1: Write the failing test,** `src/progress/mine.test.ts`:
@@ -3419,11 +3962,11 @@ commit at the next save signed in with write access.
   ```ts
   import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
   import { APP_REPO, signIn, signOut, type RepoRef } from '../github';
-  import { addUnsaved, getLog, putLog, type LoadedDeck } from '../store';
+  import { addUnsaved, getLog, putLog, setRepoChoice, type LoadedDeck } from '../store';
   import { resetDb } from '../store/db';
   import { FakeGitHub, fakeToken } from '../test/fake-github';
   import { writeLog } from './log';
-  import { loadReviewLogs, logIsMine, progressOf, refreshLogs } from './mine';
+  import { loadReviewLogs, logIsMine, orphanedProgress, progressOf, refreshLogs } from './mine';
   import type { LogEvent } from './types';
 
   const token = fakeToken();
@@ -3434,7 +3977,7 @@ commit at the next save signed in with write access.
     const id = repo ? `${repo.owner}/${repo.repo}@${repo.branch ?? 'main'}:${path}` : `local:${path}`;
     return {
       id, repo, path, url: `https://example.test/${path}`, sha: null, fetchedAt: '2026-11-30T00:00:00.000Z',
-      deck: { format: 'table', settings: { deck: 'd', sides: ['Hanzi', 'English'], key: 'Hanzi', directions: [{ prompt: 'Hanzi', reveal: ['English'] }] }, cards: [] },
+      deck: { format: 'table', settings: { deck: 'd', sides: ['Hanzi', 'English'], key: ['Hanzi'], directions: [{ prompt: 'Hanzi', reveal: ['English'] }] }, cards: [] },
     };
   }
   const own = loaded({ owner: 'deck-owner', repo: 'decks', branch: 'main' });
@@ -3464,6 +4007,12 @@ commit at the next save signed in with write access.
       expect(await logIsMine(own)).toBe(true);
       expect(await logIsMine(course)).toBe(false);
       expect(await logIsMine(local)).toBe(false);
+    });
+
+    it('is false for a public repo whose progress the user chose to keep on this device (council G3)', async () => {
+      await signIn('deck-owner', token);
+      await setRepoChoice('deck-owner/decks', 'device');
+      expect(await logIsMine(own)).toBe(false);
     });
 
     it('is false for this app\'s own decks, even signed in as their owner', async () => {
@@ -3534,6 +4083,19 @@ commit at the next save signed in with write access.
       expect(await progressOf(local)).toEqual({ committed: false, unsavedReviews: 0 });
     });
   });
+
+  describe('progress for decks no longer on the device (council R8)', () => {
+    it('lists each, with its review count, and none of the decks still here', async () => {
+      await addUnsaved(own.id, review('2026-12-01T09:00:00.000Z', '谢谢'));
+      await putLog(course.id, committed, 'sha-1');
+      await addUnsaved(course.id, review('2026-12-01T09:01:00.000Z', '你好'));
+      await addUnsaved(local.id, review('2026-12-01T09:02:00.000Z', '再见'));
+      expect(await orphanedProgress([local])).toEqual([
+        { deckId: course.id, reviews: 2 },
+        { deckId: own.id, reviews: 1 },
+      ]);
+    });
+  });
   ```
 
 - [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/progress/mine.test.ts`. Expected:
@@ -3541,8 +4103,8 @@ commit at the next save signed in with write access.
 - [ ] **Step 3: Write the code.** `src/progress/mine.ts`:
 
   ```ts
-  import { APP_REPO, canWrite, NotFoundError, readText, signedIn } from '../github';
-  import { getLog, listUnsaved, putLog, type LoadedDeck } from '../store';
+  import { APP_REPO, canWrite, NotFoundError, readText, signedIn, type RepoRef } from '../github';
+  import { getLog, getRepoChoice, listUnsaved, progressDeckIds, putLog, type LoadedDeck } from '../store';
   import { logPath, logProblems, mergeLogs, parseLog } from './log';
   import type { LogEvent } from './types';
 
@@ -3550,15 +4112,22 @@ commit at the next save signed in with write access.
     return a.owner.toLowerCase() === b.owner.toLowerCase() && a.repo.toLowerCase() === b.repo.toLowerCase();
   }
 
+  /** `owner/repo`, the key the public-repo answer is kept under. */
+  export function repoName(ref: RepoRef): string {
+    return `${ref.owner}/${ref.repo}`;
+  }
+
   /**
    * Whether a deck's committed log is the signed-in user's to read and commit (spec, "Whose log
-   * counts"): signed in as the repo's owner, the token can write to it, and it isn't this app's own
-   * repo. Asks GitHub (once per repo per sign-in), so it needs the network unless already answered.
+   * counts"): signed in as the repo's owner, the token can write to it, it isn't this app's own
+   * repo, and the user hasn't chosen to keep this public repo's progress on the device (council
+   * G3). Asks GitHub (once per repo per sign-in), so it needs the network unless already answered.
    */
   export async function logIsMine(deck: LoadedDeck): Promise<boolean> {
     const repo = deck.repo;
     if (repo === null || sameRepo(repo, APP_REPO)) return false;
     if (signedIn()?.toLowerCase() !== repo.owner.toLowerCase()) return false;
+    if ((await getRepoChoice(repoName(repo))) === 'device') return false;
     return canWrite(repo);
   }
 
@@ -3591,6 +4160,12 @@ commit at the next save signed in with write access.
     }
   }
 
+  /** A deck's events from the device: its cached committed log merged with its unsaved events (the ruling below). */
+  export async function loadReviewLog(deckId: string): Promise<LogEvent[]> {
+    const cached = await getLog(deckId);
+    return mergeLogs(cached?.events ?? [], await listUnsaved(deckId));
+  }
+
   /**
    * Each deck's events for Review (and Phase 6's reminders): its cached committed log merged with
    * its unsaved events, or the unsaved events alone when no log is cached. Reads the device only,
@@ -3599,11 +4174,7 @@ commit at the next save signed in with write access.
    */
   export async function loadReviewLogs(decks: LoadedDeck[]): Promise<Map<string, LogEvent[]>> {
     const logs = new Map<string, LogEvent[]>();
-    for (const deck of decks) {
-      const cached = await getLog(deck.id);
-      const unsaved = await listUnsaved(deck.id);
-      logs.set(deck.id, mergeLogs(cached?.events ?? [], unsaved));
-    }
+    for (const deck of decks) logs.set(deck.id, await loadReviewLog(deck.id));
     return logs;
   }
 
@@ -3617,12 +4188,48 @@ commit at the next save signed in with write access.
     const unsaved = await listUnsaved(deck.id);
     return { committed: cached !== undefined, unsavedReviews: unsaved.filter((e) => e.event === 'review').length };
   }
+
+  /**
+   * Decks whose committed logs would be one file (`ch3.txt` and `ch3.md` both log to
+   * `ch3.reviews.tsv`), by deck id, with the other decks' paths (council R7). Review studies none
+   * of them until one is renamed. This app's own decks and decks on this device only never commit a
+   * log, so they never collide.
+   */
+  export function logCollisions(decks: LoadedDeck[]): Map<string, string[]> {
+    const byLog = new Map<string, LoadedDeck[]>();
+    for (const deck of decks) {
+      if (deck.repo === null || sameRepo(deck.repo, APP_REPO)) continue;
+      const file = `${deck.repo.owner}/${deck.repo.repo}@${deck.repo.branch ?? ''}:${logPath(deck.path)}`.toLowerCase();
+      byLog.set(file, [...(byLog.get(file) ?? []), deck]);
+    }
+    const collisions = new Map<string, string[]>();
+    for (const sharing of byLog.values()) {
+      if (sharing.length < 2) continue;
+      for (const deck of sharing) collisions.set(deck.id, sharing.filter((other) => other !== deck).map((other) => other.path));
+    }
+    return collisions;
+  }
+
+  /**
+   * Progress the device holds for decks it no longer has (removed, or gone from GitHub at a
+   * refresh), with each one's unsaved review count, so the Library can offer to export it (council R8).
+   */
+  export async function orphanedProgress(decks: LoadedDeck[]): Promise<{ deckId: string; reviews: number }[]> {
+    const present = new Set(decks.map((deck) => deck.id));
+    const orphans: { deckId: string; reviews: number }[] = [];
+    for (const deckId of await progressDeckIds()) {
+      if (present.has(deckId)) continue;
+      const events = await loadReviewLog(deckId);
+      orphans.push({ deckId, reviews: events.filter((e) => e.event === 'review').length });
+    }
+    return orphans;
+  }
   ```
 
   Add to the end of `src/progress/index.ts`:
 
   ```ts
-  export { loadReviewLogs, logIsMine, progressOf, readCommittedLog, refreshLogs } from './mine';
+  export { loadReviewLog, loadReviewLogs, logCollisions, logIsMine, orphanedProgress, progressOf, readCommittedLog, refreshLogs, repoName } from './mine';
   ```
 
 - [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
@@ -3632,10 +4239,11 @@ commit at the next save signed in with write access.
   feat(progress): 🤖 decide whose log counts, and load Review's logs offline
 
   A committed log is read and cached only when the signed-in token can write to its repo,
-  and never for this app's own decks (S55). Review loads each deck's events from the device: the
-  cached committed log with the unsaved events, or the unsaved events alone, signed in or not, online
-  or not (the ruling logged in the spec), so Dan's schedule survives a new tab and a student never
-  inherits it.
+  never for this app's own decks, and not for a public repo whose progress the user keeps on the
+  device (S55, council G3). Review loads each deck's events from the device: the cached committed log
+  with the unsaved events, or the unsaved events alone, signed in or not, online or not (the ruling
+  logged in the spec). Decks whose logs would be one file are named (council R7), and so is progress
+  the device holds for decks it no longer has (council R8).
 
   New test failed first with: Error: Cannot find module './mine' imported from
   src/progress/mine.test.ts
@@ -3652,14 +4260,14 @@ commit at the next save signed in with write access.
 
   Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Grep the docs for every name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
 
-  Forward: Tasks 10, 13 and 14 consume `logIsMine`, `refreshLogs`, `loadReviewLogs`, `progressOf`; Phase 6's reminders consume `loadReviewLogs`. Check their listings.
+  Forward: Tasks 10, 12, 13 and 14 consume `logIsMine`, `refreshLogs`, `loadReviewLogs`, `loadReviewLog`, `progressOf`, `logCollisions`, `orphanedProgress`; Phase 6's reminders consume `loadReviewLogs`. Check their listings.
 
-  Docs: `docs/architecture.md`'s `src/progress` block: `loadReviewLogs`'s comment states the ruling (a cached log, signed in or not); add `refreshLogs`, `readCommittedLog`, `progressOf`.
+  Docs: `docs/architecture.md`'s `src/progress` block: `logIsMine`'s comment adds "not a public repo kept on this device"; add `loadReviewLog`, `readCommittedLog`, `progressOf`, `logCollisions`, `orphanedProgress`.
 
   Close, in its own commit: tick this task's boxes, set **Now** to the next task, add any "Built differently" note and "Ruling:" lines, put deferred findings on the phase-end list, fill this task's scenarios in the spec's Phase and task column and set their status to `built`. The message:
 
   ```text
-  docs(plan): 🤖 close Task 9: Whose log counts
+  docs(plan): 🤖 close Task 9: Whose log counts, colliding logs, and progress left behind
 
   Drift: <how the build departed from the plan, and why; or "none">
   Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
@@ -3677,47 +4285,173 @@ commit at the next save signed in with write access.
 
 ***
 
-### Task 10: Saving progress: commit, merge and retry, export and import
+### Task 10: Saving progress: one read, merge, commit and retry helper; export and import
 
-**Tier:** 1 · **Scenarios:** S24, S25, S55
+**Tier:** 1 · **Scenarios:** S24, S25, S55, S60 · **Council:** Y9 (one helper, the editor's too), R1
+(unreadable lines refused), R3 (delete by id), R11 (a 1–3 s backoff; no retry on another
+refusal), R17 (one commit per repo), G3 (ask before a public repo's first log commit)
 
 Tier 1 although outside `src/github/`: if wrong, it loses review history, one of the spec's
 "Failure even if it works" lines (AGENTS.md's tier table: "lose or leak data").
 
-Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan writer ran them that day (all green there: 190 unit tests, 11 browser tests), with every Phase 2 task applied (313 of 313 unit tests, again under `TZ=UTC`; 14 of 14 browser tests): `save.test.ts` 15 of 15 (this task's part); `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
+Listing run: 2026-11-30, in the scratch build described under *Listings* above: `commit.test.ts` 7 of 7, `save.test.ts` 19 of 19 (with Task 11's four); `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
 
 **Files:**
-- Create: `src/progress/save.ts`, `src/progress/transfer.ts`
+- Create: `src/progress/errors.ts` (`LogFormatError`), `src/progress/commit.ts`
+  (`commitWithLogs`), `src/progress/save.ts`, `src/progress/transfer.ts`
 - Modify: `src/progress/index.ts`
-- Test: `src/progress/save.test.ts`
+- Test: `src/progress/commit.test.ts`, `src/progress/save.test.ts`
 
 **Interfaces:**
-- Consumes: Task 4's `commitFiles`, `ConflictError`; Task 9's `logIsMine`, `readCommittedLog`,
-  `loadReviewLogs`, `refreshLogs`; Task 8's store functions; Task 6's log functions.
-- Produces: `saveProgress(deck: LoadedDeck): Promise<'saved' | 'nothing' | 'local-only'>`:
-  'local-only' when the log isn't mine (nothing sent, the events stay); 'nothing' with no unsaved
-  events; else one commit of the merged log with `expectedSha` = the cached sha (or the one read,
-  null when no log exists); on `ConflictError` it reads GitHub's log, merges and tries again, three
-  tries in all, and never overwrites; on success it caches the merged log with its new sha and
-  clears the events it saved (`upTo` = the latest one saved). One save per deck runs at a time.
-  **Added:** `class LogFormatError` (the committed log has unreadable lines; nothing saved),
-  `commitMessage(deckPath: string, reviews: number): string` (`flashcards: 23 reviews of
-  hsk1/chapter-3`), `exportProgress(deck): Promise<string>` (the `.reviews.tsv` text of every event
-  the device knows), `importProgress(deck, text): Promise<{ added: number; problems: Issue[] }>`
-  (events the device lacks join the unsaved ones).
+- Consumes: Task 4's `commitFiles`, `FileChange`, `ConflictError` (with `path`); Task 3's
+  `isPublicRepo`; Task 9's `logIsMine`, `readCommittedLog`, `loadReviewLog`, `repoName`; Task 8's
+  store functions; Task 6's log functions.
+- Produces:
+  - **Added (council Y9; Phase 5's editor saves through it):**
+    `commitWithLogs(plan: CommitPlan, opts?: RetryOptions): Promise<{ commitSha: string | null; shas: Record<string, string>; logs: Map<string, LogEvent[]> }>`,
+    with `interface LogAddition { deck: LoadedDeck; add: LogEvent[] }`,
+    `interface CommitPlan { repo: RepoRef; logs: LogAddition[]; extra?: (attempt: number) => FileChange[]; message: string }`,
+    `interface RetryOptions { pause?: (ms: number) => Promise<void>; tries?: number }`. Each log's
+    base is its cached copy, or GitHub's when none is cached (one with unreadable lines throws
+    `LogFormatError`, council R1); `add` is merged in; a log with nothing new is left out. The
+    commit holds `extra(attempt)` and the logs. A conflict over a log, or a branch that moved,
+    re-reads every log from GitHub, merges, waits 1–3 s (`pause`) and tries again, three tries in
+    all; a conflict over an extra file, or any other refusal, comes straight back (council R11).
+    Each log is cached with its new sha. `commitSha` is null when there was nothing to commit.
+  - `saveProgress(deck: LoadedDeck, opts?: RetryOptions): Promise<SaveResult>` and **added**
+    `saveAllProgress(decks: LoadedDeck[], opts?: RetryOptions): Promise<Map<string, SaveResult>>`,
+    with **added** `type SaveResult = 'saved' | 'nothing' | 'local-only' | 'ask'` (`'ask'` extends
+    the architecture's union: a public repo with no answer yet, nothing sent; council G3). All of a
+    repo's changed logs go in one commit (council R17); afterwards exactly the records committed
+    are deleted, by id (council R3). One save per repo runs at a time.
+  - **Added:** `class LogFormatError`; `commitMessage(deckPaths: string | string[], reviews: number): string`
+    (`flashcards: 23 reviews of hsk1/chapter-3`; several decks: `… of hsk1/ch3, hsk1/ch4`);
+    `exportLog(deckId): Promise<string>`; `exportProgress(deck): Promise<string>`;
+    `importProgress(deck, text): Promise<{ added: number; problems: Issue[] }>`.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
-- [ ] **Step 1: Write the failing test,** `src/progress/save.test.ts`:
+- [ ] **Step 1: Write the failing tests.** `src/progress/commit.test.ts` (council Y9, R1, R11):
+
+  ```ts
+  import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+  import { ConflictError, signIn, signOut, StatusError } from '../github';
+  import { getLog, putLog, type LoadedDeck } from '../store';
+  import { resetDb } from '../store/db';
+  import { FakeGitHub, fakeToken } from '../test/fake-github';
+  import { commitWithLogs } from './commit';
+  import { LogFormatError } from './errors';
+  import { parseLog, writeLog } from './log';
+  import type { LogEvent } from './types';
+
+  const token = fakeToken();
+  const repo = { owner: 'deck-owner', repo: 'decks', branch: 'main' };
+  const review = (time: string, key: string): LogEvent => ({ time, key, event: 'review', direction: 'Hanzi>English', grade: 'good' });
+  const committed = [review('2026-11-20T09:00:00.000Z', '你好')];
+  const deckAt = (path: string): LoadedDeck => ({
+    id: `deck-owner/decks@main:${path}`, repo, path, url: `https://example.test/${path}`, sha: null, fetchedAt: '2026-11-30T00:00:00.000Z',
+    deck: { format: 'table', settings: { deck: path, sides: ['Hanzi', 'English'], key: ['Hanzi'], directions: [{ prompt: 'Hanzi', reveal: ['English'] }] }, cards: [] },
+  });
+  const ch3 = deckAt('hsk1/ch3.txt');
+  const ch4 = deckAt('hsk1/ch4.txt');
+  const noPause = { pause: async () => undefined };
+
+  let gh: FakeGitHub;
+  beforeEach(async () => {
+    await resetDb();
+    gh = new FakeGitHub({
+      login: 'deck-owner', token,
+      repos: [{ ...repo, private: true, files: [{ path: 'hsk1/ch3.txt', text: 'Hanzi|English\n你好|hello\n' }, { path: 'hsk1/ch3.reviews.tsv', text: writeLog(committed) }] }],
+    });
+    vi.stubGlobal('fetch', gh.fetch);
+    await signIn('deck-owner', token);
+  });
+  afterEach(() => signOut());
+
+  describe('commitWithLogs: one read, merge, commit and retry loop (council Y9)', () => {
+    it('writes several logs and other files in one commit, and caches each log with its new sha', async () => {
+      const result = await commitWithLogs({
+        repo,
+        logs: [{ deck: ch3, add: [review('2026-12-01T09:00:00.000Z', '谢谢')] }, { deck: ch4, add: [review('2026-12-01T09:01:00.000Z', '茶')] }],
+        extra: () => [{ path: 'hsk1/ch4.txt', content: 'Hanzi|English\n茶|tea\n', expectedSha: null }],
+        message: 'm',
+      }, noPause);
+      expect(gh.commits).toEqual([{ owner: 'deck-owner', repo: 'decks', message: 'm', paths: ['hsk1/ch3.reviews.tsv', 'hsk1/ch4.reviews.tsv', 'hsk1/ch4.txt'] }]);
+      expect(parseLog(gh.file('deck-owner', 'decks', 'hsk1/ch3.reviews.tsv') ?? '')).toHaveLength(2);
+      expect(await getLog(ch4.id)).toEqual({ events: [review('2026-12-01T09:01:00.000Z', '茶')], sha: gh.sha('deck-owner', 'decks', 'hsk1/ch4.reviews.tsv') });
+      expect(result.shas['hsk1/ch4.txt']).toBe(gh.sha('deck-owner', 'decks', 'hsk1/ch4.txt'));
+    });
+
+    it('commits only the other files when there is no log, and nothing when there is nothing new', async () => {
+      await commitWithLogs({ repo, logs: [], extra: () => [{ path: 'a.txt', content: 'x' }], message: 'm' }, noPause);
+      await putLog(ch3.id, committed, gh.sha('deck-owner', 'decks', 'hsk1/ch3.reviews.tsv') ?? null);
+      const nothing = await commitWithLogs({ repo, logs: [{ deck: ch3, add: committed }], message: 'm' }, noPause);
+      expect(nothing.commitSha).toBeNull();
+      expect(gh.commits).toHaveLength(1);
+    });
+
+    it('on a log that changed on GitHub: reads it, merges, waits 1 to 3 seconds, and tries again; nothing overwritten', async () => {
+      await putLog(ch3.id, committed, gh.sha('deck-owner', 'decks', 'hsk1/ch3.reviews.tsv') ?? null);
+      const phone = review('2026-12-01T08:00:00.000Z', '谢谢');
+      gh.setFile('deck-owner', 'decks', 'hsk1/ch3.reviews.tsv', writeLog([...committed, phone]));
+      const pauses: number[] = [];
+      await commitWithLogs({ repo, logs: [{ deck: ch3, add: [review('2026-12-01T09:00:00.000Z', '再见')] }], message: 'm' }, { pause: async (ms) => { pauses.push(ms); } });
+      expect(parseLog(gh.file('deck-owner', 'decks', 'hsk1/ch3.reviews.tsv') ?? '').map((e) => e.key)).toEqual(['你好', '谢谢', '再见']);
+      expect(pauses).toHaveLength(1);
+      expect(pauses[0]).toBeGreaterThanOrEqual(1000);
+      expect(pauses[0]).toBeLessThan(3000);
+    });
+
+    it('returns a conflict over another file at once, with its path, without retrying', async () => {
+      const pause = vi.fn(async () => undefined);
+      const err = await commitWithLogs({
+        repo,
+        logs: [{ deck: ch3, add: [review('2026-12-01T09:00:00.000Z', '再见')] }],
+        extra: () => [{ path: 'hsk1/ch3.txt', content: 'edited', expectedSha: 'a'.repeat(40) }],
+        message: 'm',
+      }, { pause }).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ConflictError);
+      expect((err as ConflictError).path).toBe('hsk1/ch3.txt');
+      expect(pause).not.toHaveBeenCalled();
+      expect(gh.commits).toEqual([]);
+    });
+
+    it('rebuilds the other files on every try', async () => {
+      const extra = vi.fn((attempt: number) => [{ path: 'note.txt', content: `try ${attempt}` }]);
+      gh.answer('/repos/deck-owner/decks/git/refs/heads/main', { status: 422, body: { message: 'Update is not a fast forward' } });
+      await commitWithLogs({ repo, logs: [], extra, message: 'm' }, noPause);
+      expect(extra.mock.calls.map(([attempt]) => attempt)).toEqual([1, 2]);
+      expect(gh.file('deck-owner', 'decks', 'note.txt')).toBe('try 2');
+    });
+
+    it('refuses to save over lines it can\'t read, and says which (council R1)', async () => {
+      gh.setFile('deck-owner', 'decks', 'hsk1/ch3.reviews.tsv', `${writeLog(committed)}a line someone typed\n`);
+      const err = await commitWithLogs({ repo, logs: [{ deck: ch3, add: [review('2026-12-01T09:00:00.000Z', '再见')] }], message: 'm' }, noPause).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(LogFormatError);
+      expect((err as Error).message).toBe("Not saved: hsk1/ch3.reviews.tsv has lines this app can't read (line 2). Fix them on GitHub, then save again.");
+      expect(gh.commits).toEqual([]);
+    });
+
+    it('stops at once on any other refusal, showing GitHub\'s sentence (council R11)', async () => {
+      const pause = vi.fn(async () => undefined);
+      gh.answer('/repos/deck-owner/decks/git/refs/heads/main', { status: 422, body: { message: 'Protected branch update failed for refs/heads/main.' } });
+      const err = await commitWithLogs({ repo, logs: [{ deck: ch3, add: [review('2026-12-01T09:00:00.000Z', '再见')] }], message: 'm' }, { pause }).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(StatusError);
+      expect(pause).not.toHaveBeenCalled();
+    });
+  });
+  ```
+
+  `src/progress/save.test.ts` (S24, S25, S55, S60; council R3, R17):
 
   ```ts
   import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
   import { APP_REPO, signIn, signOut, type RepoRef } from '../github';
-  import { addUnsaved, getLog, listUnsaved, putLog, type LoadedDeck } from '../store';
+  import { addUnsaved, getLog, getRepoChoice, listUnsaved, putLog, setRepoChoice, type LoadedDeck } from '../store';
   import { resetDb } from '../store/db';
   import { FakeGitHub, fakeToken } from '../test/fake-github';
   import { parseLog, writeLog } from './log';
   import { loadReviewLogs, refreshLogs } from './mine';
-  import { commitMessage, LogFormatError, saveProgress } from './save';
+  import { commitMessage, saveAllProgress, saveProgress } from './save';
   import { exportProgress, importProgress } from './transfer';
   import type { LogEvent } from './types';
 
@@ -3725,15 +4459,18 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
   const review = (time: string, key: string, grade: 'again' | 'good' = 'good'): LogEvent => ({ time, key, event: 'review', direction: 'Hanzi>English', grade });
   const committed = [review('2026-11-20T09:00:00.000Z', '你好')];
   const LOG = 'hsk1/ch3.reviews.tsv';
+  const noPause = { pause: async () => undefined };
 
   function loaded(repo: RepoRef | null, path = 'hsk1/ch3.txt'): LoadedDeck {
     const id = repo ? `${repo.owner}/${repo.repo}@${repo.branch ?? 'main'}:${path}` : `local:${path}`;
     return {
       id, repo, path, url: `https://example.test/${path}`, sha: null, fetchedAt: '2026-11-30T00:00:00.000Z',
-      deck: { format: 'table', settings: { deck: 'd', sides: ['Hanzi', 'English'], key: 'Hanzi', directions: [{ prompt: 'Hanzi', reveal: ['English'] }] }, cards: [] },
+      deck: { format: 'table', settings: { deck: 'd', sides: ['Hanzi', 'English'], key: ['Hanzi'], directions: [{ prompt: 'Hanzi', reveal: ['English'] }] }, cards: [] },
     };
   }
   const own = loaded({ owner: 'deck-owner', repo: 'decks', branch: 'main' });
+  const ch4 = loaded({ owner: 'deck-owner', repo: 'decks', branch: 'main' }, 'hsk1/ch4.txt');
+  const open = loaded({ owner: 'deck-owner', repo: 'open-decks', branch: 'main' });
   const course = loaded({ owner: 'a-course', repo: 'decks', branch: 'main' });
   const recipe = loaded(APP_REPO, 'decks/chinese.txt');
 
@@ -3743,7 +4480,8 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
     gh = new FakeGitHub({
       login: 'deck-owner', token,
       repos: [
-        { owner: 'deck-owner', repo: 'decks', branch: 'main', files: [{ path: LOG, text: writeLog(committed) }] },
+        { owner: 'deck-owner', repo: 'decks', branch: 'main', private: true, files: [{ path: LOG, text: writeLog(committed) }] },
+        { owner: 'deck-owner', repo: 'open-decks', branch: 'main', files: [] },
         { owner: 'a-course', repo: 'decks', branch: 'main', files: [{ path: LOG, text: writeLog(committed) }] },
       ],
     });
@@ -3757,7 +4495,7 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
       await refreshLogs([own]);
       await addUnsaved(own.id, review('2026-12-01T09:00:00.000Z', '谢谢'));
       await addUnsaved(own.id, review('2026-12-01T09:01:00.000Z', '再见', 'again'));
-      expect(await saveProgress(own)).toBe('saved');
+      expect(await saveProgress(own, noPause)).toBe('saved');
       expect(gh.file('deck-owner', 'decks', LOG)).toBe(writeLog([...committed, review('2026-12-01T09:00:00.000Z', '谢谢'), review('2026-12-01T09:01:00.000Z', '再见', 'again')]));
       expect(gh.commits.map((c) => c.message)).toEqual(['flashcards: 2 reviews of hsk1/ch3']);
       expect(await listUnsaved(own.id)).toEqual([]);
@@ -3768,19 +4506,29 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
       gh.setFile('deck-owner', 'decks', LOG, null);
       await signIn('deck-owner', token);
       await addUnsaved(own.id, review('2026-12-01T09:00:00.000Z', '谢谢'));
-      expect(await saveProgress(own)).toBe('saved');
+      expect(await saveProgress(own, noPause)).toBe('saved');
       expect(gh.file('deck-owner', 'decks', LOG)).toBe(writeLog([review('2026-12-01T09:00:00.000Z', '谢谢')]));
     });
 
     it('has nothing to do without unsaved reviews', async () => {
       await signIn('deck-owner', token);
-      expect(await saveProgress(own)).toBe('nothing');
+      expect(await saveProgress(own, noPause)).toBe('nothing');
       expect(gh.commits).toEqual([]);
     });
 
-    it('names the deck and counts reviews in the commit message', () => {
+    it('names the decks and counts reviews in the commit message', () => {
       expect(commitMessage('hsk1/chapter-3.txt', 23)).toBe('flashcards: 23 reviews of hsk1/chapter-3');
       expect(commitMessage('reactions.md', 1)).toBe('flashcards: 1 review of reactions');
+      expect(commitMessage(['hsk1/ch3.txt', 'hsk1/ch4.md'], 5)).toBe('flashcards: 5 reviews of hsk1/ch3, hsk1/ch4');
+    });
+
+    it('saves every changed log in a repo in one commit (council R17)', async () => {
+      await signIn('deck-owner', token);
+      await addUnsaved(own.id, review('2026-12-01T09:00:00.000Z', '谢谢'));
+      await addUnsaved(ch4.id, review('2026-12-01T09:01:00.000Z', '茶'));
+      const results = await saveAllProgress([own, ch4, course], noPause);
+      expect(Object.fromEntries(results)).toEqual({ [own.id]: 'saved', [ch4.id]: 'saved', [course.id]: 'local-only' });
+      expect(gh.commits).toEqual([{ owner: 'deck-owner', repo: 'decks', message: 'flashcards: 2 reviews of hsk1/ch3, hsk1/ch4', paths: ['hsk1/ch3.reviews.tsv', 'hsk1/ch4.reviews.tsv'] }]);
     });
 
     it('keeps a review graded while the save runs for the next save', async () => {
@@ -3793,17 +4541,32 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
         if (init?.method === 'PATCH') await addUnsaved(own.id, during);
         return inner(input, init);
       }));
-      expect(await saveProgress(own)).toBe('saved');
+      expect(await saveProgress(own, noPause)).toBe('saved');
       expect(await listUnsaved(own.id)).toEqual([during]);
-      expect(parseLog(gh.file('deck-owner', 'decks', LOG) ?? '')).toHaveLength(2);
     });
 
-    it('runs one save per deck at a time', async () => {
+    it('keeps older events imported while the save runs: it deletes only what it committed (council R3)', async () => {
       await signIn('deck-owner', token);
       await refreshLogs([own]);
       await addUnsaved(own.id, review('2026-12-01T09:00:00.000Z', '谢谢'));
-      const [a, b] = await Promise.all([saveProgress(own), saveProgress(own)]);
-      expect([a, b]).toEqual(['saved', 'saved']);
+      const fromPhone = writeLog([review('2026-11-25T09:00:00.000Z', '再见')]);
+      const inner = gh.fetch;
+      vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input, init) => {
+        if (init?.method === 'PATCH') await importProgress(own, fromPhone);
+        return inner(input, init);
+      }));
+      expect(await saveProgress(own, noPause)).toBe('saved');
+      expect(await listUnsaved(own.id)).toEqual([review('2026-11-25T09:00:00.000Z', '再见')]);
+      expect(await saveProgress(own, noPause)).toBe('saved');
+      expect(parseLog(gh.file('deck-owner', 'decks', LOG) ?? '').map((e) => e.key)).toEqual(['你好', '再见', '谢谢']);
+    });
+
+    it('runs one save per repo at a time', async () => {
+      await signIn('deck-owner', token);
+      await refreshLogs([own]);
+      await addUnsaved(own.id, review('2026-12-01T09:00:00.000Z', '谢谢'));
+      const [a, b] = await Promise.all([saveProgress(own, noPause), saveProgress(own, noPause)]);
+      expect([a, b].sort()).toEqual(['nothing', 'saved']);
       expect(gh.commits).toHaveLength(1);
     });
   });
@@ -3815,7 +4578,7 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
       const phone = review('2026-12-01T08:00:00.000Z', '谢谢');
       gh.setFile('deck-owner', 'decks', LOG, writeLog([...committed, phone]));
       await addUnsaved(own.id, review('2026-12-01T09:00:00.000Z', '再见'));
-      expect(await saveProgress(own)).toBe('saved');
+      expect(await saveProgress(own, noPause)).toBe('saved');
       expect(parseLog(gh.file('deck-owner', 'decks', LOG) ?? '')).toEqual([...committed, phone, review('2026-12-01T09:00:00.000Z', '再见')]);
       expect((await getLog(own.id))?.events).toHaveLength(3);
     });
@@ -3829,26 +4592,41 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
       vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input, init) => {
         if (init?.method === 'PATCH') {
           patches += 1;
-          gh.failNextPatch(422);
+          gh.answer('/repos/deck-owner/decks/git/refs/heads/main', { status: 422, body: { message: 'Update is not a fast forward' } });
         }
         return inner(input, init);
       }));
-      await expect(saveProgress(own)).rejects.toThrow('changed on GitHub');
+      await expect(saveProgress(own, noPause)).rejects.toThrow('changed on GitHub');
       expect(patches).toBe(3);
       expect(await listUnsaved(own.id)).toHaveLength(1);
       expect(gh.file('deck-owner', 'decks', LOG)).toBe(writeLog(committed));
     });
+  });
 
-    it('refuses to save over lines it can\'t read, and says which', async () => {
+  describe('a public repo, before its first log commit (council G3, S60)', () => {
+    it('asks, and sends nothing until answered', async () => {
       await signIn('deck-owner', token);
-      await refreshLogs([own]);
-      gh.setFile('deck-owner', 'decks', LOG, `${writeLog(committed)}a line someone typed\n`);
-      await addUnsaved(own.id, review('2026-12-01T09:00:00.000Z', '再见'));
-      const err = await saveProgress(own).catch((e: unknown) => e);
-      expect(err).toBeInstanceOf(LogFormatError);
-      expect((err as Error).message).toBe(`Not saved: ${LOG} has lines this app can't read (line 2). Fix them on GitHub, then save again.`);
-      expect(gh.file('deck-owner', 'decks', LOG)).toBe(`${writeLog(committed)}a line someone typed\n`);
-      expect(await listUnsaved(own.id)).toHaveLength(1);
+      await addUnsaved(open.id, review('2026-12-01T09:00:00.000Z', '谢谢'));
+      expect(await saveProgress(open, noPause)).toBe('ask');
+      expect(gh.commits).toEqual([]);
+      expect(gh.calls.some((c) => c.method !== 'GET')).toBe(false);
+    });
+
+    it('commits once the answer is "commit", and remembers it', async () => {
+      await signIn('deck-owner', token);
+      await addUnsaved(open.id, review('2026-12-01T09:00:00.000Z', '谢谢'));
+      await setRepoChoice('deck-owner/open-decks', 'commit');
+      expect(await saveProgress(open, noPause)).toBe('saved');
+      expect(await getRepoChoice('deck-owner/open-decks')).toBe('commit');
+    });
+
+    it('keeps the progress on this device when the answer is "device"', async () => {
+      await signIn('deck-owner', token);
+      await addUnsaved(open.id, review('2026-12-01T09:00:00.000Z', '谢谢'));
+      await setRepoChoice('deck-owner/open-decks', 'device');
+      expect(await saveProgress(open, noPause)).toBe('local-only');
+      expect(await listUnsaved(open.id)).toHaveLength(1);
+      expect(gh.commits).toEqual([]);
     });
   });
 
@@ -3856,7 +4634,7 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
     it('keeps the log on the device', async () => {
       await signIn('deck-owner', token);
       await addUnsaved(course.id, review('2026-12-01T09:00:00.000Z', '你好'));
-      expect(await saveProgress(course)).toBe('local-only');
+      expect(await saveProgress(course, noPause)).toBe('local-only');
       expect(gh.commits).toEqual([]);
       expect(await listUnsaved(course.id)).toHaveLength(1);
     });
@@ -3864,8 +4642,7 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
     it('exports it as .tsv, and importing one merges', async () => {
       const mine = [review('2026-12-01T09:00:00.000Z', '你好'), review('2026-12-02T09:00:00.000Z', '谢谢')];
       for (const e of mine) await addUnsaved(course.id, e);
-      const file = await exportProgress(course);
-      expect(file).toBe(writeLog(mine));
+      expect(await exportProgress(course)).toBe(writeLog(mine));
       const fromOtherDevice = writeLog([mine[0] as LogEvent, review('2026-12-03T09:00:00.000Z', '再见')]) + 'garbage\n';
       expect(await importProgress(course, fromOtherDevice)).toEqual({ added: 1, problems: [{ line: 3, message: '"garbage" is not a UTC time like 2026-12-01T09:30:00.000Z.' }] });
       expect((await loadReviewLogs([course])).get(course.id)?.map((e) => e.key)).toEqual(['你好', '谢谢', '再见']);
@@ -3877,7 +4654,7 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
       await refreshLogs([own, course]);
       await addUnsaved(course.id, review('2026-12-01T09:00:00.000Z', '谢谢'));
       expect((await loadReviewLogs([course])).get(course.id)).toEqual([review('2026-12-01T09:00:00.000Z', '谢谢')]);
-      expect(await saveProgress(course)).toBe('local-only');
+      expect(await saveProgress(course, noPause)).toBe('local-only');
       expect(gh.requests.some((r) => r.endsWith('.reviews.tsv?ref=main'))).toBe(false);
     });
 
@@ -3893,7 +4670,7 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
       vi.stubGlobal('fetch', app.fetch);
       await signIn(APP_REPO.owner, token);
       await addUnsaved(recipe.id, review('2026-12-01T09:00:00.000Z', '你好'));
-      expect(await saveProgress(recipe)).toBe('local-only');
+      expect(await saveProgress(recipe, noPause)).toBe('local-only');
       expect(app.commits).toEqual([]);
       expect(await listUnsaved(recipe.id)).toHaveLength(1);
     });
@@ -3901,26 +4678,21 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
     it('reviews made signed out are committed at the next save signed in with write access', async () => {
       await putLog(own.id, committed, gh.sha('deck-owner', 'decks', LOG) ?? null);
       await addUnsaved(own.id, review('2026-12-01T09:00:00.000Z', '谢谢'));
-      expect(await saveProgress(own)).toBe('local-only');
+      expect(await saveProgress(own, noPause)).toBe('local-only');
       await signIn('deck-owner', token);
-      expect(await saveProgress(own)).toBe('saved');
+      expect(await saveProgress(own, noPause)).toBe('saved');
       expect(parseLog(gh.file('deck-owner', 'decks', LOG) ?? '')).toHaveLength(2);
     });
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/progress/save.test.ts`. Expected:
-  FAIL, `Error: Cannot find module './save' imported from …/src/progress/save.test.ts`.
-- [ ] **Step 3: Write the code.** `src/progress/save.ts`:
+- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/progress/commit.test.ts`, then
+  `make test ARGS=src/progress/save.test.ts`. Expected: FAIL, `Error: Cannot find module
+  './commit' imported from …/src/progress/commit.test.ts`, and the same for `./save`.
+- [ ] **Step 3: Write the code.** `src/progress/errors.ts`:
 
   ```ts
-  import { commitFiles, ConflictError } from '../github';
   import type { Issue } from '../format';
-  import { clearUnsaved, getLog, listUnsaved, putLog, type LoadedDeck } from '../store';
-  import { logPath, logProblems, mergeLogs, parseLog, writeLog } from './log';
-  import { logIsMine, readCommittedLog } from './mine';
-
-  const TRIES = 3;
 
   /** The committed log has lines this app can't read: saving would drop them, so nothing is saved. */
   export class LogFormatError extends Error {
@@ -3930,63 +4702,186 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
       this.name = 'LogFormatError';
     }
   }
+  ```
 
-  /** "flashcards: 23 reviews of hsk1/chapter-3" (spec, Saving). */
-  export function commitMessage(deckPath: string, reviews: number): string {
-    const name = deckPath.replace(/\.[^./]+$/, '');
-    return `flashcards: ${reviews} ${reviews === 1 ? 'review' : 'reviews'} of ${name}`;
+  `src/progress/commit.ts`:
+
+  ```ts
+  import { commitFiles, ConflictError, type FileChange, type RepoRef } from '../github';
+  import { getLog, putLog, type LoadedDeck } from '../store';
+  import { logPath, logProblems, mergeLogs, parseLog, writeLog } from './log';
+  import { readCommittedLog } from './mine';
+  import type { LogEvent } from './types';
+  import { LogFormatError } from './errors';
+
+  /** Events to merge into one deck's log, beside the deck. */
+  export interface LogAddition {
+    deck: LoadedDeck;
+    add: LogEvent[];
   }
 
-  async function readRemote(deck: LoadedDeck): Promise<{ events: ReturnType<typeof parseLog>; sha: string | null }> {
+  /** One commit to a repo: logs to merge, and other files (rebuilt on every try, e.g. the editor's deck). */
+  export interface CommitPlan {
+    repo: RepoRef;
+    logs: LogAddition[];
+    extra?: (attempt: number) => FileChange[];
+    message: string;
+  }
+
+  export interface RetryOptions {
+    /** Waits between tries; tests pass one that doesn't. */
+    pause?: (ms: number) => Promise<void>;
+    tries?: number;
+  }
+
+  const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+  /** GitHub's copy of a deck's log; one with lines this app can't read is refused, never rewritten. */
+  async function remoteLog(deck: LoadedDeck): Promise<{ events: LogEvent[]; sha: string | null }> {
     const { text, sha } = await readCommittedLog(deck);
     const problems = logProblems(text);
     if (problems.length > 0) throw new LogFormatError(logPath(deck.path), problems);
     return { events: parseLog(text), sha };
   }
 
-  const saving = new Map<string, Promise<'saved' | 'nothing' | 'local-only'>>();
-
   /**
-   * Commits a deck's unsaved events to its log beside the deck, when the log is mine; otherwise
-   * 'local-only', and the events stay on the device. The commit expects the log as last cached; if
-   * GitHub's copy changed, it reads that copy, merges, and tries again (three tries), so nothing is
-   * ever overwritten. On success it caches the merged log and clears the events it saved. One save
-   * per deck runs at a time; a second call while one runs gets the same result.
+   * The one read, merge, commit and retry loop (council Y9), for saving progress and for the
+   * editor. Each log is its cached copy (or GitHub's, when none is cached) merged with `add`,
+   * written with that copy's sha as the expected one; a log with nothing new is left out. All of it
+   * goes in one commit with `extra`. On a conflict over a log, or a branch that moved, it re-reads
+   * every log from GitHub, merges, waits 1 to 3 seconds and tries again, three tries in all; a
+   * conflict over an extra file comes straight back. A log is never overwritten. On success each
+   * log is cached with its new sha. Pass only decks whose log is the user's own.
    */
-  export function saveProgress(deck: LoadedDeck): Promise<'saved' | 'nothing' | 'local-only'> {
-    const running = saving.get(deck.id);
-    if (running) return running;
-    const run = save(deck).finally(() => saving.delete(deck.id));
-    saving.set(deck.id, run);
-    return run;
-  }
-
-  async function save(deck: LoadedDeck): Promise<'saved' | 'nothing' | 'local-only'> {
-    if (deck.repo === null || !(await logIsMine(deck))) return 'local-only';
-    const unsaved = await listUnsaved(deck.id);
-    if (unsaved.length === 0) return 'nothing';
-    const upTo = unsaved.reduce((latest, e) => (e.time > latest ? e.time : latest), '');
-    const path = logPath(deck.path);
-    const reviews = unsaved.filter((e) => e.event === 'review').length;
-    let base = (await getLog(deck.id)) ?? (await readRemote(deck));
+  export async function commitWithLogs(
+    plan: CommitPlan,
+    opts: RetryOptions = {},
+  ): Promise<{ commitSha: string | null; shas: Record<string, string>; logs: Map<string, LogEvent[]> }> {
+    const pause = opts.pause ?? wait;
+    const tries = opts.tries ?? 3;
+    const bases = new Map<string, { events: LogEvent[]; sha: string | null }>();
+    for (const { deck } of plan.logs) bases.set(deck.id, (await getLog(deck.id)) ?? (await remoteLog(deck)));
+    const logPaths = new Set(plan.logs.map(({ deck }) => logPath(deck.path)));
     for (let attempt = 1; ; attempt++) {
-      const events = mergeLogs(base.events, unsaved);
-      const text = writeLog(events);
+      const merged = new Map<string, LogEvent[]>();
+      const changes: FileChange[] = [...(plan.extra?.(attempt) ?? [])];
+      for (const { deck, add } of plan.logs) {
+        const base = bases.get(deck.id) ?? { events: [], sha: null };
+        const events = mergeLogs(base.events, add);
+        merged.set(deck.id, events);
+        const text = writeLog(events);
+        if (base.sha !== null && text === writeLog(base.events)) continue;
+        changes.push({ path: logPath(deck.path), content: text, expectedSha: base.sha });
+      }
       try {
-        let sha = base.sha;
-        if (base.sha === null || text !== writeLog(base.events)) {
-          const { shas } = await commitFiles(deck.repo, [{ path, content: text, expectedSha: base.sha }], commitMessage(deck.path, reviews));
-          sha = shas[path] ?? null;
+        if (changes.length === 0) return { commitSha: null, shas: {}, logs: merged };
+        const { commitSha, shas } = await commitFiles(plan.repo, changes, plan.message);
+        for (const { deck } of plan.logs) {
+          const base = bases.get(deck.id);
+          await putLog(deck.id, merged.get(deck.id) ?? [], shas[logPath(deck.path)] ?? base?.sha ?? null);
         }
-        await putLog(deck.id, events, sha);
-        await clearUnsaved(deck.id, upTo);
-        return 'saved';
+        return { commitSha, shas, logs: merged };
       } catch (e) {
-        if (!(e instanceof ConflictError) || attempt === TRIES) throw e;
-        const remote = await readRemote(deck);
-        base = { events: mergeLogs(base.events, remote.events), sha: remote.sha };
+        if (!(e instanceof ConflictError) || attempt >= tries) throw e;
+        if (e.path !== undefined && !logPaths.has(e.path)) throw e;
+        for (const { deck } of plan.logs) {
+          const base = bases.get(deck.id) ?? { events: [], sha: null };
+          const remote = await remoteLog(deck);
+          bases.set(deck.id, { events: mergeLogs(base.events, remote.events), sha: remote.sha });
+        }
+        await pause(1000 + Math.floor(Math.random() * 2000));
       }
     }
+  }
+  ```
+
+  `src/progress/save.ts`:
+
+  ```ts
+  import { isPublicRepo, type RepoRef } from '../github';
+  import { deleteUnsaved, getRepoChoice, listUnsavedRecords, type LoadedDeck } from '../store';
+  import { commitWithLogs, type LogAddition, type RetryOptions } from './commit';
+  import { logIsMine, repoName } from './mine';
+
+  export { LogFormatError } from './errors';
+
+  /**
+   * What a save came to for one deck: committed; nothing to commit; kept on this device (the log
+   * isn't the user's to commit); or waiting on the user's answer to "this repo is public: commit
+   * progress there, or keep it on this device?" (council G3), nothing sent.
+   */
+  export type SaveResult = 'saved' | 'nothing' | 'local-only' | 'ask';
+
+  /** "flashcards: 23 reviews of hsk1/chapter-3"; several decks in one commit: "… of hsk1/chapter-3, hsk1/chapter-4". */
+  export function commitMessage(deckPaths: string | string[], reviews: number): string {
+    const names = (typeof deckPaths === 'string' ? [deckPaths] : deckPaths).map((path) => path.replace(/\.[^./]+$/, ''));
+    return `flashcards: ${reviews} ${reviews === 1 ? 'review' : 'reviews'} of ${names.join(', ')}`;
+  }
+
+  // One save per repo at a time: a second waits for the first, then finds what is left.
+  const saving = new Map<string, Promise<unknown>>();
+
+  function serialised<T>(key: string, run: () => Promise<T>): Promise<T> {
+    const before = saving.get(key) ?? Promise.resolve();
+    const next = before.catch(() => undefined).then(run);
+    saving.set(key, next);
+    void next.catch(() => undefined).finally(() => {
+      if (saving.get(key) === next) saving.delete(key);
+    });
+    return next;
+  }
+
+  /**
+   * Commits the unsaved events of every deck whose log is mine, one commit per repo (council R17),
+   * through commitWithLogs: merged, never overwritten, retried on a conflict. Afterwards it deletes
+   * exactly the unsaved records it committed, by id (council R3), so an event added meanwhile (a
+   * review, an import, older or newer) waits for the next save. A public repo with no answer yet
+   * gets 'ask' and nothing is sent. Decks whose log isn't mine get 'local-only'.
+   */
+  export async function saveAllProgress(decks: LoadedDeck[], opts: RetryOptions = {}): Promise<Map<string, SaveResult>> {
+    const results = new Map<string, SaveResult>();
+    const byRepo = new Map<string, { repo: RepoRef; decks: LoadedDeck[] }>();
+    for (const deck of decks) {
+      if (deck.repo === null || !(await logIsMine(deck))) {
+        results.set(deck.id, 'local-only');
+        continue;
+      }
+      const key = `${deck.repo.owner}/${deck.repo.repo}@${deck.repo.branch ?? ''}`.toLowerCase();
+      const group = byRepo.get(key) ?? { repo: deck.repo, decks: [] };
+      group.decks.push(deck);
+      byRepo.set(key, group);
+    }
+    for (const [key, { repo, decks: group }] of byRepo) {
+      if ((await isPublicRepo(repo)) && (await getRepoChoice(repoName(repo))) === undefined) {
+        for (const deck of group) results.set(deck.id, 'ask');
+        continue;
+      }
+      await serialised(key, async () => {
+        const logs: LogAddition[] = [];
+        const ids: number[] = [];
+        let reviews = 0;
+        for (const deck of group) {
+          const records = await listUnsavedRecords(deck.id);
+          if (records.length === 0) {
+            results.set(deck.id, 'nothing');
+            continue;
+          }
+          logs.push({ deck, add: records.map((r) => r.event) });
+          ids.push(...records.map((r) => r.id));
+          reviews += records.filter((r) => r.event.event === 'review').length;
+        }
+        if (logs.length === 0) return;
+        await commitWithLogs({ repo, logs, message: commitMessage(logs.map((l) => l.deck.path), reviews) }, opts);
+        await deleteUnsaved(ids);
+        for (const { deck } of logs) results.set(deck.id, 'saved');
+      });
+    }
+    return results;
+  }
+
+  /** saveAllProgress for one deck. */
+  export async function saveProgress(deck: LoadedDeck, opts: RetryOptions = {}): Promise<SaveResult> {
+    return (await saveAllProgress([deck], opts)).get(deck.id) ?? 'nothing';
   }
   ```
 
@@ -3996,11 +4891,16 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
   import type { Issue } from '../format';
   import { addUnsaved, type LoadedDeck } from '../store';
   import { eventLine, logProblems, parseLog, writeLog } from './log';
-  import { loadReviewLogs } from './mine';
+  import { loadReviewLog } from './mine';
+
+  /** The progress the device holds for a deck id (on the device or not), as a `.reviews.tsv` file's text. */
+  export async function exportLog(deckId: string): Promise<string> {
+    return writeLog(await loadReviewLog(deckId));
+  }
 
   /** A deck's progress as a `.reviews.tsv` file's text: every event this device knows. */
   export async function exportProgress(deck: LoadedDeck): Promise<string> {
-    return writeLog((await loadReviewLogs([deck])).get(deck.id) ?? []);
+    return exportLog(deck.id);
   }
 
   /**
@@ -4009,7 +4909,7 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
    * skipped and returned.
    */
   export async function importProgress(deck: LoadedDeck, text: string): Promise<{ added: number; problems: Issue[] }> {
-    const known = new Set(((await loadReviewLogs([deck])).get(deck.id) ?? []).map(eventLine));
+    const known = new Set((await loadReviewLog(deck.id)).map(eventLine));
     let added = 0;
     for (const e of parseLog(text)) {
       const line = eventLine(e);
@@ -4025,53 +4925,57 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
   Add to the end of `src/progress/index.ts`:
 
   ```ts
-  export { commitMessage, LogFormatError, saveProgress } from './save';
-  export { exportProgress, importProgress } from './transfer';
+  export { commitWithLogs, type CommitPlan, type LogAddition, type RetryOptions } from './commit';
+  export { commitMessage, LogFormatError, saveAllProgress, saveProgress, type SaveResult } from './save';
+  export { exportLog, exportProgress, importProgress } from './transfer';
   ```
 
 - [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
-  feat(progress): 🤖 save the review log without ever overwriting, export and import it
+  feat(progress): 🤖 save the review logs without ever overwriting, export and import them
 
-  saveProgress commits a deck's unsaved events into its log beside the deck when the log is
-  the user's. If GitHub's copy changed since it was loaded, it reads it, merges and tries again, and
-  never overwrites (S24); it refuses to rewrite a log with lines it can't read. Someone else's repo,
-  or this app's own decks, keep the log on the device (S25, S55). Progress exports as the .tsv and
-  imports from one, merging the same way (S25).
+  commitWithLogs is the one read, merge, commit and retry loop, for saving and for Phase 5's
+  editor (council Y9): each log merged from its cached or committed copy, all in one commit with any
+  other files, retried after 1 to 3 seconds when a log or the branch changed on GitHub, never
+  overwriting (S24), refusing a log with lines it can't read (council R1), and stopping at once on
+  any other refusal (council R11). saveAllProgress commits every changed log of a repo in one commit
+  (council R17), deletes exactly the records it committed (council R3), keeps someone else's repo and
+  this app's decks on the device (S25, S55), and asks before a public repo's first log commit
+  (S60, council G3). Progress exports as the .tsv and imports from one (S25).
 
-  New test failed first with: Error: Cannot find module './save' imported from
-  src/progress/save.test.ts
+  New tests failed first with: Error: Cannot find module './commit' imported from
+  src/progress/commit.test.ts
 
   Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-2.md Task 10
   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
   ```
 
-  Then `git add src/progress/save.ts src/progress/transfer.ts src/progress/save.test.ts src/progress/index.ts`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
+  Then `git add src/progress/errors.ts src/progress/commit.ts src/progress/save.ts src/progress/transfer.ts src/progress/commit.test.ts src/progress/save.test.ts src/progress/index.ts`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
 - [ ] **Step 6: Review, look forward, close.**
 
   Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `TASK_BASE`, its two axes (Standards, Spec) in two subagents, given this task, its scenario rows and the spec; plus the security checklist below; at most one re-review (superpowers' `re-review-prompt.md`). Say at dispatch: "Tier 1; two-axis code-review plus the security checklist; one re-review at most."
 
   Security checklist, one line each in the review and under `Rounds:`:
-  - **Secrets:** no token handled here; commit messages hold a count and a deck path.
-  - **Permissions:** commits only when `logIsMine` (signed in as the owner, write access, not this app's repo); tests cover signed out, no write access, and the app's own decks even signed in as their owner.
-  - **Network exposure:** only through `src/github`: a read of the log on conflict and one commit per try, three tries at most.
-  - **Failing closed:** a conflict re-reads and merges; a third conflict throws and keeps every event unsaved; a log with unreadable lines throws `LogFormatError` and writes nothing; events graded during a save stay unsaved (test).
+  - **Secrets:** no token handled here; commit messages hold a count and deck paths.
+  - **Permissions:** commits only when `logIsMine` (signed in as the owner, write access, not this app's repo, not a public repo kept on the device), and a public repo only after the user said commit; tests cover signed out, no write access, the app's own decks even signed in as their owner, and the public-repo question.
+  - **Network exposure:** only through `src/github`: a read of each log on conflict and one commit per try, three tries at most, 1–3 s apart; one commit per repo per save.
+  - **Failing closed:** a conflict re-reads and merges; a third conflict throws and keeps every event unsaved; a log with unreadable lines throws `LogFormatError` and writes nothing; any other refusal stops at once; events added during a save, older ones included, stay unsaved (tests).
   - **Injection:** events reach the file through `writeLog`'s escaping; an imported file goes through `parseLog`, unreadable lines skipped and reported.
   - **Logging:** none; errors name the log's path and line numbers.
 
   Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Grep the docs for every name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
 
-  Forward: Tasks 11, 13 and 14 consume `saveProgress`, `exportProgress`, `importProgress`; Phase 5's editor save, which writes `rename` lines into the log with the deck, should share `readCommittedLog` and the merge-and-retry shape. Check Phase 5's listing.
+  Forward: Tasks 11, 13 and 14 consume `saveAllProgress`, `exportLog`, `exportProgress`, `importProgress`; Phase 5's editor save calls `commitWithLogs` with its deck and uploads as `extra` and `rename` lines as `add`. Check Phase 5's listing against Produces.
 
-  Docs: `docs/architecture.md`'s saving sequence: "readFile(log), mergeLogs, commit again" stays true; add export and import to `src/progress`'s block.
+  Docs: `docs/architecture.md`'s saving sequence: "readFile(log), mergeLogs, commit again" becomes `commitWithLogs`; `saveProgress`'s union gains `'ask'`; add `saveAllProgress`, `commitWithLogs`, export and import to `src/progress`'s block.
 
   Close, in its own commit: tick this task's boxes, set **Now** to the next task, add any "Built differently" note and "Ruling:" lines, put deferred findings on the phase-end list, fill this task's scenarios in the spec's Phase and task column and set their status to `built`. The message:
 
   ```text
-  docs(plan): 🤖 close Task 10: Saving progress: commit, merge and retry, export and import
+  docs(plan): 🤖 close Task 10: Saving progress: one read, merge, commit and retry helper; export and import
 
   Drift: <how the build departed from the plan, and why; or "none">
   Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
@@ -4091,9 +4995,9 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
 
 ### Task 11: Auto save
 
-**Tier:** 2 · **Scenarios:** S23
+**Tier:** 2 · **Scenarios:** S23 · **Council:** R22 (`end()` also serves "the page was hidden")
 
-Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan writer ran them that day (all green there: 190 unit tests, 11 browser tests), with every Phase 2 task applied (313 of 313 unit tests, again under `TZ=UTC`; 14 of 14 browser tests): `save.test.ts` 19 of 19 with this task's four; `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
+Listing run: 2026-11-30, in the scratch build described under *Listings* above: `save.test.ts` 19 of 19 with this task's four; `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
 
 **Files:**
 - Create: `src/progress/autosave.ts`
@@ -4105,8 +5009,8 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
 - Produces: `AUTO_SAVE_EVERY_MS = 300000`;
   `class AutoSaver` with `constructor(opts: { save: () => Promise<void>; enabled: () => boolean; onError: (e: unknown) => void })`,
   `reviewed(): void` (a save at the 5-minute mark since the last one, unless one is waiting),
-  `end(): Promise<void>` (saves now when auto save is on), `saveNow(): Promise<void>` (Save, on or
-  off), `dispose(): void`.
+  `end(): Promise<void>` (saves now when auto save is on: the session's end, or the page hidden),
+  `saveNow(): Promise<void>` (Save, on or off), `dispose(): void`.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 - [ ] **Step 1: Write the failing tests.** In `src/progress/save.test.ts`, add below
@@ -4193,7 +5097,7 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
 
   /**
    * When a session's progress gets saved: at most every 5 minutes while reviewing, at the session's
-   * end, and at once on Save. `save` does the work (saveProgress for each deck); a failure goes to
+   * end or when the page is hidden, and at once on Save. `save` does the work (saveProgress for each deck); a failure goes to
    * `onError` and the reviews stay unsaved for the next try.
    */
   export class AutoSaver {
@@ -4212,7 +5116,7 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
       }, wait);
     }
 
-    /** The session ended: save now, if auto save is on. */
+    /** The session ended, or the page was hidden (council R22): save now, if auto save is on. */
     async end(): Promise<void> {
       this.cancel();
       if (this.opts.enabled()) await this.run();
@@ -4258,8 +5162,8 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
   feat(progress): 🤖 auto save at most every 5 minutes and at a session's end
 
   AutoSaver decides when a session's progress is saved: at the 5-minute mark after the last
-  save while reviewing, at the session's end when auto save is on, and at once on Save; a failed save
-  is reported and the reviews wait for the next (S23).
+  save while reviewing, at the session's end or when the page is hidden, when auto save is on, and
+  at once on Save; a failed save is reported and the reviews wait for the next (S23, council R22).
 
   New tests failed first with: Error: Cannot find module './autosave' imported from
   src/progress/save.test.ts
@@ -4276,7 +5180,7 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
 
   Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Grep the docs for every name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
 
-  Forward: Task 13 wires `AutoSaver` to the Review screen; check its listing.
+  Forward: Task 13 wires `AutoSaver` to the Review screen, the page's hiding included; check its listing.
 
   Docs: none beyond `docs/architecture.md`'s `src/progress` block gaining `AutoSaver`.
 
@@ -4301,11 +5205,12 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
 
 ***
 
-### Task 12: Review's queue
+### Task 12: Review's queue, and what it leaves out
 
-**Tier:** 2 · **Scenarios:** S20
+**Tier:** 2 · **Scenarios:** S20, S57 (Review's part) · **Council:** G1 (only the clashing cards of
+a flagged deck), G9 (directions by prompt and first revealed side), R7 (colliding logs)
 
-Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan writer ran them that day (all green there: 190 unit tests, 11 browser tests), with every Phase 2 task applied (313 of 313 unit tests, again under `TZ=UTC`; 14 of 14 browser tests): `review.test.ts` 8 of 8, under `TZ=UTC` too; `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
+Listing run: 2026-11-30, in the scratch build described under *Listings* above: `review.test.ts` 12 of 12, also under `TZ=UTC` and `America/New_York`; `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
 
 **Files:**
 - Create: `src/study/review.ts`
@@ -4313,23 +5218,31 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
 - Test: `src/study/review.test.ts`
 
 **Interfaces:**
-- Consumes: Phase 1's `cardKey`, `validateDeck`, `formatDirection` (`src/format`), `requeueAgain`,
-  `StudyItem`, `Grade`, `LoadedDeck`, `Settings`, `DEFAULT_SETTINGS`; Task 7's `replay`,
-  `applyReview`, `promptOf`, `stateKey`, `ScheduleState`; Task 6's `LogEvent`, `ReviewEvent`.
+- Consumes: Phase 1's `cardKey` (composite keys joined with " · "), `validateDeck`,
+  `formatDirection`, `requeueAgain`, `StudyItem` (with `cardIndex`), `Grade`, `LoadedDeck`,
+  `Settings`, `DEFAULT_SETTINGS`; Task 7's `replay`, `applyReview`, `directionId`,
+  `directionIdOf`, `stateKey`, `ScheduleState`; Task 9's `logCollisions`; Task 6's `LogEvent`,
+  `ReviewEvent`.
 - Produces:
   `buildReview(decks: LoadedDeck[], logs: Map<string, LogEvent[]>, now: Date, s: Settings): StudyItem[]`
   as `docs/architecture.md` gives it: every direction due before tomorrow (local midnight), soonest
   first; then new directions up to `s.newPerDay` less the directions first reviewed today; new
   ones each deck's first direction first (decks in the order given, cards in deck order), then
-  each second direction, so a card's two directions aren't both new on one day while other cards
-  are new; flagged decks left out. **Added:** `reviewEvent(item: StudyItem, grade: Grade, now: Date, typed?: Record<string, string>): ReviewEvent`
+  each second direction. A flagged deck loses only what clashes: every card whose key is empty or
+  repeated (all of them, so no two cards share a history), and every direction sharing a prompt
+  and first revealed side with another; any other problem leaves the deck out. Each item carries
+  its `cardIndex`. **Added:** `reviewable(ticked: LoadedDeck[], all: LoadedDeck[]): { decks: LoadedDeck[]; notes: string[] }`
+  (the ticked decks Review studies, less any whose log would collide with another deck's on the
+  device, and one sentence per deck, card group or direction left out and why);
+  `clashingKeys(deck: Deck): Set<string>`; `clashingDirections(deck: Deck): Set<string>`;
+  `reviewEvent(item: StudyItem, grade: Grade, now: Date, typed?: Record<string, string>): ReviewEvent`
   (the direction in full, typed answers as `Side: answer; …`);
-  `afterGrade(queue: StudyItem[], index: number, prev: ScheduleState | undefined, e: ReviewEvent, retention: number): { state: ScheduleState; queue: StudyItem[] }`
-  (an item due again today, after Again or a learning step, comes back three cards later, as
-  Practice's Again does); `startOfDay(now: Date): Date`, `startOfNextDay(now: Date): Date`.
+  `afterGrade(queue, index, prev: ScheduleState | undefined, e: ReviewEvent, retention): { state: ScheduleState; queue: StudyItem[] }`
+  (an item due again today comes back three cards later); `startOfDay(now)`, `startOfNextDay(now)`.
 
 "Today" is the device's local day; the log's times are UTC. The tests build their dates with local
-constructors (`new Date(2026, 11, 1, 9)`), so they hold under `TZ=UTC` and any other zone.
+constructors (`new Date(2026, 11, 1, 9)`), so they hold under `TZ=UTC` and Phase 1's
+`make test-dst` zone.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 - [ ] **Step 1: Write the failing test,** `src/study/review.test.ts`:
@@ -4340,22 +5253,24 @@ constructors (`new Date(2026, 11, 1, 9)`), so they hold under `TZ=UTC` and any o
   import { replay, stateKey } from '../progress/replay';
   import type { LogEvent } from '../progress/types';
   import { DEFAULT_SETTINGS, type LoadedDeck } from '../store';
-  import { afterGrade, buildReview, reviewEvent } from './review';
+  import { afterGrade, buildReview, reviewable, reviewEvent } from './review';
   import type { Grade, StudyItem } from './types';
 
   const settings = { ...DEFAULT_SETTINGS, newPerDay: 20 };
   const keys = Array.from({ length: 30 }, (_, i) => `w${String(i + 1).padStart(2, '0')}`);
 
+  function loaded(id: string, deck: Deck, path = `${id}.txt`, repo: LoadedDeck['repo'] = null): LoadedDeck {
+    return { id, repo, path, url: `https://example.test/${path}`, sha: null, deck, fetchedAt: '2026-11-30T00:00:00.000Z' };
+  }
   function vocab(id: string, words: string[]): LoadedDeck {
-    const deck: Deck = {
+    return loaded(id, {
       format: 'table',
       settings: {
-        deck: id, sides: ['Hanzi', 'English'], key: 'Hanzi',
+        deck: id, sides: ['Hanzi', 'English'], key: ['Hanzi'],
         directions: [{ prompt: 'Hanzi', reveal: ['English'] }, { prompt: 'English', reveal: ['Hanzi'] }],
       },
       cards: words.map((w) => ({ values: { Hanzi: w, English: `${w}-en` }, tags: [] })),
-    };
-    return { id, repo: null, path: `${id}.txt`, url: `https://example.test/${id}.txt`, sha: null, deck, fetchedAt: '2026-11-30T00:00:00.000Z' };
+    });
   }
   const at = (day: number, hour = 9): string => new Date(2026, 11, day, hour).toISOString();
   const review = (time: string, key: string, direction: string, grade: Grade = 'good'): LogEvent => ({ time, key, event: 'review', direction, grade });
@@ -4368,28 +5283,22 @@ constructors (`new Date(2026, 11, 1, 9)`), so they hold under `TZ=UTC` and any o
       const queue = buildReview([deck], new Map(), new Date(2026, 11, 1, 9), settings);
       expect(queue).toHaveLength(20);
       expect(ids(queue)).toEqual(keys.slice(0, 20).map((k) => `${k}/Hanzi`));
-      expect(queue[0]).toEqual({ deckId: 'hsk', key: 'w01', prompt: 'Hanzi', reveal: ['English'] });
+      expect(queue[0]).toEqual({ deckId: 'hsk', key: 'w01', cardIndex: 0, prompt: 'Hanzi', reveal: ['English'] });
     });
 
     it('due directions first, soonest first, then new up to 20; each direction on its own', () => {
-      const log = [
-        review(at(1), 'w01', 'Hanzi>English', 'easy'),
-        review(at(1), 'w02', 'Hanzi>English', 'good'),
-        review(at(1), 'w03', 'Hanzi>English', 'good'),
-      ];
+      const log = [review(at(1), 'w01', 'Hanzi>English', 'easy'), review(at(1), 'w02', 'Hanzi>English'), review(at(1), 'w03', 'Hanzi>English')];
       const now = new Date(2027, 2, 1, 9);
       const states = replay(log, now, settings.retention);
       const queue = buildReview([deck], new Map([['hsk', log]]), now, settings);
       expect(ids(queue.slice(0, 3)).sort()).toEqual(['w01/Hanzi', 'w02/Hanzi', 'w03/Hanzi']);
-      const dues = queue.slice(0, 3).map((i) => states.get(stateKey(i.key, i.prompt))?.due.getTime() ?? 0);
+      const dues = queue.slice(0, 3).map((i) => states.get(stateKey(i.key, 'Hanzi>English'))?.due.getTime() ?? 0);
       expect(dues).toEqual([...dues].sort((a, b) => a - b));
       expect(ids(queue.slice(3))).toEqual(keys.slice(3, 23).map((k) => `${k}/Hanzi`));
-      expect(queue).toHaveLength(23);
     });
 
     it('leaves out directions not due until after today', () => {
-      const log = [review(at(1), 'w01', 'Hanzi>English', 'easy')];
-      const queue = buildReview([deck], new Map([['hsk', log]]), new Date(2026, 11, 2, 9), settings);
+      const queue = buildReview([deck], new Map([['hsk', [review(at(1), 'w01', 'Hanzi>English', 'easy')]]]), new Date(2026, 11, 2, 9), settings);
       expect(ids(queue)).toEqual(keys.slice(1, 21).map((k) => `${k}/Hanzi`));
     });
 
@@ -4402,32 +5311,79 @@ constructors (`new Date(2026, 11, 1, 9)`), so they hold under `TZ=UTC` and any o
 
     it('after every card\'s first direction is started, brings in the second', () => {
       const log = keys.map((k) => review(at(1), k, 'Hanzi>English', 'easy'));
-      const queue = buildReview([deck], new Map([['hsk', log]]), new Date(2026, 11, 2, 9), settings);
-      expect(ids(queue)).toEqual(keys.slice(0, 20).map((k) => `${k}/English`));
+      expect(ids(buildReview([deck], new Map([['hsk', log]]), new Date(2026, 11, 2, 9), settings))).toEqual(keys.slice(0, 20).map((k) => `${k}/English`));
     });
 
-    it('spans the ticked decks, and leaves out a flagged deck', () => {
-      const other = vocab('other', ['x1', 'x2']);
-      const flagged = vocab('flagged', ['y', 'y']);
-      const queue = buildReview([vocab('small', ['a']), other, flagged], new Map(), new Date(2026, 11, 1, 9), settings);
+    it('schedules two directions from one prompt side apart (council G9)', () => {
+      const two = loaded('two', {
+        format: 'table',
+        settings: { deck: 'two', sides: ['Hanzi', 'Pinyin', 'English'], key: ['Hanzi'], directions: [{ prompt: 'Hanzi', reveal: ['Pinyin'] }, { prompt: 'Hanzi', reveal: ['English'] }] },
+        cards: [{ values: { Hanzi: '茶', Pinyin: 'chá', English: 'tea' }, tags: [] }],
+      });
+      const queue = buildReview([two], new Map([['two', [review(at(1), '茶', 'Hanzi>Pinyin', 'easy')]]]), new Date(2026, 11, 2, 9), settings);
+      expect(queue.map((i) => i.reveal[0])).toEqual(['English']);
+    });
+
+    it('spans the ticked decks, first directions first', () => {
+      const queue = buildReview([vocab('small', ['a']), vocab('other', ['x1', 'x2'])], new Map(), new Date(2026, 11, 1, 9), settings);
       expect(ids(queue)).toEqual(['a/Hanzi', 'x1/Hanzi', 'x2/Hanzi', 'a/English', 'x1/English', 'x2/English']);
     });
   });
 
+  describe('what Review leaves out, and says so', () => {
+    it('only the cards whose keys repeat; a composite key tells homographs apart (council G1)', () => {
+      const words = loaded('hsk', {
+        format: 'table',
+        settings: { deck: 'HSK', sides: ['Hanzi', 'Pinyin', 'English'], key: ['Hanzi'], directions: [{ prompt: 'Hanzi', reveal: ['English'] }] },
+        cards: [
+          { values: { Hanzi: '行', Pinyin: 'xíng', English: 'to walk' }, tags: [] },
+          { values: { Hanzi: '行', Pinyin: 'háng', English: 'row' }, tags: [] },
+          { values: { Hanzi: '茶', Pinyin: 'chá', English: 'tea' }, tags: [] },
+        ],
+      });
+      expect(ids(buildReview([words], new Map(), new Date(2026, 11, 1, 9), settings))).toEqual(['茶/Hanzi']);
+      expect(buildReview([words], new Map(), new Date(2026, 11, 1, 9), settings)[0]?.cardIndex).toBe(2);
+      expect(reviewable([words], [words]).notes).toEqual(['HSK: 2 cards are left out of Review because their keys repeat or are empty (行). Practice still has them.']);
+      const composite = { ...words, deck: { ...words.deck, settings: { ...words.deck.settings, key: ['Hanzi', 'Pinyin'] } } };
+      expect(ids(buildReview([composite], new Map(), new Date(2026, 11, 1, 9), settings))).toEqual(['行 · xíng/Hanzi', '行 · háng/Hanzi', '茶 · chá/Hanzi']);
+      expect(reviewable([composite], [composite]).notes).toEqual([]);
+    });
+
+    it('only the directions that share a prompt and first revealed side (S57)', () => {
+      const twice = loaded('twice', {
+        format: 'table',
+        settings: { deck: 'Twice', sides: ['Hanzi', 'Pinyin', 'English'], key: ['Hanzi'], directions: [{ prompt: 'Hanzi', reveal: ['Pinyin'] }, { prompt: 'Hanzi', reveal: ['Pinyin', 'English'] }, { prompt: 'English', reveal: ['Hanzi'] }] },
+        cards: [{ values: { Hanzi: '茶', Pinyin: 'chá', English: 'tea' }, tags: [] }],
+      });
+      expect(ids(buildReview([twice], new Map(), new Date(2026, 11, 1, 9), settings))).toEqual(['茶/English']);
+      expect(reviewable([twice], [twice]).notes).toEqual(['Twice: the directions Hanzi>Pinyin are left out of Review, because two directions share that prompt and first revealed side. Practice still has them.']);
+    });
+
+    it('decks whose review logs would be one file, neither of them (council R7)', () => {
+      const repo = { owner: 'deck-owner', repo: 'decks', branch: 'main' };
+      const txt = loaded('t', vocab('t', ['a']).deck, 'hsk1/ch3.txt', repo);
+      const md = loaded('m', vocab('m', ['b']).deck, 'hsk1/ch3.md', repo);
+      const other = loaded('o', vocab('o', ['c']).deck, 'hsk1/ch4.txt', repo);
+      const { decks, notes } = reviewable([txt, other], [txt, md, other]);
+      expect(decks.map((d) => d.id)).toEqual(['o']);
+      expect(notes).toEqual(['t is left out of Review: its review log would be shared with hsk1/ch3.md. Rename one of the files.']);
+    });
+  });
+
   describe('grading in Review', () => {
-    const item: StudyItem = { deckId: 'hsk', key: '茶', prompt: 'English', reveal: ['Hanzi', 'Pinyin'] };
+    const item: StudyItem = { deckId: 'hsk', key: '茶', cardIndex: 0, prompt: 'English', reveal: ['Hanzi', 'Pinyin'] };
 
     it('writes the direction in full, and the typed answers if any', () => {
       const now = new Date('2026-12-01T09:30:00.000Z');
       expect(reviewEvent(item, 'good', now)).toEqual({ time: '2026-12-01T09:30:00.000Z', key: '茶', event: 'review', direction: 'English>Hanzi,Pinyin', grade: 'good' });
-      expect(reviewEvent(item, 'hard', now, { Pinyin: ' cha4 ', Hanzi: '' }).typed).toBe('Pinyin: cha4');
+      expect(reviewEvent(item, 'hard', now, { Pinyin: ' chà ', Hanzi: '' }).typed).toBe('Pinyin: chà');
     });
 
     it('shows a card graded Again three cards later, and a card graded Easy not again today', () => {
-      const queue: StudyItem[] = ['a', 'b', 'c', 'd', 'e'].map((key) => ({ ...item, key }));
+      const queue: StudyItem[] = ['a', 'b', 'c', 'd', 'e'].map((key, cardIndex) => ({ ...item, key, cardIndex }));
       const again = afterGrade(queue, 0, undefined, reviewEvent(queue[0] as StudyItem, 'again', new Date(2026, 11, 1, 9)), 0.9);
       expect(again.queue.map((i) => i.key)).toEqual(['a', 'b', 'c', 'd', 'a', 'e']);
-      expect(again.state.card.reps).toBe(1);
+      expect(again.state.direction).toBe('English>Hanzi');
       const easy = afterGrade(queue, 0, undefined, reviewEvent(queue[0] as StudyItem, 'easy', new Date(2026, 11, 1, 9)), 0.9);
       expect(easy.queue).toBe(queue);
     });
@@ -4439,8 +5395,9 @@ constructors (`new Date(2026, 11, 1, 9)`), so they hold under `TZ=UTC` and any o
 - [ ] **Step 3: Write the code.** `src/study/review.ts`:
 
   ```ts
-  import { cardKey, formatDirection, validateDeck } from '../format';
-  import { applyReview, promptOf, replay, stateKey, type ScheduleState } from '../progress/replay';
+  import { cardKey, formatDirection, validateDeck, type Deck, type Direction } from '../format';
+  import { logCollisions } from '../progress/mine';
+  import { applyReview, directionId, directionIdOf, replay, stateKey, type ScheduleState } from '../progress/replay';
   import type { LogEvent, ReviewEvent } from '../progress/types';
   import type { LoadedDeck, Settings } from '../store';
   import { requeueAgain } from './practice';
@@ -4455,12 +5412,45 @@ constructors (`new Date(2026, 11, 1, 9)`), so they hold under `TZ=UTC` and any o
   }
 
   /**
+   * The keys Review can't tell apart in a deck: empty, or held by more than one card (a flagged
+   * deck, council G1). Every card with such a key is left out of Review, all of them, so no two
+   * cards ever share a history; Practice still studies them.
+   */
+  export function clashingKeys(deck: Deck): Set<string> {
+    const count = new Map<string, number>();
+    for (const card of deck.cards) {
+      const key = cardKey(deck, card);
+      count.set(key, (count.get(key) ?? 0) + 1);
+    }
+    return new Set([...count].filter(([key, n]) => key.trim() === '' || n > 1).map(([key]) => key));
+  }
+
+  /** The directions Review can't tell apart: two or more sharing a prompt side and a first revealed side (S57). */
+  export function clashingDirections(deck: Deck): Set<string> {
+    const count = new Map<string, number>();
+    for (const d of deck.settings.directions) count.set(directionId(d), (count.get(directionId(d)) ?? 0) + 1);
+    return new Set([...count].filter(([, n]) => n > 1).map(([id]) => id));
+  }
+
+  /** What Review studies of a deck: its cards and directions less the clashing ones, or nothing if a problem remains. */
+  function studiable(deck: Deck): { cards: number[]; directions: Direction[] } | { problem: string } {
+    const keys = clashingKeys(deck);
+    const ids = clashingDirections(deck);
+    const cards = deck.cards.flatMap((card, i) => (keys.has(cardKey(deck, card)) ? [] : [i]));
+    const directions = deck.settings.directions.filter((d) => !ids.has(directionId(d)));
+    const rest: Deck = { ...deck, cards: cards.map((i) => deck.cards[i] as Deck['cards'][number]), settings: { ...deck.settings, directions } };
+    const problem = validateDeck(rest)[0]?.message;
+    return problem === undefined ? { cards, directions } : { problem };
+  }
+
+  /**
    * Review's queue across the ticked decks (spec, Studying and progress): every direction due before
    * tomorrow, soonest first; then new directions, up to `newPerDay` less those first reviewed today.
-   * A direction is (card key, prompt side), scheduled on its own. New ones come each deck's first
+   * A direction is (card key, directionId), scheduled on its own. New ones come each deck's first
    * direction first (decks in the order given, cards in deck order), then each second direction, so
-   * a card's two directions aren't both new on one day while other cards are new. Flagged decks are
-   * left out.
+   * a card's two directions aren't both new on one day while other cards are new. A flagged deck
+   * loses only what clashes: every card whose key is empty or repeated, and every pair of directions
+   * sharing a prompt and first revealed side (council G1, S57); any other problem leaves it out.
    */
   export function buildReview(decks: LoadedDeck[], logs: Map<string, LogEvent[]>, now: Date, s: Settings): StudyItem[] {
     const tomorrow = startOfNextDay(now).getTime();
@@ -4469,22 +5459,60 @@ constructors (`new Date(2026, 11, 1, 9)`), so they hold under `TZ=UTC` and any o
     const fresh: { item: StudyItem; rank: number; order: number }[] = [];
     let newToday = 0;
     for (const loaded of decks) {
-      if (validateDeck(loaded.deck).length > 0) continue;
+      const plan = studiable(loaded.deck);
+      if ('problem' in plan) continue;
       const states = replay(logs.get(loaded.id) ?? [], now, s.retention);
       for (const state of states.values()) if (state.firstReview >= today) newToday += 1;
-      loaded.deck.settings.directions.forEach((direction, rank) => {
-        for (const card of loaded.deck.cards) {
-          const key = cardKey(loaded.deck, card);
-          const item: StudyItem = { deckId: loaded.id, key, prompt: direction.prompt, reveal: direction.reveal };
-          const state = states.get(stateKey(key, direction.prompt));
+      plan.directions.forEach((direction, rank) => {
+        plan.cards.forEach((cardIndex) => {
+          const key = cardKey(loaded.deck, loaded.deck.cards[cardIndex] as Deck['cards'][number]);
+          const item: StudyItem = { deckId: loaded.id, key, cardIndex, prompt: direction.prompt, reveal: direction.reveal };
+          const state = states.get(stateKey(key, directionId(direction)));
           if (state === undefined) fresh.push({ item, rank, order: fresh.length });
           else if (state.due.getTime() < tomorrow) due.push({ item, at: state.due.getTime(), order: due.length });
-        }
+        });
       });
     }
     due.sort((a, b) => a.at - b.at || a.order - b.order);
     fresh.sort((a, b) => a.rank - b.rank || a.order - b.order);
     return [...due, ...fresh.slice(0, Math.max(0, s.newPerDay - newToday))].map((x) => x.item);
+  }
+
+  /**
+   * The ticked decks Review studies, and a sentence for each deck, card or direction it leaves out
+   * and why: a review log another deck would share (council R7: both left out until one is renamed),
+   * repeated or empty keys (council G1), directions sharing a prompt and first revealed side (S57),
+   * or any other problem. `all` is every deck on the device.
+   */
+  export function reviewable(ticked: LoadedDeck[], all: LoadedDeck[]): { decks: LoadedDeck[]; notes: string[] } {
+    const collisions = logCollisions(all);
+    const decks: LoadedDeck[] = [];
+    const notes: string[] = [];
+    for (const loaded of ticked) {
+      const name = loaded.deck.settings.deck;
+      const others = collisions.get(loaded.id);
+      if (others) {
+        notes.push(`${name} is left out of Review: its review log would be shared with ${others.join(', ')}. Rename one of the files.`);
+        continue;
+      }
+      const plan = studiable(loaded.deck);
+      if ('problem' in plan) {
+        notes.push(`${name} is left out of Review: ${plan.problem}`);
+        continue;
+      }
+      decks.push(loaded);
+      const clashing = clashingKeys(loaded.deck);
+      if (clashing.size > 0) {
+        const cards = loaded.deck.cards.length - plan.cards.length;
+        const keys = [...clashing].map((key) => (key.trim() === '' ? 'an empty key' : key)).join(', ');
+        notes.push(`${name}: ${cards} cards are left out of Review because their keys repeat or are empty (${keys}). Practice still has them.`);
+      }
+      const directions = clashingDirections(loaded.deck);
+      if (directions.size > 0) {
+        notes.push(`${name}: the directions ${[...directions].join(', ')} are left out of Review, because two directions share that prompt and first revealed side. Practice still has them.`);
+      }
+    }
+    return { decks, notes };
   }
 
   /** The log line for a graded review: the direction in full, the typed answers if any. */
@@ -4511,7 +5539,7 @@ constructors (`new Date(2026, 11, 1, 9)`), so they hold under `TZ=UTC` and any o
     e: ReviewEvent,
     retention: number,
   ): { state: ScheduleState; queue: StudyItem[] } {
-    const state = applyReview(prev, e.key, promptOf(e.direction), e.grade, e.time, retention);
+    const state = applyReview(prev, e.key, directionIdOf(e.direction), e.grade, e.time, retention);
     const again = state.due.getTime() < startOfNextDay(new Date(e.time)).getTime();
     return { state, queue: again ? requeueAgain(queue, index) : queue };
   }
@@ -4520,7 +5548,7 @@ constructors (`new Date(2026, 11, 1, 9)`), so they hold under `TZ=UTC` and any o
   Add to the end of `src/study/index.ts`:
 
   ```ts
-  export { afterGrade, buildReview, reviewEvent, startOfDay, startOfNextDay } from './review';
+  export { afterGrade, buildReview, clashingDirections, clashingKeys, reviewable, reviewEvent, startOfDay, startOfNextDay } from './review';
   ```
 
 - [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
@@ -4530,9 +5558,10 @@ constructors (`new Date(2026, 11, 1, 9)`), so they hold under `TZ=UTC` and any o
   feat(study): 🤖 build Review's queue: due directions first, then new up to the day's limit
 
   buildReview lists the directions due today across the ticked decks, soonest first, then new
-  directions up to new-cards-a-day less those started today; each direction, a card's key and its
-  prompt side, is scheduled on its own by FSRS (S20). A graded review becomes one log event, and an
-  item due again today comes back three cards later.
+  directions up to new-cards-a-day less those started today; each direction, a card's key with its
+  prompt and first revealed side, is scheduled on its own by FSRS (S20, council G9). A flagged deck
+  loses only its cards with repeated or empty keys and its clashing directions (council G1, S57), and
+  decks whose logs would be one file are left out (council R7); reviewable says which, and why.
 
   New test failed first with: Error: Cannot find module './review' imported from
   src/study/review.test.ts
@@ -4549,14 +5578,14 @@ constructors (`new Date(2026, 11, 1, 9)`), so they hold under `TZ=UTC` and any o
 
   Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Grep the docs for every name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
 
-  Forward: Task 13 consumes `buildReview`, `reviewEvent`, `afterGrade`; Phase 6's "N cards due" reminder can count `buildReview(...)`'s due part. Check Phase 6's listing names it.
+  Forward: Task 13 consumes `reviewable`, `buildReview`, `reviewEvent`, `afterGrade`; Phase 6's "N cards due" reminder counts `buildReview(...)`'s due part. Check Phase 6's listing names them.
 
-  Docs: `docs/architecture.md`'s `src/study` block: add `reviewEvent`, `afterGrade`, `startOfDay`, `startOfNextDay`.
+  Docs: `docs/architecture.md`'s `src/study` block: add `reviewable`, `clashingKeys`, `clashingDirections`, `reviewEvent`, `afterGrade`, `startOfDay`, `startOfNextDay`.
 
   Close, in its own commit: tick this task's boxes, set **Now** to the next task, add any "Built differently" note and "Ruling:" lines, put deferred findings on the phase-end list, fill this task's scenarios in the spec's Phase and task column and set their status to `built`. The message:
 
   ```text
-  docs(plan): 🤖 close Task 12: Review's queue
+  docs(plan): 🤖 close Task 12: Review's queue, and what it leaves out
 
   Drift: <how the build departed from the plan, and why; or "none">
   Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
@@ -4576,9 +5605,10 @@ constructors (`new Date(2026, 11, 1, 9)`), so they hold under `TZ=UTC` and any o
 
 ### Task 13: Review on the Study page, with the save bar
 
-**Tier:** 2 · **Scenarios:** S20 (on screen), S21 and S23 (in the browser), S26
+**Tier:** 2 · **Scenarios:** S20 (on screen), S21 and S23 (in the browser), S26, S57 (said on
+screen), S60 · **Council:** G1 and R7 (said on screen), G3 (the question; About), R5, R16, R22
 
-Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan writer ran them that day (all green there: 190 unit tests, 11 browser tests), with every Phase 2 task applied (313 of 313 unit tests, again under `TZ=UTC`; 14 of 14 browser tests): `Review.test.tsx` 5 of 5, Phase 1's `StudyPage.test.tsx` 5 of 5 with Practice unchanged; in Chromium, `e2e/review.spec.ts` 1 of 1; `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
+Listing run: 2026-11-30, in the scratch build described under *Listings* above: `Review.test.tsx` 9 of 9, `ReviewStorage.test.tsx` 1 of 1, Phase 1's Study tests green with Practice unchanged; in Chromium, `review.spec.ts` 1 of 1; `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
 
 Agent's call, to log as a ruling at close: Study still opens on Practice, as in Phase 1, so its
 specs, the Guide's "Study this" and offline study behave as before. Review is the first of two
@@ -4586,26 +5616,34 @@ links at the top (`#/study?mode=review`). If Dan would rather land on Review, it
 change.
 
 **Files:**
-- Create: `src/ui/study/useReview.ts` (the session: queue, grades kept at once, saving),
-  `src/ui/study/ReviewSession.tsx` (the screen and the save bar), `e2e/review.spec.ts`
-- Modify: `src/ui/study/StudyPage.tsx` (the Review / Practice switch), `src/ui/study/PracticeSettings.tsx`
-  (Review hides start side, sides in play and order)
-- Test: `src/ui/study/Review.test.tsx`
+- Create: `src/ui/study/useReview.ts` (the session: queue, grades kept first, saving),
+  `src/ui/study/ReviewSession.tsx` (the screen, what's left out, the save bar and the public-repo
+  question), `e2e/review.spec.ts`
+- Modify: `src/ui/study/StudyPage.tsx` (the Review / Practice switch),
+  `src/ui/study/PracticeSettings.tsx` (Review hides start side, sides in play and order),
+  `src/ui/about/AboutPage.tsx` (progress in a public repo is public; council G3)
+- Test: `src/ui/study/Review.test.tsx`, `src/ui/study/ReviewStorage.test.tsx`
 
 **Interfaces:**
-- Consumes: Task 12's `buildReview`, `reviewEvent`, `afterGrade`; Task 9's `refreshLogs`,
-  `loadReviewLogs`, `progressOf`; Task 10's `saveProgress`; Task 11's `AutoSaver`; Task 8's
-  `addUnsaved`; Task 7's `replay`, `stateKey`; Phase 1's `CardView`, `typeable`, `StudyChoices`,
-  `errorMessage`.
-- Produces: `useReview(decks, settings)` returning `{ review, save, item, grade, reveal, saveNow }`;
-  `<ReviewSession decks choices settings />`; the "Study mode" navigation with links "Review" and
-  "Practice"; the region "Saving progress" (status "N reviews not saved yet", "All reviews saved.",
-  "Saving…", or the error; the device-only note; the Save button); the texts "Card N · M left",
-  "Review done", "Nothing to review today". `PracticeSettings` gains `mode?: 'practice' | 'review'`.
+- Consumes: Task 12's `reviewable`, `buildReview`, `reviewEvent`, `afterGrade`; Task 9's
+  `refreshLogs`, `loadReviewLogs`, `progressOf`, `repoName`; Task 10's `saveAllProgress`; Task 11's
+  `AutoSaver`; Task 8's `addUnsaved`, `setRepoChoice`; Task 7's `replay`, `stateKey`,
+  `directionId`; Phase 1's `CardView` (with `grades`), `REVIEW_GRADES`, `typeable`, `StudyChoices`,
+  `errorMessage`, `askPersistentStorage` (council R22).
+- Produces: `useReview(decks, settings)` returning `{ review, save, item, grade, reveal, saveNow, choose }`;
+  `<ReviewSession decks all choices settings />`; the "Study mode" navigation with links "Review"
+  and "Practice"; the list "Left out of Review"; an alert when a grade can't be kept (the card
+  stays; council R5); the region "Saving progress" (status "N reviews not saved yet", "All reviews
+  saved.", "Saving…", or the error; the device-only note; per public repo with no answer, a group
+  "Progress in <owner>/<repo>" with "Save my progress there" and "Keep it on this device"; Save);
+  the texts "Card N · M left", "Review done", "Nothing to review today". `PracticeSettings` gains
+  `mode?: 'practice' | 'review'`.
 
-Each grade goes to `addUnsaved` at once, so closing the tab loses nothing (the spec's "Phones
-clearing web storage" risk: the save bar shows the unsaved count). Leaving Review ends the session,
-which saves when auto save is on.
+Each grade is kept with `addUnsaved` before the card moves on, so closing the tab loses nothing and
+a grade the device refuses says so (council R5). Saving runs on Save, and, with auto save on, every
+5 minutes, at the session's end, and when the page is hidden (council R22); the session asks the
+browser to keep the site's storage (Phase 1's `askPersistentStorage`). The tests fix the clock
+(council R16).
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 - [ ] **Step 1: Write the failing tests.** `src/ui/study/Review.test.tsx`:
@@ -4616,33 +5654,50 @@ which saves when auto save is on.
   import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
   import { parseDeck } from '../../format';
   import { signIn, signOut } from '../../github';
-  import { listUnsaved, putDeck, resetDb, type LoadedDeck } from '../../store';
+  import { getRepoChoice, listUnsaved, putDeck, resetDb, type LoadedDeck } from '../../store';
   import { FakeGitHub, fakeToken } from '../../test/fake-github';
   import { App } from '../App';
 
   const TEXT = '#deck:Words\n#columns:English|Hanzi\n#key:Hanzi\ntea|茶\nhello|你好\n';
   const token = fakeToken();
 
-  function loaded(id: string, repo: LoadedDeck['repo']): LoadedDeck {
-    const result = parseDeck(TEXT, 'words.txt');
-    if (!result.ok) throw new Error(result.errors[0].message);
+  function loaded(id: string, repo: LoadedDeck['repo'], text = TEXT): LoadedDeck {
+    const result = parseDeck(text, 'words.txt');
+    if (!result.ok) throw new Error(result.errors[0]?.message);
     return { id, repo, path: 'words.txt', url: 'https://example.org/words.txt', sha: null, deck: result.deck, fetchedAt: '2026-11-30T00:00:00Z' };
   }
   const local = loaded('local:words.txt', null);
   const own = loaded('deck-owner/decks@main:words.txt', { owner: 'deck-owner', repo: 'decks', branch: 'main' });
+  const open = loaded('deck-owner/open-decks@main:words.txt', { owner: 'deck-owner', repo: 'open-decks', branch: 'main' });
 
   let github: FakeGitHub;
   beforeEach(async () => {
+    // A fixed clock (council R16): "today" and the requeue can't move under the test at midnight.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 1, 9) });
     await resetDb();
-    github = new FakeGitHub({ login: 'deck-owner', token, repos: [{ owner: 'deck-owner', repo: 'decks', branch: 'main', files: [{ path: 'words.txt', text: TEXT }] }] });
+    github = new FakeGitHub({
+      login: 'deck-owner', token,
+      repos: [
+        { owner: 'deck-owner', repo: 'decks', branch: 'main', private: true, files: [{ path: 'words.txt', text: TEXT }] },
+        { owner: 'deck-owner', repo: 'open-decks', branch: 'main', files: [{ path: 'words.txt', text: TEXT }] },
+      ],
+    });
     vi.stubGlobal('fetch', github.fetch);
   });
-  afterEach(() => signOut());
+  afterEach(() => {
+    signOut();
+    vi.useRealTimers();
+  });
 
   const press = async (key: string) => {
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key }));
     });
+  };
+  /** Grades the card with a key, then waits until the grade is kept and the next card (or the end) shows. */
+  const grade = async (key: string, next: string) => {
+    await press(key);
+    await screen.findByText(next);
   };
   const saving = () => screen.getByRole('region', { name: 'Saving progress' });
 
@@ -4653,12 +5708,9 @@ which saves when auto save is on.
       render(<App />);
       expect(await screen.findByText('Card 1 · 2 left')).toBeTruthy();
       expect(within(saving()).getByText(/Progress for 1 deck stays on this device/)).toBeTruthy();
-      await press('3');
-      await waitFor(async () => expect(await listUnsaved(local.id)).toHaveLength(1));
-      const [event] = await listUnsaved(local.id);
-      expect(event).toMatchObject({ key: '茶', event: 'review', direction: 'English>Hanzi', grade: 'good' });
-      await press('4');
-      expect(await screen.findByText('Review done')).toBeTruthy();
+      await grade('3', 'Card 2 · 1 left');
+      expect(await listUnsaved(local.id)).toEqual([{ time: new Date(2026, 11, 1, 9).toISOString(), key: '茶', event: 'review', direction: 'English>Hanzi', grade: 'good' }]);
+      await grade('4', 'Review done');
       expect(github.commits).toEqual([]);
     });
 
@@ -4667,10 +5719,8 @@ which saves when auto save is on.
       window.location.hash = '#/study?mode=review';
       const first = render(<App />);
       await screen.findByText('Card 1 · 2 left');
-      await press('3');
-      await press('4');
-      await screen.findByText('Review done');
-      await waitFor(async () => expect(await listUnsaved(local.id)).toHaveLength(2));
+      await grade('3', 'Card 2 · 1 left');
+      await grade('4', 'Review done');
       first.unmount();
       render(<App />);
       expect(await screen.findByText('Nothing to review today')).toBeTruthy();
@@ -4687,7 +5737,7 @@ which saves when auto save is on.
       await userEvent.click(within(saving()).getByRole('button', { name: 'Save' }));
       expect(await within(saving()).findByText('All reviews saved.')).toBeTruthy();
       expect(github.commits.map((c) => c.message)).toEqual(['flashcards: 1 review of words']);
-      expect(github.file('deck-owner', 'decks', 'words.reviews.tsv')).toMatch(/^\d{4}-\d\d-\d\dT[\d:.]+Z\t茶\treview\tEnglish>Hanzi\tagain\n$/);
+      expect(github.file('deck-owner', 'decks', 'words.reviews.tsv')).toBe(`${new Date(2026, 11, 1, 9).toISOString()}\t茶\treview\tEnglish>Hanzi\tagain\n`);
     });
 
     it('auto saves at the session\'s end', async () => {
@@ -4696,26 +5746,137 @@ which saves when auto save is on.
       window.location.hash = '#/study?mode=review';
       render(<App />);
       await screen.findByText('Card 1 · 2 left');
-      await press('3');
-      await press('3');
-      await screen.findByText('Review done');
+      await grade('3', 'Card 2 · 1 left');
+      await grade('3', 'Review done');
       await waitFor(() => expect(github.commits).toHaveLength(1));
       expect(github.commits[0]?.message).toBe('flashcards: 2 reviews of words');
+    });
+
+    it('auto saves when the page is hidden (council R22)', async () => {
+      await putDeck(own);
+      await signIn('deck-owner', token);
+      window.location.hash = '#/study?mode=review';
+      render(<App />);
+      await screen.findByText('Card 1 · 2 left');
+      await grade('3', 'Card 2 · 1 left');
+      await within(saving()).findByText('1 review not saved yet');
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+      try {
+        document.dispatchEvent(new Event('visibilitychange'));
+        await waitFor(() => expect(github.commits).toHaveLength(1));
+      } finally {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+      }
+    });
+  });
+
+  describe('a public repo\'s first log commit (council G3, S60)', () => {
+    it('asks first; "Keep it on this device" commits nothing, and is remembered', async () => {
+      await putDeck(open);
+      await signIn('deck-owner', token);
+      window.location.hash = '#/study?mode=review';
+      render(<App />);
+      await screen.findByText('Card 1 · 2 left');
+      await grade('3', 'Card 2 · 1 left');
+      await userEvent.click(within(saving()).getByRole('button', { name: 'Save' }));
+      const question = await within(saving()).findByRole('group', { name: 'Progress in deck-owner/open-decks' });
+      expect(within(question).getByText('deck-owner/open-decks is public: progress saved there is public too, review times and typed answers included.')).toBeTruthy();
+      await userEvent.click(within(question).getByRole('button', { name: 'Keep it on this device' }));
+      await waitFor(async () => expect(await getRepoChoice('deck-owner/open-decks')).toBe('device'));
+      expect(github.commits).toEqual([]);
+      expect(await listUnsaved(open.id)).toHaveLength(1);
+    });
+
+    it('"Save my progress there" commits, and is remembered', async () => {
+      await putDeck(open);
+      await signIn('deck-owner', token);
+      window.location.hash = '#/study?mode=review';
+      render(<App />);
+      await screen.findByText('Card 1 · 2 left');
+      await grade('3', 'Card 2 · 1 left');
+      await userEvent.click(within(saving()).getByRole('button', { name: 'Save' }));
+      await userEvent.click(await within(saving()).findByRole('button', { name: 'Save my progress there' }));
+      await waitFor(() => expect(github.commits).toHaveLength(1));
+      expect(await getRepoChoice('deck-owner/open-decks')).toBe('commit');
+    });
+  });
+
+  describe('what Review leaves out (council G1)', () => {
+    it('only the cards whose keys repeat, and says which', async () => {
+      await putDeck(loaded('local:homographs.txt', null, '#deck:Homographs\n#columns:English|Hanzi\n#key:Hanzi\nto walk|行\nrow|行\ntea|茶\n'));
+      window.location.hash = '#/study?mode=review';
+      render(<App />);
+      expect(await screen.findByText('Card 1 · 1 left')).toBeTruthy();
+      expect(within(screen.getByRole('list', { name: 'Left out of Review' })).getByText('Homographs: 2 cards are left out of Review because their keys repeat or are empty (行). Practice still has them.')).toBeTruthy();
     });
   });
 
   describe('Practice writes nothing (S26)', () => {
-    it('grades every card with every grade, and nothing reaches the log, the device or GitHub', async () => {
+    it('grades every card, and nothing reaches the log, the device or GitHub', async () => {
       await putDeck(own);
       await signIn('deck-owner', token);
       const calls = github.calls.length;
       window.location.hash = '#/study';
       render(<App />);
       await screen.findByText('Study settings');
-      for (const key of ['1', '2', '3', '4', '3', '3']) await press(key);
+      for (const key of ['1', '2', '1', '2', '2', '2']) await press(key);
       expect(await listUnsaved(own.id)).toEqual([]);
       expect(github.calls.slice(calls)).toEqual([]);
       expect(github.commits).toEqual([]);
+    });
+  });
+  ```
+
+  `src/ui/study/ReviewStorage.test.tsx` (council R5):
+
+  ```tsx
+  import { act, render, screen } from '@testing-library/react';
+  import { beforeEach, describe, expect, it, vi } from 'vitest';
+  import { parseDeck } from '../../format';
+  import { putDeck, resetDb, type LoadedDeck } from '../../store';
+  import { App } from '../App';
+
+  // The device refuses to store a grade (storage full, evicted, blocked): addUnsaved fails once.
+  const failing = vi.hoisted(() => ({ next: false }));
+  vi.mock('../../store', async (importOriginal) => {
+    const store = await importOriginal<typeof import('../../store')>();
+    return {
+      ...store,
+      addUnsaved: async (...args: Parameters<typeof store.addUnsaved>) => {
+        if (failing.next) {
+          failing.next = false;
+          throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+        }
+        return store.addUnsaved(...args);
+      },
+    };
+  });
+
+  const result = parseDeck('#deck:Words\n#columns:English|Hanzi\n#key:Hanzi\ntea|茶\nhello|你好\n', 'words.txt');
+  if (!result.ok) throw new Error('fixture');
+  const deck: LoadedDeck = { id: 'local:words.txt', repo: null, path: 'words.txt', url: 'https://example.org/words.txt', sha: null, deck: result.deck, fetchedAt: '2026-11-30T00:00:00Z' };
+
+  beforeEach(async () => {
+    await resetDb();
+    await putDeck(deck);
+    window.location.hash = '#/study?mode=review';
+  });
+
+  describe('a grade the device can\'t keep (council R5)', () => {
+    it('says so, and the card stays', async () => {
+      render(<App />);
+      await screen.findByText('Card 1 · 2 left');
+      failing.next = true;
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: '3' }));
+      });
+      expect((await screen.findByRole('alert')).textContent).toBe("This review couldn't be kept on the device, so the card stays: The quota has been exceeded.");
+      expect(screen.getByText('Card 1 · 2 left')).toBeTruthy();
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: '3' }));
+      });
+      expect(await screen.findByText('Card 2 · 1 left')).toBeTruthy();
+      expect(screen.queryByRole('alert')).toBeNull();
     });
   });
   ```
@@ -4735,8 +5896,10 @@ which saves when auto save is on.
   const DECK = '#deck:Words\n#columns:English|Hanzi\n#key:Hanzi\ntea|茶\nhello|你好\n';
 
   test('S21, S23, S26: Practice writes nothing; Review saves one line per review beside the deck', async ({ page }) => {
+    // A fixed clock (council R16): "today" can't move under the test at midnight.
+    await page.clock.setFixedTime(new Date(2026, 11, 1, 9));
     const token = fakeToken();
-    const github = await fakeGitHub(page, [{ owner: 'deck-owner', repo: 'decks', branch: 'main', files: [{ path: 'hsk/words.txt', text: DECK }] }], { login: 'deck-owner', token });
+    const github = await fakeGitHub(page, [{ owner: 'deck-owner', repo: 'decks', branch: 'main', private: true, files: [{ path: 'hsk/words.txt', text: DECK }] }], { login: 'deck-owner', token });
     await signInAs(page, 'deck-owner', token);
     await page.getByLabel('Repo').fill('deck-owner/decks');
     await page.getByRole('button', { name: 'Add' }).click();
@@ -4746,7 +5909,7 @@ which saves when auto save is on.
     // Practice: every grade, and nothing is written anywhere.
     await words.click();
     await expect(page.getByRole('article', { name: 'Card from Words' })).toBeVisible();
-    for (const key of ['1', '4', '3', '2']) await page.keyboard.press(key);
+    for (const key of ['1', '2', '2', '2']) await page.keyboard.press(key);
     const unsaved = await page.evaluate(async () => {
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
         const open = indexedDB.open('flashcards');
@@ -4770,36 +5933,38 @@ which saves when auto save is on.
     await page.keyboard.press('3');
     await expect(page.getByText('1 review not saved yet')).toBeVisible();
     await page.keyboard.press('1');
-    await page.keyboard.press('4');
+    await expect(page.getByText('Card 3 · 1 left')).toBeVisible();
     await page.keyboard.press('4');
     await expect(page.getByText('Review done')).toBeVisible();
     await expect(page.getByText('All reviews saved.')).toBeVisible();
 
     expect(github.commits.map((commit) => commit.message)).toEqual(['flashcards: 3 reviews of hsk/words']);
+    // The clock is fixed, so all three share one time; the log orders them by line text.
     const log = parseLog(github.file('deck-owner', 'decks', 'hsk/words.reviews.tsv') ?? '');
-    expect(log.map((e) => (e.event === 'review' ? `${e.key} ${e.direction} ${e.grade}` : ''))).toEqual([
-      '茶 English>Hanzi good',
+    expect(log.map((e) => (e.event === 'review' ? `${e.key} ${e.direction} ${e.grade}` : '')).sort()).toEqual([
       '你好 English>Hanzi again',
       '你好 English>Hanzi easy',
+      '茶 English>Hanzi good',
     ]);
   });
   ```
 
 - [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/ui/study/Review.test.tsx`.
   Expected: FAIL, `Unable to find an accessible element with the role "region" and name "Saving
-  progress"` (the address still shows Practice, whose counter reads the same). The S26 test
-  passes already: it pins Practice. `make e2e ARGS=e2e/review.spec.ts`: FAIL at the "Study mode"
-  link.
+  progress"` (the address still shows Practice, whose counter reads the same). The S26 test passes
+  already: it pins Practice. `make e2e ARGS=e2e/review.spec.ts`: FAIL at the "Study mode" link.
 - [ ] **Step 3: Write the code.** `src/ui/study/useReview.ts`:
 
   ```ts
-  // A Review session: the queue from the ticked decks' logs, each grade kept on the device at once
-  // (so closing the tab loses nothing), and saving: at most every 5 minutes and at the session's end
-  // when auto save is on, and whenever Save is pressed. Leaving Review ends the session.
+  // A Review session: the queue from the ticked decks' logs; each grade kept on the device before the
+  // card moves on (so closing the tab loses nothing, and a grade that can't be kept says so); and
+  // saving: at most every 5 minutes, at the session's end and when the page is hidden, when auto save
+  // is on, and whenever Save is pressed. Leaving Review ends the session.
   import { useEffect, useRef, useState } from 'react';
-  import { AutoSaver, loadReviewLogs, progressOf, refreshLogs, replay, saveProgress, stateKey, type ScheduleState } from '../../progress';
-  import { addUnsaved, type LoadedDeck, type Settings } from '../../store';
+  import { AutoSaver, directionId, loadReviewLogs, progressOf, refreshLogs, repoName, replay, saveAllProgress, stateKey, type ScheduleState } from '../../progress';
+  import { addUnsaved, askPersistentStorage, setRepoChoice, type LoadedDeck, type RepoChoice, type Settings } from '../../store';
   import { afterGrade, buildReview, reviewEvent, type Grade, type StudyItem } from '../../study';
+  import type { RepoRef } from '../../github';
   import { errorMessage } from '../library/messages';
 
   export interface ReviewState {
@@ -4810,6 +5975,8 @@ which saves when auto save is on.
     revealed: number;
     /** Reviews graded this session. */
     graded: number;
+    /** Why the last grade couldn't be kept on the device; the card stays until it can. */
+    problem: string | null;
   }
 
   export interface SaveState {
@@ -4820,6 +5987,8 @@ which saves when auto save is on.
     saving: boolean;
     /** What the last save came to: "All reviews saved.", or why it failed. */
     message: string | null;
+    /** Public repos waiting on "commit progress there, or keep it on this device?" (council G3). */
+    ask: RepoRef[];
   }
 
   async function countProgress(decks: LoadedDeck[]): Promise<Pick<SaveState, 'unsaved' | 'deviceOnly'>> {
@@ -4836,30 +6005,45 @@ which saves when auto save is on.
   export function useReview(decks: LoadedDeck[], settings: Settings) {
     // The decks and settings the session started with: a change starts a new session (a new key).
     const [session] = useState(() => ({ decks, settings }));
-    const [review, setReview] = useState<ReviewState>({ loading: true, queue: [], index: 0, revealed: 0, graded: 0 });
-    const [save, setSave] = useState<SaveState>({ unsaved: 0, deviceOnly: 0, saving: false, message: null });
+    const [review, setReview] = useState<ReviewState>({ loading: true, queue: [], index: 0, revealed: 0, graded: 0, problem: null });
+    // The latest state, read by handlers that run before React re-renders (a key pressed while the
+    // last grade is still being stored): every change goes through update().
+    const current = useRef(review);
+    const update = (next: ReviewState) => {
+      current.current = next;
+      setReview(next);
+    };
+    const [save, setSave] = useState<SaveState>({ unsaved: 0, deviceOnly: 0, saving: false, message: null, ask: [] });
     const schedules = useRef(new Map<string, Map<string, ScheduleState>>());
     const saver = useRef<AutoSaver | null>(null);
+    const busy = useRef(false);
 
     useEffect(() => {
       let live = true;
       const saveAll = async () => {
-        setSave((current) => ({ ...current, saving: true }));
-        const failures: string[] = [];
-        for (const deck of session.decks) {
-          try {
-            await saveProgress(deck);
-          } catch (error) {
-            failures.push(errorMessage(error));
+        setSave((state) => ({ ...state, saving: true }));
+        let message: string | null = null;
+        const ask: RepoRef[] = [];
+        try {
+          const results = await saveAllProgress(session.decks);
+          for (const deck of session.decks) {
+            if (results.get(deck.id) === 'ask' && deck.repo && !ask.some((r) => repoName(r) === repoName(deck.repo as RepoRef))) ask.push(deck.repo);
           }
+        } catch (error) {
+          message = errorMessage(error);
         }
         const counts = await countProgress(session.decks);
         if (!live) return;
-        const message = failures.length > 0 ? failures.join(' ') : counts.unsaved === 0 ? 'All reviews saved.' : null;
-        setSave({ ...counts, saving: false, message });
+        setSave({ ...counts, saving: false, ask, message: message ?? (counts.unsaved === 0 && ask.length === 0 ? 'All reviews saved.' : null) });
       };
       const auto = new AutoSaver({ save: saveAll, enabled: () => session.settings.autoSave, onError: () => undefined });
       saver.current = auto;
+      const onHide = () => {
+        if (document.visibilityState === 'hidden') void auto.end();
+      };
+      document.addEventListener('visibilitychange', onHide);
+      window.addEventListener('pagehide', onHide);
+      void askPersistentStorage();
       void (async () => {
         await refreshLogs(session.decks);
         const logs = await loadReviewLogs(session.decks);
@@ -4868,47 +6052,70 @@ which saves when auto save is on.
         const queue = buildReview(session.decks, logs, now, session.settings);
         const counts = await countProgress(session.decks);
         if (!live) return;
-        setReview({ loading: false, queue, index: 0, revealed: 0, graded: 0 });
-        setSave((current) => ({ ...current, ...counts }));
+        current.current = { loading: false, queue, index: 0, revealed: 0, graded: 0, problem: null };
+        setReview(current.current);
+        setSave((state) => ({ ...state, ...counts }));
       })();
       return () => {
         live = false;
+        document.removeEventListener('visibilitychange', onHide);
+        window.removeEventListener('pagehide', onHide);
         void auto.end();
       };
     }, [session]);
 
-    const grade = (g: Grade, typed?: Record<string, string>) => {
-      const item = review.queue[review.index];
-      if (!item) return;
+    // A key pressed while the last grade is still being stored is let go: the card hasn't moved yet.
+    const grade = async (g: Grade, typed?: Record<string, string>) => {
+      const r = current.current;
+      const item = r.queue[r.index];
+      if (!item || busy.current) return;
+      busy.current = true;
       const event = reviewEvent(item, g, new Date(), typed);
+      try {
+        await addUnsaved(item.deckId, event);
+      } catch (error) {
+        busy.current = false;
+        // The browser's own words: storage full, evicted or blocked (a DOMException, not GitHub's).
+        const reason = typeof error === 'object' && error !== null && 'message' in error ? String(error.message) : String(error);
+        update({ ...current.current, problem: `This review couldn't be kept on the device, so the card stays: ${reason}` });
+        return;
+      }
       const deckStates = schedules.current.get(item.deckId) ?? new Map<string, ScheduleState>();
-      const id = stateKey(item.key, item.prompt);
-      const { state, queue } = afterGrade(review.queue, review.index, deckStates.get(id), event, session.settings.retention);
+      const id = stateKey(item.key, directionId(item));
+      const { state, queue } = afterGrade(r.queue, r.index, deckStates.get(id), event, session.settings.retention);
       deckStates.set(id, state);
       schedules.current.set(item.deckId, deckStates);
-      const finished = review.index + 1 >= queue.length;
-      setReview({ ...review, queue, index: review.index + 1, revealed: 0, graded: review.graded + 1 });
-      void addUnsaved(item.deckId, event).then(async () => {
-        const counts = await countProgress(session.decks);
-        setSave((current) => ({ ...current, ...counts, message: null }));
-        if (finished) await saver.current?.end();
-        else saver.current?.reviewed();
-      });
+      const finished = r.index + 1 >= queue.length;
+      update({ ...current.current, queue, index: r.index + 1, revealed: 0, graded: r.graded + 1, problem: null });
+      busy.current = false;
+      const counts = await countProgress(session.decks);
+      setSave((s) => ({ ...s, ...counts, message: null }));
+      if (finished) await saver.current?.end();
+      else saver.current?.reviewed();
     };
 
     const reveal = (all: boolean) => {
-      const item = review.queue[review.index];
+      const r = current.current;
+      const item = r.queue[r.index];
       if (!item) return;
-      setReview({ ...review, revealed: all ? item.reveal.length : Math.min(review.revealed + 1, item.reveal.length) });
+      update({ ...r, revealed: all ? item.reveal.length : Math.min(r.revealed + 1, item.reveal.length) });
+    };
+
+    /** The answer to "this repo is public: commit progress there, or keep it on this device?", remembered, then a save. */
+    const choose = async (repo: RepoRef, choice: RepoChoice) => {
+      await setRepoChoice(repoName(repo), choice);
+      setSave((s) => ({ ...s, ask: s.ask.filter((r) => repoName(r) !== repoName(repo)) }));
+      await saver.current?.saveNow();
     };
 
     return {
       review,
       save,
       item: review.queue[review.index] as StudyItem | undefined,
-      grade,
+      grade: (g: Grade, typed?: Record<string, string>) => void grade(g, typed),
       reveal,
       saveNow: () => void saver.current?.saveNow(),
+      choose: (repo: RepoRef, choice: RepoChoice) => void choose(repo, choice),
     };
   }
   ```
@@ -4917,17 +6124,19 @@ which saves when auto save is on.
 
   ```tsx
   // Review: the cards due today across the ticked decks, then new ones up to the daily limit, each
-  // direction scheduled on its own by FSRS. Below the card, how many reviews aren't saved yet, and Save.
+  // direction scheduled on its own by FSRS. Above the card, what Review leaves out and why; below
+  // it, how many reviews aren't saved yet, Save, and the question a public repo needs answered first.
   import { useEffect, useState } from 'react';
+  import { repoName } from '../../progress';
   import type { LoadedDeck, Settings } from '../../store';
-  import { typeable, type Grade } from '../../study';
-  import { CardView } from './CardView';
+  import { reviewable, typeable, type Grade } from '../../study';
+  import { CardView, REVIEW_GRADES } from './CardView';
   import type { StudyChoices } from './PracticeSettings';
   import { useReview, type SaveState } from './useReview';
 
   const KEYS: Record<string, Grade> = { '1': 'again', '2': 'hard', '3': 'good', '4': 'easy' };
 
-  function SaveBar({ save, onSave }: { save: SaveState; onSave(): void }) {
+  function SaveBar({ save, onSave, onChoose }: { save: SaveState; onSave(): void; onChoose: ReturnType<typeof useReview>['choose'] }) {
     const waiting = save.unsaved === 1 ? '1 review not saved yet' : `${save.unsaved} reviews not saved yet`;
     return (
       <div className="savebar" role="region" aria-label="Saving progress">
@@ -4935,21 +6144,29 @@ which saves when auto save is on.
         {save.deviceOnly > 0 && (
           <span className="note">{`Progress for ${save.deviceOnly === 1 ? '1 deck stays' : `${save.deviceOnly} decks stays`} on this device: sign in with write access to save it to GitHub, or export it from the Library.`}</span>
         )}
+        {save.ask.map((repo) => (
+          <div key={repoName(repo)} className="ask" role="group" aria-label={`Progress in ${repoName(repo)}`}>
+            <p>{`${repoName(repo)} is public: progress saved there is public too, review times and typed answers included.`}</p>
+            <button type="button" className="btn small" onClick={() => onChoose(repo, 'commit')}>Save my progress there</button>
+            <button type="button" className="btn small" onClick={() => onChoose(repo, 'device')}>Keep it on this device</button>
+          </div>
+        ))}
         <button type="button" className="btn small" disabled={save.saving} onClick={onSave}>Save</button>
       </div>
     );
   }
 
-  export function ReviewSession({ decks, choices, settings }: { decks: LoadedDeck[]; choices: StudyChoices; settings: Settings }) {
-    const { review, save, item, grade, reveal, saveNow } = useReview(decks, settings);
+  export function ReviewSession({ decks, all, choices, settings }: { decks: LoadedDeck[]; all: LoadedDeck[]; choices: StudyChoices; settings: Settings }) {
+    const [plan] = useState(() => reviewable(decks, all));
+    const { review, save, item, grade, reveal, saveNow, choose } = useReview(plan.decks, settings);
     const [interacted, setInteracted] = useState(false);
-    const deck = item && decks.find((loaded) => loaded.id === item.deckId);
-    const card = deck?.deck.cards.find((candidate) => candidate.values[deck.deck.settings.key] === item?.key);
+    const deck = item && plan.decks.find((loaded) => loaded.id === item.deckId);
+    const card = item && deck ? deck.deck.cards[item.cardIndex] : undefined;
     const typedSides = item && card ? item.reveal.filter((side) => choices.typed.includes(side) && typeable(card.values[side] ?? '')) : [];
 
-    const doReveal = (all: boolean) => {
+    const doReveal = (everything: boolean) => {
       setInteracted(true);
-      reveal(all || choices.reveal === 'all');
+      reveal(everything || choices.reveal === 'all');
     };
     const doGrade = (g: Grade, typed?: Record<string, string>) => {
       setInteracted(true);
@@ -4973,21 +6190,28 @@ which saves when auto save is on.
       return () => window.removeEventListener('keydown', onKey);
     });
 
+    const notes = plan.notes.length > 0 && (
+      <ul className="note left-out" aria-label="Left out of Review">
+        {plan.notes.map((note) => <li key={note}>{note}</li>)}
+      </ul>
+    );
     if (review.loading) return <p className="note">Working out today's review…</p>;
     if (review.queue.length === 0) {
       return (
         <div className="stage">
+          {notes}
           <div className="card done">
             <h2>Nothing to review today</h2>
             <p className="note">No card in the ticked decks is due, and today's new cards are done. Practice studies any card without changing the schedule.</p>
           </div>
-          <SaveBar save={save} onSave={saveNow} />
+          <SaveBar save={save} onSave={saveNow} onChoose={choose} />
         </div>
       );
     }
     const remaining = Math.max(0, review.queue.length - review.index);
     return (
       <div className="stage">
+        {notes}
         <div className="progress">
           <span>{item ? `Card ${review.index + 1} · ${remaining} left` : 'Done'}</span>
           <span>{`${review.graded} reviewed`}</span>
@@ -4995,6 +6219,7 @@ which saves when auto save is on.
         <div className="meter" aria-hidden="true">
           <i style={{ width: `${(100 * review.index) / review.queue.length}%` }} />
         </div>
+        {review.problem !== null && <p className="note error" role="alert">{review.problem}</p>}
         {item && deck && card ? (
           <CardView
             key={review.index}
@@ -5006,6 +6231,7 @@ which saves when auto save is on.
             autoplay={settings.autoplay && interacted}
             allowOnlineVoices={settings.allowOnlineVoices}
             again={false}
+            grades={REVIEW_GRADES}
             onReveal={doReveal}
             onGrade={doGrade}
           />
@@ -5015,7 +6241,7 @@ which saves when auto save is on.
             <p>{`${review.graded} ${review.graded === 1 ? 'review' : 'reviews'} this session.`}</p>
           </div>
         )}
-        <SaveBar save={save} onSave={saveNow} />
+        <SaveBar save={save} onSave={saveNow} onChoose={choose} />
       </div>
     );
   }
@@ -5037,7 +6263,7 @@ which saves when auto save is on.
   then
 
   ```tsx
-  export function StudyPage() {
+  function Practice({ only }: { only: string | null }) {
   ```
 
   with
@@ -5060,30 +6286,17 @@ which saves when auto save is on.
     );
   }
 
-  export function StudyPage() {
+  function Practice({ only, mode, params }: { only: string | null; mode: 'review' | 'practice'; params: URLSearchParams }) {
   ```
 
   then
-
-  ```tsx
-    const only = params.get('deck');
-  ```
-
-  with
-
-  ```tsx
-    const only = params.get('deck');
-    const mode = params.get('mode') === 'review' ? 'review' : 'practice';
-  ```
-
-  and
 
   ```tsx
     const sessionKey = JSON.stringify([full, round, ticked.map((loaded) => `${loaded.id}@${loaded.sha ?? loaded.fetchedAt}`)]);
     return (
       <section className="study">
         <h2 className="visually-hidden">Practice</h2>
-        <PracticeSettings decks={decks} choices={full} onChange={(next) => setChoices(next)} onRestart={() => setRound(round + 1)} />
+        <PracticeSettings decks={decks} choices={full} onChange={change} onRestart={() => setRound(round + 1)} />
         <PracticeSession key={sessionKey} decks={ticked} choices={full} autoplay={settings.autoplay} allowOnlineVoices={settings.allowOnlineVoices} />
       </section>
     );
@@ -5097,14 +6310,34 @@ which saves when auto save is on.
       <section className="study">
         <h2 className="visually-hidden">{mode === 'review' ? 'Review' : 'Practice'}</h2>
         <ModeSwitch mode={mode} params={params} />
-        <PracticeSettings mode={mode} decks={decks} choices={full} onChange={(next) => setChoices(next)} onRestart={() => setRound(round + 1)} />
+        <PracticeSettings mode={mode} decks={decks} choices={full} onChange={change} onRestart={() => setRound(round + 1)} />
         {mode === 'review' ? (
-          <ReviewSession key={sessionKey} decks={ticked} choices={full} settings={settings} />
+          <ReviewSession key={sessionKey} decks={ticked} all={decks} choices={full} settings={settings} />
         ) : (
           <PracticeSession key={sessionKey} decks={ticked} choices={full} autoplay={settings.autoplay} allowOnlineVoices={settings.allowOnlineVoices} />
         )}
       </section>
     );
+  ```
+
+  and
+
+  ```tsx
+  export function StudyPage() {
+    const only = useRoute().params.get('deck');
+    return <Practice key={only ?? ''} only={only} />;
+  }
+  ```
+
+  with
+
+  ```tsx
+  export function StudyPage() {
+    const { params } = useRoute();
+    const only = params.get('deck');
+    const mode = params.get('mode') === 'review' ? 'review' : 'practice';
+    return <Practice key={`${mode}:${only ?? ''}`} only={only} mode={mode} params={params} />;
+  }
   ```
 
   In `src/ui/study/PracticeSettings.tsx`, replace
@@ -5163,6 +6396,24 @@ which saves when auto save is on.
             <legend>Each tap shows</legend>
   ```
 
+  In `src/ui/about/AboutPage.tsx`, replace
+
+  ```tsx
+        </ul>
+        <h3>What stays on this device</h3>
+  ```
+
+  with
+
+  ```tsx
+          <li>
+            Signed in, the app commits your progress beside each deck in your own repos: each review's time, card, grade and any
+            typed answer. In a public repo anyone can read it, so the app asks once per public repo before its first commit.
+          </li>
+        </ul>
+        <h3>What stays on this device</h3>
+  ```
+
 - [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
@@ -5170,10 +6421,13 @@ which saves when auto save is on.
   feat(ui): 🤖 review due and new cards, with the unsaved count and Save
 
   Study gains Review beside Practice: today's due directions then new ones (S20), graded with
-  the buttons or keys 1 to 4, each grade kept on the device at once and written as one log line
-  (S21). A save bar shows how many reviews aren't saved yet, saves on Save, at most every 5 minutes
-  and at the session's end (S23), and says when a deck's progress stays on this device. A test pins
-  that Practice writes nothing (S26).
+  the buttons or keys 1 to 4, each grade kept on the device before the card moves on, or a sentence
+  when the device refuses it (council R5), and written as one log line (S21). What Review leaves out
+  of a flagged deck, or of decks sharing a log, is listed with the reason (S57, council G1, R7). A
+  save bar shows how many reviews aren't saved yet and saves on Save, at most every 5 minutes, at the
+  session's end and when the page is hidden (S23, council R22), and asks once per public repo before
+  its first log commit, as About now says (S60, council G3). Tests fix the clock (council R16), and
+  one pins that Practice writes nothing (S26).
 
   New tests failed first with: Unable to find an accessible element with the role "region" and
   name "Saving progress"
@@ -5182,7 +6436,7 @@ which saves when auto save is on.
   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
   ```
 
-  Then `git add src/ui/study/useReview.ts src/ui/study/ReviewSession.tsx src/ui/study/Review.test.tsx src/ui/study/StudyPage.tsx src/ui/study/PracticeSettings.tsx e2e/review.spec.ts`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
+  Then `git add src/ui/study/useReview.ts src/ui/study/ReviewSession.tsx src/ui/study/Review.test.tsx src/ui/study/ReviewStorage.test.tsx src/ui/study/StudyPage.tsx src/ui/study/PracticeSettings.tsx src/ui/about/AboutPage.tsx e2e/review.spec.ts`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
 - [ ] **Step 6: Review, look forward, close.**
 
@@ -5192,7 +6446,7 @@ which saves when auto save is on.
 
   Forward: Phase 6's Android build studies through this page; Phase 5's editor may link "Review this deck" as `#/study?mode=review&deck=<id>`. Check their listings.
 
-  Docs: the spec's S26 row: its proof is `src/ui/study/Review.test.tsx` and `e2e/review.spec.ts` (Practice's grades go through `usePractice` in `src/ui`, not `src/study/practice.ts`); log the Study-opens-on-Practice ruling.
+  Docs: the spec's S26 row: its proof is `src/ui/study/Review.test.tsx` and `e2e/review.spec.ts`; S57 and S60 rows name this task; log the Study-opens-on-Practice ruling.
 
   Close, in its own commit: tick this task's boxes, set **Now** to the next task, add any "Built differently" note and "Ruling:" lines, put deferred findings on the phase-end list, fill this task's scenarios in the spec's Phase and task column and set their status to `built`. The message:
 
@@ -5215,31 +6469,73 @@ which saves when auto save is on.
 
 ***
 
-### Task 14: Review's settings, and each deck's progress in the Library
+### Task 14: Review's settings, each deck's progress in the Library, and the download helper
 
-**Tier:** 2 · **Scenarios:** S25 (export and import on screen), S56 (the Library's count)
+**Tier:** 2 · **Scenarios:** S25 (export and import on screen), S56 (the Library's count) ·
+**Council:** R7 (the flag in the Library), R8 (Remove asks first; progress left behind, with
+Export), Y11 (one `downloadBlob`)
 
-Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan writer ran them that day (all green there: 190 unit tests, 11 browser tests), with every Phase 2 task applied (313 of 313 unit tests, again under `TZ=UTC`; 14 of 14 browser tests): `ReviewSettings.test.tsx` 1 of 1, `DeckProgress.test.tsx` 5 of 5; Phase 1's Library spec in Chromium 2 of 2; `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
+Listing run: 2026-11-30, in the scratch build described under *Listings* above: `ReviewSettings.test.tsx` 1 of 1, `DeckProgress.test.tsx` 6 of 6, `LibraryProgress.test.tsx` 2 of 2, `download.test.ts` 1 of 1; Phase 1's Library tests and spec green; `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
 
 **Files:**
-- Create: `src/ui/progress/DeckProgress.tsx`
+- Create: `src/ui/download.ts` (council Y11: the one download helper; Phase 3 imports it),
+  `src/ui/progress/DeckProgress.tsx`, `src/ui/progress/OrphanedProgress.tsx`
 - Modify: `src/ui/settings/SettingsPage.tsx` (new cards a day, target retention, auto save),
-  `src/ui/library/LibraryPage.tsx` (each deck's progress line)
-- Test: `src/ui/settings/ReviewSettings.test.tsx`, `src/ui/progress/DeckProgress.test.tsx`
+  `src/ui/library/LibraryPage.tsx` (each deck's progress line; Remove asks first; progress left
+  behind)
+- Test: `src/ui/download.test.ts`, `src/ui/settings/ReviewSettings.test.tsx`,
+  `src/ui/progress/DeckProgress.test.tsx`, `src/ui/library/LibraryProgress.test.tsx`
 
 **Interfaces:**
-- Consumes: Task 9's `progressOf`, `loadReviewLogs`; Task 10's `exportProgress`, `importProgress`;
-  Task 7's `unmatchedHistory`; Task 6's `logPath`; Phase 1's `Settings` (`newPerDay`, `retention`,
-  `autoSave` already in it, defaults 20, 0.9, true), `useAppData`, the Library's `DeckList`.
-- Produces: `<DeckProgress deck />`, a group named `Progress: <deck name>` with "Progress saved to
-  GitHub", "N reviews not saved yet" or "Progress kept on this device (N reviews)"; "History for N
-  cards no longer matches this deck: …"; the buttons "Export progress" (downloads
-  `<deck>.reviews.tsv`) and "Import progress" (a `.tsv` file). Settings' labels "New cards a day"
-  (a number, 0 to 999), "Target retention" (a range, 70 to 99, shown as a percent) and "Save
-  progress automatically".
+- Consumes: Task 9's `progressOf`, `loadReviewLog`, `logCollisions`, `orphanedProgress`; Task 10's
+  `exportLog`, `exportProgress`, `importProgress`; Task 7's `unmatchedHistory`; Task 6's `logPath`;
+  Phase 1's `Settings` (`newPerDay`, `retention`, `autoSave`, defaults 20, 0.9, true), `useAppData`,
+  `AppDataProvider`, the Library's `DeckList`, `remove`, `decksOf`, `repoLabel`.
+- Produces: **added** `downloadBlob(name: string, blob: Blob): void` (a blob: URL, a temporary
+  `<a download>`, the URL revoked after 1 s; Phase 3's exports use it);
+  `<DeckProgress deck />`, a group named `Progress: <deck name>` with "Progress saved to GitHub",
+  "N reviews not saved yet" or "Progress kept on this device (N reviews)"; "Shares its review log
+  with …: Review leaves both out until one is renamed."; "History for N cards no longer matches
+  this deck: …"; the buttons "Export progress" (downloads `<deck>.reviews.tsv`) and "Import
+  progress" (a `.tsv`); `progressFileName(deckPath): string`. `<OrphanedProgress />`, an article
+  named "Progress for decks no longer here" listing each deck id with its review count and "Export
+  progress for <id>". The Library's Remove asks first when the repo's decks hold unsaved reviews.
+  Settings' labels "New cards a day" (0 to 999), "Target retention" (a range, 70 to 99, shown as a
+  percent) and "Save progress automatically".
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
-- [ ] **Step 1: Write the failing tests.** `src/ui/settings/ReviewSettings.test.tsx`:
+- [ ] **Step 1: Write the failing tests.** `src/ui/download.test.ts`:
+
+  ```ts
+  import { afterEach, describe, expect, it, vi } from 'vitest';
+  import { downloadBlob } from './download';
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  describe('downloadBlob', () => {
+    it('saves the blob under the name through a temporary link, and frees the URL a second later', async () => {
+      vi.useFakeTimers();
+      const blob = new Blob(['a\tb\n'], { type: 'text/tab-separated-values' });
+      URL.createObjectURL = vi.fn(() => 'blob:progress');
+      URL.revokeObjectURL = vi.fn();
+      const clicked: { href: string; download: string; attached: boolean }[] = [];
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+        clicked.push({ href: this.href, download: this.download, attached: this.isConnected });
+      });
+      downloadBlob('words.reviews.tsv', blob);
+      expect(URL.createObjectURL).toHaveBeenCalledWith(blob);
+      expect(clicked).toEqual([{ href: 'blob:progress', download: 'words.reviews.tsv', attached: true }]);
+      expect(document.querySelector('a[download]')).toBeNull();
+      expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:progress');
+    });
+  });
+  ```
+
+  `src/ui/settings/ReviewSettings.test.tsx`:
 
   ```tsx
   import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -5276,43 +6572,55 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
   ```tsx
   import { render, screen, waitFor } from '@testing-library/react';
   import userEvent from '@testing-library/user-event';
+  import type { ReactNode } from 'react';
   import { beforeEach, describe, expect, it, vi } from 'vitest';
   import { parseDeck } from '../../format';
   import { writeLog, type LogEvent } from '../../progress';
-  import { addUnsaved, listUnsaved, putLog, resetDb, type LoadedDeck } from '../../store';
+  import { addUnsaved, listUnsaved, putDeck, putLog, resetDb, type LoadedDeck } from '../../store';
+  import { AppDataProvider } from '../AppData';
   import { DeckProgress } from './DeckProgress';
 
   const result = parseDeck('#deck:Words\n#columns:English|Hanzi\n#key:Hanzi\ntea|茶\nhello|你好\n', 'words.txt');
   if (!result.ok) throw new Error('fixture');
-  const deck: LoadedDeck = { id: 'a-course/decks@main:hsk/words.txt', repo: { owner: 'a-course', repo: 'decks', branch: 'main' }, path: 'hsk/words.txt', url: 'https://example.org/words.txt', sha: null, deck: result.deck, fetchedAt: '2026-11-30T00:00:00Z' };
+  const repo = { owner: 'a-course', repo: 'decks', branch: 'main' };
+  const at = (path: string): LoadedDeck => ({ id: `a-course/decks@main:${path}`, repo, path, url: `https://example.org/${path}`, sha: null, deck: result.deck, fetchedAt: '2026-11-30T00:00:00Z' });
+  const deck = at('hsk/words.txt');
   const review = (time: string, key: string): LogEvent => ({ time, key, event: 'review', direction: 'English>Hanzi', grade: 'good' });
+  const show = (node: ReactNode) => render(<AppDataProvider>{node}</AppDataProvider>);
 
   beforeEach(async () => {
     await resetDb();
+    await putDeck(deck);
   });
 
   describe('a deck\'s progress in the Library (S25)', () => {
     it('kept on this device, with the count', async () => {
       await addUnsaved(deck.id, review('2026-12-01T09:00:00.000Z', '茶'));
       await addUnsaved(deck.id, review('2026-12-01T09:01:00.000Z', '你好'));
-      render(<DeckProgress deck={deck} />);
+      show(<DeckProgress deck={deck} />);
       expect(await screen.findByText('Progress kept on this device (2 reviews)')).toBeTruthy();
     });
 
     it('committed: what waits to be saved, or that all is saved', async () => {
       await putLog(deck.id, [review('2026-11-20T09:00:00.000Z', '茶')], 'a'.repeat(40));
-      const view = render(<DeckProgress deck={deck} />);
+      const view = show(<DeckProgress deck={deck} />);
       expect(await screen.findByText('Progress saved to GitHub')).toBeTruthy();
       view.unmount();
       await addUnsaved(deck.id, review('2026-12-01T09:00:00.000Z', '茶'));
-      render(<DeckProgress deck={deck} />);
+      show(<DeckProgress deck={deck} />);
       expect(await screen.findByText('1 review not saved yet')).toBeTruthy();
     });
 
     it('says how many cards\' history no longer matches the deck', async () => {
       await addUnsaved(deck.id, review('2026-12-01T09:00:00.000Z', '再见'));
-      render(<DeckProgress deck={deck} />);
-      expect(await screen.findByText('History for 1 card no longer matches this deck: a key or a prompt side was changed outside the editor.')).toBeTruthy();
+      show(<DeckProgress deck={deck} />);
+      expect(await screen.findByText("History for 1 card no longer matches this deck: a key or a direction's sides were changed outside the editor.")).toBeTruthy();
+    });
+
+    it('says when its review log would be shared with another deck\'s (council R7)', async () => {
+      await putDeck(at('hsk/words.md'));
+      show(<DeckProgress deck={deck} />);
+      expect(await screen.findByText('Shares its review log with hsk/words.md: Review leaves both out until one is renamed.')).toBeTruthy();
     });
 
     it('exports the log as words.reviews.tsv', async () => {
@@ -5324,38 +6632,107 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
         return 'blob:progress';
       });
       URL.revokeObjectURL = vi.fn();
-      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
-        expect(this.download).toBe('words.reviews.tsv');
+      const names: string[] = [];
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+        names.push(this.download);
       });
-      render(<DeckProgress deck={deck} />);
+      show(<DeckProgress deck={deck} />);
       await userEvent.click(await screen.findByRole('button', { name: 'Export progress' }));
-      await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(names).toEqual(['words.reviews.tsv']));
       expect(await blobs[0]?.text()).toBe(writeLog(events));
     });
 
     it('imports a .tsv, merging, and names the lines it couldn\'t read', async () => {
       await addUnsaved(deck.id, review('2026-12-01T09:00:00.000Z', '茶'));
-      render(<DeckProgress deck={deck} />);
+      show(<DeckProgress deck={deck} />);
       const file = new File([writeLog([review('2026-12-01T09:00:00.000Z', '茶'), review('2026-12-02T09:00:00.000Z', '你好')]) + 'oops\n'], 'words.reviews.tsv');
       await userEvent.upload(await screen.findByLabelText('Import progress'), file);
-      expect(await screen.findByText('Imported 1 event. 1 line couldn\'t be read (line 3).')).toBeTruthy();
+      expect(await screen.findByText("Imported 1 event. 1 line couldn't be read (line 3).")).toBeTruthy();
       expect(await screen.findByText('Progress kept on this device (2 reviews)')).toBeTruthy();
       expect(await listUnsaved(deck.id)).toHaveLength(2);
     });
   });
   ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/ui/settings/ReviewSettings.test.tsx`:
-  FAIL, `Unable to find a label with the text of: New cards a day`. `make test
-  ARGS=src/ui/progress/DeckProgress.test.tsx`: FAIL, `Error: Cannot find module './DeckProgress'`.
-- [ ] **Step 3: Write the code.** `src/ui/progress/DeckProgress.tsx`:
+  `src/ui/library/LibraryProgress.test.tsx` (council R8):
+
+  ```tsx
+  import { render, screen, within } from '@testing-library/react';
+  import userEvent from '@testing-library/user-event';
+  import { beforeEach, describe, expect, it, vi } from 'vitest';
+  import { parseDeck } from '../../format';
+  import { addUnsaved, putDeck, resetDb, saveRepos, type LoadedDeck } from '../../store';
+  import { App } from '../App';
+
+  const result = parseDeck('#deck:Words\n#columns:English|Hanzi\n#key:Hanzi\ntea|茶\n', 'words.txt');
+  if (!result.ok) throw new Error('fixture');
+  const repo = { owner: 'a-course', repo: 'decks', branch: 'main' };
+  const deck: LoadedDeck = { id: 'a-course/decks@main:words.txt', repo, path: 'words.txt', url: 'https://example.org/words.txt', sha: 'b1', deck: result.deck, fetchedAt: '2026-11-30T00:00:00Z' };
+
+  beforeEach(async () => {
+    await resetDb();
+    await saveRepos([repo]);
+    await putDeck(deck);
+    await addUnsaved(deck.id, { time: '2026-12-01T09:00:00.000Z', key: '茶', event: 'review', direction: 'English>Hanzi', grade: 'good' });
+    window.location.hash = '#/library';
+  });
+
+  describe('a deck leaving the device with unsaved reviews (council R8)', () => {
+    it('Remove asks first, and does nothing when told no', async () => {
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      render(<App />);
+      const article = await screen.findByRole('article', { name: 'a-course/decks @ main decks' });
+      await userEvent.click(within(article).getByRole('button', { name: 'Remove' }));
+      expect(confirm).toHaveBeenCalledWith('1 review in a-course/decks @ main isn\'t saved yet. Remove the repo anyway? It stays on this device, under "Progress for decks no longer here", to export.');
+      expect(screen.getByRole('article', { name: 'a-course/decks @ main decks' })).toBeTruthy();
+    });
+
+    it('once removed, the Library lists the progress left behind, with Export', async () => {
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      render(<App />);
+      const article = await screen.findByRole('article', { name: 'a-course/decks @ main decks' });
+      await userEvent.click(within(article).getByRole('button', { name: 'Remove' }));
+      const orphans = await screen.findByRole('article', { name: 'Progress for decks no longer here' });
+      expect(within(orphans).getByText(deck.id)).toBeTruthy();
+      expect(within(orphans).getByText('· 1 review', { exact: false })).toBeTruthy();
+      expect(within(orphans).getByRole('button', { name: `Export progress for ${deck.id}` })).toBeTruthy();
+    });
+  });
+  ```
+
+- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/ui/download.test.ts`: FAIL,
+  `Error: Cannot find module './download'`. `make test ARGS=src/ui/settings/ReviewSettings.test.tsx`:
+  FAIL, `Unable to find a label with the text of: New cards a day`. The other two: FAIL, `Error:
+  Cannot find module './DeckProgress'` and, in the Library test, `expected "spy" to be called`.
+- [ ] **Step 3: Write the code.** `src/ui/download.ts`:
+
+  ```ts
+  // Saves a file on the device: a blob: URL, a temporary <a download>, the URL revoked after a
+  // second. The one download helper (council Y11): progress export here, Phase 3's exports too.
+  export function downloadBlob(name: string, blob: Blob): void {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.rel = 'noopener';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  ```
+
+  `src/ui/progress/DeckProgress.tsx`:
 
   ```tsx
   // A deck's progress in the Library: saved to GitHub, waiting to be saved, or kept on this device;
-  // how many cards' history no longer matches the deck; and the log exported or imported as .tsv.
+  // whether its review log would be shared with another deck's; how many cards' history no longer
+  // matches the deck; and the log exported or imported as .tsv.
   import { useEffect, useState, type ChangeEvent } from 'react';
-  import { exportProgress, importProgress, loadReviewLogs, logPath, progressOf, unmatchedHistory } from '../../progress';
+  import { exportProgress, importProgress, loadReviewLog, logCollisions, logPath, progressOf, unmatchedHistory } from '../../progress';
   import type { LoadedDeck } from '../../store';
+  import { useAppData } from '../AppData';
+  import { downloadBlob } from '../download';
 
   interface Info {
     committed: boolean;
@@ -5367,14 +6744,20 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
 
   async function readInfo(deck: LoadedDeck): Promise<Info> {
     const progress = await progressOf(deck);
-    const events = (await loadReviewLogs([deck])).get(deck.id) ?? [];
-    return { ...progress, unmatched: unmatchedHistory(deck.deck, events) };
+    return { ...progress, unmatched: unmatchedHistory(deck.deck, await loadReviewLog(deck.id)) };
+  }
+
+  /** The file name a deck's progress exports as: its log's name, "words.reviews.tsv". */
+  export function progressFileName(deckPath: string): string {
+    return logPath(deckPath).split('/').pop() ?? 'progress.reviews.tsv';
   }
 
   export function DeckProgress({ deck }: { deck: LoadedDeck }) {
+    const { decks } = useAppData();
     const [info, setInfo] = useState<Info | null>(null);
     const [note, setNote] = useState<string | null>(null);
     const [round, setRound] = useState(0);
+    const sharing = logCollisions(decks).get(deck.id);
 
     useEffect(() => {
       let live = true;
@@ -5385,13 +6768,7 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
     }, [deck, round]);
 
     const exportIt = async () => {
-      const text = await exportProgress(deck);
-      const url = URL.createObjectURL(new Blob([text], { type: 'text/tab-separated-values;charset=utf-8' }));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = logPath(deck.path).split('/').pop() ?? 'progress.reviews.tsv';
-      link.click();
-      URL.revokeObjectURL(url);
+      downloadBlob(progressFileName(deck.path), new Blob([await exportProgress(deck)], { type: 'text/tab-separated-values;charset=utf-8' }));
     };
 
     const importIt = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -5411,8 +6788,11 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
     return (
       <div className="deck-progress" role="group" aria-label={`Progress: ${deck.deck.settings.deck}`}>
         <span className="note">{state}</span>
+        {sharing && (
+          <span className="note error">{`Shares its review log with ${sharing.join(', ')}: Review leaves both out until one is renamed.`}</span>
+        )}
         {info.unmatched > 0 && (
-          <span className="note">{`History for ${info.unmatched} ${info.unmatched === 1 ? 'card' : 'cards'} no longer matches this deck: a key or a prompt side was changed outside the editor.`}</span>
+          <span className="note">{`History for ${info.unmatched} ${info.unmatched === 1 ? 'card' : 'cards'} no longer matches this deck: a key or a direction's sides were changed outside the editor.`}</span>
         )}
         <button type="button" className="btn small" onClick={() => void exportIt()}>Export progress</button>
         <label className="btn small">
@@ -5421,6 +6801,60 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
         </label>
         {note !== null && <span className="note" role="status">{note}</span>}
       </div>
+    );
+  }
+  ```
+
+  `src/ui/progress/OrphanedProgress.tsx`:
+
+  ```tsx
+  // The Library's list of progress the device holds for decks it no longer has (removed, or gone
+  // from GitHub), each with Export, so no review is lost unseen (council R8).
+  import { useEffect, useState } from 'react';
+  import { exportLog, orphanedProgress } from '../../progress';
+  import { useAppData } from '../AppData';
+  import { downloadBlob } from '../download';
+  import { progressFileName } from './DeckProgress';
+
+  /** "owner/repo@branch:hsk1/ch3.txt" → "hsk1/ch3.txt"; "local:words.csv" → "words.csv". */
+  function pathOf(deckId: string): string {
+    return deckId.slice(deckId.indexOf(':') + 1);
+  }
+
+  export function OrphanedProgress() {
+    const { decks } = useAppData();
+    const [orphans, setOrphans] = useState<{ deckId: string; reviews: number }[]>([]);
+
+    useEffect(() => {
+      let live = true;
+      void orphanedProgress(decks).then((found) => live && setOrphans(found));
+      return () => {
+        live = false;
+      };
+    }, [decks]);
+
+    if (orphans.length === 0) return null;
+    return (
+      <article className="panel repo" aria-label="Progress for decks no longer here">
+        <h3>Progress for decks no longer here</h3>
+        <p className="note">These decks were removed or renamed, but their reviews are still on this device. Export them to keep them.</p>
+        <ul>
+          {orphans.map(({ deckId, reviews }) => (
+            <li key={deckId}>
+              <code>{deckId}</code>
+              <span className="note">{` · ${reviews} ${reviews === 1 ? 'review' : 'reviews'}`}</span>{' '}
+              <button
+                type="button"
+                className="btn small"
+                aria-label={`Export progress for ${deckId}`}
+                onClick={() => void exportLog(deckId).then((text) => downloadBlob(progressFileName(pathOf(deckId)), new Blob([text], { type: 'text/tab-separated-values;charset=utf-8' })))}
+              >
+                Export progress
+              </button>
+            </li>
+          ))}
+        </ul>
+      </article>
     );
   }
   ```
@@ -5475,10 +6909,12 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
 
   ```tsx
   import { errorMessage } from './messages';
+  import { progressOf } from '../../progress';
   import { DeckProgress } from '../progress/DeckProgress';
+  import { OrphanedProgress } from '../progress/OrphanedProgress';
   ```
 
-  and
+  then
 
   ```tsx
             <span className="note">{` · ${loaded.deck.cards.length} cards · ${loaded.path}`}</span>
@@ -5491,6 +6927,49 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
             <DeckProgress deck={loaded} />
   ```
 
+  then
+
+  ```tsx
+    const remove = async (ref: RepoRef) => {
+      const next = (repos ?? []).filter((known) => repoKey(known) !== repoKey(ref));
+  ```
+
+  with
+
+  ```tsx
+    const remove = async (ref: RepoRef) => {
+      const waiting = (await Promise.all(decksOf(ref).map((loaded) => progressOf(loaded)))).reduce((n, p) => n + p.unsavedReviews, 0);
+      if (
+        waiting > 0 &&
+        !window.confirm(
+          `${waiting} ${waiting === 1 ? 'review' : 'reviews'} in ${repoLabel(ref)} ${waiting === 1 ? "isn't" : "aren't"} saved yet. Remove the repo anyway? ${waiting === 1 ? 'It stays' : 'They stay'} on this device, under "Progress for decks no longer here", to export.`,
+        )
+      ) {
+        return;
+      }
+      const next = (repos ?? []).filter((known) => repoKey(known) !== repoKey(ref));
+  ```
+
+  and
+
+  ```tsx
+        })}
+      </section>
+    );
+  }
+  ```
+
+  with
+
+  ```tsx
+        })}
+
+        <OrphanedProgress />
+      </section>
+    );
+  }
+  ```
+
 - [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
@@ -5498,17 +6977,19 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
   feat(ui): 🤖 set Review's limits, and show, export and import each deck's progress
 
   Settings gains new cards a day, target retention and auto save. Each deck in the Library
-  says whether its progress is saved to GitHub, waiting, or kept on this device, how many cards'
-  history no longer matches it after a rename outside the editor, and exports or imports the log as
-  .tsv, merging (S25).
+  says whether its progress is saved to GitHub, waiting, or kept on this device, whether its log
+  would be shared with another deck's (council R7), how many cards' history no longer matches it, and
+  exports or imports the log as .tsv, merging (S25). Removing a repo whose decks hold unsaved reviews
+  asks first, and progress left by decks no longer on the device is listed with Export (council R8).
+  Downloads go through one helper, downloadBlob, which Phase 3 uses too (council Y11).
 
-  New tests failed first with: Unable to find a label with the text of: New cards a day
+  New tests failed first with: Error: Cannot find module './download'
 
   Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-2.md Task 14
   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
   ```
 
-  Then `git add src/ui/progress/DeckProgress.tsx src/ui/progress/DeckProgress.test.tsx src/ui/settings/SettingsPage.tsx src/ui/settings/ReviewSettings.test.tsx src/ui/library/LibraryPage.tsx`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
+  Then `git add src/ui/download.ts src/ui/download.test.ts src/ui/progress/DeckProgress.tsx src/ui/progress/DeckProgress.test.tsx src/ui/progress/OrphanedProgress.tsx src/ui/library/LibraryProgress.test.tsx src/ui/settings/SettingsPage.tsx src/ui/settings/ReviewSettings.test.tsx src/ui/library/LibraryPage.tsx`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
 - [ ] **Step 6: Review, look forward, close.**
 
@@ -5516,14 +6997,14 @@ Listing run: 2026-11-30, in a scratch build of Phase 1's listings as its plan wr
 
   Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Grep the docs for every name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
 
-  Forward: Phase 3's Import page and Phase 5's editor show decks too; if they list a deck they can reuse `<DeckProgress>`. Check their listings for the Library's rows.
+  Forward: Phase 3 imports `downloadBlob` from `src/ui/download.ts` rather than writing its own (council Y11); Phase 5's editor may show `<DeckProgress>`. Check their listings.
 
   Docs: the README (if it lists features) and the Guide's "how decks work" if it mentions progress; the spec's S25 row gains `src/ui/progress/DeckProgress.test.tsx` as proof.
 
   Close, in its own commit: tick this task's boxes, set **Now** to the next task, add any "Built differently" note and "Ruling:" lines, put deferred findings on the phase-end list, fill this task's scenarios in the spec's Phase and task column and set their status to `built`. The message:
 
   ```text
-  docs(plan): 🤖 close Task 14: Review's settings, and each deck's progress in the Library
+  docs(plan): 🤖 close Task 14: Review's settings, each deck's progress in the Library, and the download helper
 
   Drift: <how the build departed from the plan, and why; or "none">
   Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
@@ -5550,8 +7031,10 @@ Read the skill's `references/phase-end.md` before step 1.
 
 - [ ] **1. The final whole-branch review:** Matt Pocock's two-axis `code-review` from
   `git merge-base main HEAD`, with the security checklist over Tasks 2–5 and 10 (secrets,
-  permissions, network exposure, failing closed, injection, logging); then one fix dispatch and one
-  scoped re-review, with a ruling on whatever is left. Each fix is its own commit.
+  permissions, network exposure, failing closed, injection, logging), and a line for each of the
+  kickoff council's rows this phase carries (G1, G3, G9, R1, R3, R4, R5, R7, R8, R9, R11, R16, R17,
+  R22, S7, S11, S17, S18, S21, Y5, Y9, Y11): done, and where. Then one fix dispatch and one scoped
+  re-review, with a ruling on whatever is left. Each fix is its own commit.
 - [ ] **2. The rest of the ledger copied into the plan:** whatever
   `.superpowers/sdd/2026-11-30-flashcards-phase-2/progress.md` holds that no closing commit carries,
   under its task, before superpowers deletes its workspace.

@@ -66,7 +66,9 @@ sequenceDiagram
 
 ## Module interfaces
 
-The names and types every phase builds against. A phase may add to a module; it changes an existing
+The names and types every phase builds against, as fixed at kickoff. Each phase's plan refines them
+(its tasks' Produces lines), and each task updates this page as it builds, so until a phase is built
+its plan is the more detailed source. A phase may add to a module; it changes an existing
 signature only with a forward rewrite of every later plan that uses it (AGENTS.md, *Each task's
 loop*, step 4).
 
