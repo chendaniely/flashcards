@@ -1,0 +1,45 @@
+// The built site carries the Content Security Policy as the first thing in <head>, scoped to the
+// app's own path, the pages load without breaking it, and the page can't send a request to another
+// host. `make e2e` builds with APP_SITE set to this test server's address.
+import { expect, test } from '@playwright/test';
+
+const SITE = 'http://localhost:4173/flashcards/';
+
+test('the policy is the first element of <head>, scoped to the app path, with no referrer sent', async ({ page }) => {
+  await page.goto('./');
+  const first = await page.evaluate(() => {
+    const meta = document.head.firstElementChild;
+    return meta ? [meta.tagName, meta.getAttribute('http-equiv'), meta.getAttribute('content')] : null;
+  });
+  expect(first?.[0]).toBe('META');
+  expect(first?.[1]).toBe('Content-Security-Policy');
+  expect(first?.[2]).toContain(`script-src ${SITE};`);
+  expect(first?.[2]).toContain(`connect-src ${SITE} https://api.github.com`);
+  expect(first?.[2]).not.toContain("'self'");
+  await expect(page.locator('meta[name="referrer"]')).toHaveAttribute('content', 'no-referrer');
+});
+
+test('every page loads with no policy violation', async ({ page }) => {
+  const violations: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error' && /Content Security Policy/i.test(message.text())) violations.push(message.text());
+  });
+  for (const route of ['#/study', '#/library', '#/guide', '#/about', '#/settings']) {
+    await page.goto(route);
+    await expect(page.getByRole('heading', { level: 1, name: 'Flashcards' })).toBeVisible();
+  }
+  expect(violations).toEqual([]);
+});
+
+test('a request to another host is refused by the browser', async ({ page }) => {
+  await page.goto('./');
+  const outcome = await page.evaluate(async () => {
+    try {
+      await fetch('https://example.org/');
+      return 'sent';
+    } catch {
+      return 'refused';
+    }
+  });
+  expect(outcome).toBe('refused');
+});
