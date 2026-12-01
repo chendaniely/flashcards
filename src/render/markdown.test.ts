@@ -76,6 +76,37 @@ describe('a side the renderer would fail on (council reliability 1)', () => {
   });
 });
 
+/**
+ * How many characters `run` reads through String.prototype.indexOf and RegExp.prototype.exec, the
+ * two ways the formula tokenizers search: indexOf from where it starts to what it finds (or the end),
+ * exec from where it starts to the end of its match (or the end, when nothing matches). A count of
+ * the work, which a loaded machine doesn't change, where a time would.
+ */
+function charsRead(run: () => void): number {
+  const { indexOf } = String.prototype;
+  const { exec } = RegExp.prototype;
+  let read = 0;
+  String.prototype.indexOf = function (this: string, search: string, from?: number) {
+    const start = Math.max(0, from ?? 0);
+    const at = indexOf.call(this, search, start);
+    read += (at < 0 ? this.length : at + search.length) - start;
+    return at;
+  };
+  RegExp.prototype.exec = function (this: RegExp, input: string) {
+    const start = this.global || this.sticky ? this.lastIndex : 0;
+    const match = exec.call(this, input);
+    read += (match ? match.index + match[0].length : String(input).length) - start;
+    return match;
+  };
+  try {
+    run();
+  } finally {
+    String.prototype.indexOf = indexOf;
+    RegExp.prototype.exec = exec;
+  }
+  return read;
+}
+
 describe("a side's budget (council reliability 2, security F1)", () => {
   function shown(md: string) {
     const box = document.createElement('div');
@@ -138,20 +169,27 @@ describe("a side's budget (council reliability 2, security F1)", () => {
     expect(shown(escaped).note).not.toBe(DEEP);
   });
 
-  it('F1: 64 KB of $$a lines renders well under a second', () => {
-    const side = '$$a\n'.repeat(16_384);
-    const start = performance.now();
-    const { note } = shown(side);
-    expect(performance.now() - start).toBeLessThan(1000);
+  // Before the budget, 64 KB of these took 7.5 s: marked read the side again after a cut at every
+  // line, and drew a formula for each pair of lines. Now it isn't parsed at all.
+  it('F1: 64 KB of $$a lines is shown as text, with no Markdown read and no formula drawn', () => {
+    const lheading = vi.spyOn(Tokenizer.prototype, 'lheading');
+    const draw = vi.spyOn(katex, 'renderToString');
+    const { note } = shown('$$a\n'.repeat(16_384));
     expect(note).toBe(LONG);
+    expect(lheading).not.toHaveBeenCalled();
+    expect(draw).not.toHaveBeenCalled();
   });
 
-  // Past the budget, but marked calls the tokenizer from each $$ line: 128 KB took 3.8 s with the old regex.
+  // Past the budget, but marked calls the tokenizer from each $$ line: 128 KB took 3.8 s with the old
+  // regex, which read the rest of the side from each. Each call now reads its line and the next.
   it('F1: the display-formula tokenizer reads each $$ line once, not the rest of the side from each', () => {
     const side = '$$a\n'.repeat(32_768);
-    const start = performance.now();
-    for (let at = 0; at < side.length; at += 4) expect(blockMathAt(side.slice(at))).toBeUndefined();
-    expect(performance.now() - start).toBeLessThan(1000);
+    const found: unknown[] = [];
+    const read = charsRead(() => {
+      for (let at = 0; at < side.length; at += 4) found.push(blockMathAt(side.slice(at)));
+    });
+    expect(found.every((formula) => formula === undefined)).toBe(true);
+    expect(read).toBeLessThan(3 * side.length);
   });
 
   // marked starts its own tokenizers again after each cut, and some of them read to the end of the side.
@@ -162,10 +200,14 @@ describe("a side's budget (council reliability 2, security F1)", () => {
     expect(nextBlockMath('a\n\n$$b$$\n')).toBeUndefined();
     expect(nextBlockMath('a\n   \n$$b$$\n')).toBeUndefined();
     expect(nextBlockMath(`a\n$$${'x'.repeat(2_000)}$$\n`)).toBeUndefined();
+    // From each line: the next $$ line, then that line and the one after it; never the rest of the side.
     const side = '$$a\n'.repeat(32_768);
-    const start = performance.now();
-    for (let at = 1; at < side.length; at += 4) expect(nextBlockMath(side.slice(at))).toBeUndefined();
-    expect(performance.now() - start).toBeLessThan(1000);
+    const found: unknown[] = [];
+    const read = charsRead(() => {
+      for (let at = 1; at < side.length; at += 4) found.push(nextBlockMath(side.slice(at)));
+    });
+    expect(found.every((cut) => cut === undefined)).toBe(true);
+    expect(read).toBeLessThan(5 * side.length);
   });
 
   it('F1: a display formula on the line after text still starts its own block', () => {
@@ -182,9 +224,7 @@ describe("a side's budget (council reliability 2, security F1)", () => {
   it('F1: 19 KB of $$ lines that open no formula are one paragraph: marked reads it once, not once a line', () => {
     const lheading = vi.spyOn(Tokenizer.prototype, 'lheading');
     const side = '$$\\$\n'.repeat(3_800);
-    const start = performance.now();
     const { box, note } = shown(side);
-    expect(performance.now() - start).toBeLessThan(1000);
     expect(note).toBeNull();
     expect(box.querySelectorAll('p')).toHaveLength(1);
     expect(box.querySelector('.katex')).toBeNull();
