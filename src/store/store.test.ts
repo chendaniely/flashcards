@@ -75,6 +75,14 @@ describe('media', () => {
     expect(mediaKey(null, 'media/cat.png', null, 'local:pasted.txt')).toBe('local:local:pasted.txt:media/cat.png');
   });
 
+  it('S3: two different files never share a key', () => {
+    const repo = { owner: 'learner', repo: 'decks', branch: 'main' };
+    expect(mediaKey(repo, 'a#b', null)).not.toBe(mediaKey(repo, 'a', 'b'));
+    expect(mediaKey({ owner: 'learner', repo: 'decks' }, 'x', null)).not.toBe(mediaKey({ ...repo, branch: '' }, 'x', null));
+    expect(mediaKey({ owner: 'learner', repo: 'decks' }, 'main:x', null)).not.toBe(mediaKey(repo, 'x', null));
+    expect(mediaKey(repo, 'a@b.png', null)).toBe('learner/decks@main:a%40b.png');
+  });
+
   it('keeps a file by its key and gives back a Blob typed by its bytes', async () => {
     const key = mediaKey({ owner: 'learner', repo: 'decks', branch: 'main' }, 'audio/nihao.mp3', 'abc123');
     expect(await hasMedia(key)).toBe(false);
@@ -99,6 +107,8 @@ describe('media', () => {
     expect(sniffMediaType(bytes('RIFF', 0, 0, 0, 0, 'WAVE'))).toBe('audio/wav');
     expect(sniffMediaType(bytes('OggS'))).toBe('audio/ogg');
     expect(sniffMediaType(bytes(0, 0, 0, 0x20, 'ftypM4A '))).toBe('audio/mp4');
+    expect(sniffMediaType(bytes(0, 0, 0, 0x20, 'ftypisom'))).toBeNull();
+    expect(sniffMediaType(bytes(0, 0, 0, 0x20, 'ftypmp42'))).toBeNull();
     expect(sniffMediaType(bytes('ID3'))).toBe('audio/mpeg');
     expect(sniffMediaType(bytes('<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"/>'))).toBe('image/svg+xml');
     expect(sniffMediaType(bytes('<html><svg>'))).toBeNull();
@@ -144,12 +154,15 @@ describe('trouble opening the database', () => {
 });
 
 describe('persistent storage', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('R22: asks the browser to keep the storage, once it is not kept already', async () => {
     const persist = vi.fn(async () => true);
     vi.stubGlobal('navigator', { storage: { persisted: async () => false, persist } });
     expect(await askPersistentStorage()).toBe(true);
     expect(persist).toHaveBeenCalledTimes(1);
-    vi.unstubAllGlobals();
   });
 });
 
