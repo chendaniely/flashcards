@@ -1,3 +1,4 @@
+import { openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Deck } from '../format';
 import {
@@ -22,6 +23,7 @@ import {
   saveRepos,
   saveSettings,
   sniffMediaType,
+  SupersededError,
 } from '.';
 import type { LoadedDeck } from '.';
 
@@ -133,6 +135,23 @@ describe('trouble opening the database', () => {
     expect(troubles).toEqual(['blocking']);
     newer.close();
     stop();
+  });
+
+  it('R3: once a newer version has the database, each later open rejects with SupersededError and reports blocking, never failed', async () => {
+    const troubles: string[] = [];
+    const stop = onDbTrouble((trouble) => troubles.push(trouble));
+    await openDb();
+    const newer = await openDB(DB_NAME, DB_VERSION + 1);
+    try {
+      expect(troubles).toEqual(['blocking']);
+      await expect(openDb()).rejects.toBeInstanceOf(SupersededError);
+      await expect(listDecks()).rejects.toBeInstanceOf(SupersededError);
+      await Promise.resolve();
+      expect(troubles).toEqual(['blocking', 'blocking', 'blocking']);
+    } finally {
+      newer.close();
+      stop();
+    }
   });
 
   it('R4: a refused open is reported, and the next call tries again', async () => {

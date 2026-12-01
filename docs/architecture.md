@@ -210,7 +210,8 @@ export interface LoadedDeck {
 // db.ts: one IndexedDB database; each version's stores are created under `if (oldVersion < N)`, so Phase 2 adds version 2 below version 1
 export const DB_NAME: string;                                         // 'flashcards'
 export const DB_VERSION: number;                                      // 1 (Phase 2: 2)
-export function openDb(): Promise<IDBPDatabase<FlashcardsDB>>;        // opened once and shared; a refused open is reported as 'failed', and the next call tries again
+export function openDb(): Promise<IDBPDatabase<FlashcardsDB>>;        // opened once and shared; a refused open is reported as 'failed', and the next call tries again; after 'blocking' every call rejects with SupersededError and reports 'blocking' again
+export class SupersededError extends Error {}                          // a newer version in another tab has the database: reload this tab
 export function putDeck(d: LoadedDeck): Promise<void>;
 export function getDeck(id: string): Promise<LoadedDeck | undefined>;
 export function listDecks(): Promise<LoadedDeck[]>;
@@ -309,13 +310,13 @@ export function useRoute(): Route;  export function href(path: string): string; 
 // notices.ts: banners that offer a reload (council R4, R18)
 export type Notice = 'update-ready' | 'close-other-tabs' | 'storage-failed' | 'stale-app' | 'app-update';  // 'update-ready': a newer database in another tab; 'app-update': a new app version waiting in the service worker
 export const NOTICE_TEXT: Record<Notice, string>;
-export function notify(notice: Notice | null): void;  export function useNotice(): Notice | null;  export function watchForTrouble(): () => void;
+export function notify(notice: Notice | null): void;  export function useNotice(): Notice | null;  export function watchForTrouble(): () => void;  // 'storage-failed' never replaces 'update-ready', 'stale-app' or 'app-update'
 export function announceAppUpdate(apply: () => void): void;   // shows 'app-update'; its Reload runs `apply`
 export function reloadForNotice(notice: Notice): void;        // the banner's Reload: apply a waiting app update, else reload the page
 // appUpdate.ts: the service worker's updates (ruling F2): nothing reloads by itself
 export function watchAppUpdates(register: typeof registerSW): void;   // a waiting version shows 'app-update'; the pressing tab reloads when the new worker takes control (at once if none is left waiting); every other tab shows 'stale-app'
 // AppData.tsx: the decks and settings every page shares
-export function useAppData(): { decks: LoadedDeck[]; settings: Settings; ready: boolean; reloadDecks(): Promise<void>; setSettings(s: Settings): Promise<void> };
+export function useAppData(): { decks: LoadedDeck[]; settings: Settings; ready: boolean; reloadDecks(): Promise<void>; setSettings(s: Settings): Promise<void> };  // reloadDecks keeps the decks it has on SupersededError
 // guide/: the Guide at #/guide: four recipes (each Study this, which opens #/study?deck=<id>), the CC BY 4.0 note, and the photo prompt with a copy button
 export const RECIPES: { path: string; title: string; what: string }[];   // GuidePage.tsx
 export function GuidePage(): JSX.Element;

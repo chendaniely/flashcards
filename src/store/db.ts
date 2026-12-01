@@ -30,6 +30,18 @@ export interface FlashcardsDB extends DBSchema {
  */
 export type DbTrouble = 'blocking' | 'blocked' | 'failed';
 
+/**
+ * A newer version of the app, open in another tab, has the database: this tab can't use it until
+ * it reloads. Every open after `blocking` rejects with this, so a caller can tell it from storage
+ * being refused (council reliability 3).
+ */
+export class SupersededError extends Error {
+  constructor() {
+    super('A newer version of the app has the database. Reload this tab to keep going.');
+    this.name = 'SupersededError';
+  }
+}
+
 const listeners = new Set<(trouble: DbTrouble) => void>();
 
 /** Calls the listener on each DbTrouble; returns the unsubscribe. */
@@ -43,8 +55,16 @@ function report(trouble: DbTrouble) {
 }
 
 let opening: Promise<IDBPDatabase<FlashcardsDB>> | null = null;
+/** Set by `blocking`: a newer version has the database, and opening it at this version would fail. */
+let superseded = false;
 
 export function openDb(): Promise<IDBPDatabase<FlashcardsDB>> {
+  if (superseded) {
+    // Opening again at this version is a VersionError, which would read as storage refused: the
+    // trouble stays `blocking`, whose notice asks for the reload that fixes it.
+    report('blocking');
+    return Promise.reject(new SupersededError());
+  }
   if (!opening) {
     // indexedDB.open itself may throw (a browser with storage turned off): that's a failed open too.
     const open = () => openDB<FlashcardsDB>(DB_NAME, DB_VERSION, {
@@ -59,8 +79,9 @@ export function openDb(): Promise<IDBPDatabase<FlashcardsDB>> {
         report('blocked');
       },
       blocking() {
-        // A newer version is waiting: let it in, and open again (at this version) on the next call.
+        // A newer version is waiting: let it in. This tab can't open the database again until it reloads.
         void attempt.then((db) => db.close());
+        superseded = true;
         opening = null;
         report('blocking');
       },
@@ -87,6 +108,7 @@ export function openDb(): Promise<IDBPDatabase<FlashcardsDB>> {
 export async function resetDb(): Promise<void> {
   const current = opening;
   opening = null;
+  superseded = false;
   if (current) (await current.catch(() => null))?.close();
   await deleteDB(DB_NAME);
 }

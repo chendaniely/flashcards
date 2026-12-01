@@ -1,8 +1,11 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { openDB } from 'idb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { resetDb, saveSettings } from '../store';
+import { parseDeck } from '../format';
+import { DB_NAME, DB_VERSION, putDeck, resetDb, saveSettings } from '../store';
 import { App } from './App';
+import { AppDataProvider, useAppData } from './AppData';
 import { NOTICE_TEXT, notify } from './notices';
 
 vi.mock('../store', async (importOriginal) => {
@@ -49,5 +52,40 @@ describe('storage refused', () => {
     );
     await userEvent.click(within(builtin).getByRole('link', { name: 'HSK 1 · first words' }));
     expect(await screen.findByRole('article', { name: 'Card from HSK 1 · first words' })).toBeTruthy();
+  });
+});
+
+describe('a newer version of the app in another tab', () => {
+  it('R3: reloading the decks after it takes the database keeps the decks showing', async () => {
+    const read = parseDeck('#columns:English|Hanzi\ntea|茶\n', 'mine.txt');
+    if (!read.ok) throw new Error('fixture does not read');
+    await putDeck({ id: 'local:mine.txt', repo: null, path: 'mine.txt', url: 'https://local.invalid/mine.txt', sha: null, deck: read.deck, fetchedAt: '2026-12-01T00:00:00.000Z' });
+    function Decks() {
+      const { decks, reloadDecks } = useAppData();
+      return (
+        <>
+          <p>{decks.map((loaded) => loaded.id).join(' ')}</p>
+          <button type="button" onClick={() => void reloadDecks()}>
+            reload
+          </button>
+        </>
+      );
+    }
+    render(
+      <AppDataProvider>
+        <Decks />
+      </AppDataProvider>,
+    );
+    await screen.findByText(/local:mine\.txt/);
+    const newer = await openDB(DB_NAME, DB_VERSION + 1);
+    try {
+      await userEvent.click(screen.getByRole('button', { name: 'reload' }));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(screen.getByText(/local:mine\.txt/)).toBeTruthy();
+    } finally {
+      newer.close();
+    }
   });
 });

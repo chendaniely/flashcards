@@ -31,6 +31,22 @@ describe('database trouble becomes a notice', () => {
   });
 });
 
+describe('which notice shows', () => {
+  it.each(['update-ready', 'stale-app', 'app-update'] as const)('R3: storage-failed does not replace %s, whose reload is the fix', (first) => {
+    const { result } = renderHook(() => useNotice());
+    act(() => notify(first));
+    act(() => report('failed'));
+    expect(result.current).toBe(first);
+  });
+
+  it('R3: storage-failed shows when nothing that needs a reload is showing', () => {
+    const { result } = renderHook(() => useNotice());
+    act(() => notify('close-other-tabs'));
+    act(() => report('failed'));
+    expect(result.current).toBe('storage-failed');
+  });
+});
+
 describe('a new version of the app waiting in the service worker', () => {
   it('shows a notice, and Reload applies it through the worker rather than only reloading', () => {
     const apply = vi.fn();

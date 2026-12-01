@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { openDB } from 'idb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DB_NAME, DB_VERSION, getSettings, openDb, resetDb } from '../store';
 import { App } from './App';
@@ -98,6 +99,23 @@ describe('notices that need a reload', () => {
     });
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('A newer version of the app is open in another tab.'));
     newer.close();
+  });
+
+  it('R3: once a newer version has the database, a later store call keeps asking for a reload, not saying storage is refused', async () => {
+    render(<App />);
+    await openDb();
+    const newer = await openDB(DB_NAME, DB_VERSION + 1);
+    try {
+      await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('A newer version of the app is open in another tab.'));
+      await go('#/library'); // the Library reads the repo list from the store
+      expect(await screen.findByRole('heading', { level: 2, name: 'Library' })).toBeTruthy();
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(screen.getByRole('alert').textContent).toContain('A newer version of the app is open in another tab.');
+    } finally {
+      newer.close();
+    }
   });
 });
 

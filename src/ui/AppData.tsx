@@ -1,6 +1,6 @@
 // The decks on the device and the settings, shared by every page.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { DEFAULT_SETTINGS, getSettings, listDecks, saveSettings, type LoadedDeck, type Settings } from '../store';
+import { DEFAULT_SETTINGS, getSettings, listDecks, saveSettings, SupersededError, type LoadedDeck, type Settings } from '../store';
 import { builtinDecks } from './library/builtin';
 import { notify } from './notices';
 
@@ -34,7 +34,13 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
 
   const reloadDecks = useCallback(async () => {
-    setDecks(await listDecks().catch(storageRefused));
+    try {
+      setDecks(await listDecks());
+    } catch (error) {
+      // A newer version has the database: the decks showing stay until this tab reloads (council
+      // reliability 3). Otherwise storage was refused, and the bundled decks are what can be shown.
+      if (!(error instanceof SupersededError)) setDecks(storageRefused());
+    }
   }, []);
 
   const setSettings = useCallback(async (next: Settings) => {

@@ -18,7 +18,11 @@ let current: Notice | null = null;
 let applyUpdate: (() => void) | null = null;
 const listeners = new Set<() => void>();
 
+/** Notices whose Reload is the fix: storage-failed, which a store call can report after them, doesn't replace one (council reliability 3). */
+const RELOAD_FIRST: readonly Notice[] = ['update-ready', 'stale-app', 'app-update'];
+
 export function notify(notice: Notice | null): void {
+  if (notice === 'storage-failed' && current !== null && RELOAD_FIRST.includes(current)) return;
   current = notice;
   for (const listener of listeners) listener();
 }
