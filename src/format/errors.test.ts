@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { checkRead, parseDeck, readDeck } from './deck';
 import type { Deck } from './types';
 import { cardKey, studySides, validateDeck } from './validate';
 
@@ -139,5 +140,66 @@ describe('studySides and cardKey', () => {
 
   it("reads a card's key from the key side", () => {
     expect(cardKey(deck(), card('tea', '茶', 'chá'))).toBe('茶');
+  });
+});
+
+describe('parseDeck errors', () => {
+  it('S05: a file with no side names gives a message with its line, in either format', () => {
+    expect(parseDeck('#separator:Pipe\nhello|你好\n', 'hsk.txt')).toEqual({
+      ok: false,
+      errors: [{ line: 1, message: 'No side names: add a #columns: line naming the sides, or make the first row name them.' }],
+    });
+    expect(parseDeck('---\ndeck: Empty\n---\n', 'empty.md')).toEqual({
+      ok: false,
+      errors: [{ line: 1, message: 'No side names: add sides: [Side, Side] to the front matter.' }],
+    });
+  });
+
+  it('S05, G1: an empty or duplicate key flags the card on its line, and the deck is still read', () => {
+    const text = '#columns:English|Hanzi\n#key:Hanzi\nhello|你好\ntea|\nthank you|谢谢\nhi|你好\n';
+    const result = parseDeck(text, 'hsk.txt');
+    expect(result).toMatchObject({ ok: true, warnings: [] });
+    if (result.ok) {
+      expect(result.deck.cards).toHaveLength(4);
+      expect(result.flagged).toEqual([
+        { line: 4, card: 1, flag: true, message: 'Line 4: Card 2 has an empty key (Hanzi).' },
+        { line: 6, card: 3, flag: true, message: 'Line 6: Card 4 repeats the key "你好" of card 1.' },
+      ]);
+    }
+  });
+
+  it('S57: two directions with the same start flag the deck at the directions line, and it is still read', () => {
+    const text = '---\nsides: [Hanzi, English, Pinyin]\ndirections:\n  - Hanzi>English\n  - Hanzi>English,Pinyin\n---\nHanzi: 茶\n\nEnglish: tea\n\nPinyin: chá\n';
+    const result = parseDeck(text, 'hsk.md');
+    expect(result).toMatchObject({ ok: true });
+    if (result.ok) {
+      expect(result.deck.cards).toHaveLength(1);
+      expect(result.flagged).toEqual([
+        {
+          line: 3,
+          setting: 'directions',
+          flag: true,
+          message: 'Line 3: Two directions start Hanzi>English; a prompt side and the first side it reveals may lead only one direction.',
+        },
+      ]);
+    }
+  });
+
+  it('S05: a file whose extension holds no deck is refused by name', () => {
+    expect(parseDeck('{}', 'decks/notes.json')).toEqual({
+      ok: false,
+      errors: [{ line: 0, message: "decks/notes.json isn't a deck file: decks end in .txt, .tsv, .csv or .md." }],
+    });
+  });
+
+  it('passes a good deck through with its warnings, and readDeck plus checkRead is parseDeck', () => {
+    const text = '#notetype:Basic\n#columns:Front|Back\ncat|māo\n';
+    const result = parseDeck(text, 'animals.txt');
+    expect(result).toMatchObject({ ok: true, flagged: [] });
+    if (result.ok) {
+      expect(result.deck.cards).toHaveLength(1);
+      expect(result.warnings).toHaveLength(1);
+    }
+    expect(checkRead(readDeck(text, 'animals.txt'))).toEqual(result);
   });
 });

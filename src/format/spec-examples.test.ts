@@ -3,6 +3,7 @@
 // with a flagged card, `error-line=N` for a deck the checks refuse.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { parseDeck } from './deck';
 
 interface Example {
   file: string;
@@ -68,5 +69,26 @@ describe('S15: the examples in docs/deck-format.md', () => {
       expect(example.sides).toBeDefined();
     }
     expect(example.text.trim().length).toBeGreaterThan(0);
+  });
+
+  it.each(all.map((example) => [example.file, example] as const))('%s parses as the doc says', (_file, example) => {
+    const result = parseDeck(example.text, example.file);
+    if (example.errorLine !== undefined) {
+      expect(result).toMatchObject({ ok: false });
+      if (!result.ok) expect(result.errors[0].line).toBe(example.errorLine);
+      return;
+    }
+    expect(result).toMatchObject({ ok: true });
+    if (!result.ok) return;
+    expect(result.deck.cards).toHaveLength(example.cards ?? -1);
+    expect(result.deck.settings.key).toEqual(example.key);
+    expect(result.deck.settings.sides).toEqual(example.sides);
+    expect(result.flagged.map((issue) => issue.line)).toEqual(example.flaggedLine === undefined ? [] : [example.flaggedLine]);
+  });
+
+  it('escapes.md reads back as the doc says, each escape losing one backslash', () => {
+    const escapes = all.find((example) => example.file === 'escapes.md');
+    const result = parseDeck(escapes?.text ?? '', 'escapes.md');
+    expect(result.ok && result.deck.cards[0].values.Steps).toBe('1. Mix.\n---\nName: this line belongs to Steps\n\\---');
   });
 });
