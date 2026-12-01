@@ -3,7 +3,11 @@
 import { NotFoundError, RateLimitError, RequestTimeoutError, StatusError } from './errors';
 
 export const API_ORIGIN = 'https://api.github.com';
-/** How long a request may wait for GitHub's answer before it is abandoned. */
+/**
+ * How long a request may go with nothing from GitHub before it is abandoned: first for the
+ * headers, then between parts of the body. An idle deadline, not a total one, so a 10 MB file on a
+ * slow but steady link is read in full.
+ */
 export const REQUEST_TIMEOUT_MS = 30_000;
 
 const REFUSED = `Refused a request outside ${API_ORIGIN}.`;
@@ -31,7 +35,7 @@ function unsafePath(path: string): boolean {
 /**
  * Sends one request to GitHub's API. `path` starts with "/" and may carry a query; anything that
  * could leave the API's paths is refused before it is sent. No cookies, no referrer, and at most
- * REQUEST_TIMEOUT_MS for the answer. Errors: a 404 is NotFoundError; a 403 or 429 for the rate
+ * REQUEST_TIMEOUT_MS for the headers. Errors: a 404 is NotFoundError; a 403 or 429 for the rate
  * limit is RateLimitError; a timeout is RequestTimeoutError; any other failure is StatusError,
  * naming the status and the path, never a header or the response body.
  */
@@ -40,10 +44,11 @@ export async function request(path: string, init: RequestInit = {}): Promise<Res
 }
 
 /**
- * One request, with the deadline running until `read` has finished with the response, so a body that
- * stalls after its headers is abandoned too. `read` runs only for an OK answer.
+ * One request, with an idle deadline running until `read` has finished with the response: it starts
+ * again whenever `read` calls `arrived` for a part of the body, so a body that stalls after its
+ * headers is abandoned too, and one that keeps arriving is not. `read` runs only for an OK answer.
  */
-async function send<T>(path: string, init: RequestInit, read: (response: Response, path: string) => Promise<T>): Promise<T> {
+async function send<T>(path: string, init: RequestInit, read: (response: Response, path: string, arrived: () => void) => Promise<T>): Promise<T> {
   if (unsafePath(path)) throw new Error(REFUSED);
   const url = new URL(path, API_ORIGIN);
   if (url.origin !== API_ORIGIN) throw new Error(REFUSED);
@@ -51,7 +56,14 @@ async function send<T>(path: string, init: RequestInit, read: (response: Respons
   if (!headers.has('Accept')) headers.set('Accept', 'application/vnd.github+json');
 
   const timeout = new AbortController();
-  const timer = setTimeout(() => timeout.abort(new RequestTimeoutError()), REQUEST_TIMEOUT_MS);
+  const expire = () => timeout.abort(new RequestTimeoutError());
+  let timer = setTimeout(expire, REQUEST_TIMEOUT_MS);
+  /** Something came from GitHub: the deadline starts again. */
+  const arrived = (): void => {
+    if (timeout.signal.aborted) return;
+    clearTimeout(timer);
+    timer = setTimeout(expire, REQUEST_TIMEOUT_MS);
+  };
   const outer = init.signal;
   if (outer) {
     if (outer.aborted) timeout.abort(outer.reason);
@@ -65,7 +77,7 @@ async function send<T>(path: string, init: RequestInit, read: (response: Respons
   });
   aborted.catch(() => undefined);
   try {
-    return await Promise.race([exchange(url, init, headers, timeout.signal, read), aborted]);
+    return await Promise.race([exchange(url, init, headers, timeout.signal, (response, pathname) => read(response, pathname, arrived)), aborted]);
   } finally {
     clearTimeout(timer);
   }
@@ -92,11 +104,25 @@ async function exchange<T>(
   throw new StatusError(response.status, url.pathname);
 }
 
-/** request(), then the body as JSON, all within the deadline. A body that isn't JSON gets a fixed sentence, never a quote of it. */
+/** The body as text, read part by part, calling `arrived` as each part comes. */
+async function readBody(response: Response, arrived: () => void): Promise<string> {
+  if (!response.body) return response.text();
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    arrived();
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
+/** request(), then the body as JSON, under the idle deadline. A body that isn't JSON gets a fixed sentence, never a quote of it. */
 export async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> {
-  return send(path, init, async (response, pathname) => {
+  return send(path, init, async (response, pathname, arrived) => {
     try {
-      return (await response.json()) as T;
+      return JSON.parse(await readBody(response, arrived)) as T;
     } catch (error) {
       if (error instanceof RequestTimeoutError) throw error;
       throw new Error(`GitHub's answer (${response.status}) for ${pathname} wasn't valid JSON.`, { cause: error });

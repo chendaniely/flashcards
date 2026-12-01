@@ -158,6 +158,46 @@ describe('request', () => {
     expect(await pending).toBeInstanceOf(RequestTimeoutError);
   });
 
+  /** A body sent in parts, `gapMs` apart; with `stall`, it sends nothing more after the last part and never ends. */
+  function slowBody(parts: string[], gapMs: number, { stall = false } = {}): ReadableStream<Uint8Array> {
+    let sent = 0;
+    return new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        if (sent === parts.length) return new Promise<void>(() => undefined);
+        if (sent > 0) await new Promise((resolve) => setTimeout(resolve, gapMs));
+        controller.enqueue(new TextEncoder().encode(parts[sent]));
+        sent += 1;
+        if (sent === parts.length && !stall) controller.close();
+      },
+    });
+  }
+
+  it('idle deadline: a slow but steady body is read in full, however long it takes in total', async () => {
+    vi.useFakeTimers();
+    const parts = ['{"name":', '"a slow', ' answer",', '"size":', '5}'];
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(slowBody(parts, 20_000))));
+    const pending = requestJson('/repos/learner/slow-body').catch((e: unknown) => e);
+    // Five parts 20 seconds apart: 80 seconds in all, never 30 without a byte.
+    await vi.advanceTimersByTimeAsync(4 * 20_000);
+    expect(await pending).toEqual({ name: 'a slow answer', size: 5 });
+  });
+
+  it('idle deadline: a body that stops sending is abandoned 30 seconds after its last part', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(slowBody(['{"a":', '1,', '"b":'], 20_000, { stall: true }))));
+    let settled = false;
+    const pending = requestJson('/repos/learner/stops')
+      .catch((e: unknown) => e)
+      .finally(() => {
+        settled = true;
+      });
+    // The last part arrives at 40 seconds.
+    await vi.advanceTimersByTimeAsync(40_000 + REQUEST_TIMEOUT_MS - 1);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await pending).toBeInstanceOf(RequestTimeoutError);
+  });
+
   it('M3: a body that is not JSON gets a fixed sentence, not a quote of it', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('<!DOCTYPE html><p>secret</p>')));
     const error = await requestJson('/repos/learner/html').catch((e: unknown) => e);
@@ -207,7 +247,7 @@ describe('request', () => {
     await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
     const error = await pending;
     expect(error).toBeInstanceOf(RequestTimeoutError);
-    expect((error as Error).message).toBe("GitHub didn't answer within 30 seconds. Check the connection, then try again.");
+    expect((error as Error).message).toBe('GitHub sent nothing for 30 seconds. Check the connection, then try again.');
   });
 });
 

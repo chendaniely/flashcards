@@ -30,10 +30,10 @@ export class StatusError extends Error {
   }
 }
 
-/** GitHub didn't answer in time (REQUEST_TIMEOUT_MS); the request was abandoned. */
+/** Nothing came from GitHub for REQUEST_TIMEOUT_MS, before the headers or between parts of the body; the request was abandoned. */
 export class RequestTimeoutError extends Error {
   constructor() {
-    super("GitHub didn't answer within 30 seconds. Check the connection, then try again.");
+    super('GitHub sent nothing for 30 seconds. Check the connection, then try again.');
     this.name = 'RequestTimeoutError';
   }
 }

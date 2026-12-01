@@ -145,14 +145,14 @@ export interface RepoFile { path: string; sha: string; size: number }  // size i
 export class RateLimitError extends Error { resetAt: Date }
 export class NotFoundError extends Error {}
 export class StatusError extends Error { status: number }             // any other refusal: its status and path, never a header or body
-export class RequestTimeoutError extends Error {}                      // no answer within REQUEST_TIMEOUT_MS
+export class RequestTimeoutError extends Error {}                      // nothing from GitHub for REQUEST_TIMEOUT_MS
 export class FileTooLargeError extends Error { bytes: number }         // over MAX_FILE_BYTES
 export class AuthRequiredError extends Error {}                        // Phase 2
 export class ConflictError extends Error { path?: string }             // Phase 2: path of the file that conflicted
 export class HostRefusedError extends Error {}                         // Phase 2
 
 export const API_ORIGIN: string;                                       // https://api.github.com: the only origin
-export const REQUEST_TIMEOUT_MS: number;                               // 30_000, over the whole exchange, body included
+export const REQUEST_TIMEOUT_MS: number;                               // 30_000, an idle deadline: for the headers, then between parts of the body
 export const MAX_FILE_BYTES: number;                                   // 10_000_000
 export const APP_REPO: RepoRef;                                        // chendaniely/flashcards, decks/
 // Every request goes through request(): it refuses, before sending, a path with another host, a // start,
