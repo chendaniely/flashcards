@@ -152,6 +152,29 @@ describe('Remove', () => {
     expect(fake.requests.filter((request) => request.includes('/contents/b.txt'))).toHaveLength(2);
   });
 
+  it("rereview 4a Minor 1: Remove, leave and come back, Add the repo on a branch: the old Remove spares the new entry's decks", async () => {
+    const { release } = heldGitHub([{ repo: 'nav', files: ['a', 'b'] }], '/nav/contents/b.txt');
+    render(<App />);
+    await addRepo('nav');
+    await waitFor(async () => expect(await getDeck('learner/nav@main:a.txt')).toBeTruthy());
+    await userEvent.click(within(screen.getByRole('article', { name: 'learner/nav decks' })).getByRole('button', { name: 'Remove' }));
+    await waitFor(async () => expect(await listRepos()).toEqual([]));
+    const go = (hash: string) =>
+      act(async () => {
+        window.location.hash = hash;
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+      });
+    await go('#/about');
+    await go('#/library');
+    await userEvent.type(await screen.findByLabelText('Branch'), 'main');
+    await addRepo('nav');
+    await waitFor(async () => expect(await listRepos()).toEqual([{ owner: 'learner', repo: 'nav', branch: 'main' }]));
+    release();
+    await waitFor(async () => expect(await getDeck('learner/nav@main:b.txt')).toBeTruthy());
+    await settle();
+    expect((await listDecks()).map((loaded) => loaded.id)).toEqual(['learner/nav@main:a.txt', 'learner/nav@main:b.txt']);
+  });
+
   it('I1: while a Remove waits for its refresh, a repo added is kept and another removed stays removed', async () => {
     const { release } = heldGitHub(
       [

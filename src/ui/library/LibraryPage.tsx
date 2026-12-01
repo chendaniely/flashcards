@@ -300,9 +300,12 @@ export function LibraryPage() {
     await saveRepos(next);
     // A refresh of this entry stops before its next write, and Remove waits for it, so no deck it
     // reads comes back once the entry is forgotten. The entries spared are those listed after the
-    // wait: one added meanwhile keeps its decks, and one removed meanwhile isn't saved back.
+    // wait: one added meanwhile keeps its decks, and one removed meanwhile isn't saved back. The
+    // stored list, since this page may have been left and opened again by then (Add saves before
+    // it reads); this page's own list when storage is refused (rereview 4a, Minor 1).
     await stopRefresh(repoKey(ref));
-    await forgetRepo(ref, reposNow.current);
+    const remaining = await listRepos().catch(() => reposNow.current);
+    await forgetRepo(ref, remaining);
     await reloadDecks();
   };
 
