@@ -1,0 +1,61 @@
+// tts: values, spoken by the browser's speech synthesis. On-device voices only, unless Settings'
+// "Allow online voices" is on: some browsers' voices send the text to an online service.
+
+export type SpeakResult = 'spoken' | 'no-voice' | 'unsupported';
+
+const norm = (tag: string): string => tag.replace(/_/g, '-').toLowerCase();
+
+/** Cantonese voices, which would read Mandarin text wrongly. */
+const CANTONESE = new Set(['zh-hk', 'yue', 'yue-hk']);
+
+/**
+ * The voice to speak `lang` with: an exact language match first, then one with the same primary
+ * language (never a Cantonese voice for Mandarin). Voices that aren't on the device count only
+ * when allowOnline is true.
+ */
+export function pickVoice(voices: readonly SpeechSynthesisVoice[], lang: string, allowOnline: boolean): SpeechSynthesisVoice | null {
+  const want = norm(lang);
+  const primary = want.split('-')[0];
+  const usable = voices.filter((voice) => allowOnline || voice.localService);
+  return (
+    usable.find((voice) => norm(voice.lang) === want) ??
+    usable.find((voice) => {
+      const tag = norm(voice.lang);
+      if (primary === 'zh' && !CANTONESE.has(want) && CANTONESE.has(tag)) return false;
+      return tag.split('-')[0] === primary;
+    }) ??
+    null
+  );
+}
+
+/** Speaks text in lang. 'no-voice' when no allowed voice speaks it; 'unsupported' without speech. */
+export function speak(text: string, lang: string, allowOnline: boolean): SpeakResult {
+  const synth = globalThis.speechSynthesis;
+  if (!synth || typeof globalThis.SpeechSynthesisUtterance === 'undefined') return 'unsupported';
+  const voice = pickVoice(synth.getVoices(), lang, allowOnline);
+  if (!voice) return 'no-voice';
+  synth.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.voice = voice;
+  utterance.lang = voice.lang;
+  utterance.rate = 0.85;
+  synth.speak(utterance);
+  return 'spoken';
+}
+
+/** The device's voices, waiting (up to timeoutMs) for browsers that load them after the page. */
+export function loadVoices(timeoutMs = 1500): Promise<SpeechSynthesisVoice[]> {
+  const synth = globalThis.speechSynthesis;
+  if (!synth) return Promise.resolve([]);
+  const now = synth.getVoices();
+  if (now.length > 0) return Promise.resolve(now);
+  return new Promise((resolve) => {
+    const done = () => {
+      synth.removeEventListener('voiceschanged', done);
+      clearTimeout(timer);
+      resolve(synth.getVoices());
+    };
+    const timer = setTimeout(done, timeoutMs);
+    synth.addEventListener('voiceschanged', done);
+  });
+}
