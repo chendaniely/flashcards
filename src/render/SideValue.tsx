@@ -117,7 +117,7 @@ function Smiles({ code }: { code: string }) {
   }, [code]);
   if (!drawn || drawn.code !== code) return <code className="smiles-source">{code}</code>;
   if (drawn.svg === null) {
-    // drawSmiles refuses a value over 400 characters or 20 ring closures (Task 12): its message says why.
+    // drawSmiles refuses a value over 400 characters, or over its ring-closure digits (Task 12): its message says why.
     return (
       <p className="note">
         {`Couldn't draw the SMILES ${code}`}

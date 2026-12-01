@@ -42,10 +42,31 @@ describe('drawSmiles', () => {
     await expect(drawSmiles('C'.repeat(401), 'light')).rejects.toThrow('too long');
   }, 2000);
 
-  it('refuses a value with more than 20 ring closures, before drawing', async () => {
-    await expect(drawSmiles('C1CCCCC1'.repeat(11), 'light')).rejects.toThrow('too many rings');
+  it('refuses a molecule with more than 20 ring-closure digits, before drawing', async () => {
+    await expect(drawSmiles('C1CCCCC1'.repeat(11), 'light')).rejects.toThrow('This SMILES has too many rings to draw (over 20 ring-closure digits, about 10 rings).');
     await expect(drawSmiles('C1CCCCC1'.repeat(10), 'light')).resolves.toContain('<svg');
     // Digits inside [brackets] are isotopes and charges, not rings.
     await expect(drawSmiles('[13CH3]'.repeat(10), 'light')).resolves.toContain('<svg');
+  }, 20000);
+
+  // The phase 1 end council's Wittig, with Ph3P on both sides: 20 ring-closure digits as written, 24
+  // with naphthaldehyde. A reaction's molecules are laid out one by one (12 rings drew in 4 ms in
+  // Chromium), so the limit is per molecule, with a bound for the whole.
+  const ph = 'c1ccccc1';
+  const ylide = `C(=P(${ph})(${ph})${ph})${ph}`;
+  const oxide = `O=P(${ph})(${ph})${ph}`;
+
+  it('T12: a Wittig with Ph3P on both sides draws, with benzaldehyde or naphthaldehyde', async () => {
+    await expect(drawSmiles(`${ylide}.O=C${ph}>>${ph}/C=C/${ph}.${oxide}`, 'light')).resolves.toContain('<svg');
+    await expect(drawSmiles(`${ylide}.O=Cc1ccc2ccccc2c1>>c1ccc2ccccc2c1/C=C/${ph}.${oxide}`, 'light')).resolves.toContain('<svg');
+  }, 20000);
+
+  it("T12: a reaction's limit is 20 ring-closure digits in each molecule and 60 in all", async () => {
+    const rings = (count: number) => 'C1CCCCC1'.repeat(count);
+    await expect(drawSmiles(`${rings(10)}.${rings(10)}>>${rings(10)}`, 'light')).resolves.toContain('<svg');
+    await expect(drawSmiles(`${rings(11)}>>C`, 'light')).rejects.toThrow('This SMILES has a molecule with too many rings to draw (over 20 ring-closure digits, about 10 rings).');
+    await expect(drawSmiles(`${rings(10)}.${rings(10)}>>${rings(10)}.C1CC1`, 'light')).rejects.toThrow('This reaction has too many rings to draw (over 60 ring-closure digits in all).');
+    // Without a >, dots join one drawing: the 20 digits are for all of it.
+    await expect(drawSmiles(`${rings(6)}.${rings(6)}`, 'light')).rejects.toThrow('over 20 ring-closure digits');
   }, 20000);
 });
