@@ -1,6 +1,7 @@
 // S14: the Guide has four recipes, each with Study this; the photo prompt with a copy button; and
 // a link to the spec.
 import { expect, test } from '@playwright/test';
+import { cspViolations } from './csp-violations';
 
 test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
 
@@ -33,10 +34,7 @@ test("S14: Study this opens Practice with only that recipe's deck ticked", async
 });
 
 test('a drawn reaction and a rendered formula show under the Content Security Policy', async ({ page }) => {
-  const violations: string[] = [];
-  page.on('console', (message) => {
-    if (message.type() === 'error' && /Content Security Policy/i.test(message.text())) violations.push(message.text());
-  });
+  const violations = cspViolations(page);
   await page.goto('#/guide');
   await page.getByRole('article', { name: 'Organic chemistry: named reactions' }).getByRole('button', { name: 'Study this' }).click();
   await page.getByRole('button', { name: 'Show all' }).click();

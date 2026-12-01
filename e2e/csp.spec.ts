@@ -1,7 +1,9 @@
-// The built site carries the Content Security Policy as the first thing in <head>, scoped to the
-// app's own path, the pages load without breaking it, and the page can't send a request to another
-// host. `make e2e` builds with APP_SITE set to this test server's address.
+// The built site loads, titled and headed Flashcards; it carries the Content Security Policy as
+// the first thing in <head>, scoped to the app's own path; the pages load without breaking it; and
+// the page can't send a request to another host. `make e2e` builds with APP_SITE set to this test
+// server's address.
 import { expect, test } from '@playwright/test';
+import { cspViolations } from './csp-violations';
 
 const SITE = 'http://localhost:4173/flashcards/';
 
@@ -19,13 +21,11 @@ test('the policy is the first element of <head>, scoped to the app path, with no
   await expect(page.locator('meta[name="referrer"]')).toHaveAttribute('content', 'no-referrer');
 });
 
-test('every page loads with no policy violation', async ({ page }) => {
-  const violations: string[] = [];
-  page.on('console', (message) => {
-    if (message.type() === 'error' && /Content Security Policy/i.test(message.text())) violations.push(message.text());
-  });
-  for (const route of ['#/study', '#/library', '#/guide', '#/about', '#/settings']) {
+test('the built site and every page load, titled and headed Flashcards, with no policy violation', async ({ page }) => {
+  const violations = cspViolations(page);
+  for (const route of ['./', '#/study', '#/library', '#/guide', '#/about', '#/settings']) {
     await page.goto(route);
+    await expect(page).toHaveTitle('Flashcards');
     await expect(page.getByRole('heading', { level: 1, name: 'Flashcards' })).toBeVisible();
   }
   expect(violations).toEqual([]);
