@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 16: Typed answers and pinyin tone numbers, open.
+**Now:** Task 17: Practice sessions, open.
 
 ***
 
@@ -6793,9 +6793,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 - Consumes: Task 9: `classifyValue`.
 - Produces: In `src/study/types.ts`: `StudyItem` as `docs/architecture.md` gives it plus `cardIndex: number` (the card's index in its deck: a flagged deck may repeat a key), `StartSide`, `PracticeOptions`, `Suggestion`, and `type Grade = 'again' | 'hard' | 'good' | 'easy'` already in Phase 1 (Phase 2 uses it, not a second copy). `pinyinFromNumbers(input: string): string`; `checkTyped(typed: string, expected: string): { suggestion: Suggestion; shown: string }`; `typeable(value: string): boolean` (one line, Markdown or Hanzi, no media, code or formula, at most 60 characters).
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** S10 exactly as the spec gives it, then the conversion rules (the tone mark on a or e, the o of ou, else the last vowel; v and u: as ü after l and n; tone 5 neutral) and which sides can be typed.
+- [x] **Step 1: Write the failing test.** S10 exactly as the spec gives it, then the conversion rules (the tone mark on a or e, the o of ou, else the last vowel; v and u: as ü after l and n; tone 5 neutral) and which sides can be typed.
 
   Create `src/study/typing.test.ts`:
 
@@ -6886,9 +6886,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/study/typing.test.ts`. Expected: FAIL, `Failed to resolve import "./pinyin"`. The kickoff run printed: `Error: Failed to resolve import "./pinyin" from "src/study/typing.test.ts". Does the file exist?`
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/study/typing.test.ts`. Expected: FAIL, `Failed to resolve import "./pinyin"`. The kickoff run printed: `Error: Failed to resolve import "./pinyin" from "src/study/typing.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** Comparison ignores case, spaces, punctuation and Markdown emphasis; "close" is a tone-only difference or one edit (Levenshtein) in an answer of three or more characters. An answer is read both as typed and with tone numbers converted, and the better reading wins, so `Python3` stays `Python3`.
+- [x] **Step 3: Write the code.** Comparison ignores case, spaces, punctuation and Markdown emphasis; "close" is a tone-only difference or one edit (Levenshtein) in an answer of three or more characters. An answer is read both as typed and with tone numbers converted, and the better reading wins, so `Python3` stays `Python3`.
 
   Create `src/study/types.ts`:
 
@@ -7023,9 +7023,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   }
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [x] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
-- [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
+- [x] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -7049,7 +7049,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 17: Practice sessions, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S10 set to "Phase 1, Task 16" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [x] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 17: Practice sessions, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S10 set to "Phase 1, Task 16" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 16: Typed answers and pinyin tone numbers

@@ -229,16 +229,17 @@ export function getLog(deckId: string): Promise<{ events: LogEvent[]; sha: strin
 ### `src/study` (Phase 1 practice and typing; Phase 2 review)
 
 ```ts
-export interface StudyItem { deckId: string; key: string; prompt: string; reveal: string[] }
+export interface StudyItem { deckId: string; cardIndex: number; key: string; prompt: string; reveal: string[] }  // cardIndex: the card's index in its deck; a flagged deck can repeat a key
 export type StartSide = { kind: 'random' } | { kind: 'first' } | { kind: 'side'; side: string };
 export interface PracticeOptions { start: StartSide; hidden: string[]; order: 'shuffle' | 'deck' }
 export function buildPractice(decks: LoadedDeck[], opts: PracticeOptions, rand: () => number): StudyItem[];
 export function requeueAgain(queue: StudyItem[], index: number): StudyItem[];   // re-inserts at index + 4
 export function pinyinFromNumbers(input: string): string;                       // "cha2" → "chá"
 export type Suggestion = 'again' | 'hard' | 'good';
+export type Grade = 'again' | 'hard' | 'good' | 'easy';                         // in src/study/types.ts; Phase 2 uses it
+export function typeable(value: string): boolean;                              // one short text line: Markdown or Hanzi
 export function checkTyped(typed: string, expected: string): { suggestion: Suggestion; shown: string };
 // Phase 2
-export type Grade = 'again' | 'hard' | 'good' | 'easy';
 export function buildReview(decks: LoadedDeck[], logs: Map<string, LogEvent[]>, now: Date, s: Settings): StudyItem[];
 ```
 
