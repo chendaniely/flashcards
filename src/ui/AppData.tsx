@@ -1,6 +1,7 @@
 // The decks on the device and the settings, shared by every page.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { DEFAULT_SETTINGS, getSettings, listDecks, saveSettings, type LoadedDeck, type Settings } from '../store';
+import { builtinDecks } from './library/builtin';
 import { notify } from './notices';
 
 export interface AppData {
@@ -14,6 +15,13 @@ export interface AppData {
 
 const AppDataContext = createContext<AppData | null>(null);
 
+/**
+ * The decks to use when the browser refuses storage: the bundled ones, which are in the app itself,
+ * so they still show and study (decks/ is always listed). Otherwise the start-up sync has put them
+ * in the store with the rest.
+ */
+const storageRefused = (): LoadedDeck[] => builtinDecks().decks;
+
 /** Applies the theme setting: "system" follows the device; light and dark are fixed. */
 function applyTheme(theme: Settings['theme']) {
   if (theme === 'system') delete document.documentElement.dataset.theme;
@@ -26,7 +34,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
 
   const reloadDecks = useCallback(async () => {
-    setDecks(await listDecks().catch(() => []));
+    setDecks(await listDecks().catch(storageRefused));
   }, []);
 
   const setSettings = useCallback(async (next: Settings) => {
@@ -44,8 +52,13 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         setDecks(savedDecks);
         setReady(true);
       },
-      // Storage refused: the notice says so (watchForTrouble), and the app runs with the defaults.
-      () => !cancelled && setReady(true),
+      // Storage refused: the notice says so (watchForTrouble), and the app runs with the defaults
+      // and the bundled decks.
+      () => {
+        if (cancelled) return;
+        setDecks(storageRefused());
+        setReady(true);
+      },
     );
     return () => {
       cancelled = true;

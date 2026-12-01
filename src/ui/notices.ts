@@ -9,7 +9,7 @@ export type Notice = 'update-ready' | 'close-other-tabs' | 'storage-failed' | 's
 export const NOTICE_TEXT: Record<Notice, string> = {
   'update-ready': 'A newer version of the app is open in another tab. Reload this one to keep going.',
   'close-other-tabs': 'An older copy of the app is open in another tab. Close it, then reload.',
-  'storage-failed': "This browser won't let the app keep decks on the device (private browsing can do this). Decks you open won't be kept.",
+  'storage-failed': "This browser won't let the app keep anything on this device (private browsing can do this). The built-in decks still work; decks from repos or pasted ones, settings and progress can't be kept.",
   'stale-app': 'The app was updated while this page was open. Reload to finish loading it.',
   'app-update': 'A new version of the app is ready. Reload to use it; nothing reloads until you do, so a session in progress is safe.',
 };

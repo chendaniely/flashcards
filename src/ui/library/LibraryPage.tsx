@@ -151,7 +151,11 @@ export function LibraryPage() {
 
   useEffect(() => {
     let cancelled = false;
-    void listRepos().then((saved) => !cancelled && setRepos(saved));
+    // Storage refused: no repos are kept, and the banner says so.
+    void listRepos().then(
+      (saved) => !cancelled && setRepos(saved),
+      () => !cancelled && setRepos([]),
+    );
     return () => {
       cancelled = true;
     };
