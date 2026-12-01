@@ -57,7 +57,7 @@ drawn by KaTeX. Four kinds of value are drawn differently:
 | one to six Chinese characters and nothing else | each character on a 田字格 practice grid |
 
 A `smiles:` value draws only the text up to the first space: text after a space isn't drawn. A value
-longer than 400 characters, or with more than 20 rings (ring-closure digits), shows as text, with a short reason.
+longer than 400 characters, or with more than 20 ring-closure numbers (about 10 rings), shows as text, with a short reason.
 
 A **URL** is a full `https://` address, or a path relative to the deck file: `media/cat.png`
 beside `animals.txt`, or `../shared/bell.mp3`. Anything that isn't `https:` once resolved

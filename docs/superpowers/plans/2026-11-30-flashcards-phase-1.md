@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 12: Draw SMILES, and clean the drawing, open.
+**Now:** Task 13: Read public repos from GitHub, with one fake GitHub for every test, open.
 
 ***
 
@@ -4789,9 +4789,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 - Consumes: Task 10: the module's DOMPurify instance and `FORBID_TAGS` in `src/render/markdown.ts`.
 - Produces: `drawSmiles(code: string, theme: 'light' | 'dark'): Promise<string>`: cleaned SVG markup that scales with its box (the drawn width becomes `max-width`), with no `<style>` element (smiles-drawer's fonts move to the app's CSS in Task 18, as the policy's `style-src-elem` requires); it rejects text that isn't SMILES. smiles-drawer loads on first use, as its own chunk. `cleanSvg(svg: Element): string` in `src/render/markdown.ts`.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** A reaction drawn as one scalable SVG with no `<style>`; settings smuggled after a space never reach smiles-drawer; text that isn't SMILES is refused. jsdom has no canvas: smiles-drawer measures text with one and copes without it, so the test stubs `getContext`.
+- [x] **Step 1: Write the failing test.** A reaction drawn as one scalable SVG with no `<style>`; settings smuggled after a space never reach smiles-drawer; text that isn't SMILES is refused. jsdom has no canvas: smiles-drawer measures text with one and copes without it, so the test stubs `getContext`.
 
   Create `src/render/smiles.test.ts`:
 
@@ -4835,9 +4835,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/render/smiles.test.ts`. Expected: FAIL, `Failed to resolve import "./smiles"`. The kickoff run printed: `Error: Failed to resolve import "./smiles" from "src/render/smiles.test.ts". Does the file exist?`
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/render/smiles.test.ts`. Expected: FAIL, `Failed to resolve import "./smiles"`. The kickoff run printed: `Error: Failed to resolve import "./smiles" from "src/render/smiles.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** smiles-drawer's `SmiDrawer.draw(smiles, 'svg', theme, onDrawn, onError)`; only the first word of the value is passed, because smiles-drawer reads JSON settings (text above the arrow, say) from anything after a space. The `<style>` elements it writes go with the cleaning.
+- [x] **Step 3: Write the code.** smiles-drawer's `SmiDrawer.draw(smiles, 'svg', theme, onDrawn, onError)`; only the first word of the value is passed, because smiles-drawer reads JSON settings (text above the arrow, say) from anything after a space. The `<style>` elements it writes go with the cleaning.
 
   Run:
 
@@ -4899,9 +4899,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   }
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [x] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
-- [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
+- [x] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -4924,7 +4924,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist on `drawSmiles` and `cleanSvg`: injection (the SVG is built by the library from parsed SMILES, then cleaned; the JSON-settings path is closed by taking the first word), failing closed (a parse error rejects; the caller shows text), the rest not applicable, each with its reason. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 13: Read public repos from GitHub, with one fake GitHub for every test, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S06 set to "Phase 1, Task 12" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [x] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist on `drawSmiles` and `cleanSvg`: injection (the SVG is built by the library from parsed SMILES, then cleaned; the JSON-settings path is closed by taking the first word), failing closed (a parse error rejects; the caller shows text), the rest not applicable, each with its reason. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 13: Read public repos from GitHub, with one fake GitHub for every test, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S06 set to "Phase 1, Task 12" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 12: Draw SMILES, and clean the drawing
@@ -4950,6 +4950,12 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   ```
 
   Then the ledger line, `Task 12: complete (commits <base7>..<close7>, review clean)` (or `, <K> parked`), and the push. The task is closed once CI is green on the closing commit or a later one; a red run reopens it (`docs(plan): 🤖 reopen Task 12: CI red`).
+
+**Built differently:** `drawSmiles` refuses a SMILES over 400 characters, or with more than 20 ring-closure numbers, before drawing (limits above the listing; `docs/deck-format.md` says so), after a hostile SMILES froze the tab for 94 s in review; the first-word test also draws `CCO __{not json}__`, which fails without the split; `cleanSvg`'s comment says it is only for smiles-drawer's own output. Fix 64cc8cc.
+
+**Ruling:** Co-Authored-By names the committing model.
+
+**Ruling:** SMILES limits: 400 characters and 20 ring-closure numbers; real recipe molecules are at most 88 characters and 16. Cost if wrong: a large natural product or a reaction with six or more ring systems shows as text, not a drawing.
 
 ***
 
@@ -6610,20 +6616,28 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   }
 
   function Smiles({ code }: { code: string }) {
-    const [drawn, setDrawn] = useState<{ code: string; svg: string | null } | null>(null);
+    const [drawn, setDrawn] = useState<{ code: string; svg: string | null; reason?: string } | null>(null);
     const markup = useMemo(() => ({ __html: drawn?.svg ?? '' }), [drawn]);
     useEffect(() => {
       let cancelled = false;
       drawSmiles(code, currentTheme()).then(
         (svg) => !cancelled && setDrawn({ code, svg }),
-        () => !cancelled && setDrawn({ code, svg: null }),
+        (error: unknown) => !cancelled && setDrawn({ code, svg: null, reason: error instanceof Error ? error.message : undefined }),
       );
       return () => {
         cancelled = true;
       };
     }, [code]);
     if (!drawn || drawn.code !== code) return <code className="smiles-source">{code}</code>;
-    if (drawn.svg === null) return <p className="note">{`Couldn't draw the SMILES ${code}`}</p>;
+    if (drawn.svg === null) {
+      // drawSmiles refuses a value over 400 characters or 20 ring closures (Task 12): its message says why.
+      return (
+        <p className="note">
+          {`Couldn't draw the SMILES ${code}`}
+          {drawn.reason ? <span className="note-reason">{` (${drawn.reason})`}</span> : null}
+        </p>
+      );
+    }
     return <div className="smiles-drawing" role="img" aria-label={`Structure drawn from the SMILES ${code}`} dangerouslySetInnerHTML={markup} />;
   }
 
