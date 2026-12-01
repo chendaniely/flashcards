@@ -97,20 +97,19 @@ let deckUrlForHook = '';
 let holdForHook: ((url: string) => { key: string; path: string } | null) | null = null;
 const MEDIA_ELEMENTS = new Set(['img', 'audio', 'source', 'video']);
 
+// A formula named in an attribute (an image's alt) becomes its TeX source as plain text. This runs
+// before DOMPurify checks the value, so the TeX is checked like any value a deck writes (N5).
+purify.addHook('uponSanitizeAttribute', (_node, event) => {
+  if (!slots || !event.attrValue.includes('MATHSLOT')) return;
+  const { nonce: current, tex } = slots;
+  event.attrValue = event.attrValue.replace(new RegExp(`MATHSLOT${current}N(\\d+)X`, 'g'), (_, index: string) => tex[Number(index)] ?? '');
+});
+
 // After DOMPurify has removed every dangerous attribute: resolve each URL attribute against the
 // deck file (dropping it when it isn't https), and open links in a new tab without a referrer.
 purify.addHook('afterSanitizeAttributes', (node) => {
   if (!(node instanceof Element)) return;
   node.removeAttribute('srcset');
-  // A formula named in an attribute (an image's alt) becomes its TeX source as plain text.
-  if (slots) {
-    const { nonce: current, tex } = slots;
-    const pattern = new RegExp(`MATHSLOT${current}N(\\d+)X`, 'g');
-    for (const name of node.getAttributeNames()) {
-      const value = node.getAttribute(name) ?? '';
-      if (value.includes('MATHSLOT')) node.setAttribute(name, value.replace(pattern, (_, index: string) => tex[Number(index)] ?? ''));
-    }
-  }
   for (const name of node.getAttributeNames()) {
     if (!URL_ATTRIBUTES.has(name.toLowerCase())) continue;
     const resolved = resolveUrl(node.getAttribute(name) ?? '', deckUrlForHook);
@@ -163,11 +162,34 @@ export function renderMarkdown(md: string, deckUrl: string, holdMedia?: (url: st
   }
 }
 
+const HTML_NS = 'http://www.w3.org/1999/xhtml';
+const MATHML_NS = 'http://www.w3.org/1998/Math/MathML';
+/** HTML elements whose content is text, not markup, when the HTML is parsed again. */
+const RAW_TEXT_PARENTS = new Set(['title', 'textarea', 'style', 'script', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript', 'plaintext']);
+/** MathML's text elements, inside which HTML is parsed as HTML. */
+const MATHML_TEXT = new Set(['mi', 'mo', 'mn', 'ms', 'mtext']);
+
+/**
+ * True where KaTeX's markup stays markup, in the same place, when the cleaned HTML is parsed again:
+ * an ordinary HTML element, MathML's text elements, or the top of the render (which goes into a
+ * div). Inside raw text (an inline <title>) it would become text, and inside SVG its HTML would
+ * break out of the <svg> (N1).
+ */
+function formulaFits(parent: Node | null): boolean {
+  if (!parent) return false;
+  if (parent.nodeType === Node.DOCUMENT_FRAGMENT_NODE) return true;
+  if (parent.nodeType !== Node.ELEMENT_NODE) return false;
+  const element = parent as Element;
+  if (element.namespaceURI === HTML_NS) return !RAW_TEXT_PARENTS.has(element.localName);
+  return element.namespaceURI === MATHML_NS && MATHML_TEXT.has(element.localName);
+}
+
 /**
  * Formulas go only into text nodes: each placeholder in a text node is replaced by KaTeX's nodes,
- * wrapped in an app-made span.math. A placeholder with no formula behind it becomes nothing.
+ * wrapped in an app-made span.math, where that markup fits (formulaFits); anywhere else by its TeX
+ * as plain text. A placeholder with no formula behind it becomes nothing.
  */
-function putFormulasIn(fragment: DocumentFragment, current: { nonce: string; html: string[] }): void {
+function putFormulasIn(fragment: DocumentFragment, current: { nonce: string; html: string[]; tex: string[] }): void {
   const pattern = new RegExp(`MATHSLOT${current.nonce}N(\\d+)X`, 'g');
   const walker = document.createTreeWalker(fragment, NodeFilter.SHOW_TEXT);
   const texts: Text[] = [];
@@ -175,12 +197,15 @@ function putFormulasIn(fragment: DocumentFragment, current: { nonce: string; htm
   for (const text of texts) {
     const value = text.data;
     if (!value.includes('MATHSLOT')) continue;
+    const markupFits = formulaFits(text.parentNode);
     const parts: (string | Node)[] = [];
     let last = 0;
     for (const match of value.matchAll(pattern)) {
       parts.push(value.slice(last, match.index));
       const html = current.html[Number(match[1])];
-      if (html !== undefined) {
+      if (html !== undefined && !markupFits) {
+        parts.push(current.tex[Number(match[1])] ?? '');
+      } else if (html !== undefined) {
         const wrapper = document.createElement('span');
         wrapper.className = 'math';
         const template = document.createElement('template');

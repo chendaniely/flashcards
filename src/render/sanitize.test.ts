@@ -141,6 +141,34 @@ describe('S07: renderMarkdown removes everything that could run', () => {
     }
   });
 
+  it('N1: a formula inside an inline <title> stays TeX text, so no markup sits in raw text', () => {
+    const html = renderMarkdown('a <title>$x^2$</title> b', DECK);
+    expect(html).not.toMatch(/<title>[^]*<span/);
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    expect(box.querySelector('title')?.textContent).toBe('x^2');
+  });
+
+  it('N1: a formula inside SVG text stays TeX text, so the next element stays inside the <svg> on a reparse', () => {
+    const box = render('<svg><text>$x$</text><a href="https://example.org/a"><text>y</text></a></svg>');
+    expect(box.querySelector('svg text')?.textContent).toBe('x');
+    expect(box.querySelector('svg a')).toBeTruthy();
+    expect(box.querySelector('.katex, .math')).toBeNull();
+  });
+
+  it('N1: a formula still renders inside MathML text and ordinary HTML elements', () => {
+    const box = render('<math><mtext>$x$</mtext></math> <b>$y$</b>');
+    expect(box.querySelector('mtext .math > .katex')).toBeTruthy();
+    expect(box.querySelector('b > .math > .katex')).toBeTruthy();
+  });
+
+  it("N5: TeX put into an alt passes DOMPurify's value checks", () => {
+    const box = render('![$a-->b$](p.png) ![$c$](q.png)');
+    const [first, second] = [...box.querySelectorAll('img')];
+    expect(first.hasAttribute('alt')).toBe(false);
+    expect(second.getAttribute('alt')).toBe('c');
+  });
+
   it('S2: drops SVG overflow and MathML mpadded, which paint outside their box', () => {
     const box = render(
       '<svg width="10" height="10" overflow="visible"><rect width="4000" height="4000"/></svg>' +
