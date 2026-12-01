@@ -149,6 +149,20 @@ describe('S06: SideValue draws each kind of value', () => {
     expect(await getMedia(mediaKey(repo, 'hsk1/media/dot.svg', 'oldsha'))).toBeTruthy();
   });
 
+  it('M4: a card redrawn for a settings change, or mounted again, while its media is on the way joins that fetch', async () => {
+    const fake = new FakeGitHub({ repos: [{ owner: 'learner', repo: 'decks', branch: 'main', files: [{ path: 'hsk1/media/dot.svg', text: '<svg xmlns="http://www.w3.org/2000/svg"/>' }] }] });
+    vi.stubGlobal('fetch', fake.fetch);
+    const sha = fake.sha('learner', 'decks', 'hsk1/media/dot.svg') ?? '';
+    const withSvg = { ...loaded, media: { 'hsk1/media/dot.svg': sha } };
+    const first = render(<SideValue value="![a dot](media/dot.svg)" deck={withSvg} />);
+    // Autoplay turns on (the first tap), then a study setting changes and the session mounts it again.
+    first.rerender(<SideValue value="![a dot](media/dot.svg)" deck={withSvg} autoplay />);
+    first.unmount();
+    const second = render(<SideValue value="![a dot](media/dot.svg)" deck={withSvg} />);
+    await waitFor(() => expect(second.container.querySelector('img')?.getAttribute('src')).toMatch(/^data:/));
+    expect(fake.requests).toEqual(['/repos/learner/decks/contents/hsk1/media/dot.svg?ref=main']);
+  });
+
   it('a file refused by its bytes is not fetched again this session, and says why', async () => {
     const fake = new FakeGitHub({ repos: [{ owner: 'learner', repo: 'decks', branch: 'main', files: [{ path: 'hsk1/media/bad.png', text: '<html>not a picture</html>' }] }] });
     vi.stubGlobal('fetch', fake.fetch);

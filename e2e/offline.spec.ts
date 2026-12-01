@@ -6,13 +6,18 @@ import { fakeGitHub } from './fake-github';
 
 const svg = (fill: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30" fill="${fill}"/></svg>`;
 const DECK = '#deck:Shapes\n#columns:Picture|English\n#key:English\n![a red block](media/red.svg)|red block\n![a blue block](media/blue.svg)|blue block\n';
-const DECK_ID = 'learner/pictures@main:shapes.txt';
 
-/** Practice in deck order, starting each card from its picture. */
+/**
+ * Practice in deck order, starting each card from its first side, the picture. Study opens on a deck
+ * id the device doesn't have, so nothing is ticked and no card shows until the options are set: under
+ * the default random start and shuffle, a first card could show the blue block online.
+ */
 async function studyPictures(page: Page) {
-  await page.goto(`#/study?deck=${encodeURIComponent(DECK_ID)}`);
+  await page.goto('#/study?deck=none');
+  await expect(page.getByRole('heading', { name: 'No cards to study' })).toBeVisible();
   await page.getByRole('radio', { name: 'Deck order' }).check();
-  await page.getByLabel('Start each card from').selectOption('side:Picture');
+  await page.getByLabel('Start each card from').selectOption('first');
+  await page.getByRole('checkbox', { name: /^Shapes/ }).check();
 }
 
 test('S12: loaded once, then offline: the app opens and studies cached decks, with the media it has shown', async ({ page, context }) => {

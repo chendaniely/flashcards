@@ -59,17 +59,31 @@ export function mediaFailure(key: string): string | undefined {
   return failures.get(key);
 }
 
-/** Forgets the session's refusals (tests). */
+/** The lookups (and fetches) under way, by media key. */
+const pending = new Map<string, Promise<Blob | undefined>>();
+
+/** Forgets the session's refusals, and stops joining lookups under way (tests: each starts afresh). */
 export function forgetMediaFailures(): void {
   failures.clear();
+  pending.clear();
 }
 
 /**
  * The deck's media file: from the device if it's kept, otherwise (a repo deck, online, a file the
  * last refresh saw) fetched through the API, checked by its bytes, kept, and returned. Undefined
- * when it can't be had now.
+ * when it can't be had now. One lookup per media key at a time: a card drawn again while its file
+ * is on the way (a settings change, a session restart) joins that lookup, so the file is fetched
+ * once, not once per drawing (each fetch spends one of GitHub's hourly requests).
  */
-export async function fetchDeckMedia(deck: LoadedDeck, ref: DeckMediaRef): Promise<Blob | undefined> {
+export function fetchDeckMedia(deck: LoadedDeck, ref: DeckMediaRef): Promise<Blob | undefined> {
+  const under = pending.get(ref.key);
+  if (under) return under;
+  const lookup = lookUpDeckMedia(deck, ref).finally(() => pending.delete(ref.key));
+  pending.set(ref.key, lookup);
+  return lookup;
+}
+
+async function lookUpDeckMedia(deck: LoadedDeck, ref: DeckMediaRef): Promise<Blob | undefined> {
   const kept = await getMedia(ref.key);
   if (kept) return kept;
   const branch = deck.repo?.branch;
