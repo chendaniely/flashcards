@@ -52,6 +52,12 @@ Answers to kickoff's questions, in the order given, each with Dan's reason in hi
 | 12 | Which deck recipes ship in Phase 1? | **Four recipes** (2026-11-30): Chinese vocab, o-chem named reactions, a data-wrangling Rosetta (pandas / dplyr / SQL) and ML concepts with formulas, so Phase 1 also brings highlighted code and rendered formulas. Recommended was Chinese and o-chem, with code and maths in a later phase. | Chose "Four recipes, code and maths too". |
 | 2 | Added from answer 1: a photo of a vocabulary sheet becomes a table, which is then imported. How? | **A prompt on the guide page** (2026-11-30): you give the photo and a ready-made prompt to an AI chat, which returns a table in the deck format, and you import it. Nothing in the app calls an AI or holds a key. | Raised it: "for chinese, i can see taking a picture of a vocabulary sheet to convert to a table, which then gets imported into this system." Chose "A prompt on the guide (Recommended)". |
 
+## Build approach
+
+| # | Question | Answer | Dan's words |
+|---|---|---|---|
+| A1 | Which stack? | **TypeScript + React + Vite** (2026-11-30): a static build for GitHub Pages and the offline install; Capacitor wraps the same build for Android later; tests in Vitest and Playwright. Dropped before asking: Shinylive or Pyodide (about a 30 MB first download on a phone, weak offline), the app inside a Quarto site, native apps first. Also offered: TypeScript + Svelte + Vite; plain JavaScript with no build. | Chose "TypeScript + React + Vite (Recommended)". |
+
 ## Added during kickoff
 
 - **Phone apps** (2026-11-30): an Android app to load decks onto the phone and practise, with room
