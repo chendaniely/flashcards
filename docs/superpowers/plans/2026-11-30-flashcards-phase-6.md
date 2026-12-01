@@ -81,15 +81,19 @@ JDK 21 (Temurin), compileSdk 36, minSdk 26; GitHub Actions `actions/setup-java` 
 
 **Tier:** 1 · **Scenarios:** S45
 
-Listing run: at Phase 6's start (consumes code from Phases 1–5).
+Listing run: at Phase 6's start (consumes code from Phases 1–5). Tried early, 2026-11-30, on a copy
+of Phase 1's plan as replayed: Step 2's failures as given, then 8 of 8 unit tests, Phase 1's 202,
+`tsc`, ESLint and all 13 e2e tests (both projects) green. A control with the bridge script moved
+after the CSP failed the bridge test, as it should.
 
 **Files:**
 - Modify: `package.json`, `package-lock.json` (the four Capacitor pins)
 - Create: `capacitor.config.ts`
 - Modify: `vite.config.ts` (base and output by mode)
 - Modify: `Makefile` (`build-android`; `e2e` builds it too)
+- Modify: `index.html` (the touch icon's URL from the base)
 - Modify: `.gitignore`, `eslint.config.js` (ignore `dist-android/` and `android/`), `tsconfig.json`
-  (only if its `include` doesn't already cover `capacitor.config.ts`)
+  (include `capacitor.config.ts`)
 - Modify: `playwright.config.ts` (an `android-build` project on its own server)
 - Create: `src/android/platform.ts`, `src/android/index.ts`
 - Test: `src/android/config.test.ts`, `e2e/android-build.spec.ts`
@@ -98,10 +102,12 @@ Listing run: at Phase 6's start (consumes code from Phases 1–5).
 
 **Interfaces:**
 - Consumes: Phase 1's `vite.config.ts` (`defineConfig` from `vitest/config`, `base: '/flashcards/'`,
-  output `dist`, the CSP plugin with `injectTo: 'head-prepend'`, vite-plugin-pwa 2.0.0 with
-  `registerType: 'autoUpdate'`, `injectRegister: 'script'`); Phase 1's `playwright.config.ts`
-  (webServer `npx vite preview --port 4173 --strictPort`, baseURL
-  `http://localhost:4173/flashcards/`); the Guide's four "Study this" (S14).
+  output `dist`, the CSP `<meta>` put first in a bare `<head>` with `injectTo: 'head-prepend'`,
+  vite-plugin-pwa 2.0.0 with `registerType: 'autoUpdate'`, `injectRegister: 'script'`, and
+  `start_url`, `scope` and `navigateFallback` under `/flashcards/`); `index.html`'s touch-icon link;
+  `playwright.config.ts` (webServer `npx vite preview --port 4173 --strictPort`, baseURL
+  `http://localhost:4173/flashcards/`); `eslint.config.js`'s `globalIgnores`; the Guide's four
+  "Study this" buttons (S14).
 - Produces:
   - `capacitor.config.ts`: `export default config: CapacitorConfig` with `appId:
     'io.github.chendaniely.flashcards'`, `appName: 'Flashcards'`, `webDir: 'dist-android'`.
@@ -210,7 +216,7 @@ test.describe("with Capacitor's bridge script", () => {
     await page.goto('/');
     expect(await page.evaluate(() => (window as unknown as { __bridgeRan?: boolean }).__bridgeRan)).toBe(true);
     await page.goto('#/guide');
-    await expect(page.getByText('Study this', { exact: true })).toHaveCount(4);
+    await expect(page.getByRole('button', { name: 'Study this' })).toHaveCount(4);
     expect(violations).toEqual([]);
   });
 });
@@ -224,14 +230,14 @@ test('opens and shows the Guide offline once loaded', async ({ page, context }) 
   await context.setOffline(true);
   await page.reload();
   await page.goto('#/guide');
-  await expect(page.getByText('Study this', { exact: true })).toHaveCount(4);
+  await expect(page.getByRole('button', { name: 'Study this' })).toHaveCount(4);
 });
 ```
 
 - [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/android/config.test.ts`.
-  Expected: FAIL, `Failed to resolve import "../../capacitor.config" from
-  "src/android/config.test.ts". Does the file exist?`. Then `make e2e
-  ARGS=--project=android-build`. Expected: FAIL, `Project(s) "android-build" not found`.
+  Expected: FAIL, `Error: Cannot find module '../../capacitor.config' imported from
+  …/src/android/config.test.ts`. Then `make e2e ARGS=--project=android-build`. Expected: FAIL,
+  `Error: Project(s) "android-build" not found. Available projects: "chromium"`.
 
 - [ ] **Step 3: Write the code.**
 
@@ -278,30 +284,107 @@ const config: CapacitorConfig = {
 export default config;
 ```
 
-`vite.config.ts`: turn Phase 1's object into a function of the mode, and take the base from one
-constant. Phase 1's file starts `export default defineConfig({` and ends `});`; it becomes:
+`vite.config.ts`, whole (Phase 1's file, now a function of the mode; the three base-specific
+values, the manifest's `start_url` and `scope` and Workbox's `navigateFallback`, take `base`):
 
 ```ts
+// Vite builds the static site for GitHub Pages; Vitest reads its `test` block. `base` is the
+// Pages path, so every built URL starts with /flashcards/; `vite build --mode android` (make
+// build-android) builds the same site at the root for the Android app (Phase 6).
+import react from '@vitejs/plugin-react';
+import type { Plugin } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
+import { defineConfig } from 'vitest/config';
+import { appIcons } from './build/icons.ts';
+import { CONTENT_SECURITY_POLICY } from './src/csp.ts';
+
+/** Puts the Content Security Policy first in <head>, in the built site only: the dev server's
+ * live reload needs an inline script the policy forbids. */
+function contentSecurityPolicy(): Plugin {
+  return {
+    name: 'content-security-policy',
+    apply: 'build',
+    transformIndexHtml: () => [
+      { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: CONTENT_SECURITY_POLICY }, injectTo: 'head-prepend' },
+    ],
+  };
+}
+
 export default defineConfig(({ mode }) => {
-  // The Android app (make build-android) serves this same build from the APK at https://localhost/,
-  // so it lives at the root, in its own folder; GitHub Pages serves it under /flashcards/.
-  // Phase 6, Task 1.
+  // The Android app serves this same build from the APK at https://localhost/, so it lives at the
+  // root, in its own folder; GitHub Pages serves it under /flashcards/. Phase 6, Task 1.
   const base = mode === 'android' ? '/' : '/flashcards/';
   return {
     base,
     build: { outDir: mode === 'android' ? 'dist-android' : 'dist' },
-    // ...every other key exactly as Phase 1 wrote it (plugins, test, and the rest)...
+    plugins: [
+      react(),
+      contentSecurityPolicy(),
+      appIcons(),
+      // The offline install: a service worker that keeps the app shell (and its fonts and icons), and
+      // keeps cross-site images once shown. Decks and their relative media are in IndexedDB.
+      VitePWA({
+        registerType: 'autoUpdate',
+        injectRegister: 'script',
+        manifest: {
+          name: 'Flashcards',
+          short_name: 'Flashcards',
+          description: 'Flashcards with any number of sides, studied from plain-text decks in GitHub repos.',
+          start_url: base,
+          scope: base,
+          display: 'standalone',
+          background_color: '#e4e9f0',
+          theme_color: '#1e4f8f',
+          icons: [
+            { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+            { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+            { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          ],
+        },
+        workbox: {
+          globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+          navigateFallback: `${base}index.html`,
+          cleanupOutdatedCaches: true,
+          runtimeCaching: [
+            {
+              // Images a deck names by a full address on another site, once shown. Opaque responses
+              // (status 0) count fully against storage, so the cache is capped.
+              urlPattern: ({ request, sameOrigin }) => request.destination === 'image' && !sameOrigin,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'media',
+                expiration: { maxEntries: 300 },
+                cacheableResponse: { statuses: [0, 200] },
+              },
+            },
+          ],
+        },
+      }),
+    ],
+    test: {
+      environment: 'jsdom',
+      setupFiles: ['src/test/setup.ts'],
+      include: ['src/**/*.test.{ts,tsx}', 'build/**/*.test.ts'],
+      unstubGlobals: true,
+      restoreMocks: true,
+    },
   };
 });
 ```
 
-If Phase 1 has a `build` block, `outDir` joins it. Every other `'/flashcards/'` in the file (the PWA
-manifest's `scope` or `start_url`, Workbox's `navigateFallback`, if Phase 1 spelled any of them
-out) becomes `base` or `` `${base}…` ``; the offline e2e test proves the result. Then
-`grep -rn "'/flashcards/" src` must print nothing: app code takes paths from `document.baseURI`.
+`index.html`: the one base-specific URL Phase 1 spells out, the Apple touch icon, takes Vite's
+`%BASE_URL%` instead (the build writes `/flashcards/icons/…` and `/icons/…`):
 
-`Makefile`: add `build-android` to `.PHONY`, add the target after `build`, and give `e2e` the second
-build (its recipe stays as Phase 1 wrote it):
+```html
+<link rel="apple-touch-icon" href="%BASE_URL%icons/apple-touch-icon.png">
+```
+
+Then `grep -rn "'/flashcards/" src` must print nothing: app code takes paths from
+`document.baseURI`.
+
+`Makefile`: `.PHONY` becomes `help hooks check test test-utc lint leaks dev build build-android e2e`;
+the target goes after `build`, and `e2e` gets the second build (its help text and recipe stay as
+Phase 1 wrote them):
 
 ```make
 build-android: node_modules ## Build the web app for the Android app: base /, output dist-android/
@@ -309,53 +392,56 @@ build-android: node_modules ## Build the web app for the Android app: base /, ou
 ```
 
 ```make
-e2e: build build-android ## <Phase 1's help text, unchanged>
+e2e: build build-android ## Run the browser tests (Playwright, Chromium) against the built site; ARGS=<file> runs one
 ```
 
-`.gitignore`, after Phase 1's `dist/` line:
+`.gitignore`, in Phase 1's *The app's build, its packages and the browser tests' output* block, after
+`dist/`:
 
 ```gitignore
 # The Android app's web build (make build-android)
 dist-android/
 ```
 
-`eslint.config.js`: add `'dist-android'` and `'android'` to the `ignores` array beside Phase 1's
-`'dist'` (after `make apk`, `android/` holds a copy of the minified build).
+`eslint.config.js`: Phase 1's `globalIgnores([...])` gains `'dist-android'` and `'android'` (after
+`make apk`, `android/` holds a copy of the minified build):
 
-`tsconfig.json`: if its `include` names the root config files one by one, add `"capacitor.config.ts"`.
-
-`playwright.config.ts`: Phase 1's top-level `use.baseURL` and single `webServer` become one project
-per build, each on its own server:
-
-```ts
-  projects: [
-    {
-      name: 'chromium',
-      testIgnore: /android-build\.spec\.ts/,
-      use: { ...devices['Desktop Chrome'], baseURL: 'http://localhost:4173/flashcards/' },
-    },
-    {
-      // The Android app's build, at the root as the WebView serves it (Phase 6).
-      name: 'android-build',
-      testMatch: /android-build\.spec\.ts/,
-      use: { ...devices['Pixel 7'], baseURL: 'http://localhost:4174/' },
-    },
-  ],
-  webServer: [
-    {
-      command: 'npx vite preview --port 4173 --strictPort',
-      url: 'http://localhost:4173/flashcards/',
-      reuseExistingServer: !process.env.CI,
-    },
-    {
-      command: 'npx vite preview --mode android --port 4174 --strictPort',
-      url: 'http://localhost:4174/',
-      reuseExistingServer: !process.env.CI,
-    },
-  ],
+```js
+  globalIgnores(['dist', 'node_modules', 'playwright-report', 'test-results', 'dev-dist', 'dist-android', 'android']),
 ```
 
-(`devices` comes from `@playwright/test`; keep Phase 1's other keys.)
+`tsconfig.json`: `include` becomes
+`["src", "e2e", "build", "vite.config.ts", "playwright.config.ts", "capacitor.config.ts"]`.
+
+`playwright.config.ts`, whole: Phase 1's top-level `baseURL` and single `webServer` become one
+project per build, each on its own server:
+
+```ts
+// Browser tests run against the built site, served by `vite preview` at the Pages path. `make e2e`
+// builds first, so the tests always see what CI deploys. The android-build project runs the Android
+// app's build (make build-android) at the root, as the WebView serves it (Phase 6).
+import { defineConfig, devices } from '@playwright/test';
+
+const baseURL = 'http://localhost:4173/flashcards/';
+const androidURL = 'http://localhost:4174/';
+
+export default defineConfig({
+  testDir: 'e2e',
+  fullyParallel: true,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? 'line' : 'list',
+  use: { trace: 'retain-on-failure' },
+  projects: [
+    { name: 'chromium', testIgnore: /android-build\.spec\.ts/, use: { ...devices['Desktop Chrome'], baseURL } },
+    { name: 'android-build', testMatch: /android-build\.spec\.ts/, use: { ...devices['Pixel 7'], baseURL: androidURL } },
+  ],
+  webServer: [
+    { command: 'npx vite preview --port 4173 --strictPort', url: baseURL, reuseExistingServer: !process.env.CI },
+    { command: 'npx vite preview --mode android --port 4174 --strictPort', url: androidURL, reuseExistingServer: !process.env.CI },
+  ],
+});
+```
 
 `src/android/platform.ts`:
 
@@ -429,19 +515,19 @@ check), no logging, no WebView debugging, no remote URL or extra hosts. The four
 packages are pinned to versions from before 2026-11-16. A Pixel-sized e2e project checks the root
 build boots with Capacitor's inline bridge ahead of the CSP and works offline.
 
-New tests failed first: "Failed to resolve import "../../capacitor.config" from
-"src/android/config.test.ts"" and "Project(s) "android-build" not found".
+New tests failed first: "Error: Cannot find module '../../capacitor.config' imported from
+…/src/android/config.test.ts" and "Error: Project(s) "android-build" not found. Available
+projects: "chromium"".
 
 Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-6.md Task 1
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
 ```bash
-git add package.json package-lock.json capacitor.config.ts vite.config.ts Makefile .gitignore \
-  eslint.config.js playwright.config.ts src/android/platform.ts src/android/index.ts \
+git add package.json package-lock.json capacitor.config.ts vite.config.ts index.html Makefile \
+  .gitignore eslint.config.js tsconfig.json playwright.config.ts src/android/platform.ts src/android/index.ts \
   src/android/config.test.ts e2e/android-build.spec.ts docs/architecture.md \
   docs/superpowers/specs/2026-11-30-flashcards-design.md
-git add tsconfig.json   # only if Step 3 changed it
 git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
@@ -489,7 +575,9 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S45
 
-Listing run: at Phase 6's start (consumes code from Phases 1–5).
+Listing run: at Phase 6's start (consumes code from Phases 1–5). Tried early on the same copy: `cap
+add android`, the trim, the files and the CI job as listed; the test's 6 of 6 green, `tsc` and
+ESLint clean, and `git status` as Step 5 lists. The APK itself wasn't built: this Mac has no JDK.
 
 **Files:**
 - Create: `android/` (generated by Capacitor 8.6.2's `cap add android`, then trimmed: every launcher
@@ -848,7 +936,6 @@ artifact, and on `main` deploys the built app to Pages."
 ?? android/.gitignore
 ?? android/app/.gitignore
 ?? android/app/build.gradle
-?? android/app/build/.npmkeep
 ?? android/app/capacitor.build.gradle
 ?? android/app/proguard-rules.pro
 ?? android/app/src/main/AndroidManifest.xml
@@ -941,7 +1028,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S46
 
-Listing run: at Phase 6's start (consumes code from Phases 1–5).
+Listing run: at Phase 6's start (consumes code from Phases 1–5). Tried early with stand-ins for
+Phase 2's `buildReview` and `loadReviewLogs`: `tsc` and ESLint clean; the 10 tests that don't
+depend on FSRS green (the daylight-saving test also under `TZ=America/Vancouver` and
+`TZ=Europe/London`); the 4 count tests wait for Phase 2's real `buildReview`.
 
 **Decision in this plan (agent's call, reported to the main session):** S46 says "N cards due" but
 not which decks count. N is what Review would show at the reminder time, `buildReview(…).length`
@@ -1379,7 +1469,9 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S46
 
-Listing run: at Phase 6's start (consumes code from Phases 1–5).
+Listing run: at Phase 6's start (consumes code from Phases 1–5). Tried early with stand-ins for
+Phase 2's `buildReview` and `loadReviewLogs`: both test files green (with Task 5's, 17 of 17), `tsc`
+and ESLint clean.
 
 **Files:**
 - Create: `src/android/notifier.ts`, `src/android/sync.ts`
@@ -1691,8 +1783,9 @@ export { CHANNEL_ID, capacitorNotifier } from './notifier';
 export { appReminderDeps, requestReminderSync, startAppReminders, startReminderSync } from './sync';
 ```
 
-`src/ui/App.tsx`: import `useEffect` from `react` if it isn't already, add
-`import { startAppReminders } from '../android';`, and as the component's first hook:
+`src/ui/App.tsx`: above Phase 1's `import { AppDataProvider } from './AppData';` add
+`import { useEffect } from 'react';` and `import { startAppReminders } from '../android';`, and in
+`App`, before `const route = useRoute();`:
 
 ```tsx
   // The Android app plans its "cards due" reminders; a browser does nothing (Phase 6, S46).
@@ -1763,7 +1856,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S46
 
-Listing run: at Phase 6's start (consumes code from Phases 1–5).
+Listing run: at Phase 6's start (consumes code from Phases 1–5). Tried early with Task 4's stand-ins:
+the test green, `tsc` and ESLint clean.
 
 **Files:**
 - Create: `src/ui/settings/RemindersSetting.tsx`
@@ -1774,9 +1868,8 @@ Listing run: at Phase 6's start (consumes code from Phases 1–5).
 **Interfaces:**
 - Consumes: Task 3's `Settings.reminderTime`, `parseReminderTime`, `DEFAULT_REMINDER_TIME`,
   `REMINDER_DAYS`, `Notifier`, `SyncResult`, `PlannedReminder`; Task 4's `capacitorNotifier`,
-  `requestReminderSync`; Task 1's `isAndroidApp`; Phase 1's
-  `useAppData(): { settings: Settings; setSettings(s: Settings): Promise<void>; … }`
-  (`src/ui/AppData.tsx`), which `SettingsPage` already calls.
+  `requestReminderSync`; Task 1's `isAndroidApp`; Phase 1's `SettingsPage`, which already has
+  `const { settings, setSettings, ready } = useAppData();` and ends with the Theme `<fieldset>`.
 - Produces (`src/ui/settings/RemindersSetting.tsx`):
 
 ```ts
@@ -1993,7 +2086,7 @@ export function RemindersSetting({ settings, onChange, native, notifier, sync }:
 }
 ```
 
-`src/ui/settings/SettingsPage.tsx`: the imports gain
+`src/ui/settings/SettingsPage.tsx`: after Phase 1's `import type { Settings } from '../../store';`
 
 ```tsx
 import { capacitorNotifier, isAndroidApp, requestReminderSync } from '../../android';
@@ -2002,8 +2095,7 @@ import { RemindersSetting } from './RemindersSetting';
 const notifier = capacitorNotifier();
 ```
 
-and, as the page's last setting (the component already has `const { settings, setSettings } =
-useAppData();`):
+and after the Theme `</fieldset>`, before `</section>`:
 
 ```tsx
       <RemindersSetting
