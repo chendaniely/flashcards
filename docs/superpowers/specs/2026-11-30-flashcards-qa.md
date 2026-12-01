@@ -106,7 +106,7 @@ ruling here, where Dan can overrule it. One line each, with where it lives (2026
 | B1 | A committed `.reviews.tsv` counts only when the token can write to its repo; otherwise a device-only log. This app's own recipe decks never get a committed log. | spec, *Studying and progress*, "Whose log counts" |
 | B2 | A direction's history is tied to the card's key and its prompt side; the editor's side renames write a `rename-side` line. Revised by the council's ruling 2 (below), which keeps the `rename-side` lines (Y10). | spec, *Studying and progress*, "What a direction's history is tied to" |
 | B4 | Tags are per card, in the side the `tags` setting names, space-separated; a table deck also writes `#tags column:N`. | spec, *Deck files*, the settings table and the paragraph under it |
-| B5 | `tts:` uses on-device voices only, unless "Allow online voices" (off by default) is on; About explains. The council (G20) raises it to Dan in the approval briefing. | spec, *Studying and progress*, "Audio" |
+| B5 | `tts:` uses on-device voices only, unless "Allow online voices" (off by default) is on; About explains. The council (G20) raises it to Dan in the approval briefing. It wasn't asked then; Dan answered at Phase 1's end: ask on the first Play (`docs/superpowers/plans/2026-11-30-flashcards-phase-1-qa.md`, item 1). | spec, *Studying and progress*, "Audio" |
 
 **Planning:**
 
