@@ -169,6 +169,38 @@ describe('S07: renderMarkdown removes everything that could run', () => {
     expect(second.getAttribute('alt')).toBe('c');
   });
 
+  it('F2: links only on links: href and xlink:href are dropped from MathML and every other element', () => {
+    const box = render(
+      '<math href="https://evil.example/a"><mrow href="https://evil.example/b"><mi href="/c" xlink:href="/d">x</mi></mrow></math>' +
+        '<svg><text href="https://evil.example/e">t</text><a href="https://example.org/ok"><text>ok</text></a></svg>' +
+        '<a href="https://example.org/html">html</a>',
+    );
+    const withHref = [...box.querySelectorAll('[href], [*|href]')].map((element) => element.localName);
+    expect(withHref).toEqual(['a', 'a']);
+    expect(box.querySelector('svg a')?.getAttribute('href')).toBe('https://example.org/ok');
+    expect(box.innerHTML).not.toContain('evil.example');
+  });
+
+  it('F6: drops autoplay and popover, so a deck can neither start a sound nor lay a popover over the app', () => {
+    const box = render(
+      '<audio autoplay src="https://example.org/a.mp3"></audio><video autoplay loop></video>' +
+        '<div popover id="p">Session expired</div><a href="https://example.org/x" popovertarget="p" popovertargetaction="show">open</a>',
+    );
+    expect(box.querySelector('[autoplay], [popover], [popovertarget], [popovertargetaction]')).toBeNull();
+    expect(box.querySelector('audio')?.getAttribute('src')).toBe('https://example.org/a.mp3');
+    expect(box.textContent).toContain('Session expired');
+  });
+
+  it('T10: a #fragment link is not turned into a link to the deck file; its text stays', () => {
+    const box = render('[see below](#below) and <a href="#top">top</a>');
+    const links = [...box.querySelectorAll('a')];
+    expect(links.map((link) => link.textContent)).toEqual(['see below', 'top']);
+    for (const link of links) {
+      expect(link.getAttribute('href')).toBeNull();
+      expect(link.getAttribute('target')).toBeNull();
+    }
+  });
+
   it('S2: drops SVG overflow and MathML mpadded, which paint outside their box', () => {
     const box = render(
       '<svg width="10" height="10" overflow="visible"><rect width="4000" height="4000"/></svg>' +

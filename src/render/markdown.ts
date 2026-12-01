@@ -123,10 +123,18 @@ const FORBID_TAGS = [
   'style', 'form', 'input', 'button', 'textarea', 'select', 'option', 'iframe', 'frame', 'object', 'embed', 'link',
   'meta', 'base', 'use', 'image', 'feImage', 'foreignObject', 'dialog', 'map', 'area', 'mpadded',
 ];
-/** Attributes removed everywhere: style (fake prompts) and SVG's overflow (paints outside its box). */
-const FORBID_ATTR = ['style', 'overflow'];
+/**
+ * Attributes removed everywhere: style (fake prompts), SVG's overflow (paints outside its box),
+ * autoplay (a deck's sound plays only as Settings' autoplay says), and popover with its invokers (a
+ * layer over the app; council security F6).
+ */
+const FORBID_ATTR = ['style', 'overflow', 'autoplay', 'popover', 'popovertarget', 'popovertargetaction'];
 /** Attributes that hold a URL: each one goes through resolveUrl, and is dropped when that refuses it. */
 const URL_ATTRIBUTES = new Set(['src', 'href', 'xlink:href', 'poster', 'background', 'cite', 'action', 'formaction', 'data', 'longdesc', 'ping']);
+
+const HTML_NS = 'http://www.w3.org/1999/xhtml';
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const MATHML_NS = 'http://www.w3.org/1998/Math/MathML';
 
 const purify = DOMPurify(window);
 let deckUrlForHook = '';
@@ -147,6 +155,13 @@ purify.addHook('uponSanitizeAttribute', (_node, event) => {
 purify.addHook('afterSanitizeAttributes', (node) => {
   if (!(node instanceof Element)) return;
   node.removeAttribute('srcset');
+  // Links only on links: an href anywhere else is dropped (WebKit follows one on any MathML element,
+  // in the app's own tab; council security F2). So is a #fragment link, which would resolve to the
+  // deck file, and can't name a place in the card since ids are prefixed (Task 10's Minor).
+  const link = node.localName === 'a' && (node.namespaceURI === HTML_NS || node.namespaceURI === SVG_NS);
+  for (const name of ['href', 'xlink:href']) {
+    if (!link || (node.getAttribute(name) ?? '').trim().startsWith('#')) node.removeAttribute(name);
+  }
   for (const name of node.getAttributeNames()) {
     if (!URL_ATTRIBUTES.has(name.toLowerCase())) continue;
     const resolved = resolveUrl(node.getAttribute(name) ?? '', deckUrlForHook);
@@ -286,8 +301,6 @@ function draw(md: string, deckUrl: string, holdMedia?: (url: string) => { key: s
   }
 }
 
-const HTML_NS = 'http://www.w3.org/1999/xhtml';
-const MATHML_NS = 'http://www.w3.org/1998/Math/MathML';
 /** HTML elements whose content is text, not markup, when the HTML is parsed again. */
 const RAW_TEXT_PARENTS = new Set(['title', 'textarea', 'style', 'script', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript', 'plaintext']);
 /** MathML's text elements, inside which HTML is parsed as HTML. */

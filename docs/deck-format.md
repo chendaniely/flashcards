@@ -73,7 +73,9 @@ full address belongs to another site: an image works offline once it has been sh
 work offline. Put sounds beside the deck to study them anywhere.
 
 **Values are never raw HTML.** HTML inside a value is cleaned: tags that can run code, and every
-event attribute, are removed before anything is shown.
+event attribute, are removed before anything is shown. Only a link (`<a>`, or `[text](url)`) keeps
+an address, and it opens in a new tab; a `#fragment` link shows as its text. `style`, `autoplay`
+and `popover` are dropped: a sound plays as Settings' autoplay says.
 
 Leading and trailing spaces and blank lines around a value are dropped, in both formats.
 
