@@ -146,7 +146,7 @@ export function loadVoices(timeoutMs?: number): Promise<SpeechSynthesisVoice[]>;
 export function whenVoicesReady(then: () => void): void; // at once when voices are listed, else after loadVoices: Play and autoplay speak through it, so Chrome's late list isn't "no voice"
 export function onlineVoiceSpeaks(lang: string): boolean; // a voice speaks lang once online voices are allowed
 // React: <SideValue value={string} deck={LoadedDeck} autoplay? allowOnlineVoices?={boolean | null} onOnlineVoices?={(allow) => void} /> draws any value by its kind; inside an ErrorBoundary, so a value that throws shows as its text.
-//   A tts: side's Play, with allowOnlineVoices null and only an online voice for the language, asks once and hands the answer to onOnlineVoices (phase Q&A item 1)
+//   A tts: side's Play, with allowOnlineVoices null, an onOnlineVoices to keep the answer, and only an online voice for the language, asks once and hands the answer to it (phase Q&A item 1); Study passes one only once the stored settings are read
 // React: <ErrorBoundary resetKey fallback> keeps a part that throws while drawing from blanking the app: one per side value (SideValue), one per page (App)
 ```
 
@@ -320,7 +320,7 @@ export interface StudyChoices extends PracticeOptions { deckIds: string[]; revea
 export function PracticeSettings(props: { decks: LoadedDeck[]; choices: StudyChoices; onChange(next: StudyChoices): void; onRestart(): void }): JSX.Element;
 export interface GradeButton { grade: Grade; label: string }   // CardView.tsx, with PRACTICE_GRADES (Again, Got it) and REVIEW_GRADES (Again, Hard, Good, Easy; keys 1 to 4)
 export const REVIEW_GRADES: GradeButton[];
-export function CardView(props: CardViewProps): JSX.Element;   // { item, deck, card, revealed, typedSides, autoplay, allowOnlineVoices, onOnlineVoices(allow), again, grades, onReveal(all), onGrade(grade, typed?) }
+export function CardView(props: CardViewProps): JSX.Element;   // { item, deck, card, revealed, typedSides, autoplay, allowOnlineVoices, onOnlineVoices?(allow), again, grades, onReveal(all), onGrade(grade, typed?) }
 ```
 
 ### `src/progress` (Phase 2)

@@ -16,8 +16,8 @@ export interface CardViewProps {
   autoplay: boolean;
   /** Settings' "Allow online voices": null until Play has asked. */
   allowOnlineVoices: boolean | null;
-  /** Keeps the answer when a tts: side's Play asks whether to allow online voices. */
-  onOnlineVoices(allow: boolean): void;
+  /** Keeps the answer when a tts: side's Play asks whether to allow online voices; absent, Play doesn't ask. */
+  onOnlineVoices?(allow: boolean): void;
   /** Shown in the corner when the card is back after an Again. */
   again: boolean;
   /** The grade buttons, in key order (1, 2, …): PRACTICE_GRADES or REVIEW_GRADES. */

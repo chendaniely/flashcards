@@ -19,14 +19,18 @@ export interface SideValueProps {
   autoplay?: boolean;
   /** Settings' "Allow online voices": null until the learner answers the first Play's question. */
   allowOnlineVoices?: boolean | null;
-  /** Keeps the answer when Play asks whether to allow online voices (phase Q&A item 1). */
+  /**
+   * Keeps the answer when Play asks whether to allow online voices (phase Q&A item 1). Play asks only
+   * when there is one: absent, as until the stored settings are read, it doesn't ask.
+   */
   onOnlineVoices?(allow: boolean): void;
 }
 
-/** Play's note when it can't speak: online voices off, no voice at all, or no speech. */
+/** Play's note when it can't speak: online voices off or not yet allowed, no voice at all, or no speech. */
 function speechNote(result: Exclude<SpeakResult, 'spoken'>, lang: string, allowOnline: boolean | null): string {
   if (result === 'unsupported') return "This browser can't speak text.";
   if (allowOnline === false) return `No on-device voice speaks ${lang}. Online voices are off: "Allow online voices" in Settings turns them on.`;
+  if (allowOnline === null && onlineVoiceSpeaks(lang)) return `No on-device voice speaks ${lang}.`;
   return `No voice in this browser speaks ${lang}.`;
 }
 
@@ -99,7 +103,7 @@ function Speech({ text, lang, autoplay, allowOnlineVoices, onOnlineVoices }: Spe
     whenVoicesReady(() => {
       const result = speak(text, lang, allowOnline === true);
       // Not yet decided, and only an online voice speaks it: ask before sending the text anywhere.
-      const ask = result === 'no-voice' && allowOnline === null && onlineVoiceSpeaks(lang);
+      const ask = result === 'no-voice' && allowOnline === null && onOnlineVoices !== undefined && onlineVoiceSpeaks(lang);
       setAsking(ask);
       setNote(result === 'spoken' || ask ? '' : speechNote(result, lang, allowOnline));
     });

@@ -14,7 +14,7 @@ interface SessionProps {
   choices: StudyChoices;
   autoplay: boolean;
   allowOnlineVoices: boolean | null;
-  onOnlineVoices(allow: boolean): void;
+  onOnlineVoices?(allow: boolean): void;
 }
 
 function PracticeSession({ decks, choices, autoplay, allowOnlineVoices, onOnlineVoices }: SessionProps) {
@@ -152,7 +152,9 @@ function Practice({ only }: { only: string | null }) {
         choices={full}
         autoplay={settings.autoplay}
         allowOnlineVoices={settings.allowOnlineVoices}
-        onOnlineVoices={(allow) => void setSettings({ ...settings, allowOnlineVoices: allow })}
+        // Not until the stored settings are read, as on the Settings page: an answer saved before
+        // then would write the defaults over them, and be lost when they arrive (standards M1).
+        onOnlineVoices={ready ? (allow) => void setSettings({ ...settings, allowOnlineVoices: allow }) : undefined}
       />
     </section>
   );

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseDeck } from '../format';
-import { DB_NAME, DB_VERSION, putDeck, resetDb, saveSettings, type LoadedDeck } from '../store';
+import { DB_NAME, DB_VERSION, DEFAULT_SETTINGS, getSettings, putDeck, resetDb, saveSettings, type LoadedDeck, type Settings } from '../store';
 import { App } from './App';
 import { AppDataProvider, useAppData } from './AppData';
 import { builtinDecks, builtinId } from './library/builtin';
@@ -11,7 +11,7 @@ import { NOTICE_TEXT, notify, watchForTrouble } from './notices';
 
 vi.mock('../store', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../store')>();
-  return { ...actual, saveSettings: vi.fn(actual.saveSettings) };
+  return { ...actual, getSettings: vi.fn(actual.getSettings), saveSettings: vi.fn(actual.saveSettings) };
 });
 
 // startApp (start.tsx) watches for trouble before it renders App; these tests render App alone.
@@ -92,6 +92,32 @@ describe('a newer version of the app in another tab', () => {
     } finally {
       newer.close();
     }
+  });
+});
+
+describe("Play's online-voices answer (standards M1)", () => {
+  it('is not asked, so not saved, before the stored settings are read; then it is saved over them', async () => {
+    let answer: (settings: Settings) => void = () => {};
+    vi.mocked(getSettings).mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const synth = { getVoices: () => [{ lang: 'zh-CN', localService: false, name: 'Google 普通话' }], speak: vi.fn(), cancel: vi.fn() };
+    vi.stubGlobal('speechSynthesis', synth);
+    vi.stubGlobal('SpeechSynthesisUtterance', class { constructor(public text: string) {} });
+    // The Guide's Study this on a bundled deck draws Practice before the store answers.
+    window.location.hash = `#/study?deck=${encodeURIComponent(builtinId('decks/chinese/hsk1-first-words.txt'))}`;
+    render(<App />);
+    await screen.findByText('Study settings');
+    await userEvent.click(screen.getByRole('radio', { name: 'Deck order' }));
+    await userEvent.selectOptions(screen.getByLabelText('Start each card from'), 'Audio');
+    const card = screen.getByRole('article', { name: 'Card from HSK 1 · first words' });
+    await userEvent.click(within(card).getByRole('button', { name: 'Play' }));
+    expect(screen.queryByRole('group', { name: 'Allow online voices?' })).toBeNull();
+    expect(within(card).getByRole('status').textContent).toBe('No on-device voice speaks zh-CN.');
+
+    await act(async () => answer({ ...DEFAULT_SETTINGS, theme: 'dark' }));
+    await userEvent.click(within(card).getByRole('button', { name: 'Play' }));
+    await userEvent.click(within(screen.getByRole('group', { name: 'Allow online voices?' })).getByRole('button', { name: 'Allow online voices' }));
+    expect(vi.mocked(saveSettings).mock.calls).toEqual([[{ ...DEFAULT_SETTINGS, theme: 'dark', allowOnlineVoices: true }]]);
+    expect(synth.speak).toHaveBeenCalledTimes(1);
   });
 });
 
