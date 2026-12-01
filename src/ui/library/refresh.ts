@@ -5,7 +5,7 @@
 import { formatOf, parseDeck, type Deck } from '../../format';
 import { listTree, RateLimitError, readText, repoPathFromRawUrl, type RepoRef } from '../../github';
 import { mediaRefs, resolveUrl } from '../../render/classify';
-import { listDecks, putDeck, removeDeck, type LoadedDeck } from '../../store';
+import { forgetSkipped, getSkipped, listDecks, putDeck, removeDeck, saveSkipped, type LoadedDeck } from '../../store';
 import { deckLocation, inFolder, repoPrefix } from './location';
 
 export interface SkippedFile {
@@ -34,13 +34,10 @@ export function isDeckCandidate(path: string): boolean {
   return formatOf(path) !== null && !path.endsWith('.reviews.tsv');
 }
 
-const isAbsolute = (url: string) => /^[a-z][a-z\d+.-]*:/i.test(url) || url.startsWith('//');
-
-/** The blob SHA of each relative media file the deck names that the repo holds, by repo path. */
+/** The blob SHA of each media file the deck names inside its own repo and branch, relative or a full raw link, by repo path. */
 export function mediaShas(deck: Deck, deckUrl: string, ref: RepoRef & { branch: string }, shas: Map<string, string>): Record<string, string> {
   const found: Record<string, string> = {};
   for (const raw of new Set(deck.cards.flatMap((card) => Object.values(card.values).flatMap(mediaRefs)))) {
-    if (isAbsolute(raw)) continue; // a full address: the browser loads it (and caches images)
     const path = repoPathFromRawUrl(resolveUrl(raw, deckUrl), ref);
     const sha = path ? shas.get(path) : undefined;
     if (path && sha) found[path] = sha;
@@ -54,25 +51,37 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 export async function refreshRepo(ref: RepoRef): Promise<RefreshReport> {
   const { branch } = await deckLocation(ref, '');
   const pinned = { ...ref, branch };
-  const { files, truncated } = await listTree(pinned);
+  // The whole branch, one request: a deck's media may sit beside its folder ("../shared/x.mp3").
+  const { files, truncated } = await listTree({ ...pinned, folder: undefined });
   const shas = new Map(files.map((file) => [file.path, file.sha]));
   const prefix = repoPrefix(ref, branch);
   const stored = new Map(
     (await listDecks()).filter((loaded) => loaded.id.startsWith(prefix) && inFolder(ref, loaded.path)).map((loaded) => [loaded.path, loaded]),
   );
   const report: RefreshReport = { decks: [], skipped: [], fetched: 0, truncated };
-  const candidates = files.filter((candidate) => isDeckCandidate(candidate.path));
+  const candidates = files.filter((candidate) => isDeckCandidate(candidate.path) && inFolder(ref, candidate.path));
+  const memos = await getSkipped(prefix);
+  const before = JSON.stringify(memos);
+  const remember = () => (JSON.stringify(memos) === before ? Promise.resolve() : saveSkipped(prefix, memos));
 
   for (const [index, file] of candidates.entries()) {
     let loaded = stored.get(file.path);
     let readNow = false;
     stored.delete(file.path);
     if (file.size > MAX_DECK_BYTES) {
-      report.skipped.push({ path: file.path, reason: `It is ${(file.size / 1_000_000).toFixed(1)} MB; decks can be up to 2 MB.`, kept: !!loaded });
+      const reason = Number.isFinite(file.size) ? `It is ${(file.size / 1_000_000).toFixed(1)} MB; decks can be up to 2 MB.` : "GitHub didn't say how large it is, and decks can be up to 2 MB.";
+      report.skipped.push({ path: file.path, reason, kept: !!loaded });
       if (loaded) report.decks.push(loaded);
       continue;
     }
     if (!loaded || loaded.sha !== file.sha) {
+      const memo = memos[file.path];
+      if (memo?.sha === file.sha) {
+        // Already read at this SHA and found not to be a deck: say so again without fetching.
+        report.skipped.push({ path: file.path, reason: memo.reason, kept: !!loaded });
+        if (loaded) report.decks.push(loaded);
+        continue;
+      }
       let read: { text: string; sha: string };
       try {
         read = await readText(pinned, file.path);
@@ -81,17 +90,20 @@ export async function refreshRepo(ref: RepoRef): Promise<RefreshReport> {
         // Keep everything not yet read as it is, and say when the rest can be read.
         report.limited = { resetAt: error.resetAt, unread: candidates.length - index };
         for (const rest of [loaded, ...stored.values()]) if (rest) report.decks.push(rest);
+        await remember();
         return report;
       }
       report.fetched += 1;
       readNow = true;
       const result = parseDeck(read.text, file.path);
       if (!result.ok) {
+        memos[file.path] = { sha: file.sha, reason: result.errors[0].message };
         // A deck that no longer reads keeps its last good copy, flagged (council R8).
         report.skipped.push({ path: file.path, reason: result.errors[0].message, kept: !!loaded });
         if (loaded) report.decks.push(loaded);
         continue;
       }
+      delete memos[file.path];
       const { id, url } = await deckLocation(pinned, file.path);
       loaded = { id, repo: pinned, path: file.path, url, sha: read.sha, deck: result.deck, fetchedAt: new Date().toISOString() };
     }
@@ -103,7 +115,12 @@ export async function refreshRepo(ref: RepoRef): Promise<RefreshReport> {
     report.decks.push(loaded);
   }
   // Decks deleted from the repo since the last refresh; with a partial list, none is removed.
-  if (!truncated) for (const gone of stored.values()) await removeDeck(gone.id);
+  if (!truncated) {
+    for (const gone of stored.values()) await removeDeck(gone.id);
+    const listed = new Set(candidates.map((candidate) => candidate.path));
+    for (const path of Object.keys(memos)) if (!listed.has(path) && inFolder(ref, path)) delete memos[path];
+  }
+  await remember();
   return report;
 }
 
@@ -113,4 +130,5 @@ export async function forgetRepo(ref: RepoRef): Promise<void> {
     const sameRepo = loaded.repo?.owner === ref.owner && loaded.repo.repo === ref.repo && (!ref.branch || loaded.repo.branch === ref.branch);
     if (sameRepo && inFolder(ref, loaded.path)) await removeDeck(loaded.id);
   }
+  await forgetSkipped(ref.owner, ref.repo);
 }

@@ -4,5 +4,6 @@ export type { Settings } from './settings';
 export { DB_NAME, DB_VERSION, onDbTrouble, openDb, resetDb, type DbTrouble } from './db';
 export { getDeck, listDecks, putDeck, removeDeck } from './decks';
 export { getMedia, hasMedia, MEDIA_TYPES, mediaKey, MediaTypeError, putMedia, sniffMediaType } from './media';
+export { forgetSkipped, getSkipped, saveSkipped, type SkippedMemos } from './skipped';
 export { askPersistentStorage } from './persist';
 export { DEFAULT_SETTINGS, getSettings, listRepos, saveRepos, saveSettings } from './settings';

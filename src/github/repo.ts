@@ -45,7 +45,7 @@ export async function listTree(ref: RepoRef): Promise<{ files: RepoFile[]; trunc
   const prefix = folder ? `${folder}/` : '';
   const files = tree.tree
     .filter((entry) => entry.type === 'blob' && entry.path.startsWith(prefix))
-    .map((entry) => ({ path: entry.path, sha: entry.sha, size: entry.size ?? 0 }));
+    .map((entry) => ({ path: entry.path, sha: entry.sha, size: typeof entry.size === 'number' ? entry.size : Infinity }));
   return { files, truncated: tree.truncated === true };
 }
 

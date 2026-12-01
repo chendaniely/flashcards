@@ -20,7 +20,7 @@ export interface MediaRecord {
 export interface FlashcardsDB extends DBSchema {
   decks: { key: string; value: LoadedDeck };
   media: { key: string; value: MediaRecord };
-  meta: { key: 'settings' | 'repos'; value: Settings | RepoRef[] };
+  meta: { key: 'settings' | 'repos' | `skipped:${string}`; value: Settings | RepoRef[] | Record<string, { sha: string; reason: string }> };
 }
 
 /**

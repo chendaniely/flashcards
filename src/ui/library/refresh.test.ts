@@ -112,6 +112,111 @@ describe('refreshRepo', () => {
   });
 });
 
+describe('refreshRepo: what a second refresh need not read', () => {
+  it('I1: a file that did not read as a deck, and a kept deck, are not fetched again while their SHA is the same', async () => {
+    const fake = github('quiet', [
+      { path: 'README.md', text: '# Notes\n' },
+      { path: 'a.txt', text: '#columns:A|B\nx|y\n' },
+    ]);
+    const ref = { owner: 'learner', repo: 'quiet' };
+    await refreshRepo(ref);
+    fake.setFile('learner', 'quiet', 'a.txt', '#columns:A|B\nx|y|z\n');
+    expect((await refreshRepo(ref)).skipped.map((file) => [file.path, file.kept])).toEqual([['README.md', false], ['a.txt', true]]);
+    const before = fake.requests.length;
+    const report = await refreshRepo(ref);
+    expect(fake.requests.length - before).toBe(1); // the tree only
+    expect(report.fetched).toBe(0);
+    expect(report.skipped.map((file) => [file.path, file.kept, file.reason.length > 0])).toEqual([['README.md', false, true], ['a.txt', true, true]]);
+    expect(report.decks.map((loaded) => loaded.path)).toEqual(['a.txt']);
+    // A fixed deck is read again, and no longer flagged.
+    fake.setFile('learner', 'quiet', 'a.txt', '#columns:A|B\nx|new\n');
+    const fixed = await refreshRepo(ref);
+    expect(fixed.fetched).toBe(1);
+    expect(fixed.skipped.map((file) => file.path)).toEqual(['README.md']);
+  });
+
+  it('I1: many non-deck files ahead of a deck do not stop a limited refresh reaching it', async () => {
+    const fake = new FakeGitHub({
+      repos: [{ owner: 'learner', repo: 'notes', branch: 'main', files: [...['a', 'b', 'c'].map((name) => ({ path: `${name}.md`, text: 'notes\n' })), { path: 'z.txt', text: '#columns:A|B\nx|y\n' }] }],
+    });
+    let reads = 0;
+    const limit = { value: 3 };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (new Request(input).url.includes('/contents/') && (reads += 1) > limit.value) {
+          return new Response('{}', { status: 403, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1764547200' } });
+        }
+        return fake.fetch(input, init);
+      }),
+    );
+    const first = await refreshRepo({ owner: 'learner', repo: 'notes' });
+    expect(first.limited?.unread).toBe(1);
+    expect(await listDecks()).toEqual([]);
+    reads = 0; // the hour passes
+    const second = await refreshRepo({ owner: 'learner', repo: 'notes' });
+    expect(second.limited).toBeUndefined();
+    expect(second.decks.map((loaded) => loaded.path)).toEqual(['z.txt']);
+    expect(second.fetched).toBe(1);
+  });
+});
+
+describe('refreshRepo: media SHAs', () => {
+  const RAW = 'https://raw.githubusercontent.com/learner/media';
+
+  it("I2, S3: a full raw link into the deck's own repo and branch is keyed; any other is not", async () => {
+    const deck = [
+      '#columns:A|B',
+      `one|![a](${RAW}/main/media/own.svg)`,
+      `two|![b](${RAW}/dev/media/other-branch.svg)`,
+      '![c](https://raw.githubusercontent.com/someone/else/main/media/other-repo.svg)|x',
+      `![d](${RAW}/main/media/%2E%2E/%2E%2E/escape.svg)|x`,
+      '![e](media/rel.svg)|x',
+      '',
+    ].join('\n');
+    const fake = github('media', [
+      { path: 'a.txt', text: deck },
+      { path: 'media/own.svg', text: SVG },
+      { path: 'media/rel.svg', text: SVG },
+      { path: 'media/other-branch.svg', text: SVG },
+      { path: 'escape.svg', text: SVG },
+    ]);
+    await refreshRepo({ owner: 'learner', repo: 'media' });
+    expect((await getDeck('learner/media@main:a.txt'))?.media).toEqual({
+      'media/own.svg': fake.sha('learner', 'media', 'media/own.svg'),
+      'media/rel.svg': fake.sha('learner', 'media', 'media/rel.svg'),
+    });
+  });
+
+  it("I3: media beside the folder, in the deck's own branch, is keyed", async () => {
+    const fake = github('shared', [
+      { path: 'hsk1/a.txt', text: '#columns:A|B\nx|![bell](../shared/x.svg)\n' },
+      { path: 'shared/x.svg', text: SVG },
+    ]);
+    const report = await refreshRepo({ owner: 'learner', repo: 'shared', folder: 'hsk1' });
+    expect(report.decks.map((loaded) => loaded.path)).toEqual(['hsk1/a.txt']);
+    expect(report.decks[0].media).toEqual({ 'shared/x.svg': fake.sha('learner', 'shared', 'shared/x.svg') });
+  });
+
+  it('S61: a repo with 100 media files costs the refresh only the decks', async () => {
+    const media = Array.from({ length: 100 }, (_, i) => ({ path: `media/m${i}.svg`, text: SVG }));
+    const cards = Array.from({ length: 100 }, (_, i) => `c${i}|![m](media/m${i}.svg)`).join('\n');
+    const fake = github('lots', [{ path: 'a.txt', text: `#columns:A|B\n${cards}\n` }, ...media]);
+    const report = await refreshRepo({ owner: 'learner', repo: 'lots' });
+    expect(fake.requests).toEqual(['/repos/learner/lots', '/repos/learner/lots/git/trees/main?recursive=1', '/repos/learner/lots/contents/a.txt?ref=main']);
+    expect(Object.keys(report.decks[0].media ?? {})).toHaveLength(100);
+  });
+
+  it('M1: a tree entry that does not say its size is not read as a deck', async () => {
+    const fake = github('nosize', []);
+    fake.answer('/repos/learner/nosize/git/trees/main', { status: 200, body: { truncated: false, tree: [{ path: 'a.txt', type: 'blob', sha: 'h1' }] } });
+    const report = await refreshRepo({ owner: 'learner', repo: 'nosize' });
+    expect(report.decks).toEqual([]);
+    expect(report.skipped.map((file) => file.path)).toEqual(['a.txt']);
+    expect(fake.requests.some((request) => request.includes('/contents/'))).toBe(false);
+  });
+});
+
 describe('refreshRepo without a network', () => {
   it('fails with the fetch error and leaves the decks already on the device alone', async () => {
     github('kept', [{ path: 'a.txt', text: '#columns:A|B\nx|y\n' }]);
