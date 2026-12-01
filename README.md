@@ -47,8 +47,9 @@ then:
 | `make e2e` | build, then the browser tests (Playwright, Chromium) |
 | `make check` | everything a change needs before review |
 
-Node 24 (see `.node-version`); `make` installs the npm packages on first use, with no package's
-install script run.
+CI runs Node 24, the version in `.node-version`. Your machine may run a newer one (`package.json`
+asks for 24 or later), but CI's Node 24 run is the one that counts. `make` installs the npm packages
+on first use, with no package's install script run.
 
 ## Docs
 
