@@ -1,6 +1,6 @@
 // S07: a hostile deck. Nothing in it may run: no script, no event attribute, no javascript: link,
 // and KaTeX's \href stays text.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderMarkdown } from './markdown';
 
 const DECK = 'https://raw.githubusercontent.com/someone/decks/main/evil.txt';
@@ -95,10 +95,57 @@ describe('S07: renderMarkdown removes everything that could run', () => {
     expect(Math.max(...sizes)).toBeLessThanOrEqual(10);
   });
 
-  it('puts formulas in after the cleaning, and a deck cannot name a formula slot', () => {
-    const box = render('$x^2$ and MATHSLOT00N0X');
-    expect(box.querySelector('.katex')).toBeTruthy();
+  it('puts formulas in after the cleaning, inside an app-made span.math', () => {
+    const box = render('$x^2$');
+    expect(box.querySelector('span.math > .katex')).toBeTruthy();
     expect(box.querySelector('.katex [style]')).toBeTruthy();
-    expect(box.textContent).toContain('MATHSLOT00N0X');
+  });
+
+  it('a deck that writes the real placeholder text gets no markup from it', () => {
+    const spy = vi.spyOn(crypto, 'getRandomValues').mockImplementation(<T extends ArrayBufferView | null>(array: T): T => {
+      (array as unknown as Uint8Array).fill(0x11);
+      return array;
+    });
+    try {
+      const forged = 'MATHSLOT1111111111111111N0X';
+      // No formula behind the slot: it vanishes, and nothing else appears.
+      const none = render(`a ${forged} b <img alt="${forged}" src="x.png">`);
+      expect(none.querySelector('.katex, .math')).toBeNull();
+      expect(none.querySelector('img')?.getAttribute('alt')).toBe('');
+      expect(none.textContent?.trim()).toBe('a  b');
+      // With a real formula in slot 0, a forged slot can only repeat KaTeX's own output.
+      const some = render(`$x$ ${forged} <b title="${forged}">t</b>`);
+      expect(some.querySelector('b')?.getAttribute('title')).toBe('x');
+      expect(some.querySelectorAll('.math > .katex')).toHaveLength(2);
+      expect(some.querySelectorAll('b')).toHaveLength(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('a formula in an image label becomes TeX text in alt and breaks no attribute', () => {
+    const hold = (url: string) => ({ key: 'k', path: url.split('/').pop() ?? '' });
+    for (const holdMedia of [undefined, hold]) {
+      const box = document.createElement('div');
+      box.innerHTML = renderMarkdown('![curve $y=x^2$](plot.png "the plot")', DECK, holdMedia);
+      const img = box.querySelector('img');
+      expect(img?.getAttribute('alt')).toBe('curve y=x^2');
+      expect(img?.getAttribute('title')).toBe('the plot');
+      expect(img?.getAttribute('referrerpolicy')).toBe('no-referrer');
+      expect(box.textContent?.trim()).toBe('');
+      for (const name of img?.getAttributeNames() ?? []) expect(img?.getAttribute(name)).not.toMatch(/[<>]/);
+      if (holdMedia) {
+        expect(img?.getAttribute('data-media-key')).toBe('k');
+        expect(img?.getAttribute('data-media-path')).toBe('plot.png');
+      }
+    }
+  });
+
+  it('S2: drops SVG overflow and MathML mpadded, which paint outside their box', () => {
+    const box = render(
+      '<svg width="10" height="10" overflow="visible"><rect width="4000" height="4000"/></svg>' +
+        '<math><mpadded voffset="5em"><mtext>SESSION EXPIRED</mtext></mpadded></math>',
+    );
+    expect(box.innerHTML).not.toMatch(/overflow|mpadded/i);
   });
 });

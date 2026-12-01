@@ -7890,7 +7890,8 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   .done h2 { margin: 0; }
 
   /* Values */
-  .value { min-width: 0; }
+  /* Stops deck content painting outside its card: clips negative \kern/\raisebox and MathML/SVG overflow. */
+  .value, .math { min-width: 0; contain: paint; overflow: hidden; }
   .value .md > :first-child { margin-top: 0; }
   .value .md > :last-child { margin-bottom: 0; }
   .value img { max-width: 100%; height: auto; }

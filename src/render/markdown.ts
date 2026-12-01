@@ -32,11 +32,12 @@ function renderMath(tex: string, displayMode: boolean): string {
  * The formulas of the render in progress. Each becomes a placeholder word the cleaning leaves
  * alone; the word carries a random nonce, so deck text can't name a slot.
  */
-let slots: { nonce: string; html: string[] } | null = null;
+let slots: { nonce: string; html: string[]; tex: string[] } | null = null;
 
 function slot(tex: string, displayMode: boolean): string {
   if (!slots) return '';
   slots.html.push(renderMath(tex, displayMode));
+  slots.tex.push(tex);
   return `MATHSLOT${slots.nonce}N${slots.html.length - 1}X`;
 }
 
@@ -80,11 +81,13 @@ const marked = new Marked(
   { gfm: true, breaks: true, extensions: [blockMath, inlineMath] },
 );
 
-/** Tags removed outright, with their content: forms, frames, embeds, styles, dialogs, image maps and SVG references. */
+/** Tags removed outright (their text stays as plain text, except for style, iframe and the like): forms, frames, embeds, styles, dialogs, image maps, SVG references and MathML's mpadded. */
 const FORBID_TAGS = [
   'style', 'form', 'input', 'button', 'textarea', 'select', 'option', 'iframe', 'frame', 'object', 'embed', 'link',
-  'meta', 'base', 'use', 'image', 'feImage', 'foreignObject', 'dialog', 'map', 'area',
+  'meta', 'base', 'use', 'image', 'feImage', 'foreignObject', 'dialog', 'map', 'area', 'mpadded',
 ];
+/** Attributes removed everywhere: style (fake prompts) and SVG's overflow (paints outside its box). */
+const FORBID_ATTR = ['style', 'overflow'];
 /** Attributes that hold a URL: each one goes through resolveUrl, and is dropped when that refuses it. */
 const URL_ATTRIBUTES = new Set(['src', 'href', 'xlink:href', 'poster', 'background', 'cite', 'action', 'formaction', 'data', 'longdesc', 'ping']);
 
@@ -99,6 +102,15 @@ const MEDIA_ELEMENTS = new Set(['img', 'audio', 'source', 'video']);
 purify.addHook('afterSanitizeAttributes', (node) => {
   if (!(node instanceof Element)) return;
   node.removeAttribute('srcset');
+  // A formula named in an attribute (an image's alt) becomes its TeX source as plain text.
+  if (slots) {
+    const { nonce: current, tex } = slots;
+    const pattern = new RegExp(`MATHSLOT${current}N(\\d+)X`, 'g');
+    for (const name of node.getAttributeNames()) {
+      const value = node.getAttribute(name) ?? '';
+      if (value.includes('MATHSLOT')) node.setAttribute(name, value.replace(pattern, (_, index: string) => tex[Number(index)] ?? ''));
+    }
+  }
   for (const name of node.getAttributeNames()) {
     if (!URL_ATTRIBUTES.has(name.toLowerCase())) continue;
     const resolved = resolveUrl(node.getAttribute(name) ?? '', deckUrlForHook);
@@ -133,17 +145,52 @@ function nonce(): string {
  * elements lose their src and carry data-media-key and data-media-path instead.
  */
 export function renderMarkdown(md: string, deckUrl: string, holdMedia?: (url: string) => { key: string; path: string } | null): string {
-  slots = { nonce: nonce(), html: [] };
+  slots = { nonce: nonce(), html: [], tex: [] };
   holdForHook = holdMedia ?? null;
   const current = slots;
   try {
     const html = marked.parse(md, { async: false });
     deckUrlForHook = deckUrl;
-    const clean = purify.sanitize(html, { FORBID_TAGS, FORBID_ATTR: ['style'], ALLOW_DATA_ATTR: false, SANITIZE_NAMED_PROPS: true });
-    return clean.replace(new RegExp(`MATHSLOT${current.nonce}N(\\d+)X`, 'g'), (_, index: string) => current.html[Number(index)] ?? '');
+    const clean = purify.sanitize(html, { FORBID_TAGS, FORBID_ATTR, ALLOW_DATA_ATTR: false, SANITIZE_NAMED_PROPS: true, RETURN_DOM_FRAGMENT: true });
+    putFormulasIn(clean, current);
+    const box = document.createElement('div');
+    box.append(clean);
+    return box.innerHTML;
   } finally {
     slots = null;
     deckUrlForHook = '';
     holdForHook = null;
+  }
+}
+
+/**
+ * Formulas go only into text nodes: each placeholder in a text node is replaced by KaTeX's nodes,
+ * wrapped in an app-made span.math. A placeholder with no formula behind it becomes nothing.
+ */
+function putFormulasIn(fragment: DocumentFragment, current: { nonce: string; html: string[] }): void {
+  const pattern = new RegExp(`MATHSLOT${current.nonce}N(\\d+)X`, 'g');
+  const walker = document.createTreeWalker(fragment, NodeFilter.SHOW_TEXT);
+  const texts: Text[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) texts.push(node as Text);
+  for (const text of texts) {
+    const value = text.data;
+    if (!value.includes('MATHSLOT')) continue;
+    const parts: (string | Node)[] = [];
+    let last = 0;
+    for (const match of value.matchAll(pattern)) {
+      parts.push(value.slice(last, match.index));
+      const html = current.html[Number(match[1])];
+      if (html !== undefined) {
+        const wrapper = document.createElement('span');
+        wrapper.className = 'math';
+        const template = document.createElement('template');
+        template.innerHTML = html;
+        wrapper.append(template.content);
+        parts.push(wrapper);
+      }
+      last = (match.index ?? 0) + match[0].length;
+    }
+    parts.push(value.slice(last));
+    text.replaceWith(...parts);
   }
 }
