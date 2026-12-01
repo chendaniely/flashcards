@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 9: Classify values and resolve their URLs, open.
+**Now:** Task 10: Render Markdown and code, clean it, then put the formulas in, open.
 
 ***
 
@@ -3931,9 +3931,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 - Consumes: nothing from earlier tasks.
 - Produces: `type ValueKind = 'tts' | 'sound' | 'smiles' | 'hanzi' | 'markdown'`; `classifyValue(value: string): ValueKind`; `valueBody(value: string): string` (the text after `tts:` or `smiles:`, the URL inside `[sound:…]`); `resolveUrl(url: string, deckUrl: string): string` (resolves first, then keeps only an `https:` result, or one on the app's own origin when the deck's URL is too, for bundled decks; anything else `''`, council S4); `mediaRefs(value: string): string[]` (image and audio URLs a value names, unresolved, each once). The module imports nothing from the DOM, React or DOMPurify, so `src/convert` may import it directly.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** Each kind, the six-character Hanzi limit, relative URLs against a GitHub deck and a bundled one, and every way a scheme could hide: tabs, newlines and control characters inside it, and a backslash or `//` start (council S4).
+- [x] **Step 1: Write the failing test.** Each kind, the six-character Hanzi limit, relative URLs against a GitHub deck and a bundled one, and every way a scheme could hide: tabs, newlines and control characters inside it, and a backslash or `//` start (council S4).
 
   Create `src/render/classify.test.ts`:
 
@@ -4016,9 +4016,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/render/classify.test.ts`. Expected: FAIL, `Failed to resolve import "./classify"`. The kickoff run printed: `Error: Failed to resolve import "./classify" from "src/render/classify.test.ts". Does the file exist?`
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/render/classify.test.ts`. Expected: FAIL, `Failed to resolve import "./classify"`. The kickoff run printed: `Error: Failed to resolve import "./classify" from "src/render/classify.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** Regular expressions for the kinds (`\p{Script=Han}` for the Hanzi grid); `resolveUrl` lets the URL parser resolve first, then judges only the result, so nothing the parser strips can smuggle a scheme past it.
+- [x] **Step 3: Write the code.** Regular expressions for the kinds (`\p{Script=Han}` for the Hanzi grid); `resolveUrl` lets the URL parser resolve first, then judges only the result, so nothing the parser strips can smuggle a scheme past it.
 
   Create `src/render/classify.ts`:
 
@@ -4088,9 +4088,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   }
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [x] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
-- [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
+- [x] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -4114,7 +4114,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist on `resolveUrl`, a sanitising boundary (council S9): failing closed (an unparseable URL gives ""), injection (each hiding trick in the test), network exposure (only https leaves the page; bundled decks stay on the site), the rest not applicable, with why. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 10: Render Markdown and code, clean it, then put the formulas in, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S06, S07 set to "Phase 1, Task 9" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [x] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist on `resolveUrl`, a sanitising boundary (council S9): failing closed (an unparseable URL gives ""), injection (each hiding trick in the test), network exposure (only https leaves the page; bundled decks stay on the site), the rest not applicable, with why. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 10: Render Markdown and code, clean it, then put the formulas in, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S06, S07 set to "Phase 1, Task 9" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 9: Classify values and resolve their URLs
