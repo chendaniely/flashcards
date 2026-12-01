@@ -306,61 +306,59 @@ site.
 
 ## Scenarios
 
-The Phase and task column is filled in as the plans are written.
-
 | ID | Situation | Expected | Phase and task | Proof | Status |
 |---|---|---|---|---|---|
-| S01 | A table deck with Anki headers, a quoted cell holding a line break and a pipe | every card has every side; the quoted cell keeps both | Phase 1 | `src/format/table.test.ts` | planned |
-| S02 | A block deck with front matter, a multi-line side, and a value line that starts with a word and a colon | each card's sides are split at declared side names only | Phase 1 | `src/format/blocks.test.ts` | planned |
-| S03 | Any deck written, then read back | the same deck; writing it again changes nothing | Phase 1 | `src/format/roundtrip.test.ts` | planned |
-| S04 | A CSV whose first row names the sides, with no `#` lines | a deck named after the file, keyed on the first side | Phase 1 | `src/format/table.test.ts` | planned |
-| S05 | A file with no side names, or an empty or duplicate key | a clear message with the line; the Library lists the file as skipped, with the reason | Phase 1 | `src/format/errors.test.ts` | planned |
-| S06 | Sides with `tts:`, `[sound:]`, an image, `smiles:`, 1–6 Hanzi, a formula, a code block, and a relative URL | each drawn as its kind; the relative URL resolves against the deck file | Phase 1 | `src/render/render.test.tsx` | planned |
-| S07 | A deck containing `<script>`, an `onerror` attribute, a `javascript:` link and a KaTeX `\href` | nothing runs; the dangerous parts are removed | Phase 1 | `src/render/sanitize.test.ts` | planned |
-| S08 | Practice across two decks, starting from a side only one deck has | that deck's cards start from the named side, the other's from its first side, and the settings say so | Phase 1 | `src/study/practice.test.ts` | planned |
-| S09 | Practice with random start side, Pinyin out of play, reveal one at a time, an Again | sides drawn only from those in play; the Again card returns three cards later | Phase 1 | `src/study/practice.test.ts` | planned |
-| S10 | Typing `cha2` for 茶's Pinyin, then `cha4`, then `tea` | `chá` shown; suggestions Good, Hard, Again; Dan's grade wins | Phase 1 | `src/study/typing.test.ts` | planned |
-| S11 | Adding a public `owner/repo` with a folder | its decks are listed; non-deck files show as skipped; this repo's `decks/` is always there | Phase 1 | `e2e/library.spec.ts` | planned |
-| S12 | The app loaded once, then the network cut | it opens and studies the cached decks, media included | Phase 1 | `e2e/offline.spec.ts` | planned |
-| S13 | Opening the site on an Android phone and an iPhone | it offers to install, and runs from the home screen | Phase 1 | manual check, recorded at phase end | planned |
-| S14 | The Guide page | four recipes, each with "Study this"; the photo prompt with a copy button; a link to the spec | Phase 1 | `e2e/guide.spec.ts` | planned |
-| S15 | Every example in `docs/deck-format.md` | each parses as the spec says | Phase 1 | `src/format/spec-examples.test.ts` | planned |
-| S16 | A merge to `main` | CI is green and the Pages URL serves that build | Phase 1 | CI's deploy job; live-URL check at phase end | planned |
-| S17 | Signing in with a login and token from a password manager | the token is in memory only: not in any browser storage, URL or log; Forget and closing the tab clear it | Phase 2 | `src/github/token.test.ts`, `e2e/signin.spec.ts` | planned |
-| S18 | Any request to a host other than `api.github.com` while a token is held | refused before it is sent | Phase 2 | `src/github/client.test.ts` | planned |
-| S19 | A private repo in the Library, with and without a token | with: listed and read; without: "sign in to read this repo" | Phase 2 | `e2e/private-repo.spec.ts` | planned |
-| S20 | Review with 30 cards, two directions each, 20 new a day | due directions first, then new up to 20; each direction scheduled on its own by FSRS | Phase 2 | `src/study/review.test.ts` | planned |
-| S21 | A review graded | one line appended to `<deck>.reviews.tsv` in the documented layout | Phase 2 | `src/progress/log.test.ts` | planned |
-| S22 | Two devices' logs that overlap | the union, duplicates dropped, in time order; replaying it gives the same schedule on both | Phase 2 | `src/progress/merge.test.ts` | planned |
-| S23 | Auto save during a session | commits at the session's end and at most every 5 minutes; Save commits now; the unsaved count is shown | Phase 2 | `src/progress/save.test.ts` | planned |
-| S24 | Saving when the log changed on GitHub since it was loaded | fetch, merge, retry; nothing overwritten | Phase 2 | `src/github/commit.test.ts` | planned |
-| S25 | Studying a repo the token can't write to | the log stays on the device; it exports as `.tsv`, and importing one merges | Phase 2 | `src/progress/save.test.ts` | planned |
-| S26 | A Practice session | nothing written to the log or the schedule | Phase 2 | `src/study/practice.test.ts` | planned |
-| S27 | GitHub's hourly limit reached without a token | a message with the time it resets | Phase 2 | `src/github/client.test.ts` | planned |
-| S55 | Studying, signed out or without write access, a deck whose repo holds a committed log; then a recipe deck from this app's repo | the committed log is ignored and a device-only log is used; the recipe deck's progress is never committed | Phase 2 | `src/progress/save.test.ts` | planned |
-| S56 | Adding a side to a deck, adding a side to a direction's reveal list, and renaming a side in the editor | every card keeps its history; the editor's rename writes a `rename-side` line | Phase 2 (log), Phase 5 (editor) | `src/progress/replay.test.ts`, `src/progress/rename.test.ts` | planned |
-| S57 | A deck with two directions that share a prompt side | flagged, not studied | Phase 1 | `src/format/errors.test.ts` | planned |
-| S58 | A deck whose `tags` setting names a side, in each format | each card's tags read from that side, never shown as a side; a table deck also writes `#tags column:N` | Phase 1 | `src/format/table.test.ts`, `src/format/blocks.test.ts` | planned |
-| S59 | `tts:` on a browser whose only Chinese voice is an online one | "no on-device voice" unless "Allow online voices" is on | Phase 1 | `src/render/speech.test.ts` | planned |
-| S28 | An `.xlsx` with cards on sheet 1 and settings on sheet 2 | the same deck as its table form | Phase 3 | `src/convert/xlsx.test.ts` | planned |
-| S29 | A deck exported to `.xlsx`, CSV and TSV, then imported | the same deck; the CSV and TSV start with the UTF-8 mark | Phase 3 | `src/convert/xlsx.test.ts`, `src/convert/csv.test.ts` | planned |
-| S30 | A deck converted table → blocks → table | the same deck | Phase 3 | `src/convert/convert.test.ts` | planned |
-| S31 | Anki's plain-text export imported; a deck exported as Anki text | the deck read correctly; Anki imports the export (the app's own headers kept or left out, per what Anki accepts) | Phase 3 | `src/convert/anki-text.test.ts`; manual check in Anki | planned |
-| S32 | Importing a file | a preview; then study on this device only, or save to a repo, which commits it | Phase 3 | `e2e/import.spec.ts` | planned |
-| S33 | An `.apkg` in the older layout with two decks, two note types, media and tags | one deck file per deck and note type; fields → sides; card types → directions; HTML → Markdown; media in `media/`; tags kept | Phase 4 | `src/convert/apkg-read.test.ts` | planned |
-| S34 | The same content in the newer compressed layout | the same result | Phase 4 | `src/convert/apkg-read.test.ts` | planned |
-| S35 | A deck exported to `.apkg`, then imported into Anki, then exported again and imported again | one note per card with every side; a card type per direction; media and tags present; the second import updates instead of duplicating | Phase 4 | `src/convert/apkg-write.test.ts`; manual check in Anki | planned |
-| S36 | An `.apkg` with cloze notes | imported as text with the cloze markup kept | Phase 4 | `src/convert/apkg-read.test.ts` | planned |
-| S37 | A deck exported to `.apkg`, then imported here | sides, directions, tags and media kept | Phase 4 | `src/convert/apkg-roundtrip.test.ts` | planned |
-| S38 | Editing in the grid and the card view | the same deck either way; previews update as you type | Phase 5 | `e2e/editor.spec.ts` | planned |
-| S39 | Saving with an empty key, a duplicate key, or a direction naming a missing side | the save is refused with the reason | Phase 5 | `src/format/validate.test.ts` | planned |
-| S40 | Saving a deck that changed on GitHub since it was loaded | not saved; the app reloads it and shows both versions | Phase 5 | `src/github/commit.test.ts`, `e2e/editor.spec.ts` | planned |
-| S41 | Changing a card's key in the editor | the deck and a `rename` line in the log go in one commit; the card keeps its history | Phase 5 | `src/progress/rename.test.ts` | planned |
-| S42 | Uploading an image to a card | the file is committed beside the deck and linked by a relative path | Phase 5 | `e2e/editor.spec.ts` | planned |
-| S43 | Starting a new deck | format, repo, folder and file name chosen; the deck committed | Phase 5 | `e2e/editor.spec.ts` | planned |
-| S44 | Saving a hand-written deck twice | the first save may tidy it; the second changes only what was edited | Phase 5 | `src/format/roundtrip.test.ts` | planned |
-| S45 | The Android build installed directly on a phone | it studies offline like the web app | Phase 6 | manual check, recorded at phase end | planned |
-| S46 | Cards due at the time set for reminders | a notification on the phone: "N cards due" | Phase 6 | `src/android/reminders.test.ts`; manual check | planned |
+| S01 | A table deck with Anki headers, a quoted cell holding a line break and a pipe | every card has every side; the quoted cell keeps both | Phase 1, Task 5 | `src/format/table.test.ts` | planned |
+| S02 | A block deck with front matter, a multi-line side, and a value line that starts with a word and a colon | each card's sides are split at declared side names only | Phase 1, Task 6 | `src/format/blocks.test.ts` | planned |
+| S03 | Any deck written, then read back | the same deck; writing it again changes nothing | Phase 1, Task 8 | `src/format/roundtrip.test.ts` | planned |
+| S04 | A CSV whose first row names the sides, with no `#` lines | a deck named after the file, keyed on the first side | Phase 1, Task 5 | `src/format/table.test.ts` | planned |
+| S05 | A file with no side names, or an empty or duplicate key | a clear message with the line; the Library lists the file as skipped, with the reason | Phase 1, Tasks 4, 7 | `src/format/errors.test.ts` | planned |
+| S06 | Sides with `tts:`, `[sound:]`, an image, `smiles:`, 1–6 Hanzi, a formula, a code block, and a relative URL | each drawn as its kind; the relative URL resolves against the deck file | Phase 1, Tasks 9, 10, 12, 15 | `src/render/render.test.tsx` | planned |
+| S07 | A deck containing `<script>`, an `onerror` attribute, a `javascript:` link and a KaTeX `\href` | nothing runs; the dangerous parts are removed | Phase 1, Tasks 3, 10 | `src/render/sanitize.test.ts` | planned |
+| S08 | Practice across two decks, starting from a side only one deck has | that deck's cards start from the named side, the other's from its first side, and the settings say so | Phase 1, Tasks 17, 19 | `src/study/practice.test.ts` | planned |
+| S09 | Practice with random start side, Pinyin out of play, reveal one at a time, an Again | sides drawn only from those in play; the Again card returns three cards later | Phase 1, Tasks 17, 19 | `src/study/practice.test.ts` | planned |
+| S10 | Typing `cha2` for 茶's Pinyin, then `cha4`, then `tea` | `chá` shown; suggestions Good, Hard, Again; Dan's grade wins | Phase 1, Tasks 16, 19 | `src/study/typing.test.ts` | planned |
+| S11 | Adding a public `owner/repo` with a folder | its decks are listed; non-deck files show as skipped; this repo's `decks/` is always there | Phase 1, Tasks 13, 22, 23 | `e2e/library.spec.ts` | planned |
+| S12 | The app loaded once, then the network cut | it opens and studies the cached decks, media included | Phase 1, Tasks 14, 22, 25 | `e2e/offline.spec.ts` | planned |
+| S13 | Opening the site on an Android phone and an iPhone | it offers to install, and runs from the home screen | Phase 1, Task 25 and phase end | manual check, recorded at phase end | planned |
+| S14 | The Guide page | four recipes, each with "Study this"; the photo prompt with a copy button; a link to the spec | Phase 1, Tasks 20, 21, 24 | `e2e/guide.spec.ts` | planned |
+| S15 | Every example in `docs/deck-format.md` | each parses as the spec says | Phase 1, Tasks 2, 7 | `src/format/spec-examples.test.ts` | planned |
+| S16 | A merge to `main` | CI is green and the Pages URL serves that build | Phase 1, Task 1 and phase end | CI's deploy job; live-URL check at phase end | planned |
+| S17 | Signing in with a login and token from a password manager | the token is in memory only: not in any browser storage, URL or log; Forget and closing the tab clear it | Phase 2, Tasks 2, 5 | `src/github/token.test.ts`, `e2e/signin.spec.ts` | planned |
+| S18 | Any request to a host other than `api.github.com` while a token is held | refused before it is sent | Phase 2, Task 2 | `src/github/client.test.ts` | planned |
+| S19 | A private repo in the Library, with and without a token | with: listed and read; without: "sign in to read this repo" | Phase 2, Tasks 3, 5 | `e2e/private-repo.spec.ts` | planned |
+| S20 | Review with 30 cards, two directions each, 20 new a day | due directions first, then new up to 20; each direction scheduled on its own by FSRS | Phase 2, Tasks 12, 13 | `src/study/review.test.ts` | planned |
+| S21 | A review graded | one line appended to `<deck>.reviews.tsv` in the documented layout | Phase 2, Tasks 6, 13 | `src/progress/log.test.ts` | planned |
+| S22 | Two devices' logs that overlap | the union, duplicates dropped, in time order; replaying it gives the same schedule on both | Phase 2, Tasks 6, 7 | `src/progress/merge.test.ts` | planned |
+| S23 | Auto save during a session | commits at the session's end and at most every 5 minutes; Save commits now; the unsaved count is shown | Phase 2, Tasks 11, 13 | `src/progress/save.test.ts` | planned |
+| S24 | Saving when the log changed on GitHub since it was loaded | fetch, merge, retry; nothing overwritten | Phase 2, Tasks 4, 10 | `src/github/commit.test.ts`, `src/progress/save.test.ts` | planned |
+| S25 | Studying a repo the token can't write to | the log stays on the device; it exports as `.tsv`, and importing one merges | Phase 2, Tasks 8, 10, 14 | `src/progress/save.test.ts`, `src/ui/library/DeckProgress.test.tsx` | planned |
+| S26 | A Practice session | nothing written to the log or the schedule | Phase 2, Task 13 | `src/ui/study/Review.test.tsx`, `e2e/review.spec.ts` | planned |
+| S27 | GitHub's hourly limit reached without a token | a message with the time it resets | Phase 2, Tasks 2, 5 | `src/github/client.test.ts` | planned |
+| S55 | Studying, signed out or without write access, a deck whose repo holds a committed log; then a recipe deck from this app's repo | the committed log is ignored and a device-only log is used; the recipe deck's progress is never committed | Phase 2, Tasks 8, 9, 10 | `src/progress/save.test.ts` | planned |
+| S56 | Adding a side to a deck, adding a side to a direction's reveal list, and renaming a side in the editor | every card keeps its history; the editor's rename writes a `rename-side` line | Phase 2, Tasks 7, 14 (log); Phase 5, Tasks 1, 2, 5 (editor) | `src/progress/replay.test.ts`, `src/progress/rename.test.ts` | planned |
+| S57 | A deck with two directions that share a prompt side | flagged, not studied | Phase 1, Tasks 4, 7 | `src/format/errors.test.ts` | planned |
+| S58 | A deck whose `tags` setting names a side, in each format | each card's tags read from that side, never shown as a side; a table deck also writes `#tags column:N` | Phase 1, Tasks 5, 6, 8 | `src/format/table.test.ts`, `src/format/blocks.test.ts` | planned |
+| S59 | `tts:` on a browser whose only Chinese voice is an online one | "no on-device voice" unless "Allow online voices" is on | Phase 1, Tasks 11, 18 | `src/render/speech.test.ts` | planned |
+| S28 | An `.xlsx` with cards on sheet 1 and settings on sheet 2 | the same deck as its table form | Phase 3, Tasks 1, 9 | `src/convert/xlsx.test.ts` | planned |
+| S29 | A deck exported to `.xlsx`, CSV and TSV, then imported | the same deck; the CSV and TSV start with the UTF-8 mark | Phase 3, Tasks 1, 2, 8, 9 | `src/convert/xlsx.test.ts`, `src/convert/csv.test.ts` | planned |
+| S30 | A deck converted table → blocks → table | the same deck | Phase 3, Tasks 3, 8 | `src/convert/convert.test.ts` | planned |
+| S31 | Anki's plain-text export imported; a deck exported as Anki text | the deck read correctly; Anki imports the export (the app's own headers kept or left out, per what Anki accepts) | Phase 3, Tasks 4, 5, 8, 10 | `src/convert/anki-text.test.ts`; manual check in Anki | planned |
+| S32 | Importing a file | a preview; then study on this device only, or save to a repo, which commits it | Phase 3, Tasks 6, 7 | `e2e/import.spec.ts` | planned |
+| S33 | An `.apkg` in the older layout with two decks, two note types, media and tags | one deck file per deck and note type; fields → sides; card types → directions; HTML → Markdown; media in `media/`; tags kept | Phase 4, Tasks 2, 3, 5, 8 | `src/convert/apkg-read.test.ts` | planned |
+| S34 | The same content in the newer compressed layout | the same result | Phase 4, Tasks 1, 2, 3, 5, 8 | `src/convert/apkg-read.test.ts` | planned |
+| S35 | A deck exported to `.apkg`, then imported into Anki, then exported again and imported again | one note per card with every side; a card type per direction; media and tags present; the second import updates instead of duplicating | Phase 4, Tasks 6, 9, 10 | `src/convert/apkg-write.test.ts`; manual check in Anki | planned |
+| S36 | An `.apkg` with cloze notes | imported as text with the cloze markup kept | Phase 4, Tasks 4, 5 | `src/convert/apkg-read.test.ts` | planned |
+| S37 | A deck exported to `.apkg`, then imported here | sides, directions, tags and media kept | Phase 4, Tasks 6, 9 | `src/convert/apkg-roundtrip.test.ts` | planned |
+| S38 | Editing in the grid and the card view | the same deck either way; previews update as you type | Phase 5, Tasks 3, 6 | `e2e/editor.spec.ts` | planned |
+| S39 | Saving with an empty key, a duplicate key, or a direction naming a missing side | the save is refused with the reason | Phase 5, Tasks 1, 5, 6 | `src/format/validate.test.ts` | planned |
+| S40 | Saving a deck that changed on GitHub since it was loaded | not saved; the app reloads it and shows both versions | Phase 5, Tasks 5, 7 | `src/github/commit.test.ts`, `e2e/editor.spec.ts` | planned |
+| S41 | Changing a card's key in the editor | the deck and a `rename` line in the log go in one commit; the card keeps its history | Phase 5, Tasks 2, 5 | `src/progress/rename.test.ts` | planned |
+| S42 | Uploading an image to a card | the file is committed beside the deck and linked by a relative path | Phase 5, Tasks 4, 5, 7 | `e2e/editor.spec.ts` | planned |
+| S43 | Starting a new deck | format, repo, folder and file name chosen; the deck committed | Phase 5, Tasks 3, 5, 8 | `e2e/editor.spec.ts` | planned |
+| S44 | Saving a hand-written deck twice | the first save may tidy it; the second changes only what was edited | Phase 5, Task 1 | `src/format/roundtrip.test.ts` | planned |
+| S45 | The Android build installed directly on a phone | it studies offline like the web app | Phase 6, Tasks 1, 2, 6 | manual check, recorded at phase end | planned |
+| S46 | Cards due at the time set for reminders | a notification on the phone: "N cards due" | Phase 6, Tasks 3, 4, 5, 6 | `src/android/reminders.test.ts`; manual check | planned |
 
 ### Later
 
