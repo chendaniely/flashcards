@@ -28,6 +28,7 @@ test('S11: a public repo with a folder: its decks listed, other files skipped, d
 
   await page.goto('#/library');
   await expect(page.getByRole('heading', { name: 'chendaniely/flashcards · decks/' })).toBeVisible();
+  await expect(page.getByRole('article', { name: 'chendaniely/flashcards decks' }).getByRole('link').first()).toBeVisible();
 
   await page.getByLabel('Repo').fill('learner/chinese-decks');
   await page.getByLabel('Folder').fill('hsk1');

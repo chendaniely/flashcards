@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { getDeck, resetDb } from '../../store';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { parseDeck } from '../../format';
+import { getDeck, putDeck, resetDb, saveRepos, type LoadedDeck } from '../../store';
 import { App } from '../App';
 import { parseRepoInput } from './LibraryPage';
 
@@ -37,6 +38,18 @@ describe('Add', () => {
     expect((await screen.findByRole('alert')).textContent).toBe("That is this app's own repo, and its decks are already here, built in.");
   });
 
+  it('S17: refuses ., .., backslashes and control characters in the branch field', async () => {
+    render(<App />);
+    await userEvent.type(await screen.findByLabelText('Repo'), 'learner/decks');
+    for (const branch of ['..', '.', 'a\\b', 'a\tb']) {
+      await userEvent.clear(screen.getByLabelText('Branch'));
+      await userEvent.type(screen.getByLabelText('Branch'), branch === 'a\tb' ? 'a' : branch);
+      if (branch === 'a\tb') fireEvent.change(screen.getByLabelText('Branch'), { target: { value: branch } });
+      await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+      expect((await screen.findByRole('alert')).textContent).toBe('Write the branch as a name like main, without . .. or backslashes.');
+    }
+  });
+
   it('S17: refuses . .. and backslashes in the folder field', async () => {
     render(<App />);
     await userEvent.type(await screen.findByLabelText('Repo'), 'learner/decks');
@@ -49,7 +62,61 @@ describe('Add', () => {
   });
 });
 
+describe('Flags on a deck', () => {
+  const stored = (text: string): LoadedDeck => {
+    const result = parseDeck(text, 'd.txt');
+    if (!result.ok) throw new Error('fixture does not read');
+    return {
+      id: 'learner/d@main:d.txt',
+      repo: { owner: 'learner', repo: 'd', branch: 'main' },
+      path: 'd.txt',
+      url: 'https://raw.githubusercontent.com/learner/d/main/d.txt',
+      sha: 'x',
+      deck: result.deck,
+      fetchedAt: '2026-01-01T00:00:00.000Z',
+    };
+  };
+
+  it('F1, S57: a flag with no card, two clashing directions, shows on the deck and says what Review leaves out', async () => {
+    await saveRepos([{ owner: 'learner', repo: 'd' }]);
+    await putDeck(stored('#columns:Hanzi|English|Pinyin\n#directions:Hanzi>English; Hanzi>English,Pinyin\n茶|tea|chá\n'));
+    render(<App />);
+    const repo = await screen.findByRole('article', { name: 'learner/d decks' });
+    const flag = await within(repo).findByText(/^Flagged: Two directions start Hanzi>English;/);
+    expect(flag.textContent).toMatch(/ Practice still studies the deck; Review leaves out the clashing directions\.$/);
+  });
+
+  it('G12: a flag on a card says Review leaves that card out', async () => {
+    await saveRepos([{ owner: 'learner', repo: 'd' }]);
+    await putDeck(stored('#columns:English|Hanzi\n#key:Hanzi\nOK|行\nrow|行\n'));
+    render(<App />);
+    const repo = await screen.findByRole('article', { name: 'learner/d decks' });
+    const flag = await within(repo).findByText(/^Flagged: Card 2 repeats/);
+    expect(flag.textContent).toMatch(/ Practice still studies the deck; Review leaves the card out\.$/);
+  });
+});
+
 describe('Paste a deck', () => {
+  it('asks before replacing a deck already on this device under that name', async () => {
+    render(<App />);
+    const box = await screen.findByRole('form', { name: 'Paste a deck' });
+    const text = box.querySelector('textarea') as HTMLTextAreaElement;
+    await userEvent.type(text, '#columns:English|Hanzi{enter}tea|茶{enter}');
+    await userEvent.click(screen.getByRole('button', { name: 'Study this deck' }));
+    await waitFor(() => expect(window.location.hash).toContain('study'));
+    window.location.hash = '#/library';
+    const again = await screen.findByRole('form', { name: 'Paste a deck' });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await userEvent.type(again.querySelector('textarea') as HTMLTextAreaElement, '#columns:English|Hanzi{enter}milk|奶{enter}');
+    await userEvent.click(screen.getByRole('button', { name: 'Study this deck' }));
+    expect(confirm).toHaveBeenCalledWith('pasted.txt is already on this device. Replace it?');
+    expect((await getDeck('local:pasted.txt'))?.deck.cards[0].values.English).toBe('tea');
+    confirm.mockReturnValue(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Study this deck' }));
+    await waitFor(async () => expect((await getDeck('local:pasted.txt'))?.deck.cards[0].values.English).toBe('milk'));
+    confirm.mockRestore();
+  });
+
   it('G6: studies a pasted table on this device, and names the line of a mistake', async () => {
     render(<App />);
     const box = await screen.findByRole('form', { name: 'Paste a deck' });

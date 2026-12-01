@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { parseDeck, validateDeck } from '../../format';
 import { APP_REPO, type RepoRef } from '../../github';
 import { localDeckUrl } from '../../render';
-import { listRepos, putDeck, removeDeck, saveRepos, type LoadedDeck } from '../../store';
+import { getDeck, listRepos, putDeck, removeDeck, saveRepos, type LoadedDeck } from '../../store';
 import { useAppData } from '../AppData';
 import { href, navigate } from '../router';
 import { builtinDecks, isBuiltin } from './builtin';
@@ -40,7 +40,7 @@ function DeckList({ decks }: { decks: LoadedDeck[] }) {
             {flagged.length > 0 && (
               <ul className="flagged">
                 {flagged.map((issue) => (
-                  <li key={issue.message}>{`Flagged: ${issue.message} Practice still studies the deck; Review leaves the card out.`}</li>
+                  <li key={issue.message}>{`Flagged: ${issue.message} Practice still studies the deck; Review leaves ${issue.card === undefined ? 'out the clashing directions' : 'the card out'}.`}</li>
                 ))}
               </ul>
             )}
@@ -93,6 +93,7 @@ function PasteDeck({ onSaved }: { onSaved(deck: LoadedDeck): Promise<void> }) {
     }
     setErrors([]);
     const id = `local:${fileName}`;
+    if ((await getDeck(id)) && !window.confirm(`${fileName} is already on this device. Replace it?`)) return;
     await onSaved({ id, repo: null, path: fileName, url: localDeckUrl(id, fileName), sha: null, deck: result.deck, fetchedAt: new Date().toISOString() });
   };
   return (
@@ -158,7 +159,12 @@ export function LibraryPage() {
       setFormError('Write the repo as owner/repo, or paste its github.com address.');
       return;
     }
-    const ref: RepoRef = { ...parsed, ...(input.branch.trim() ? { branch: input.branch.trim() } : {}), ...(folder ? { folder } : {}) };
+    const typedBranch = input.branch.trim();
+    if (typedBranch && ([...typedBranch].some((char) => char === '\\' || char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) || typedBranch.split('/').some((segment) => segment === '.' || segment === '..' || segment === ''))) {
+      setFormError('Write the branch as a name like main, without . .. or backslashes.');
+      return;
+    }
+    const ref: RepoRef = { ...parsed, ...(typedBranch ? { branch: typedBranch } : {}), ...(folder ? { folder } : {}) };
     if (`${parsed.owner}/${parsed.repo}`.toLowerCase() === `${APP_REPO.owner}/${APP_REPO.repo}`.toLowerCase()) {
       setFormError("That is this app's own repo, and its decks are already here, built in.");
       return;
