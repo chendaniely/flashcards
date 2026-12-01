@@ -160,6 +160,8 @@ export function saveSettings(s: Settings): Promise<void>;
 export function addUnsaved(deckId: string, e: LogEvent): Promise<void>;
 export function listUnsaved(deckId: string): Promise<LogEvent[]>;
 export function clearUnsaved(deckId: string, upTo: string): Promise<void>; // events with time <= upTo
+export function putLog(deckId: string, events: LogEvent[], sha: string | null): Promise<void>; // the committed log, cached for offline use
+export function getLog(deckId: string): Promise<{ events: LogEvent[]; sha: string | null } | undefined>;
 ```
 
 ### `src/study` (Phase 1 practice and typing; Phase 2 review)
@@ -194,6 +196,9 @@ export function mergeLogs(a: LogEvent[], b: LogEvent[]): LogEvent[];   // union,
 export function directionId(d: Direction): string;                     // the prompt side: "English"
 export function replay(events: LogEvent[], now: Date, retention: number): Map<string, ScheduleState>; // key `${cardKey}␟${promptSide}`
 export function saveProgress(deck: LoadedDeck): Promise<'saved' | 'nothing' | 'local-only'>;
+// Each deck's events for Review and reminders: the cached committed log merged with unsaved events
+// when logIsMine(deck), otherwise the device-only (unsaved) events alone. Works offline.
+export function loadReviewLogs(decks: LoadedDeck[]): Promise<Map<string, LogEvent[]>>;
 ```
 
 ### `src/convert` (Phase 3 and 4)
