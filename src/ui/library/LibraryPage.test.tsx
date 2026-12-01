@@ -6,7 +6,7 @@ import { getDeck, listDecks, listRepos, putDeck, resetDb, saveRepos, type Loaded
 import { FakeGitHub } from '../../test/fake-github';
 import { App } from '../App';
 import { PHOTO_PROMPT } from '../guide/photoPrompt';
-import { parseRepoInput, unwrapFence } from './LibraryPage';
+import { fencedDeck, parseRepoInput } from './LibraryPage';
 
 beforeEach(async () => {
   await resetDb();
@@ -129,15 +129,29 @@ describe('Flags on a deck', () => {
   });
 });
 
-describe('unwrapFence', () => {
-  it('unwraps one code fence around the whole text, with or without a language', () => {
-    expect(unwrapFence('```\na|b\nc|d\n```')).toBe('a|b\nc|d');
-    expect(unwrapFence('\n```text\n---\nsides: [A]\n---\n```\n')).toBe('---\nsides: [A]\n---');
-    expect(unwrapFence('````markdown\nA: x\n```sql\nSELECT 1;\n```\n````')).toBe('A: x\n```sql\nSELECT 1;\n```');
+describe('fencedDeck', () => {
+  it('reads the one code block in the text, with or without a language, and with words around it', () => {
+    expect(fencedDeck('```\na|b\nc|d\n```')).toBe('a|b\nc|d');
+    expect(fencedDeck('\n```text\n---\nsides: [A]\n---\n```\n')).toBe('---\nsides: [A]\n---');
+    expect(fencedDeck('````markdown\nA: x\n```sql\nSELECT 1;\n```\n````')).toBe('A: x\n```sql\nSELECT 1;\n```');
+    expect(fencedDeck('Here it is:\n```\na|b\n```')).toBe('a|b');
+    expect(fencedDeck('```\na|b\n```\nHope that helps!')).toBe('a|b');
+    expect(fencedDeck('Sure, here you go.\r\n\r\n```text\r\na|b\r\n```\r\nAsk if you want more.')).toBe('a|b');
+    expect(fencedDeck('```\n```')).toBe('');
   });
 
-  it('leaves text that is not wrapped whole as it is', () => {
-    for (const text of ['a|b\n', 'Here it is:\n```\na|b\n```', '```\na|b\n```\nHope that helps!', '```\na|b']) expect(unwrapFence(text)).toBe(text);
+  it('reads nothing from text with no code block, two of them, an unclosed one, or a deck holding one', () => {
+    for (const text of [
+      'a|b\n',
+      '```\na|b',
+      'Here:\n```\na|b\n```\nand also:\n```\nc|d\n```',
+      'One ``` inline is not a block.',
+      // A block deck (front matter first) or a table deck (header lines first) whose card holds the code block.
+      '---\ndeck: SQL\nsides: [Task, SQL]\n---\nTask: Count\n\nSQL:\n```sql\nSELECT COUNT(*) FROM t;\n```\n\n---\n',
+      '#columns:Task|SQL\n"Count"|"\n```sql\nSELECT 1;\n```"\n',
+    ]) {
+      expect(fencedDeck(text)).toBeNull();
+    }
   });
 });
 
@@ -156,6 +170,39 @@ describe('Paste a deck', () => {
     expect(stored?.deck.settings.sides).toEqual(['English', 'Hanzi', 'Pinyin', 'Audio']);
     expect(stored?.deck.settings.deck).toBe('Sheet 1');
     expect(stored?.deck.cards).toHaveLength(2);
+  });
+
+  describe("goal F1: the photo prompt's answer with words around its code block reads as the deck inside it, and the page says so", () => {
+    const header = PHOTO_PROMPT.split('\n').filter((line) => line.startsWith('#'));
+    const deck = [...header.map((line) => line.replace('<a short name for the sheet>', 'Sheet 1')), 'OK|行|xíng|tts:行', 'row|行|háng|tts:一行字'];
+    const block = ['```text', ...deck, '```'];
+    it.each([
+      ['a sentence before', ['Here is the deck.', '', ...block]],
+      ['a sentence after', [...block, '', 'Let me know if you want an Example column.']],
+      ['both', ['Sure, here is your deck:', ...block, 'Let me know if you want an Example column.']],
+    ])('%s', async (_case, lines) => {
+      render(<App />);
+      const box = await screen.findByRole('form', { name: 'Paste a deck' });
+      await userEvent.click(box.querySelector('textarea') as HTMLTextAreaElement);
+      await userEvent.paste(lines.join('\n'));
+      expect(within(box).getByRole('status').textContent).toBe('The deck is read from the code block in the pasted text, leaving out anything around it.');
+      await userEvent.click(screen.getByRole('button', { name: 'Study this deck' }));
+      await waitFor(() => expect(window.location.hash).toContain('study'));
+      const stored = (await listDecks()).find((loaded) => loaded.repo === null);
+      expect(stored?.deck.settings.sides).toEqual(['English', 'Hanzi', 'Pinyin', 'Audio']);
+      expect(stored?.deck.settings.deck).toBe('Sheet 1');
+      expect(stored?.deck.cards).toHaveLength(2);
+    });
+
+    it('the same answer with no code block is refused, saying to paste only the deck', async () => {
+      render(<App />);
+      const box = await screen.findByRole('form', { name: 'Paste a deck' });
+      await userEvent.click(box.querySelector('textarea') as HTMLTextAreaElement);
+      await userEvent.paste(['Here is the deck.', ...deck].join('\n'));
+      expect(within(box).queryByRole('status')).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Study this deck' }));
+      expect((await within(box).findByRole('alert')).textContent).toBe('Line 1 names one side, and a deck needs at least two. If you pasted it, paste only the deck itself.');
+    });
   });
 
   it('a fenced paste that does not read shows the deck text in the box, so the line in the message is the line there', async () => {

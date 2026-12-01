@@ -155,6 +155,16 @@ describe('parseDeck errors', () => {
     });
   });
 
+  it('goal F1: a table with no header lines whose first row names fewer than two sides is refused, saying to paste only the deck', () => {
+    const one = 'Line 1 names one side, and a deck needs at least two. If you pasted it, paste only the deck itself.';
+    expect(parseDeck('MIT License\n\nPermission is hereby granted, free of charge, to any person\n', 'LICENSE.txt')).toEqual({ ok: false, errors: [{ line: 1, message: one }] });
+    expect(parseDeck('Here is the deck.\nhello|你好\n', 'pasted.txt')).toEqual({ ok: false, errors: [{ line: 1, message: one }] });
+    expect(parseDeck('\n\nTerm\nmean\n', 'terms.csv')).toEqual({ ok: false, errors: [{ line: 3, message: one.replace('Line 1', 'Line 3') }] });
+    // Two sides, or sides a #columns: line names, still read.
+    expect(parseDeck('Term,Meaning\nmean,the average\n', 'terms.csv')).toMatchObject({ ok: true });
+    expect(parseDeck('#columns:Term|Meaning\nmean|the average\n', 'terms.txt')).toMatchObject({ ok: true });
+  });
+
   it('S05, G1: an empty or duplicate key flags the card on its line, and the deck is still read', () => {
     const text = '#columns:English|Hanzi\n#key:Hanzi\nhello|你好\ntea|\nthank you|谢谢\nhi|你好\n';
     const result = parseDeck(text, 'hsk.txt');

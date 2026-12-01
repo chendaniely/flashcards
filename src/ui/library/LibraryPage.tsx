@@ -28,12 +28,32 @@ export function parseRepoInput(text: string): (Pick<RepoRef, 'owner' | 'repo'> &
 }
 
 /**
- * The text inside one code fence of backticks (with or without a language) that wraps the whole of
- * it, as an AI chat's copy button gives the photo prompt's answer; otherwise the text as it is.
+ * The deck in an AI chat's answer: when the text holds exactly one code block fenced by backticks
+ * (with or without a language), wherever it sits among the answer's sentences, the text inside it
+ * (goal F1). null when it holds none, more than one, or one left open, and when a deck starts
+ * before the block (front matter's `---`, or a `#name:` header line): that block is a card's code.
  */
-export function unwrapFence(text: string): string {
-  const match = /^\s*(`{3,})[^`\n]*\n([\s\S]*?)\n?\1`*\s*$/.exec(text);
-  return match ? match[2] : text;
+export function fencedDeck(text: string): string | null {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  const blocks: { start: number; end: number }[] = [];
+  let open: { start: number; fence: string } | null = null;
+  for (const [index, line] of lines.entries()) {
+    if (open) {
+      // A block closes at a line of at least as many backticks, and nothing else.
+      const close = /^ {0,3}(`{3,})[ \t]*$/.exec(line);
+      if (close && close[1].length >= open.fence.length) {
+        blocks.push({ start: open.start, end: index });
+        open = null;
+      }
+    } else {
+      const opening = /^ {0,3}(`{3,})([^`]*)$/.exec(line);
+      if (opening) open = { start: index, fence: opening[1] };
+    }
+  }
+  if (open || blocks.length !== 1) return null;
+  const [{ start, end }] = blocks;
+  if (lines.slice(0, start).some((line) => /^---\s*$/.test(line) || /^#[^:\s][^:]*:/.test(line))) return null;
+  return lines.slice(start + 1, end).join('\n');
 }
 
 /** A deck's flags, each with its line in the file (S05, S57), and what Practice and Review do about it. */
@@ -97,13 +117,19 @@ function PasteDeck({ onSaved }: { onSaved(deck: LoadedDeck): Promise<void> }) {
   const [name, setName] = useState('pasted.txt');
   const [text, setText] = useState('');
   const [errors, setErrors] = useState<string[]>([]);
+  // Whether the box shows the code block a pasted answer held, read in place of the whole answer.
+  const [fromBlock, setFromBlock] = useState(false);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const fileName = name.trim() || 'pasted.txt';
-    // A pasted answer in a code fence is read as the deck inside it, and the box shows that deck, so
-    // the line a message names is the line in the box (S63).
-    const deckText = unwrapFence(text);
-    if (deckText !== text) setText(deckText);
+    // A pasted answer holding one code block is read as the deck inside it, and the box shows that
+    // deck, so the line a message names is the line in the box (S63, goal F1).
+    const block = fencedDeck(text);
+    const deckText = block ?? text;
+    if (block !== null) {
+      setText(block);
+      setFromBlock(true);
+    }
     const result = parseDeck(deckText, fileName);
     if (!result.ok) {
       setErrors(result.errors.map((error) => error.message));
@@ -124,8 +150,21 @@ function PasteDeck({ onSaved }: { onSaved(deck: LoadedDeck): Promise<void> }) {
       </label>
       <label>
         Deck text
-        <textarea rows={8} spellCheck={false} value={text} onChange={(event) => setText(event.target.value)} />
+        <textarea
+          rows={8}
+          spellCheck={false}
+          value={text}
+          onChange={(event) => {
+            setText(event.target.value);
+            setFromBlock(false);
+          }}
+        />
       </label>
+      {(fromBlock || fencedDeck(text) !== null) && (
+        <p className="note" role="status">
+          The deck is read from the code block in the pasted text, leaving out anything around it.
+        </p>
+      )}
       <button type="submit" className="btn primary">Study this deck</button>
       {errors.length > 0 && (
         <ul className="note error" role="alert">

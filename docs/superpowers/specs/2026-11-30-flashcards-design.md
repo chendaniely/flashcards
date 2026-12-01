@@ -112,7 +112,11 @@ plain text with the reason, as does one that fails to draw (phase 1 end council,
 `#deck`, `#columns`, `#tags column`) plus the app's (`#key`, `#tts`, `#directions`). Cells may be
 double-quoted to hold the separator or line breaks, with `""` for a quote, as in Anki's text
 import. A file with no `#` lines whose first row names the sides also reads as a deck, named after
-the file.
+the file. Its first row must name at least two sides: one naming one (a `LICENSE.txt`, or a
+sentence above a pasted deck) is refused at that line, saying to paste only the deck, and a refresh
+lists it as skipped with that reason. Pasted text holding exactly one code block, as an AI chat's
+answer with a sentence around it does, is read from inside that block, and the page says so; text
+that starts a deck before the block is read whole (phase 1 end council, goal F1).
 
 ```text
 #separator:Pipe
@@ -402,7 +406,7 @@ site.
 | S59 | `tts:` on a browser whose only Chinese voice is an online one | the first Play asks once whether to allow online voices, naming the side's text and the browser's maker; yes speaks with the online voice, no says "no on-device voice" and where Settings changes it; the answer is kept in Settings' "Allow online voices", and never asked again | Phase 1, Tasks 11, 18 and phase end (Dan, phase 1 Q&A item 1) | `src/render/speech.test.ts`, `src/render/render.test.tsx`, `src/ui/study/StudyPage.test.tsx`, `src/ui/App.test.tsx` | built (speech, Task 11; the setting, Task 18; the question, the phase-end fix wave) |
 | S60 | The first save of progress to a public repo the token can write to | before the first log commit, the app asks once for that repo: commit the log (the progress becomes public) or keep it on this device; the answer is remembered and not asked again | Phase 2, Tasks 10, 13 | named with the tasks | planned |
 | S61 | A repo with 100 media files, studied signed out | Refresh fetches the decks only; each card's media is fetched the first time it's shown, then kept for offline use; when GitHub's hourly limit is reached, the message says when refresh can resume | Phase 1, Tasks 15, 22, 25 | named with the tasks | built |
-| S63 | The photo prompt's answer pasted into "Paste a deck to study on this device" | the text is checked as a deck file is, kept on this device only and studied in Practice; text that doesn't read as a deck gets a clear message with the line | Phase 1, Task 23 | `src/ui/library/LibraryPage.test.tsx` | built (Task 23; a fenced answer and a pasted deck's flags, the phase-end fix wave) |
+| S63 | The photo prompt's answer pasted into "Paste a deck to study on this device" | the text is checked as a deck file is, kept on this device only and studied in Practice; text that doesn't read as a deck gets a clear message with the line | Phase 1, Task 23 | `src/ui/library/LibraryPage.test.tsx` | built (Task 23; a fenced answer and a pasted deck's flags, the phase-end fix wave; sentences around the code block, and a one-side first row refused, phase end step 4) |
 | S64 | A table deck with `#key:Hanzi,Pinyin` holding 行 xíng and 行 háng | two cards, each with its own key; nothing flagged; the HSK recipe and the photo prompt key the same way | Phase 1, Tasks 4, 5, 20, 24 | named with the tasks | built |
 | S28 | An `.xlsx` with cards on sheet 1 and settings on sheet 2 | the same deck as its table form | Phase 3, Tasks 1, 9 | `src/convert/xlsx.test.ts` | planned |
 | S29 | A deck exported to `.xlsx`, CSV and TSV, then imported | the same deck; the CSV and TSV start with the UTF-8 mark | Phase 3, Tasks 1, 3, 8, 9 | `src/convert/xlsx.test.ts`, `src/convert/csv.test.ts` | planned |

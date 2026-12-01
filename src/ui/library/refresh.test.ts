@@ -56,6 +56,18 @@ describe('refreshRepo', () => {
     expect(await hasMedia(`learner/chinese@main:hsk1/media/cat.svg#${stored?.media?.['hsk1/media/cat.svg']}`)).toBe(false);
   });
 
+  it('goal F1: a text file whose first row names one side, a LICENSE.txt say, is skipped with that reason', async () => {
+    github('licensed', [
+      { path: 'LICENSE.txt', text: 'MIT License\n\nPermission is hereby granted, free of charge, to any person\n' },
+      { path: 'words.txt', text: '#columns:English|Hanzi\ntea|茶\n' },
+    ]);
+    const report = await refreshRepo({ owner: 'learner', repo: 'licensed' });
+    expect(report.decks.map((loaded) => loaded.path)).toEqual(['words.txt']);
+    expect(report.skipped).toEqual([
+      { path: 'LICENSE.txt', reason: 'Line 1 names one side, and a deck needs at least two. If you pasted it, paste only the deck itself.', kept: false },
+    ]);
+  });
+
   it('G12: lists a deck whose cards repeat a key, and the repeat is flagged', async () => {
     github('dupes', [{ path: 'hsk.txt', text: '#columns:English|Hanzi\n#key:Hanzi\nOK|行\nrow|行\n' }]);
     const report = await refreshRepo({ owner: 'learner', repo: 'dupes' });

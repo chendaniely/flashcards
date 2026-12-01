@@ -154,6 +154,11 @@ function buildDeck(headers: Headers, rows: string[][], rowLines: number[], fileN
     return { ok: false, errors: [{ line: 1, message: 'No side names: add a #columns: line naming the sides, or make the first row name them.' }] };
   }
   if (sides.every((side) => !side)) return { ok: false, errors: [{ line: sidesLine, message: `Line ${sidesLine} names no sides.` }] };
+  // A first row naming one side is a text file (a LICENSE.txt), or a sentence above a pasted deck,
+  // not a deck: refuse it rather than read every line as a one-sided card (goal F1).
+  if (header('columns') === undefined && sides.filter(Boolean).length < 2) {
+    return { ok: false, errors: [{ line: sidesLine, message: `Line ${sidesLine} names one side, and a deck needs at least two. If you pasted it, paste only the deck itself.` }] };
+  }
 
   const settingLines: Partial<Record<SettingName, number>> = { sides: sidesLine };
   let tags: string | undefined;

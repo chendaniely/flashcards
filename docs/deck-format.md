@@ -133,7 +133,8 @@ first, then second"
 ```
 
 **A plain spreadsheet** with no `#` lines at all is a deck too: its first row names the sides, and
-the deck is named after the file. This is what a spreadsheet saved as CSV looks like:
+the deck is named after the file. It needs at least two sides. This is what a spreadsheet saved as
+CSV looks like:
 
 ```text file=statistics.csv cards=3 key=Term sides=Term,Meaning
 Term,Meaning
@@ -141,6 +142,20 @@ mean,"the sum, divided by the count"
 median,the middle value when sorted
 mode,the most common value
 ```
+
+A text file whose first row names only one side isn't a deck: a `LICENSE.txt`, or a sentence above
+a pasted deck. It is refused at that line, and the Library lists it as skipped, with the reason:
+
+```text file=LICENSE.txt error-line=1
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+```
+
+**A pasted deck** (the Library's "Paste a deck") is read as a file is, with one addition for an AI
+chat's answer: text holding exactly one code block fenced with backticks, with sentences before or
+after it, is read from inside that block, and the page says so. Text that starts a deck before the
+block (front matter, or header lines) is read whole: the block is a card's code.
 
 **Tags** live in a side named by `#tags column:`, space-separated, as Anki writes them:
 
@@ -260,7 +275,7 @@ Tags: grouping counting
 A deck that fails one of these checks is listed with the reason and its line, and is not studied:
 
 - the deck has no name, or its side names are missing, empty, repeated, or break the side-name
-  rule above;
+  rule above; a table with no header lines names fewer than two sides in its first row;
 - the `key` names a side the deck doesn't have, or the tags side; the `tags` setting names a side
   the deck doesn't have;
 - a direction names a side the deck doesn't have.

@@ -52,6 +52,7 @@ describe('S15: the examples in docs/deck-format.md', () => {
       'hsk1.txt',
       'quoted.txt',
       'statistics.csv',
+      'LICENSE.txt',
       'animals.tsv',
       'named-reactions.md',
       'escapes.md',

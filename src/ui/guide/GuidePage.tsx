@@ -116,8 +116,9 @@ export function GuidePage() {
       <h3>From a photo to a deck</h3>
       <p>
         Take a photo of a vocabulary sheet. Paste this prompt, with the photo, into an AI chat. Paste its answer into the
-        Library's "Paste a deck" box to study it on this device, or save it as a .txt file in your deck repo and refresh the
-        Library. The app itself never sends anything to an AI.
+        Library's "Paste a deck" box to study it on this device: a sentence before or after its code block is fine, as the
+        deck is read from the block. Or save the block's text as a .txt file in your deck repo and refresh the Library. The
+        app itself never sends anything to an AI.
       </p>
       <pre className="prompt-text">{PHOTO_PROMPT}</pre>
       <CopyButton text={PHOTO_PROMPT} />
