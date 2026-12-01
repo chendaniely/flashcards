@@ -241,6 +241,9 @@ export interface Settings { newPerDay: number; retention: number; autoplay: bool
 export function getSettings(): Promise<Settings>;
 export function saveSettings(s: Settings): Promise<void>;
 export const DEFAULT_SETTINGS: Settings;
+export interface PracticeChoices extends PracticeOptions { deckIds: string[] | null; reveal: 'one' | 'all'; typed: string[] }  // deckIds null: every deck
+export function getPracticeChoices(): Promise<PracticeChoices | null>;  // Practice's last choices (meta store key `practice`), null before any (goal F2)
+export function savePracticeChoices(choices: PracticeChoices): Promise<void>;
 // A newer version in another tab ('blocking': this tab closes its connection), a blocked open, or a refused one ('failed'); council R4.
 export type DbTrouble = 'blocking' | 'blocked' | 'failed';
 export function onDbTrouble(listener: (trouble: DbTrouble) => void): () => void;
@@ -339,7 +342,7 @@ export function CardView(props: CardViewProps): JSX.Element;   // { item, deck, 
 export interface StudyChoices extends PracticeOptions { deckIds: string[]; reveal: 'one' | 'all'; typed: string[] }   // PracticeSettings.tsx
 export function unionSides(decks: LoadedDeck[]): string[];
 export function PracticeSettings(props: { decks: LoadedDeck[]; choices: StudyChoices; onChange(next: StudyChoices): void; onRestart(): void }): JSX.Element;
-export function StudyPage(): JSX.Element;      // StudyPage.tsx
+export function StudyPage(): JSX.Element;      // StudyPage.tsx; with no deck in the address, opens on the last Practice choices, a deck no longer here dropped; each change is saved (goal F2)
 // pages.tsx: one entry per page
 export const PAGES: { path: string; label: string; nav: boolean; Component: ComponentType }[];
 ```

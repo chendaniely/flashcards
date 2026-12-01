@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseDeck } from '../../format';
-import { DEFAULT_SETTINGS, getSettings, putDeck, resetDb, saveSettings, type LoadedDeck } from '../../store';
+import { DEFAULT_SETTINGS, getPracticeChoices, getSettings, putDeck, resetDb, savePracticeChoices, saveSettings, type LoadedDeck } from '../../store';
 import { App } from '../App';
 
 // These tests study their own decks: the bundled ones, always in the app's list, are left out (one
@@ -203,6 +203,59 @@ describe('Study: Practice', () => {
       expect(spoken).toEqual(['hello', 'hello']);
       expect(screen.queryByRole('group', { name: 'Allow online voices?' })).toBeNull();
       vi.unstubAllGlobals();
+    });
+  });
+
+  describe('goal F2: Practice keeps its last choices', () => {
+    const checked = (name: RegExp | string) => (screen.getByRole(typeof name === 'string' ? 'radio' : 'checkbox', { name }) as HTMLInputElement).checked;
+    const box = (name: string) => (screen.getByRole('checkbox', { name }) as HTMLInputElement).checked;
+
+    it('uses them on the next visit when the address names no deck', async () => {
+      const { unmount } = render(<App />);
+      await screen.findByText('Study settings');
+      await userEvent.click(screen.getByRole('radio', { name: 'Deck order' }));
+      await userEvent.selectOptions(screen.getByLabelText('Start each card from'), 'Hanzi');
+      await userEvent.click(screen.getByRole('checkbox', { name: /Named reactions/ }));
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Type Pinyin' }));
+      await userEvent.click(screen.getByRole('radio', { name: 'All the other sides' }));
+      await userEvent.click(screen.getByRole('checkbox', { name: 'English' })); // out of play
+      await waitFor(async () => expect((await getPracticeChoices())?.typed).toEqual(['Pinyin']));
+      unmount();
+
+      render(<App />);
+      await screen.findByText('Study settings');
+      expect(checked(/HSK 1/)).toBe(true);
+      expect(checked(/Named reactions/)).toBe(false);
+      expect((screen.getByLabelText('Start each card from') as HTMLSelectElement).value).toBe('side:Hanzi');
+      expect(checked('Deck order')).toBe(true);
+      expect(checked('All the other sides')).toBe(true);
+      expect(box('Type Pinyin')).toBe(true);
+      expect(box('English')).toBe(false);
+      expect([...card().querySelectorAll('.tzg')].map((cell) => cell.textContent).join('')).toBe('茶');
+      expect(screen.getByLabelText('Type the Pinyin')).toBeTruthy();
+    });
+
+    it('drops a deck that no longer exists, and keeps it dropped', async () => {
+      await savePracticeChoices({ deckIds: ['hsk', 'gone'], start: { kind: 'side', side: 'Hanzi' }, hidden: [], order: 'deck', reveal: 'one', typed: [] });
+      render(<App />);
+      await screen.findByText('Study settings');
+      expect(screen.getByText(/^1 deck · from Hanzi · in order$/)).toBeTruthy();
+      expect(checked(/HSK 1/)).toBe(true);
+      expect(checked(/Named reactions/)).toBe(false);
+      expect([...card().querySelectorAll('.tzg')].map((cell) => cell.textContent).join('')).toBe('茶');
+      await userEvent.click(screen.getByRole('radio', { name: 'Shuffle the cards' }));
+      await waitFor(async () => expect(await getPracticeChoices()).toMatchObject({ deckIds: ['hsk'], order: 'shuffle' }));
+    });
+
+    it('a deck the address names opens alone, with the usual choices', async () => {
+      await savePracticeChoices({ deckIds: ['hsk'], start: { kind: 'side', side: 'Hanzi' }, hidden: [], order: 'deck', reveal: 'all', typed: ['Pinyin'] });
+      window.location.hash = '#/study?deck=rx';
+      render(<App />);
+      await screen.findByText('Study settings');
+      expect(checked(/Named reactions/)).toBe(true);
+      expect(checked(/HSK 1/)).toBe(false);
+      expect((screen.getByLabelText('Start each card from') as HTMLSelectElement).value).toBe('random');
+      expect(checked('Shuffle the cards')).toBe(true);
     });
   });
 

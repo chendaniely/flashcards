@@ -8,6 +8,7 @@ import {
   DEFAULT_SETTINGS,
   getDeck,
   getMedia,
+  getPracticeChoices,
   getSettings,
   hasMedia,
   listDecks,
@@ -20,6 +21,7 @@ import {
   putMedia,
   removeDeck,
   resetDb,
+  savePracticeChoices,
   saveRepos,
   saveSettings,
   sniffMediaType,
@@ -192,6 +194,13 @@ describe('settings and repos', () => {
     expect(DEFAULT_SETTINGS).toEqual({ newPerDay: 20, retention: 0.9, autoplay: true, allowOnlineVoices: null, theme: 'system', autoSave: true });
     await saveSettings({ ...DEFAULT_SETTINGS, allowOnlineVoices: true, theme: 'dark' });
     expect(await getSettings()).toEqual({ ...DEFAULT_SETTINGS, allowOnlineVoices: true, theme: 'dark' });
+  });
+
+  it("goal F2: keeps Practice's last choices, none at first", async () => {
+    expect(await getPracticeChoices()).toBeNull();
+    const choices = { deckIds: ['hsk'], start: { kind: 'side', side: 'Hanzi' }, hidden: ['Example'], order: 'deck', reveal: 'all', typed: ['Pinyin'] } as const;
+    await savePracticeChoices({ ...choices, deckIds: [...choices.deckIds], hidden: [...choices.hidden], typed: [...choices.typed] });
+    expect(await getPracticeChoices()).toEqual(choices);
   });
 
   it('keeps the Library repo list, empty at first', async () => {

@@ -1,5 +1,7 @@
-// The app's settings and the Library's list of deck repos, each one record in the meta store.
+// The app's settings, Practice's last choices and the Library's list of deck repos, each one record
+// in the meta store.
 import type { RepoRef } from '../github';
+import type { PracticeOptions } from '../study';
 import { openDb } from './db';
 
 export interface Settings {
@@ -36,6 +38,25 @@ export async function getSettings(): Promise<Settings> {
 
 export async function saveSettings(settings: Settings): Promise<void> {
   await (await openDb()).put('meta', settings, 'settings');
+}
+
+/** Practice's choices in Study settings, kept for the next visit whose address names no deck (goal F2). */
+export interface PracticeChoices extends PracticeOptions {
+  /** The ticked decks' ids; null for every deck, those added later included. */
+  deckIds: string[] | null;
+  /** Each tap shows the next side, or all of them. */
+  reveal: 'one' | 'all';
+  /** Sides answered by typing, where the card's value is short text. */
+  typed: string[];
+}
+
+/** The last Practice choices, or null before any were made. */
+export async function getPracticeChoices(): Promise<PracticeChoices | null> {
+  return ((await (await openDb()).get('meta', 'practice')) as PracticeChoices | undefined) ?? null;
+}
+
+export async function savePracticeChoices(choices: PracticeChoices): Promise<void> {
+  await (await openDb()).put('meta', choices, 'practice');
 }
 
 /** The deck repos the Library lists, besides this app's own decks. */

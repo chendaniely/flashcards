@@ -4,7 +4,7 @@
 // (the app shows a banner), and this tab lets the newer version through (council R4).
 import { deleteDB, openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { RepoRef } from '../github';
-import type { Settings } from './settings';
+import type { PracticeChoices, Settings } from './settings';
 import type { LoadedDeck } from './types';
 
 export const DB_NAME = 'flashcards';
@@ -20,7 +20,7 @@ export interface MediaRecord {
 export interface FlashcardsDB extends DBSchema {
   decks: { key: string; value: LoadedDeck };
   media: { key: string; value: MediaRecord };
-  meta: { key: 'settings' | 'repos' | `skipped:${string}`; value: Settings | RepoRef[] | Record<string, { sha: string; reason: string }> };
+  meta: { key: 'settings' | 'practice' | 'repos' | `skipped:${string}`; value: Settings | PracticeChoices | RepoRef[] | Record<string, { sha: string; reason: string }> };
 }
 
 /**

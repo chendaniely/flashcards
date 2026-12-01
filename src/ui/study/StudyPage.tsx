@@ -2,7 +2,8 @@
 import { useEffect, useState } from 'react';
 import { useAppData } from '../AppData';
 import { href, useRoute } from '../router';
-import type { LoadedDeck } from '../../store';
+import { getPracticeChoices, savePracticeChoices, type LoadedDeck, type PracticeChoices } from '../../store';
+import { notify } from '../notices';
 import { typeable, type Grade } from '../../study';
 import { CardView, PRACTICE_GRADES } from './CardView';
 import { PracticeSettings, type StudyChoices } from './PracticeSettings';
@@ -100,29 +101,46 @@ function PracticeSession({ decks, choices, autoplay, allowOnlineVoices, onOnline
   );
 }
 
-/** Practice with its study settings; a new address (Guide's "Study this") starts it afresh. */
+const FIRST_CHOICES: PracticeChoices = { deckIds: null, start: { kind: 'random' }, hidden: [], order: 'shuffle', reveal: 'one', typed: [] };
+
+/**
+ * Practice with its study settings; a new address (Guide's "Study this") starts it afresh. With no
+ * deck in the address it opens on the last choices made, kept on the device (goal F2).
+ */
 function Practice({ only }: { only: string | null }) {
   const { decks, settings, setSettings, ready } = useAppData();
-  const [choices, setChoices] = useState<Omit<StudyChoices, 'deckIds'> & { deckIds: string[] | null }>({
-    deckIds: null,
-    start: { kind: 'random' },
-    hidden: [],
-    order: 'shuffle',
-    reveal: 'one',
-    typed: [],
-  });
+  // deckIds null: until a deck is ticked or unticked, the deck the address names, or all.
+  const [choices, setChoices] = useState<PracticeChoices>(FIRST_CHOICES);
+  const [kept, setKept] = useState(only !== null);
   const [round, setRound] = useState(0);
-  // Until a deck is ticked or unticked: the deck the address names, or all.
-  const deckIds = choices.deckIds ?? (only ? [only] : decks.map((loaded) => loaded.id));
+  useEffect(() => {
+    if (only !== null) return;
+    let cancelled = false;
+    // Storage refused: the banner says so, and Practice starts from the usual choices.
+    const done = (saved: PracticeChoices | null) => {
+      if (cancelled) return;
+      if (saved) setChoices({ ...FIRST_CHOICES, ...saved });
+      setKept(true);
+    };
+    getPracticeChoices().then(done, () => done(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [only]);
+  // A ticked deck that is no longer on the device drops out.
+  const deckIds = choices.deckIds?.filter((id) => decks.some((loaded) => loaded.id === id)) ?? (only ? [only] : decks.map((loaded) => loaded.id));
   const full: StudyChoices = { ...choices, deckIds };
   const ticked = decks.filter((loaded) => deckIds.includes(loaded.id));
   const change = (next: StudyChoices) => {
     const sameDecks = next.deckIds.length === deckIds.length && next.deckIds.every((id) => deckIds.includes(id));
-    setChoices({ ...next, deckIds: sameDecks ? choices.deckIds : next.deckIds });
+    const changed = { ...next, deckIds: sameDecks && choices.deckIds === null ? null : next.deckIds };
+    setChoices(changed);
+    // Kept for the next visit; the deck an address named is kept as the one ticked.
+    void savePracticeChoices({ ...changed, deckIds: changed.deckIds ?? (only ? [only] : null) }).catch(() => notify('storage-failed'));
   };
 
   // A deck the address names that is here already (a bundled one) studies before the store answers.
-  if (!ready && !(only && decks.some((loaded) => loaded.id === only))) return <p className="note">Loading decks…</p>;
+  if (!kept || (!ready && !(only && decks.some((loaded) => loaded.id === only)))) return <p className="note">Loading decks…</p>;
   const sessionKey = JSON.stringify([full, round, ticked.map((loaded) => `${loaded.id}@${loaded.sha ?? loaded.fetchedAt}`)]);
   return (
     <section className="study">
