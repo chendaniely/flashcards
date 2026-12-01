@@ -1,6 +1,7 @@
 // The four recipe decks in decks/: each parses as the Guide says, and its content is checked as far
 // as code can check it (pinyin spelling, SMILES that draw, formulas that KaTeX renders).
 import { readFileSync } from 'node:fs';
+import katex from 'katex';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseDeck, studySides, validateDeck, type Deck } from './format';
 import { classifyValue, valueBody } from './render/classify';
@@ -65,6 +66,36 @@ describe('Named reactions', () => {
   it('draws every reaction', async () => {
     for (const card of reactions.cards) {
       await expect(drawSmiles(valueBody(card.values.Reaction), 'light')).resolves.toContain('<svg');
+    }
+  });
+});
+
+describe('Data wrangling Rosetta', () => {
+  const rosetta = deck('decks/data-science/wrangling-rosetta.md');
+
+  it('gives each of 9 tasks in pandas, dplyr and SQL, as highlighted code', () => {
+    expect(rosetta.cards).toHaveLength(9);
+    expect(rosetta.settings.directions.map((direction) => direction.prompt)).toEqual(['Task', 'pandas', 'dplyr', 'SQL']);
+    for (const card of rosetta.cards) {
+      expect(card.values.pandas).toMatch(/^```python\npenguins[\s\S]*\n```$/);
+      expect(card.values.dplyr).toMatch(/^```r\npenguins \|>[\s\S]*\n```$/);
+      expect(card.values.SQL).toMatch(/^```sql\nSELECT [\s\S]*;\n```$/);
+    }
+  });
+});
+
+describe('Machine learning concepts', () => {
+  const ml = deck('decks/data-science/ml-concepts.md');
+
+  it('has 14 concepts whose formulas KaTeX renders without an error', () => {
+    expect(ml.cards).toHaveLength(14);
+    for (const card of ml.cards) {
+      const tex = /^\$\$\n([\s\S]+)\n\$\$$/.exec(card.values.Formula)?.[1];
+      expect(tex, card.values.Concept).toBeTruthy();
+      expect(() => katex.renderToString(tex ?? '', { displayMode: true, throwOnError: true, trust: false })).not.toThrow();
+      for (const inline of card.values.Meaning.matchAll(/\$([^$]+)\$/g)) {
+        expect(() => katex.renderToString(inline[1], { throwOnError: true, trust: false })).not.toThrow();
+      }
     }
   });
 });

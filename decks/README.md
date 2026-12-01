@@ -1,7 +1,6 @@
 # Recipe decks
 
-The recipe decks the app's Guide will offer. Four are planned: two are here, and the other two come
-with Task 21. Task 22 bundles this folder into the app, so its decks are in the Library and study
+The four recipe decks the app's Guide will offer. Task 22 bundles this folder into the app, so its decks are in the Library and study
 offline from the first visit. This README and the license aren't decks: the Library lists them as
 skipped, with the reason.
 
