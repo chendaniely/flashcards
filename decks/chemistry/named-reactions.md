@@ -29,9 +29,8 @@ Conditions: R–MgBr in dry diethyl ether or THF, then an aqueous acid workup (H
 
 Steps:
 1. The Grignard reagent is made first: CH₃Br and Mg in dry ether give CH₃MgBr.
-2. Its nucleophilic carbon attacks the carbonyl carbon.
-3. The C=O π bond breaks, giving a magnesium alkoxide.
-4. The acid workup protonates the alkoxide: a ketone gives a tertiary alcohol.
+2. Its nucleophilic carbon attacks the carbonyl carbon as the C=O π bond breaks, giving a magnesium alkoxide.
+3. The acid workup protonates the alkoxide: a ketone gives a tertiary alcohol.
 
 Reaction: smiles:C[Mg]Br.CC(C)=O>>CC(C)(C)O
 

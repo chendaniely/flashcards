@@ -66,7 +66,9 @@ than 50 levels deep (quote markers `>`, list levels, or `{` braces), shows as pl
 reason, and so does one the app fails to draw. A hostile side can't freeze or blank the app.
 
 A **URL** is a full `https://` address, or a path relative to the deck file: `media/cat.png`
-beside `animals.txt`, or `../shared/bell.mp3`. Anything that isn't `https:` once resolved
+beside `animals.txt`, or `../shared/bell.mp3`. A value that starts with `//` (or `\\`) isn't a
+path beside the deck: it names a host, so `//example.org/cat.png` loads from another https host,
+`https://example.org/cat.png`, as a full address does. Anything that isn't `https:` once resolved
 (`http:`, `javascript:`, `data:`) is dropped.
 
 **Media beside the deck** (PNG, JPEG, GIF, WebP, SVG, MP3, M4A, Ogg or WAV, checked by content)
@@ -246,23 +248,24 @@ directions:
   - Task>pandas,dplyr,SQL
   - pandas>Task,dplyr,SQL
 ---
-Task: Count the rows in each group
+Task: Count the rows in each group: penguins per species
 
 pandas:
 ```python
-df.groupby("species").size()
+penguins.groupby("species").size().reset_index(name="n")
 ```
 
 dplyr:
 ```r
-df |> count(species)
+penguins |> count(species)
 ```
 
 SQL:
 ```sql
 SELECT species, COUNT(*) AS n
-FROM df
-GROUP BY species;
+FROM penguins
+GROUP BY species
+ORDER BY species;
 ```
 
 Tags: grouping counting
