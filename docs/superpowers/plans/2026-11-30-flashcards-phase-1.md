@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 20: Recipe decks: HSK 1 words and named reactions, CC BY 4.0, open.
+**Now:** Task 21: Recipe decks: the data wrangling Rosetta and ML concepts, open.
 
 ***
 
@@ -8802,6 +8802,12 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 
 **Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: ENOENT: no such file or directory, open 'decks/chinese/hsk1-first-words.txt'`), then `make test` (228 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer. The facts were checked apart from the tests: RDKit (`uv run --with rdkit`) parsed every SMILES and balanced the atoms of the six reactions that show all their products.
 
+**Built differently:** content polish after a factual review (SN2 conditions, Wittig wording, licensor, README) and the deck-format example (fix 79f6793).
+
+**Ruling:** Co-Authored-By names the committing model; 340376c's trailer says Opus 5.5, copied from the brief, and stays.
+
+**Ruling:** 行 stays in the HSK 1 deck to show homographs, noted as HSK 3–4.
+
 **Files:**
 - Create: `decks/chinese/hsk1-first-words.txt`, `decks/chemistry/named-reactions.md`, `decks/README.md`, `decks/LICENSE.md`
 - Modify: `README.md` (its License section links `decks/LICENSE.md`)
@@ -8811,9 +8817,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 - Consumes: Task 7: `parseDeck`, `studySides`, `validateDeck`; Task 9: `classifyValue`, `valueBody`; Task 12: `drawSmiles`.
 - Produces: two of the four recipe decks the Guide offers (Task 24) and the Library bundles (Task 22): **HSK 1 · first words**, 30 cards keyed on Hanzi and Pinyin (council G1), spoken in `zh-CN`, three directions (Hanzi, English, Audio prompts), with the homograph 行 read two ways; **Named reactions**, 8 reactions with conditions, numbered steps, a `smiles:` reaction and tags, two directions (Name, Reaction prompts). `decks/README.md` describes the folder and `decks/LICENSE.md` licenses the decks CC BY 4.0 (Dan's choice; the code is MIT); neither is a deck (the Library shows them skipped).
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** What code can check: each deck parses with no warning and nothing flagged; every Hanzi is drawn on the grid and spoken, every pinyin is tone-marked letters only, every example sentence holds its word; 行 is two cards; every reaction draws; the licence names CC BY 4.0 and the repo.
+- [x] **Step 1: Write the failing test.** What code can check: each deck parses with no warning and nothing flagged; every Hanzi is drawn on the grid and spoken, every pinyin is tone-marked letters only, every example sentence holds its word; 行 is two cards; every reaction draws; the licence names CC BY 4.0 and the repo.
 
   Create `src/recipes.test.ts`:
 
@@ -8901,9 +8907,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/recipes.test.ts`. Expected: FAIL, `ENOENT: no such file or directory, open 'decks/chinese/hsk1-first-words.txt'`. The kickoff run printed: `Error: ENOENT: no such file or directory, open 'decks/chinese/hsk1-first-words.txt'`
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/recipes.test.ts`. Expected: FAIL, `ENOENT: no such file or directory, open 'decks/chinese/hsk1-first-words.txt'`. The kickoff run printed: `Error: ENOENT: no such file or directory, open 'decks/chinese/hsk1-first-words.txt'`
 
-- [ ] **Step 3: Write the code.** The facts were checked when the plan was written. **HSK 1:** the HSK 1 list's standard pinyin, tone marks only, neutral tones unmarked (xièxie, xuésheng, péngyou, míngzi, māma), and 不客气 as bú kèqi (不 before a fourth tone); each example sentence uses the word and stays at HSK 1–2. The two 行 cards show why the key is Hanzi and Pinyin: 行 xíng ("OK; all right", 明天去，行吗？——行！) and 行 háng ("row; line", 这一行字很小。); the háng card speaks `tts:一行字`, since a voice reads 行 alone as xíng. **Reactions:** each SMILES was parsed with RDKit; Fischer, Diels–Alder, SN2, Wittig, aldol and Friedel–Crafts are atom-balanced, Grignard shows the alcohol after workup (Mg salts left out), and hydroboration–oxidation puts its reagents over the arrow (`CC=C>B.OO>CCCO`: BH₃, then H₂O₂). Keep the files exactly as given: the steps are the textbook mechanisms (Fischer's protonate–add–transfer–eliminate–deprotonate; Grignard addition then workup; Diels–Alder concerted [4+2], s-cis, stereochemistry kept; SN2 backside attack with inversion; hydroboration syn, anti-Markovnikov, retention on oxidation; Wittig via the oxaphosphetane; aldol via the enolate; Friedel–Crafts via the acylium ion, one acylation).
+- [x] **Step 3: Write the code.** The facts were checked when the plan was written. **HSK 1:** the HSK 1 list's standard pinyin, tone marks only, neutral tones unmarked (xièxie, xuésheng, péngyou, míngzi, māma), and 不客气 as bú kèqi (不 before a fourth tone); each example sentence uses the word and stays at HSK 1–2. The two 行 cards show why the key is Hanzi and Pinyin: 行 xíng ("OK; all right", 明天去，行吗？——行！) and 行 háng ("row; line", 这一行字很小。); the háng card speaks `tts:一行字`, since a voice reads 行 alone as xíng. **Reactions:** each SMILES was parsed with RDKit; Fischer, Diels–Alder, SN2, Wittig, aldol and Friedel–Crafts are atom-balanced, Grignard shows the alcohol after workup (Mg salts left out), and hydroboration–oxidation puts its reagents over the arrow (`CC=C>B.OO>CCCO`: BH₃, then H₂O₂). Keep the files exactly as given: the steps are the textbook mechanisms (Fischer's protonate–add–transfer–eliminate–deprotonate; Grignard addition then workup; Diels–Alder concerted [4+2], s-cis, stereochemistry kept; SN2 backside attack with inversion; hydroboration syn, anti-Markovnikov, retention on oxidation; Wittig via the oxaphosphetane; aldol via the enolate; Friedel–Crafts via the acylium ion, one acylation).
 
   Create `decks/chinese/hsk1-first-words.txt`:
 
@@ -9131,9 +9137,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   CC BY 4.0 ([`decks/LICENSE.md`](decks/LICENSE.md)): share and adapt them, crediting this repo.
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [x] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
-- [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
+- [x] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -9159,7 +9165,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. The Spec axis checks the facts, not only the format: each pinyin against the HSK 1 list, each SMILES against its named reaction (RDKit: `uv run --with rdkit` can parse and balance them), each mechanism step against a standard organic chemistry text. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 21: Recipe decks: the data wrangling Rosetta and ML concepts, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S14, S06, S64 set to "Phase 1, Task 20" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [x] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. The Spec axis checks the facts, not only the format: each pinyin against the HSK 1 list, each SMILES against its named reaction (RDKit: `uv run --with rdkit` can parse and balance them), each mechanism step against a standard organic chemistry text. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 21: Recipe decks: the data wrangling Rosetta and ML concepts, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S14, S06, S64 set to "Phase 1, Task 20" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 20: Recipe decks: HSK 1 words and named reactions, CC BY 4.0
@@ -10817,7 +10823,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   describe('the photo prompt', () => {
     it("asks for a deck the app reads, homographs and all", () => {
       const header = PHOTO_PROMPT.split('\n').filter((line) => line.startsWith('#'));
-      const deck = [...header.map((line) => line.replace('<a short name for the sheet>', 'Sheet 1')), 'OK|行|xíng|tts:行', 'row|行|háng|tts:行', ''].join('\n');
+      const deck = [...header.map((line) => line.replace('<a short name for the sheet>', 'Sheet 1')), 'OK|行|xíng|tts:行', 'row|行|háng|tts:一行字', ''].join('\n');
       const result = parseDeck(deck, 'sheet-1.txt');
       expect(result).toMatchObject({ ok: true, flagged: [] });
       if (result.ok) {
@@ -11567,3 +11573,7 @@ Read `plan-driven-development/references/phase-end.md` before the first box. Eac
 | Task 18 | Minor | src/ui/pages.tsx | open: #/study, #/library and the brand link show Settings until Tasks 19–23 |
 | Task 18 | Minor | src/ui/about/AboutPage.tsx | open: About names #/library and the four recipe decks before they exist (true by Task 24) |
 | Task 18 | Minor | src/ui/settings/SettingsPage.tsx | open: check a consumer reads allowOnlineVoices (Task 19) |
+| Task 20 | Minor | decks/chemistry/named-reactions.md | open: Grignard steps 2–3 split one step in two |
+| Task 20 | Minor | decks/chinese/hsk1-first-words.txt | open: both 行 cards show the same Hanzi prompt (by design; reconsider with Review in Phase 2) |
+| Task 20 | Minor | decks/chinese/hsk1-first-words.txt | open: check by ear that a voice reads 一行字 as háng |
+| Task 20 | Minor | task-20-review-spec.md, task-20-review-standards.md | open: the remaining Minors in those reviews |
