@@ -37,7 +37,7 @@ flowchart LR
   STU -.-> PRO
   UI --> ST
   UI --> GH
-  APPJS["decks/ folder, bundled into<br/>the app's JavaScript at build"] -- "syncBuiltinDecks: no network" --> UI
+  APPJS["decks/ folder, bundled into<br/>the app's JavaScript at build"] -- "builtinDecks: parsed once in memory,<br/>never stored, no network" --> UI
   GH -- "list, read (Phase 1); commit<br/>(Phase 2, token only here)" --> API
   REN -- "img (a full https address)" --> SW
   REN -- "audio (online only)" --> MEDIA
@@ -267,12 +267,12 @@ export function isDeckCandidate(path: string): boolean;                  // a de
 export function mediaShas(deck: Deck, deckUrl: string, ref: RepoRef & { branch: string }, shas: Map<string, string>): Record<string, string>; // repo path → sha, for relative and full raw links inside the deck's own repo and branch (S3)
 export function refreshRepo(ref: RepoRef): Promise<RefreshReport>;       // decks only, never media (G8); a deck that stops reading is kept (R8); a truncated list deletes nothing (R19)
 export function forgetRepo(ref: RepoRef): Promise<void>;
-// builtin.ts: this repo's decks/ folder, bundled into the app's JavaScript by import.meta.glob at build
-export function builtinDecks(): { decks: LoadedDeck[]; skipped: SkippedFile[] };
+// builtin.ts: this repo's decks/ folder, bundled into the app's JavaScript by import.meta.glob at build; kept in memory, never in the store
+export function builtinDecks(): { decks: LoadedDeck[]; skipped: SkippedFile[] };   // parsed on the first call, the same objects after
 export function builtinFile(path: string): string | undefined;
 export function builtinId(path: string): string;
 export function isBuiltin(deck: LoadedDeck): boolean;
-export function syncBuiltinDecks(): Promise<void>;                       // into the store, only what changed; never touches the network
+export function withBuiltinDecks(stored: LoadedDeck[]): LoadedDeck[];  // the bundled decks plus the stored ones, by id; a stored copy of a bundled deck (an earlier build's) is ignored
 // LibraryPage.tsx: #/library, in this order: an add form (Repo, Branch, Folder), this app's own decks/, "Paste a deck", "On this device", then one article per added repo
 export function parseRepoInput(text: string): { owner: string; repo: string; branch?: string; folder?: string } | null;  // owner/repo, or a github.com address with /tree/<branch>/<folder>; refuses ".", "..", empty segments and backslashes anywhere (S17)
 export function unwrapFence(text: string): string;   // the text inside one ``` fence (with or without a language) that wraps all of it, else the text as it is
@@ -301,7 +301,7 @@ export function buildReview(decks: LoadedDeck[], logs: Map<string, LogEvent[]>, 
 
 ### `src/ui` (Phase 1: shell, Settings, About, Study, Library, Guide)
 
-Start-up (`src/main.tsx`): `syncBuiltinDecks()` first, so every page sees the bundled decks (a failure is swallowed and the app starts anyway; with storage refused, AppData falls back to the bundled decks); then `<App />` renders; then `askPersistentStorage()`, not awaited, asks the browser to keep the storage (council R22). Alongside, `watchAppUpdates(registerSW)` registers the service worker.
+Start-up (`src/main.tsx` calls `startApp(root)` in `start.tsx`): `watchForTrouble()` first, before anything opens the database; then `<App />` renders at once, with the bundled decks from memory (AppData merges the device's decks in when the store answers; with storage refused, or a store that answers late, the bundled decks still list and study); then `askPersistentStorage()`, not awaited, asks the browser to keep the storage (council R22, reliability 4). Alongside, `watchAppUpdates(registerSW)` registers the service worker.
 
 ```ts
 // router.ts: hash routes, #/path?query

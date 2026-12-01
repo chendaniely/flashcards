@@ -112,7 +112,8 @@ function Practice({ only }: { only: string | null }) {
     setChoices({ ...next, deckIds: sameDecks ? choices.deckIds : next.deckIds });
   };
 
-  if (!ready) return <p className="note">Loading decks…</p>;
+  // A deck the address names that is here already (a bundled one) studies before the store answers.
+  if (!ready && !(only && decks.some((loaded) => loaded.id === only))) return <p className="note">Loading decks…</p>;
   const sessionKey = JSON.stringify([full, round, ticked.map((loaded) => `${loaded.id}@${loaded.sha ?? loaded.fetchedAt}`)]);
   return (
     <section className="study">

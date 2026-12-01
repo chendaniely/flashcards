@@ -3,7 +3,7 @@ import { validateDeck } from '../../format';
 import { RateLimitError, RequestTimeoutError } from '../../github';
 import { getDeck, hasMedia, listDecks, resetDb } from '../../store';
 import { FakeGitHub, type FakeFile } from '../../test/fake-github';
-import { builtinDecks, syncBuiltinDecks } from './builtin';
+import { builtinDecks } from './builtin';
 import { deckLocation } from './location';
 import { errorMessage } from './messages';
 import { forgetRepo, isDeckCandidate, MAX_DECK_BYTES, refreshRepo } from './refresh';
@@ -278,12 +278,5 @@ describe('the built-in decks', () => {
       expect(loaded.id).toBe(`chendaniely/flashcards@main:${loaded.path}`);
       expect(loaded.url).toBe(new URL(`${import.meta.env.BASE_URL}${loaded.path}`, window.location.origin).href);
     }
-  });
-
-  it('go into the store once, and are left alone when unchanged', async () => {
-    await syncBuiltinDecks();
-    const first = await listDecks();
-    await syncBuiltinDecks();
-    expect(await listDecks()).toEqual(first);
   });
 });

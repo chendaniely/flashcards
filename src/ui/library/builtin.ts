@@ -1,8 +1,10 @@
 // This repo's decks/ folder, bundled into the app when it is built: always in the Library, studied
-// offline from the first visit, and never a reason to spend GitHub's hourly requests.
+// offline from the first visit, and never a reason to spend GitHub's hourly requests. They are
+// parsed once, in memory, and merged into the deck list: never written to the device's store, so
+// they show and study whatever the store does (council simplicity 1, reliability 4).
 import { parseDeck } from '../../format';
 import { APP_REPO } from '../../github';
-import { getDeck, listDecks, putDeck, removeDeck, type LoadedDeck } from '../../store';
+import type { LoadedDeck } from '../../store';
 import type { SkippedFile } from './refresh';
 
 const FILES = import.meta.glob('/decks/**/*.{txt,tsv,csv,md}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
@@ -14,13 +16,20 @@ export function builtinFile(path: string): string | undefined {
   return FILES[`/${path}`];
 }
 
-/** The store id of a bundled deck. */
+/** The id of a bundled deck. */
 export function builtinId(path: string): string {
   return `${PREFIX}${path}`;
 }
 
-/** The bundled decks as the store keeps them, and the bundled files that aren't decks. */
+let parsed: { decks: LoadedDeck[]; skipped: SkippedFile[] } | null = null;
+
+/** The bundled decks, and the bundled files that aren't decks: parsed on the first call, the same objects after. */
 export function builtinDecks(): { decks: LoadedDeck[]; skipped: SkippedFile[] } {
+  parsed ??= parseBuiltins();
+  return parsed;
+}
+
+function parseBuiltins(): { decks: LoadedDeck[]; skipped: SkippedFile[] } {
   const decks: LoadedDeck[] = [];
   const skipped: SkippedFile[] = [];
   for (const [file, text] of Object.entries(FILES).sort(([a], [b]) => a.localeCompare(b))) {
@@ -49,14 +58,11 @@ export function isBuiltin(loaded: LoadedDeck): boolean {
   return loaded.id.startsWith(PREFIX);
 }
 
-/** Puts the bundled decks into the store (only those that changed), and drops ones no longer bundled. */
-export async function syncBuiltinDecks(): Promise<void> {
-  const { decks } = builtinDecks();
-  for (const loaded of decks) {
-    const old = await getDeck(loaded.id);
-    const same = old && old.url === loaded.url && JSON.stringify([old.deck, old.flagged]) === JSON.stringify([loaded.deck, loaded.flagged]);
-    if (!same) await putDeck(loaded);
-  }
-  const ids = new Set(decks.map((loaded) => loaded.id));
-  for (const old of await listDecks()) if (isBuiltin(old) && !ids.has(old.id)) await removeDeck(old.id);
+/**
+ * Every deck the pages list: the bundled ones and those the device keeps, ordered by id as the store
+ * orders them. A copy of a bundled deck that an earlier build put in the store is ignored, not
+ * deleted: the one in memory is the deck.
+ */
+export function withBuiltinDecks(stored: LoadedDeck[]): LoadedDeck[] {
+  return [...builtinDecks().decks, ...stored.filter((loaded) => !isBuiltin(loaded))].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }

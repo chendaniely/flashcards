@@ -6,6 +6,13 @@ import { parseDeck } from '../../format';
 import { DEFAULT_SETTINGS, putDeck, resetDb, saveSettings, type LoadedDeck } from '../../store';
 import { App } from '../App';
 
+// These tests study their own decks: the bundled ones, always in the app's list, are left out (one
+// of them shares the name Named reactions with REACTIONS below).
+vi.mock('../library/builtin', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../library/builtin')>();
+  return { ...actual, withBuiltinDecks: (stored: LoadedDeck[]) => stored };
+});
+
 function loaded(id: string, fileName: string, text: string): LoadedDeck {
   const result = parseDeck(text, fileName);
   if (!result.ok) throw new Error(result.errors[0].message);

@@ -1,10 +1,11 @@
 // The decks on the device and the settings, shared by every page.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { DEFAULT_SETTINGS, getSettings, listDecks, saveSettings, SupersededError, type LoadedDeck, type Settings } from '../store';
-import { builtinDecks } from './library/builtin';
+import { withBuiltinDecks } from './library/builtin';
 import { notify } from './notices';
 
 export interface AppData {
+  /** The bundled decks from the start, and the device's once the store has answered. */
   decks: LoadedDeck[];
   settings: Settings;
   /** False until the first read from the device has finished. */
@@ -15,13 +16,6 @@ export interface AppData {
 
 const AppDataContext = createContext<AppData | null>(null);
 
-/**
- * The decks to use when the browser refuses storage: the bundled ones, which are in the app itself,
- * so they still show and study (decks/ is always listed). Otherwise the start-up sync has put them
- * in the store with the rest.
- */
-const storageRefused = (): LoadedDeck[] => builtinDecks().decks;
-
 /** Applies the theme setting: "system" follows the device; light and dark are fixed. */
 function applyTheme(theme: Settings['theme']) {
   if (theme === 'system') delete document.documentElement.dataset.theme;
@@ -29,17 +23,19 @@ function applyTheme(theme: Settings['theme']) {
 }
 
 export function AppDataProvider({ children }: { children: ReactNode }) {
-  const [decks, setDecks] = useState<LoadedDeck[]>([]);
+  // The bundled decks are in the app itself: they show and study before the store answers, and
+  // when the browser refuses storage (decks/ is always listed).
+  const [decks, setDecks] = useState<LoadedDeck[]>(() => withBuiltinDecks([]));
   const [settings, setSettingsState] = useState<Settings>(DEFAULT_SETTINGS);
   const [ready, setReady] = useState(false);
 
   const reloadDecks = useCallback(async () => {
     try {
-      setDecks(await listDecks());
+      setDecks(withBuiltinDecks(await listDecks()));
     } catch (error) {
       // A newer version has the database: the decks showing stay until this tab reloads (council
       // reliability 3). Otherwise storage was refused, and the bundled decks are what can be shown.
-      if (!(error instanceof SupersededError)) setDecks(storageRefused());
+      if (!(error instanceof SupersededError)) setDecks(withBuiltinDecks([]));
     }
   }, []);
 
@@ -55,15 +51,13 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       ([savedSettings, savedDecks]) => {
         if (cancelled) return;
         setSettingsState(savedSettings);
-        setDecks(savedDecks);
+        setDecks(withBuiltinDecks(savedDecks));
         setReady(true);
       },
       // Storage refused: the notice says so (watchForTrouble), and the app runs with the defaults
-      // and the bundled decks.
+      // and the bundled decks it already has.
       () => {
-        if (cancelled) return;
-        setDecks(storageRefused());
-        setReady(true);
+        if (!cancelled) setReady(true);
       },
     );
     return () => {

@@ -1,19 +1,23 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { openDB } from 'idb';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DB_NAME, DB_VERSION, getSettings, openDb, resetDb } from '../store';
 import { App } from './App';
-import { notify } from './notices';
+import { notify, watchForTrouble } from './notices';
 import { PAGES } from './pages';
 import { parseRoute } from './router';
 
+// startApp (start.tsx) watches for trouble before it renders App; these tests render App alone.
+let stopWatching: () => void = () => {};
 beforeEach(async () => {
   notify(null);
   await resetDb();
   window.location.hash = '';
   delete document.documentElement.dataset.theme;
+  stopWatching = watchForTrouble();
 });
+afterEach(() => stopWatching());
 
 async function go(hash: string) {
   await act(async () => {

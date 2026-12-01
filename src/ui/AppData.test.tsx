@@ -1,23 +1,28 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { openDB } from 'idb';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseDeck } from '../format';
-import { DB_NAME, DB_VERSION, putDeck, resetDb, saveSettings } from '../store';
+import { DB_NAME, DB_VERSION, putDeck, resetDb, saveSettings, type LoadedDeck } from '../store';
 import { App } from './App';
 import { AppDataProvider, useAppData } from './AppData';
-import { NOTICE_TEXT, notify } from './notices';
+import { builtinDecks, builtinId } from './library/builtin';
+import { NOTICE_TEXT, notify, watchForTrouble } from './notices';
 
 vi.mock('../store', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../store')>();
   return { ...actual, saveSettings: vi.fn(actual.saveSettings) };
 });
 
+// startApp (start.tsx) watches for trouble before it renders App; these tests render App alone.
+let stopWatching: () => void = () => {};
 beforeEach(async () => {
   notify(null);
   await resetDb();
   window.location.hash = '';
+  stopWatching = watchForTrouble();
 });
+afterEach(() => stopWatching());
 
 describe('saving a setting', () => {
   it('R4: storage refusing the save shows the storage notice, and the page keeps the change', async () => {
@@ -87,5 +92,22 @@ describe('a newer version of the app in another tab', () => {
     } finally {
       newer.close();
     }
+  });
+});
+
+describe('the bundled decks', () => {
+  it("Y1: a copy an earlier build put in the store is ignored: the Library lists the app's own", async () => {
+    const hsk = builtinDecks().decks.find((loaded) => loaded.deck.settings.deck === 'HSK 1 · first words');
+    if (!hsk) throw new Error('no bundled HSK deck');
+    const stale = (path: string, name: string): LoadedDeck => ({ ...hsk, id: builtinId(path), path, deck: { ...hsk.deck, settings: { ...hsk.deck.settings, deck: name } } });
+    await putDeck(stale(hsk.path, 'An older HSK copy'));
+    await putDeck(stale('decks/gone.txt', 'A deck no longer bundled'));
+    window.location.hash = '#/library';
+    render(<App />);
+    const builtin = await screen.findByRole('article', { name: 'chendaniely/flashcards decks' });
+    await waitFor(() => expect(within(builtin).getAllByRole('link')).toHaveLength(4));
+    expect(within(builtin).getByRole('link', { name: 'HSK 1 · first words' })).toBeTruthy();
+    expect(screen.queryByText('An older HSK copy')).toBeNull();
+    expect(screen.queryByText('A deck no longer bundled')).toBeNull();
   });
 });

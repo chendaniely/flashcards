@@ -1,11 +1,11 @@
 // The app's root: the shared data, the header, any notice that needs a reload, and the page the
 // hash route names (a page may load lazily, behind Suspense). A page that fails to draw says so,
 // with a way out, and the header stays (council reliability 1).
-import { Suspense, useEffect } from 'react';
+import { Suspense } from 'react';
 import { ErrorBoundary } from '../render';
 import { AppDataProvider } from './AppData';
 import { Header } from './Header';
-import { NOTICE_TEXT, reloadForNotice, useNotice, watchForTrouble } from './notices';
+import { NOTICE_TEXT, reloadForNotice, useNotice } from './notices';
 import { PAGES } from './pages';
 import { href, useRoute } from './router';
 import './styles.css';
@@ -37,7 +37,6 @@ function PageFailed() {
 export function App() {
   const route = useRoute();
   const page = PAGES.find((candidate) => candidate.path === route.path) ?? PAGES[0];
-  useEffect(() => watchForTrouble(), []);
   return (
     <AppDataProvider>
       <div className="wrap">
