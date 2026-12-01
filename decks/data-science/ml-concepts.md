@@ -23,7 +23,7 @@ Concept: Softmax
 
 Formula:
 $$
-\operatorname{softmax}(\mathbf{z})_i = \frac{e^{z_i}}{\sum_{j=1}^{K} e^{z_j}}
+\frac{e^{z_i}}{\sum_{j=1}^{K} e^{z_j}}
 $$
 
 Meaning: Turns $K$ scores into $K$ probabilities that are all positive and add up to 1; the largest score gets the largest probability.
@@ -35,7 +35,7 @@ Concept: ReLU
 
 Formula:
 $$
-\operatorname{ReLU}(z) = \max(0, z)
+\max(0, z)
 $$
 
 Meaning: Passes positive inputs through unchanged and sets negative ones to 0: the usual activation in hidden layers of neural networks.
@@ -47,7 +47,7 @@ Concept: Mean squared error
 
 Formula:
 $$
-\mathrm{MSE} = \frac{1}{n} \sum_{i=1}^{n} \left( y_i - \hat{y}_i \right)^2
+\frac{1}{n} \sum_{i=1}^{n} \left( y_i - \hat{y}_i \right)^2
 $$
 
 Meaning: The average squared gap between the true values $y_i$ and the predictions $\hat{y}_i$; squaring makes large errors count more.
@@ -98,7 +98,7 @@ $$
 \hat{\boldsymbol{\beta}} = \arg\min_{\boldsymbol{\beta}} \sum_{i=1}^{n} \left( y_i - \mathbf{x}_i^{\top} \boldsymbol{\beta} \right)^2 + \lambda \lVert \boldsymbol{\beta} \rVert_2^2
 $$
 
-Meaning: Least squares plus a penalty on large coefficients; a bigger $\lambda$ shrinks them towards 0, trading a little bias for less variance.
+Meaning: Least squares plus a penalty on large coefficients; a bigger $\lambda$ shrinks them towards 0, trading a little bias for less variance. The intercept isn't penalised, and the features are usually standardised first, because the penalty depends on their scale.
 
 Tags: regression regularisation
 
@@ -119,7 +119,7 @@ Concept: Precision and recall
 
 Formula:
 $$
-\text{precision} = \frac{TP}{TP + FP} \qquad \text{recall} = \frac{TP}{TP + FN}
+\frac{TP}{TP + FP} \qquad \frac{TP}{TP + FN}
 $$
 
 Meaning: Precision: of the cases predicted positive, the share that are positive. Recall: of the cases that are positive, the share that were found.
@@ -131,7 +131,7 @@ Concept: F1 score
 
 Formula:
 $$
-F_1 = 2 \cdot \frac{\text{precision} \cdot \text{recall}}{\text{precision} + \text{recall}}
+2 \cdot \frac{\text{precision} \cdot \text{recall}}{\text{precision} + \text{recall}}
 $$
 
 Meaning: The harmonic mean of precision and recall: high only when both are high.
@@ -146,7 +146,7 @@ $$
 H(X) = -\sum_{x} p(x) \log_2 p(x)
 $$
 
-Meaning: The average surprise of a random variable, in bits: 1 bit for a fair coin, 0 for a certain outcome. Decision trees split to reduce it.
+Meaning: The average surprise of a random variable, in bits: 1 bit for a fair coin, 0 for a certain outcome. Decision trees can split to reduce it (information gain); Gini impurity is the other common choice, and the usual default.
 
 Tags: information-theory
 
@@ -167,7 +167,7 @@ Concept: Cosine similarity
 
 Formula:
 $$
-\cos(\mathbf{a}, \mathbf{b}) = \frac{\mathbf{a} \cdot \mathbf{b}}{\lVert \mathbf{a} \rVert \, \lVert \mathbf{b} \rVert}
+\frac{\mathbf{a} \cdot \mathbf{b}}{\lVert \mathbf{a} \rVert \, \lVert \mathbf{b} \rVert}
 $$
 
 Meaning: The cosine of the angle between two vectors: 1 when they point the same way, 0 when orthogonal, whatever their lengths. Common for comparing embeddings.

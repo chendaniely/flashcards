@@ -82,6 +82,11 @@ describe('Data wrangling Rosetta', () => {
       expect(card.values.SQL).toMatch(/^```sql\nSELECT [\s\S]*;\n```$/);
     }
   });
+
+  it('sorts with kind="stable", so pandas keeps tied rows in table order like dplyr and SQL', () => {
+    const sort = rosetta.cards.find((card) => card.values.Task.startsWith('Sort the rows'));
+    expect(sort?.values.pandas).toContain('kind="stable"');
+  });
 });
 
 describe('Machine learning concepts', () => {

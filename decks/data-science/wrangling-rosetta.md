@@ -77,7 +77,7 @@ Task: Sort the rows: heaviest first, missing masses last
 
 pandas:
 ```python
-penguins.sort_values("body_mass_g", ascending=False)
+penguins.sort_values("body_mass_g", ascending=False, kind="stable")
 ```
 
 dplyr:
