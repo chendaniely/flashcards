@@ -184,6 +184,41 @@ describe('S06: SideValue draws each kind of value', () => {
     play.mockRestore();
   });
 
+  it('T15: a side whose sound changes plays the new sound once, never the old one again', async () => {
+    await putMedia(mediaKey(repo, 'hsk1/audio/a.mp3', 'asha'), new Blob([new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0])]));
+    await putMedia(mediaKey(repo, 'hsk1/audio/b.mp3', 'bsha'), new Blob([new Uint8Array([0x49, 0x44, 0x33, 4, 0, 1])]));
+    let made = 0;
+    Object.defineProperty(URL, 'createObjectURL', { value: vi.fn(() => `blob:https://app/${(made += 1)}`), configurable: true });
+    const played: (string | null)[] = [];
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (this: HTMLMediaElement) {
+      played.push(this.getAttribute('src'));
+      return Promise.resolve();
+    });
+    const sounds = { ...loaded, media: { 'hsk1/audio/a.mp3': 'asha', 'hsk1/audio/b.mp3': 'bsha' } };
+    const { rerender } = render(<SideValue value="[sound:audio/a.mp3]" deck={sounds} autoplay />);
+    await waitFor(() => expect(played).toEqual(['blob:https://app/1']));
+    rerender(<SideValue value="[sound:audio/b.mp3]" deck={sounds} autoplay />);
+    await waitFor(() => expect(played).toContain('blob:https://app/2'));
+    expect(played).toEqual(['blob:https://app/1', 'blob:https://app/2']);
+  });
+
+  it('T15: an object URL made after the side is gone is revoked, not left behind', async () => {
+    await putMedia(mediaKey(repo, 'hsk1/media/cat.png', 'catsha'), new Blob([PNG]));
+    let unmount = () => {};
+    // The side goes away while its URL is being made: the last moment the old code could leak it.
+    Object.defineProperty(URL, 'createObjectURL', {
+      value: vi.fn(() => {
+        unmount();
+        return 'blob:https://app/late';
+      }),
+      configurable: true,
+    });
+    const shown = render(<SideValue value="![a cat](media/cat.png)" deck={loaded} />);
+    unmount = shown.unmount;
+    await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalled());
+    await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:https://app/late'));
+  });
+
   it('a file that changed since the refresh is kept under the sha the deck names, and not fetched again', async () => {
     const fake = new FakeGitHub({ repos: [{ owner: 'learner', repo: 'decks', branch: 'main', files: [{ path: 'hsk1/media/dot.svg', text: '<svg xmlns="http://www.w3.org/2000/svg"/>' }] }] });
     vi.stubGlobal('fetch', fake.fetch);

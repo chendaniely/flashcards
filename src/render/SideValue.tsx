@@ -49,8 +49,12 @@ function useDeckMedia(box: React.RefObject<HTMLElement | null>, deck: LoadedDeck
           return;
         }
         const shown = await displayUrl(blob);
+        if (cancelled) {
+          // The side went away while its URL was made: the cleanup has run, so revoke it here.
+          if (shown.revoke) URL.revokeObjectURL(shown.url);
+          return;
+        }
         if (shown.revoke) made.push(shown.url);
-        if (cancelled) return;
         element.setAttribute('src', shown.url);
         // The deck's own sound has no src until now, so autoplay starts here.
         if (autoplay && element instanceof HTMLAudioElement) void element.play().catch(() => undefined);
@@ -171,11 +175,13 @@ function DrawnValue({ value, deck, autoplay = false, allowOnlineVoices = false }
   return (
     <div className={`value v-${kind}`} ref={box}>
       {kind === 'tts' && <Speech text={body} lang={deck.deck.settings.tts ?? 'en'} autoplay={autoplay} allowOnlineVoices={allowOnlineVoices} />}
+      {/* Keyed by its URL: a new sound gets a new element, so the old one's src (set outside React)
+          can't play again when autoplay starts the new one (Task 15's Minor). */}
       {kind === 'sound' &&
         (soundRef ? (
-          <audio controls preload="none" data-media-key={soundRef.key} data-media-path={soundRef.path} />
+          <audio key={soundUrl} controls preload="none" data-media-key={soundRef.key} data-media-path={soundRef.path} />
         ) : soundUrl ? (
-          <audio controls preload="none" src={soundUrl} />
+          <audio key={soundUrl} controls preload="none" src={soundUrl} />
         ) : (
           <p className="note">{`Can't play ${body}: use an https address or a path beside the deck.`}</p>
         ))}
