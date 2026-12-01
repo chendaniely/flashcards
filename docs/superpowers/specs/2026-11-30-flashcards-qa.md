@@ -169,3 +169,4 @@ Two of the council's items are Dan's to decide; S1 is answered.
 | P5 | Phase 1's standing push OK | **Given** (2026-11-30): every commit on `phase-1` is pushed, scanned by the pre-push hook, until the phase merges; never `main`. | Chose "Pushed; CI runs (Recommended)". |
 
 **Council S8 (npm install scripts), for Dan:** the agent's tools refuse any command naming npm's repo-level config file, so Phase 1 sets `npm_config_ignore_scripts` in the `Makefile`, passes `--ignore-scripts` to every install, and CI runs `npm ci --ignore-scripts`. Adding a repo-root npm config file with `ignore-scripts=true` by hand, to cover a bare `npm install` typed outside `make`, is optional and Dan's to do.
+| P3 | Approve the spec and the six plans | **Approved** (2026-11-30): Phase 1 starts once `main` is on GitHub and the settings checklist is done; the repo's description and website are set. | Chose "Approve; start Phase 1 (Recommended)". |

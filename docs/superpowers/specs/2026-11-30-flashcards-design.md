@@ -1,8 +1,7 @@
 # flashcards: design spec
 
-**Status:** spec drafted 2026-11-30, the kickoff council's rulings applied, waiting on Dan's
-approval · Phase 1 planned · Phase 2 planned · Phase 3 planned · Phase 4 planned · Phase 5 planned ·
-Phase 6 planned
+**Status:** spec approved 2026-11-30 · Phase 1 in progress on `phase-1` · Phase 2 planned ·
+Phase 3 planned · Phase 4 planned · Phase 5 planned · Phase 6 planned
 
 Every decision below is Dan's unless it says "agent's call". Each one links to the kickoff Q&A
 page, [`2026-11-30-flashcards-qa.md`](2026-11-30-flashcards-qa.md), where his words are recorded.
@@ -479,3 +478,4 @@ site.
 - 2026-11-30: design sections 1–6 approved, with `.xlsx`, spreadsheet export and a format spec
   (`72f9bc5`) and the browser-only rule (`e07c356`).
 - 2026-11-30: the kickoff council's rulings, decided without Dan (`eb7987e`).
+- 2026-11-30: spec and the six phase plans approved; MIT code and CC BY 4.0 decks; a subagent per task; Phase 1's standing push OK; the app stays at its github.io path (Q&A, *Approval*).
