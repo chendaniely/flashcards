@@ -93,7 +93,7 @@ export type ParseResult =
 
 export function parseDeck(text: string, fileName: string): ParseResult;
 export function writeDeck(deck: Deck, format?: DeckFormat): string;   // stable: write(read(write(d))) === write(d)
-export function validateDeck(deck: Deck): Issue[];                     // empty or duplicate keys; unknown sides in directions; two directions with one prompt
+export function validateDeck(deck: Deck): Issue[];                     // empty or duplicate keys; unknown sides in directions; two directions with the same prompt and first revealed side
 export function studySides(deck: Deck): string[];                      // settings.sides without the tags side
 export function cardKey(deck: Deck, card: Card): string;               // the key sides' values joined with " · "
 // One table reader (council Y1): spreadsheets and Anki text build decks from cells through these.

@@ -1,7 +1,8 @@
 # flashcards: design spec
 
-**Status:** spec drafted 2026-11-30, waiting on the council and Dan's approval · Phase 1 planned ·
-Phase 2 planned · Phase 3 planned · Phase 4 planned · Phase 5 planned · Phase 6 planned
+**Status:** spec drafted 2026-11-30, the kickoff council's rulings applied, waiting on Dan's
+approval · Phase 1 planned · Phase 2 planned · Phase 3 planned · Phase 4 planned · Phase 5 planned ·
+Phase 6 planned
 
 Every decision below is Dan's unless it says "agent's call". Each one links to the kickoff Q&A
 page, [`2026-11-30-flashcards-qa.md`](2026-11-30-flashcards-qa.md), where his words are recorded.
@@ -58,7 +59,13 @@ computing outside the browser (D6).
 
 - **Static hosting on GitHub Pages,** from this public repo (setup answers 2, 3). Addresses are
   `#/…`, because Pages can't redirect paths. Pages can't set response headers, so the Content
-  Security Policy goes in a `<meta>` tag (D3, D6).
+  Security Policy goes in a `<meta>` tag (D3, D6). Its sources name the app's own path (the Pages
+  URL above, from Vite's `base`), not `'self'`, which on github.io covers every Pages site on the
+  account. `base-uri` and `frame-src` are `'none'`. `style-src` is split, and style attributes come
+  only from the app's own code: deck HTML is cleaned of them, and KaTeX's output goes in after the
+  cleaning (agent's ruling after the kickoff council, decided without Dan). Two more allowances,
+  each a planning call: `worker-src blob:` for the spreadsheet code's workers (Phase 3), and
+  `'wasm-unsafe-eval'` so `sql.js` can compile, never `'unsafe-eval'` (Phase 4).
 - **All computing in the browser** (D6). Anything plain JavaScript can't do uses a WebAssembly
   build (`sql.js` for SQLite), never a server, in every phase including Android.
 - **Fully vibed** (setup answer 5): the agent rules on conflicts, logging each as "decided without
@@ -122,6 +129,11 @@ between sides (so GitHub renders each side as its own paragraph), and a line of 
 card. A value runs until the next line that starts with a declared side name and a colon, or the
 `---`; a line starting with any other word and a colon belongs to the value.
 
+A value line that would read as a declared side name and a colon, or as `---`, is written with a
+leading backslash (`\Conditions:`, `\---`), and the reader removes it. Every path that writes a
+deck (export, convert, the editor) checks that the text reads back as the same deck before saving
+(agent's ruling after the kickoff council, decided without Dan).
+
 ```markdown
 ---
 deck: Named reactions
@@ -145,22 +157,29 @@ Reaction: smiles:CC(=O)O.OCC>>CC(=O)OCC.O
 |---|---|---|
 | `deck` | the deck's name | the file name |
 | `columns` (table) or `sides` (blocks) | the side names, in order | required |
-| `key` | the side that identifies a card (Q&A 7) | the first side |
+| `key` | the side, or sides, that identify a card (Q&A 7; several sides: below) | the first side |
 | `tts` | the language `tts:` values are spoken in, e.g. `zh-CN` | none |
-| `directions` | the prompt side and the sides it reveals, one per direction; used by Review and by Anki export (Q&A 9a, D4) | first side → the rest |
+| `directions` | the prompt side and the sides it reveals, one per direction; used by Review, and preselected in Anki export's picker (Q&A 9a, D4) | first side → the rest |
 | `tags` | the name of the side that holds each card's tags, space-separated, as Anki writes them; that side is metadata, never studied or shown as a side; a table deck also writes Anki's `#tags column:N` for it | none |
 
-Keys must be non-empty and unique within a deck, and no two directions may share a prompt side; a
-deck that breaks either is flagged, not studied. (Agent's call after the builder check: tags are
-per card and live in a named side, so both formats carry them the same way and an `.apkg` round
-trip keeps them; one prompt per direction is what keeps a direction's history stable, below.)
+Keys must be non-empty and unique within a deck. A key may name several sides
+(`#key:Hanzi,Pinyin`), joined into one key, so homographs such as 行 xíng and 行 háng are two
+cards; the HSK recipe and the photo prompt key this way. No two directions may share both a prompt
+side and a first revealed side. A deck that breaks either rule is flagged, with the line, but still
+studied in Practice; Review leaves out only the cards with an empty or repeated key, or the clashing
+directions, and says which (agent's ruling after the kickoff council, decided without Dan).
+(Agent's call after the builder check: tags are per card and live in a named side, so both formats
+carry them the same way and an `.apkg` round trip keeps them.)
 Which sides can be typed is chosen in the study settings, not the file (Q&A 8; agent's call, D2).
 
 ### Spreadsheets
 
 CSV and TSV are the table format with a comma or a tab as the separator; the app writes a UTF-8
 byte-order mark so Excel shows Hanzi correctly. An `.xlsx` holds the cards on its first sheet, side
-names as the header row, and the settings on a second sheet named `settings`.
+names as the header row, and the settings on a second sheet named `settings`. One table reader
+reads them all, and takes what spreadsheet programs write: a `.csv` separated by `;`, `#` lines
+padded with trailing separators, and empty rows, which it skips (agent's ruling after the kickoff
+council, decided without Dan).
 
 ### The spec
 
@@ -171,9 +190,21 @@ R, Python or anything else write to (D1). A test reads every example in it and c
 
 - **The Library** lists deck repos, each `owner/repo` with an optional branch and folder, as many
   as wanted. This repo's `decks/` folder is always listed. Every file that parses as a deck is a
-  deck; other files (a `README.md`) are skipped, and the skip is shown with its reason.
-- **Offline:** the app shell installs with the page (service worker). Decks, relative media and
-  progress are kept in IndexedDB. Studying never needs the network; Refresh fetches what changed.
+  deck; other files (a `README.md`) are skipped, and the skip is shown with its reason. From
+  Phase 1, "Paste a deck to study on this device" takes a deck's text, such as the photo prompt's
+  answer, checks it as it would a file, and keeps it on the device (agent's ruling after the kickoff
+  council, decided without Dan).
+- **Offline:** the app shell installs with the page (service worker). Decks, the media beside them
+  and progress are kept in IndexedDB. Refresh fetches decks only; relative media is fetched the
+  first time a card shows it, then kept for offline use. When GitHub's hourly limit stops a refresh,
+  the Library says when it can resume. So studying needs no network once a deck's media has been
+  shown. Media at a full URL works offline only once shown (images) or not at all (audio), and the
+  Guide and About say so (agent's ruling after the kickoff council, decided without Dan).
+- **Media** (agent's ruling after the kickoff council, decided without Dan): one allowlist
+  everywhere, PNG, JPEG, GIF, WebP, SVG, MP3, M4A, Ogg and WAV, checked by content and always
+  stored with its type. An SVG is shown from a `data:` URL in an `<img>`, never as a `blob:`
+  document in the app's origin. Stored media is keyed by repo, branch, path and blob sha, so one
+  repo's deck can't fill another repo's media.
 - **Import** opens a file from the device (a spreadsheet, an `.apkg`, a deck file): study it on
   this device only, or save it to a deck repo, which commits it.
 - **The token:** a fine-grained personal access token with "Contents: read and write" on the deck
@@ -190,8 +221,10 @@ R, Python or anything else write to (D1). A test reads every example in it and c
 - **Hostile decks:** deck text renders as cleaned Markdown (`marked`, then `DOMPurify`), never raw
   HTML; KaTeX runs with `trust: false`; every library is bundled at a pinned version, with no
   runtime CDN; the `<meta>` policy allows scripts only from the site and requests only to GitHub,
-  while images and audio may load from any `https` address (Q&A 5). Dependabot watches the
-  libraries. The token, request and sanitising code is reviewed at Tier 1.
+  while images and audio may load from any `https` address (Q&A 5). The policy's sources are the
+  app's own path, not the whole github.io host, and deck HTML can't carry style attributes
+  (*Constraints*; agent's ruling after the kickoff council, decided without Dan). Dependabot
+  watches the libraries. The token, request and sanitising code is reviewed at Tier 1.
 
 ## Studying and progress (D4)
 
@@ -208,7 +241,7 @@ R, Python or anything else write to (D1). A test reads every example in it and c
   exact answer suggests Good, a close one (a wrong tone, a one-letter slip) Hard, anything else
   Again; Dan can override. Audio, diagrams, steps and code stay flip-only.
 - **Grades:** Again, Hard, Good, Easy, on keys 1 to 4 (agent's call, logged with Q&A 7).
-- **Audio** plays when it appears, if the setting is on (Dan liked this in the spike). `tts:` uses
+- **Audio** plays when it appears, if Settings' autoplay is on (agent's call). `tts:` uses
   only voices that run on the device; some browsers' voices send the text to an online service,
   and those are used only if Settings' "Allow online voices" is on (off by default), which About
   explains (agent's call after the builder check, under the browser-only rule).
@@ -216,13 +249,19 @@ R, Python or anything else write to (D1). A test reads every example in it and c
 - **The review log** sits beside its deck: `hsk1/chapter-3.txt` → `hsk1/chapter-3.reviews.tsv`.
   One line per event, tab-separated: time (UTC, ISO 8601), key, event (`review` or `rename`),
   direction (`Prompt>Shown,…`, written in full for people reading the log; replay uses only the
-  prompt side) or the new key, grade, the typed answer if any. Schedules are
-  replayed from the log, so the log is the only progress saved.
-- **What a direction's history is tied to** (agent's call after the builder check): the card's key
-  and the direction's prompt side. The sides it reveals can change, and sides can be added, without
-  any card starting over. Renaming a side in the editor writes a `rename-side` line (old name, new
-  name) to the log, as a key change writes `rename`. Renaming a side in a text editor starts the
-  directions prompted by it over, and the Library says how many cards' history no longer matches.
+  prompt side and the first shown side) or the new key, grade, the typed answer if any. Schedules
+  are replayed from the log, so the log is the only progress saved. Two decks whose logs would share
+  a path (`ch3.txt` and `ch3.md` both give `ch3.reviews.tsv`) are flagged, and Review studies
+  neither until one is renamed (agent's ruling after the kickoff council, decided without Dan).
+- **What a direction's history is tied to:** the card's key, the direction's prompt side and its
+  first revealed side, so Hanzi→Pinyin and Hanzi→English are scheduled on their own; two directions
+  may not share both (agent's ruling after the kickoff council, decided without Dan; it revises
+  the builder check's B2, which tied history to the prompt side alone). Revealed sides after the
+  first can change, and sides can be added, without any card starting over; changing the first
+  revealed side starts that direction over. Renaming a side in the editor writes a `rename-side`
+  line (old name, new name) to the log, as a key change writes `rename` (agent's call after the
+  builder check). Renaming a side in a text editor starts over the directions that prompt with it
+  or reveal it first, and the Library says how many cards' history no longer matches.
 - **Whose log counts** (agent's call after the builder check): a committed `.reviews.tsv` is
   read and replayed only when the signed-in token can write to its repo, so a student studying
   Dan's public repo never inherits his schedule. That check happens while signed in, and a log that
@@ -237,6 +276,10 @@ R, Python or anything else write to (D1). A test reads every example in it and c
   the screen shows how many reviews aren't saved yet. Progress exports as the `.tsv` and imports
   from one, merging the same way. Without write access (someone else's repo), the log stays on the
   device, with export. Commit message: `flashcards: 23 reviews of hsk1/chapter-3`.
+- **Public repos:** progress committed to a public repo is public (Q&A 6). Before the first log
+  commit to a public repo, the app asks once for that repo: commit the log, or keep it on this
+  device. It remembers the answer, and About says so (agent's ruling after the kickoff council,
+  decided without Dan).
 
 ## The editor, import and export (D5)
 
@@ -245,10 +288,14 @@ R, Python or anything else write to (D1). A test reads every example in it and c
   preview beside each side for long sides. Add, delete and reorder cards and sides; edit the
   settings. Media: paste a URL, or upload an image or audio file, which is committed into the
   deck's folder and linked by a relative path.
-- **Checks before saving:** no empty or duplicate keys; every side named in `directions` exists.
+- **Checks before saving:** no empty or duplicate keys; every side named in `directions` exists;
+  the written text reads back as the same deck (*Deck files*).
 - **Save** commits only if the deck is unchanged on GitHub since it was loaded; otherwise the app
-  reloads it and shows both versions (Q&A 11). A key change writes a `rename` line to the review
-  log in the same commit. Commit message: `flashcards: edit hsk1/chapter-3 (1 added, 2 changed)`.
+  reloads it and shows both versions (Q&A 11). That view offers "Use GitHub's version" and keeps
+  the user's text visible to copy; it has no "Keep mine" that would overwrite GitHub's version,
+  which waits on the Later list (S62) (agent's ruling after the kickoff council, decided without
+  Dan). A key change writes a `rename` line to the review log in the same commit. Commit message:
+  `flashcards: edit hsk1/chapter-3 (1 added, 2 changed)`.
 - **One standard layout** (agent's call): the writer is stable, so writing a deck read from its own
   output changes nothing; the first save of a hand-written deck may tidy its spacing or header
   order once.
@@ -262,24 +309,29 @@ R, Python or anything else write to (D1). A test reads every example in it and c
   `.apkg`: one note type with every side as a field, a card type per direction (front: the prompt
   side; back: the sides chosen), CSS for the Hanzi grid, the media and the tags. Each note's Anki ID
   is derived from the deck name and the key, so exporting again updates notes in Anki rather than
-  duplicating them. The `.apkg` is written in the older layout, which current Anki imports.
+  duplicating them. The `.apkg` is written in the older layout, which current Anki imports. The
+  Export page has a direction picker, preselected from the deck's `directions` and used for that
+  export only, so Review's schedule is untouched; the preview lists the card types it will make
+  (agent's ruling after the kickoff council, decided without Dan).
 
 ## The site and the architecture (D6)
 
 **Pages:** Study (Review, Practice), Library, Editor, Import / Export, Guide (how decks work, the
 four recipes each with "Study this", the photo-to-table prompt, a link to the spec), About (what it
-is; only requests to GitHub leave the device, unless online voices are allowed), Settings (new
-cards a day, target retention, autoplay, allow online voices, theme).
+is; what leaves the device: the app's own requests go only to GitHub, media a deck names by a full
+URL loads from that address, and online voices are used only if allowed; what works offline; that
+progress in a public repo is public), Settings (new cards a day, target retention, autoplay, allow
+online voices, theme).
 
 **Code layout:**
 
 | Folder | Holds | Kind |
 |---|---|---|
-| `src/format/` | both deck formats: read, write, values, settings | pure |
+| `src/format/` | both deck formats: read, write, values, settings; the one table reader (`readRows`, `deckFromRows`) | pure |
 | `src/render/` | Markdown to cleaned HTML, KaTeX, highlight.js, smiles-drawer, the Hanzi grid, speech | browser |
 | `src/study/` | practice sessions, the FSRS queue, the typed-answer check, pinyin tone numbers | pure |
 | `src/progress/` | the review log: read, write, merge, replay | pure |
-| `src/convert/` | CSV and TSV (`papaparse`), `.xlsx` (`read-excel-file`, `write-excel-file`), Anki text, `.apkg` (`sql.js`, `fflate`, `fzstd`), HTML ⇄ Markdown (`turndown`, `marked`) | pure and WebAssembly |
+| `src/convert/` | CSV and TSV, `.xlsx` (`read-excel-file`, `write-excel-file`), Anki text, `.apkg` (`sql.js`, `fflate`, `fzstd`), HTML ⇄ Markdown (`turndown`, `marked`). Spreadsheets and Anki text read through `src/format`'s `readRows` and `deckFromRows`; there is no `papaparse` (agent's ruling after the kickoff council, decided without Dan) | pure and WebAssembly |
 | `src/github/` | the only network code: the memory-only token, the host check, list, read, commit, the conflict check | network |
 | `src/store/` | IndexedDB (`idb`): decks, media, unsaved reviews, settings | browser |
 | `src/ui/` | React screens | browser |
@@ -297,7 +349,7 @@ site.
 
 | Phase | Goal | Done means |
 |---|---|---|
-| 1 | Study app live | Both formats read and written (CSV and TSV included); every kind of side drawn; Practice with typing; a Library of public repos; offline install; the Guide with four recipes and the photo prompt; About; `docs/deck-format.md`; CI and the Pages deploy; live at the Pages URL |
+| 1 | Study app live | Both formats read (CSV and TSV included), and their writer built, used from Phase 3; every kind of side drawn; Practice with typing; a Library of public repos, with "Paste a deck to study on this device" (agent's ruling after the kickoff council, decided without Dan); offline install; the Guide with four recipes and the photo prompt; About; `docs/deck-format.md`; CI and the Pages deploy; live at the Pages URL |
 | 2 | Sign-in and spaced repetition | Token sign-in; private repos; Review with FSRS; the review log with auto save, manual save, merging, progress export and import |
 | 3 | Spreadsheets and Anki text | `.xlsx` in and out; table ⇄ blocks; Anki text in and out; Import's "study here or save to a repo" |
 | 4 | Anki packages | `.apkg` import in both layouts; `.apkg` export with directions, media and tags |
@@ -312,14 +364,14 @@ site.
 | S02 | A block deck with front matter, a multi-line side, and a value line that starts with a word and a colon | each card's sides are split at declared side names only | Phase 1, Task 6 | `src/format/blocks.test.ts` | planned |
 | S03 | Any deck written, then read back | the same deck; writing it again changes nothing | Phase 1, Task 8 | `src/format/roundtrip.test.ts` | planned |
 | S04 | A CSV whose first row names the sides, with no `#` lines | a deck named after the file, keyed on the first side | Phase 1, Task 5 | `src/format/table.test.ts` | planned |
-| S05 | A file with no side names, or an empty or duplicate key | a clear message with the line; the Library lists the file as skipped, with the reason | Phase 1, Tasks 4, 7 | `src/format/errors.test.ts` | planned |
+| S05 | A file with no side names; a deck with an empty or duplicate key | a clear message with the line. The Library lists the first file as skipped, with the reason, and the deck as flagged, with the message; Practice still studies the deck, and Review leaves out only the cards with a bad key and says which | Phase 1, Tasks 4, 7 (format); Phase 1 (Library) and Phase 2 (Review), the rest to be filled when the plans are re-committed | `src/format/errors.test.ts`; the Library's test with a duplicate-key deck, and Review's, named with the tasks | planned |
 | S06 | Sides with `tts:`, `[sound:]`, an image, `smiles:`, 1–6 Hanzi, a formula, a code block, and a relative URL | each drawn as its kind; the relative URL resolves against the deck file | Phase 1, Tasks 9, 10, 12, 15 | `src/render/render.test.tsx` | planned |
 | S07 | A deck containing `<script>`, an `onerror` attribute, a `javascript:` link and a KaTeX `\href` | nothing runs; the dangerous parts are removed | Phase 1, Tasks 3, 10 | `src/render/sanitize.test.ts` | planned |
 | S08 | Practice across two decks, starting from a side only one deck has | that deck's cards start from the named side, the other's from its first side, and the settings say so | Phase 1, Tasks 17, 19 | `src/study/practice.test.ts` | planned |
 | S09 | Practice with random start side, Pinyin out of play, reveal one at a time, an Again | sides drawn only from those in play; the Again card returns three cards later | Phase 1, Tasks 17, 19 | `src/study/practice.test.ts` | planned |
 | S10 | Typing `cha2` for 茶's Pinyin, then `cha4`, then `tea` | `chá` shown; suggestions Good, Hard, Again; Dan's grade wins | Phase 1, Tasks 16, 19 | `src/study/typing.test.ts` | planned |
 | S11 | Adding a public `owner/repo` with a folder | its decks are listed; non-deck files show as skipped; this repo's `decks/` is always there | Phase 1, Tasks 13, 22, 23 | `e2e/library.spec.ts` | planned |
-| S12 | The app loaded once, then the network cut | it opens and studies the cached decks, media included | Phase 1, Tasks 14, 22, 25 | `e2e/offline.spec.ts` | planned |
+| S12 | The app loaded once and a deck's cards shown, then the network cut | it opens and studies the cached decks; relative media and full-URL images already shown appear; media not yet shown, and audio at a full URL, are missing until the network is back | Phase 1, Tasks 14, 22, 25; the rest to be filled when the plans are re-committed | `e2e/offline.spec.ts` | planned |
 | S13 | Opening the site on an Android phone and an iPhone | it offers to install, and runs from the home screen | Phase 1, Task 25 and phase end | manual check, recorded at phase end | planned |
 | S14 | The Guide page | four recipes, each with "Study this"; the photo prompt with a copy button; a link to the spec | Phase 1, Tasks 20, 21, 24 | `e2e/guide.spec.ts` | planned |
 | S15 | Every example in `docs/deck-format.md` | each parses as the spec says | Phase 1, Tasks 2, 7 | `src/format/spec-examples.test.ts` | planned |
@@ -332,14 +384,18 @@ site.
 | S22 | Two devices' logs that overlap | the union, duplicates dropped, in time order; replaying it gives the same schedule on both | Phase 2, Tasks 6, 7 | `src/progress/merge.test.ts` | planned |
 | S23 | Auto save during a session | commits at the session's end and at most every 5 minutes; Save commits now; the unsaved count is shown | Phase 2, Tasks 11, 13 | `src/progress/save.test.ts` | planned |
 | S24 | Saving when the log changed on GitHub since it was loaded | fetch, merge, retry; nothing overwritten | Phase 2, Tasks 4, 10 | `src/github/commit.test.ts`, `src/progress/save.test.ts` | planned |
-| S25 | Studying a repo the token can't write to | the log stays on the device; it exports as `.tsv`, and importing one merges | Phase 2, Tasks 8, 10, 14 | `src/progress/save.test.ts`, `src/ui/library/DeckProgress.test.tsx` | planned |
+| S25 | Studying a repo the token can't write to | the log stays on the device; it exports as `.tsv`, and importing one merges | Phase 2, Tasks 8, 10, 14 | `src/progress/save.test.ts`, `src/ui/progress/DeckProgress.test.tsx` | planned |
 | S26 | A Practice session | nothing written to the log or the schedule | Phase 2, Task 13 | `src/ui/study/Review.test.tsx`, `e2e/review.spec.ts` | planned |
 | S27 | GitHub's hourly limit reached without a token | a message with the time it resets | Phase 2, Tasks 2, 5 | `src/github/client.test.ts` | planned |
 | S55 | Studying, signed out or without write access, a deck whose repo holds a committed log; then a recipe deck from this app's repo | the committed log is ignored and a device-only log is used; the recipe deck's progress is never committed | Phase 2, Tasks 8, 9, 10 | `src/progress/save.test.ts` | planned |
-| S56 | Adding a side to a deck, adding a side to a direction's reveal list, and renaming a side in the editor | every card keeps its history; the editor's rename writes a `rename-side` line | Phase 2, Tasks 7, 14 (log); Phase 5, Tasks 1, 2, 5 (editor) | `src/progress/replay.test.ts`, `src/progress/rename.test.ts` | planned |
-| S57 | A deck with two directions that share a prompt side | flagged, not studied | Phase 1, Tasks 4, 7 | `src/format/errors.test.ts` | planned |
+| S56 | Adding a side to a deck, adding a side after the first to a direction's reveal list, and renaming a side in the editor; two directions from one prompt (Hanzi→Pinyin, Hanzi→English) | every card keeps its history; the editor's rename writes a `rename-side` line; the two directions are scheduled on their own | Phase 2, Tasks 7, 14 (log); Phase 5, Tasks 1, 2, 5 (editor); the rest to be filled when the plans are re-committed | `src/progress/replay.test.ts`, `src/progress/rename.test.ts` | planned |
+| S57 | A deck with two directions that share both a prompt side and a first revealed side | flagged, with the line; Practice still studies the deck; Review leaves out the clashing directions and says which | Phase 1, Tasks 4, 7; Phase 2 (Review), tasks to be filled when the plans are re-committed | `src/format/errors.test.ts`; Review's test named with the tasks | planned |
 | S58 | A deck whose `tags` setting names a side, in each format | each card's tags read from that side, never shown as a side; a table deck also writes `#tags column:N` | Phase 1, Tasks 5, 6, 8 | `src/format/table.test.ts`, `src/format/blocks.test.ts` | planned |
 | S59 | `tts:` on a browser whose only Chinese voice is an online one | "no on-device voice" unless "Allow online voices" is on | Phase 1, Tasks 11, 18 | `src/render/speech.test.ts` | planned |
+| S60 | The first save of progress to a public repo the token can write to | before the first log commit, the app asks once for that repo: commit the log (the progress becomes public) or keep it on this device; the answer is remembered and not asked again | Phase 2, tasks to be filled when the plans are re-committed | named with the tasks | planned |
+| S61 | A repo with 100 media files, studied signed out | Refresh fetches the decks only; each card's media is fetched the first time it's shown, then kept for offline use; when GitHub's hourly limit is reached, the message says when refresh can resume | Phase 1, tasks to be filled when the plans are re-committed | named with the tasks | planned |
+| S63 | The photo prompt's answer pasted into "Paste a deck to study on this device" | the text is checked as a deck file is, kept on this device only and studied in Practice; text that doesn't read as a deck gets a clear message with the line | Phase 1, tasks to be filled when the plans are re-committed | named with the tasks | planned |
+| S64 | A table deck with `#key:Hanzi,Pinyin` holding 行 xíng and 行 háng | two cards, each with its own key; nothing flagged; the HSK recipe and the photo prompt key the same way | Phase 1, tasks to be filled when the plans are re-committed | named with the tasks | planned |
 | S28 | An `.xlsx` with cards on sheet 1 and settings on sheet 2 | the same deck as its table form | Phase 3, Tasks 1, 9 | `src/convert/xlsx.test.ts` | planned |
 | S29 | A deck exported to `.xlsx`, CSV and TSV, then imported | the same deck; the CSV and TSV start with the UTF-8 mark | Phase 3, Tasks 1, 2, 8, 9 | `src/convert/xlsx.test.ts`, `src/convert/csv.test.ts` | planned |
 | S30 | A deck converted table → blocks → table | the same deck | Phase 3, Tasks 3, 8 | `src/convert/convert.test.ts` | planned |
@@ -372,6 +428,7 @@ site.
 | S52 | A "what does it print?" card running its own Python or R in the browser (Pyodide, webR) | the output checked against the answer | optional | D6: an idea under the browser-only rule, not asked for |
 | S53 | A Play Store listing | the Android app found in the store | optional | Q&A 10: direct install first; the $25 fee is spending money, Dan's call |
 | S54 | "Cards due" reminders in the web app | a notification from the site | end | needs a push server, which the no-server rule forbids; Android (S46) covers it |
+| S62 | "Keep mine" in the editor's conflict view | after seeing both versions, the next Save replaces GitHub's version with the user's | optional | the kickoff council (Y17): an overwrite goes beyond the spec's "shows both versions", so it waits for Dan (agent's ruling, decided without Dan) |
 
 ## Open items and risks
 
@@ -384,12 +441,21 @@ site.
   current Anki at Phase 4's start.
 - **Phones clearing web storage:** iOS may clear a site's storage after days without use. Committed
   progress is safe; unsaved reviews are at risk, so the app shows the unsaved count and saves often.
-- **Cross-site media:** images and audio from other sites display without special headers, but
-  cached copies for offline use are opaque and count fully against storage; the app caches only
-  media the decks name.
+- **Cross-site media:** images and audio from other sites display without special headers. Images
+  are kept for offline use once shown, as opaque copies that count fully against storage; audio at
+  a full URL isn't kept, so it plays only online. The Guide says to put audio beside the deck (S12).
 - **Speech:** `tts:` needs a voice for the language on the device; without one the app says so.
 - **No framing protection:** a `<meta>` policy can't stop other sites framing the app. Low risk:
   the token is never stored.
+- **A shared origin** (the kickoff council's S1; Dan accepted it with the mitigations, approval question 1): the app is served from the
+  account's github.io host, which every other Pages site on the account shares. Script on any of
+  those sites runs in the app's origin: it can read and change the app's IndexedDB (decks, cached
+  logs, unsaved reviews), replace its service worker, and open the app to watch the sign-in form.
+  The policy names the app's own path instead of `'self'`, so files from sibling sites can't load
+  as scripts inside the app (*Constraints*). Nothing the app or a deck does can stop a sibling
+  site's own pages running script in the origin. The full fix is an origin of the app's own (a
+  GitHub organisation's github.io host, or a custom subdomain, which may cost money); that is
+  Dan's call. The Android app already has its own origin.
 - **Phase 1 is the largest phase** (Q&A 12); its plan uses small tasks.
 
 ## Revisions
@@ -412,3 +478,4 @@ site.
 - 2026-11-30: TypeScript + React + Vite (`2dc3b62`).
 - 2026-11-30: design sections 1–6 approved, with `.xlsx`, spreadsheet export and a format spec
   (`72f9bc5`) and the browser-only rule (`e07c356`).
+- 2026-11-30: the kickoff council's rulings, decided without Dan (`eb7987e`).

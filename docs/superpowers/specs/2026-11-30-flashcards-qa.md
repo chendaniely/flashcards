@@ -32,7 +32,7 @@ Answers to kickoff's questions, in the order given, each with Dan's reason in hi
   decks for data science. Dan: "let's also have an about page or something else on how to create
   deck files for multiple use-cases. we can fill it with multiple kinds of flashcard setups";
   "maybe some machine learning or intro code decks for data science as well." Which decks go in
-  is still to be settled.
+  was settled by design question 12: four recipes.
 
 ## Design (grilling)
 
@@ -79,7 +79,7 @@ settled as the agent's calls, logged in the spec, each one Dan's to overrule; on
 |---|---|---|
 | B1 | Whose committed `.reviews.tsv` counts when someone signed out, or without write access, studies a deck? | Agent's call: a committed log counts only when the token can write to its repo; otherwise a device-only log. This app's own recipe decks never get a committed log. |
 | B2 | What ties a direction's history together, so edits don't wipe it? | Agent's call: the card's key and the direction's prompt side; reveal lists may change; two directions may not share a prompt; the editor's side renames write a `rename-side` log line. |
-| B3 | Are all deck repos Dan writes to under his own GitHub account? (A fine-grained token covers one owner.) | **Dan's answer, design question 13** (2026-11-30): **his account only, one token.** Progress saves to repos under his own account; an organisation's public repo can be studied with its progress kept on the device. Agent's call with it: tokens are keyed by owner inside the app, so more owners can be added later as a sign-in change only. Dan chose "My account only, one token (Recommended)". |
+| B3 | Are all deck repos Dan writes to under his own GitHub account? (A fine-grained token covers one owner.) | **Dan's answer** (2026-11-30, asked after the builder check): **his account only, one token.** Progress saves to repos under his own account; an organisation's public repo can be studied with its progress kept on the device. Agent's call with it: tokens are keyed by owner inside the app, so more owners can be added later as a sign-in change only. Dan chose "My account only, one token (Recommended)". |
 | B4 | Does a card have its own tags, and where do they go in each format? | Agent's call: per card, in the side the `tags` setting names, space-separated; a table deck also writes Anki's `#tags column:N`. |
 | B5 | May `tts:` use voices that send text to an online service? | Agent's call: on-device voices only, unless Settings' "Allow online voices" (off by default) is on; About explains. |
 
@@ -89,6 +89,78 @@ settled as the agent's calls, logged in the spec, each one Dan's to overrule; on
 
 - **Phone apps** (2026-11-30): an Android app to load decks onto the phone and practise, with room
   for iOS. Dan: "if possible we can have an android app to accompany so i can load the decks onto
-  my phone to practice"; "and we can make room for the iOS app as well". Proposed in reply, not yet
-  decided: an installable offline web app (PWA) from the same Pages site covers both, with a native
-  wrapper (e.g. Capacitor) kept as a later option.
+  my phone to practice"; "and we can make room for the iOS app as well". Proposed in reply: an
+  installable offline web app (PWA) from the same Pages site covers both, with a native wrapper
+  (e.g. Capacitor) kept as a later option. Settled by design question 10: web app now, an Android
+  app later, an iOS app on the Later list.
+
+## Decided without Dan (planning and council)
+
+The project is fully vibed (setup answer 5), so the agent rules on what comes up and logs each
+ruling here, where Dan can overrule it. One line each, with where it lives (2026-11-30).
+
+**The builder check** (above):
+
+| # | Ruling | Where it lives |
+|---|---|---|
+| B1 | A committed `.reviews.tsv` counts only when the token can write to its repo; otherwise a device-only log. This app's own recipe decks never get a committed log. | spec, *Studying and progress*, "Whose log counts" |
+| B2 | A direction's history is tied to the card's key and its prompt side; the editor's side renames write a `rename-side` line. Revised by the council's ruling 2 (below), which keeps the `rename-side` lines (Y10). | spec, *Studying and progress*, "What a direction's history is tied to" |
+| B4 | Tags are per card, in the side the `tags` setting names, space-separated; a table deck also writes `#tags column:N`. | spec, *Deck files*, the settings table and the paragraph under it |
+| B5 | `tts:` uses on-device voices only, unless "Allow online voices" (off by default) is on; About explains. The council (G20) raises it to Dan in the approval briefing. | spec, *Studying and progress*, "Audio" |
+
+**Planning:**
+
+| Ruling | Where it lives |
+|---|---|
+| A committed log cached while signed in counts signed out and offline too, so Dan's schedule is there without signing in (`ffe8c26`). | spec, *Studying and progress*, "Whose log counts"; Phase 2, Task 9 |
+| Audio plays when it appears, if Settings' autoplay is on. The spec had said Dan liked it in the spike, which this page doesn't record (council G17). | spec, *Studying and progress*, "Audio" |
+
+Each plan keeps its own rulings under the task they belong to. In the plans as committed at
+`595e8a2`:
+
+- Phase 1: none in its listing.
+- Phase 2: Task 9's "Ruling" (the cached log, above) and Task 13's agent's call (Study opens on
+  Practice).
+- Phase 3: Task 9's "Ruling" (`worker-src blob:`), which that task also logs on the phase's own Q&A
+  page.
+- Phase 4: *Calls this plan makes*, near the top. Its "no picker" line is replaced by the
+  council's ruling 4.
+- Phase 5: the "Ruling (planning, decided without Dan)" lines under Tasks 1 to 8. Task 7's "Keep
+  mine" is replaced by the council's ruling 11.
+- Phase 6: Task 3's "Decision in this plan" (which decks count in "N cards due").
+
+**The kickoff council** (`eb7987e`). The four reports and every finding's decision are on
+[the council page](2026-11-30-flashcards-kickoff-council.md); these twelve rulings change the spec:
+
+| # | Ruling | From | Where it lives |
+|---|---|---|---|
+| 1 | A key may name several sides (`#key:Hanzi,Pinyin`), so homographs are two cards. A deck with a bad key is flagged but still studied in Practice; Review leaves out only the clashing cards (for a direction clash, the clashing directions) and says which. | G1, G12 | spec, *Deck files* (settings); S05, S57, S64 |
+| 2 | A direction's history is tied to its prompt side and its first revealed side, so Hanzi→Pinyin and Hanzi→English are scheduled on their own; two directions may not share both. Revises B2. | G9 | spec, *Studying and progress*; S56, S57 |
+| 3 | Before the first log commit to a public repo, the app asks once per repo (commit, or keep on this device) and remembers the answer; About says progress in a public repo is public. | G3 | spec, *Studying and progress*; S60 |
+| 4 | Anki export gets a direction picker, preselected from `directions` and used for that export only; the preview lists the card types. | G4 | spec, *The editor, import and export* |
+| 5 | Relative media is fetched on first show, not at refresh; refresh says when it can resume after GitHub's hourly limit; media at a full URL works offline only once shown (images) or not at all (audio), and the docs say so. | G5, G8 | spec, *Deck repos*, *Open items*; S12, S61 |
+| 6 | Phase 1 adds "Paste a deck to study on this device" to the Library, so the photo prompt's table can be studied before Phase 3's Import. | G6 | spec, *Deck repos*, *Outline*; S63 |
+| 7 | A block-format value line that would read as a side name or as `---` is written with a leading backslash; every writer checks the text reads back as the same deck. | R6, Y2 | spec, *Deck files* (the block format), the editor's checks |
+| 8 | Decks whose review logs would share a path are flagged; Review studies neither until one is renamed. | R7 | spec, *Studying and progress* |
+| 9 | One table reader in `src/format`, with the spreadsheet tolerances; `papaparse` is dropped. | Y1 | spec, *Deck files* (spreadsheets), *Code layout* |
+| 10 | One media allowlist, checked by content and always typed; SVG shown from a `data:` URL; media keyed by repo, branch, path and blob sha. | S3, S5 | spec, *Deck repos* |
+| 11 | The editor's conflict view offers "Use GitHub's version" and keeps the user's text to copy; "Keep mine" goes to Later. | Y17 | spec, *The editor, import and export*; S62 |
+| 12 | The policy names the app's own path, not `'self'`; `base-uri` and `frame-src` are `'none'`; `style-src` is split so deck HTML can't carry style attributes. | S1, S22 | spec, *Constraints*, *Deck repos*, *Open items* |
+
+The council's other decisions, a fix or no change for each finding, are in the council page's
+*Each finding* table. The plans carry the fixes.
+
+## Open for Dan
+
+Two of the council's items are Dan's to decide; S1 is answered.
+
+| # | Question | Until Dan answers |
+|---|---|---|
+| S1 | The app's origin: stay on the account's shared github.io host, or move to an origin of its own? | **Answered 2026-11-30, approval question 1: stay, with mitigations.** The app stays at `chendaniely.github.io/flashcards`; the CSP names the app's own path, and the shared-origin risk stays on the spec's open items as accepted. Dan chose "Stay, with mitigations" over the recommended free organisation. |
+| G7, R2 | At Phase 6's start: a stable Android signing key as a repo secret, so an update needs no uninstall, which deletes the phone's decks, unsaved reviews and settings; and Capacitor plugins for the back button and for saving exported files? | an in-app progress backup and restore through the clipboard; `speechSynthesis` checked in Phase 6's first task; the README corrected |
+
+## Approval
+
+| # | Question | Answer | Dan's words |
+|---|---|---|---|
+| P1 | The app's web address (council S1) | **Stay, with mitigations** (2026-11-30): `chendaniely.github.io/flashcards`, the path-scoped CSP, the risk accepted on the open items. Recommended was its own origin through a free GitHub organisation. | Chose "Stay, with mitigations". |
