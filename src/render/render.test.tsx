@@ -1,0 +1,123 @@
+// S06: every kind of side drawn as its kind; a relative URL resolves against the deck file, and
+// media the store keeps is shown from the device.
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Deck } from '../format';
+import { FakeGitHub } from '../test/fake-github';
+import { getMedia, mediaKey, putMedia, resetDb, type LoadedDeck } from '../store';
+import { SideValue } from './SideValue';
+
+vi.mock('./smiles', () => ({
+  drawSmiles: vi.fn(async (code: string) => {
+    if (code === 'not-smiles') throw new Error('bad');
+    return `<svg viewBox="0 0 10 10"><style>.element{}</style></svg>`;
+  }),
+}));
+
+const deckFile = 'https://raw.githubusercontent.com/learner/decks/main/hsk1/chapter-1.txt';
+const deck: Deck = {
+  format: 'table',
+  settings: { deck: 'HSK', sides: ['English', 'Hanzi'], key: ['Hanzi'], tts: 'zh-CN', directions: [{ prompt: 'English', reveal: ['Hanzi'] }] },
+  cards: [],
+};
+const repo = { owner: 'learner', repo: 'decks', branch: 'main' };
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+const loaded: LoadedDeck = {
+  id: 'learner/decks@main:hsk1/chapter-1.txt',
+  repo,
+  path: 'hsk1/chapter-1.txt',
+  url: deckFile,
+  sha: 'b1',
+  media: { 'hsk1/media/cat.png': 'catsha', 'hsk1/audio/nihao.mp3': 'mp3sha' },
+  deck,
+  fetchedAt: '2026-11-30T00:00:00Z',
+};
+
+beforeEach(async () => {
+  await resetDb();
+  Object.defineProperty(URL, 'createObjectURL', { value: vi.fn(() => 'blob:https://app/1'), configurable: true });
+  Object.defineProperty(URL, 'revokeObjectURL', { value: vi.fn(), configurable: true });
+});
+
+describe('S06: SideValue draws each kind of value', () => {
+  it('tts: a Play button that speaks in the deck language, or says why it can\'t', async () => {
+    const synth = { getVoices: () => [{ lang: 'zh-CN', localService: false, name: 'online' }], speak: vi.fn(), cancel: vi.fn() };
+    vi.stubGlobal('speechSynthesis', synth);
+    vi.stubGlobal('SpeechSynthesisUtterance', class { constructor(public text: string) {} });
+    const { rerender } = render(<SideValue value="tts:你好" deck={loaded} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Play' }));
+    expect(screen.getByRole('status').textContent).toBe('No on-device voice speaks zh-CN. Settings can allow online voices.');
+    rerender(<SideValue value="tts:你好" deck={loaded} allowOnlineVoices />);
+    await userEvent.click(screen.getByRole('button', { name: 'Play' }));
+    expect(synth.speak).toHaveBeenCalledTimes(1);
+  });
+
+  it("[sound:]: the deck's own sound waits for the device's copy, never loading from its URL", () => {
+    const { container } = render(<SideValue value="[sound:audio/nihao.mp3]" deck={loaded} />);
+    const audio = container.querySelector('audio');
+    expect(audio?.getAttribute('src')).toBeNull();
+    expect(audio?.dataset.mediaPath).toBe('hsk1/audio/nihao.mp3');
+  });
+
+  it("an image at a full address loads from it; the deck's own image is held back", () => {
+    render(<SideValue value="![a cat](https://example.org/cat.png) ![a dog](media/cat.png)" deck={loaded} />);
+    expect(screen.getByRole('img', { name: 'a cat' }).getAttribute('src')).toBe('https://example.org/cat.png');
+    expect(screen.getByRole('img', { name: 'a dog' }).getAttribute('src')).toBeNull();
+    expect(screen.getByRole('img', { name: 'a dog' }).dataset.mediaKey).toBe('learner/decks@main:hsk1/media/cat.png#catsha');
+  });
+
+  it('smiles: a drawn structure, or a message when it is not SMILES', async () => {
+    render(<SideValue value="smiles:CCO" deck={loaded} />);
+    expect(await screen.findByRole('img', { name: 'Structure drawn from the SMILES CCO' })).toBeTruthy();
+    render(<SideValue value="smiles:not-smiles" deck={loaded} />);
+    expect(await screen.findByText("Couldn't draw the SMILES not-smiles")).toBeTruthy();
+  });
+
+  it('1 to 6 Hanzi: one 田字格 cell per character', () => {
+    const { container } = render(<SideValue value="谢谢" deck={loaded} />);
+    expect([...container.querySelectorAll('.tzg')].map((cell) => cell.textContent)).toEqual(['谢', '谢']);
+  });
+
+  it('a formula and a code block', () => {
+    const { container } = render(<SideValue value={'$e^{i\\pi} + 1 = 0$\n\n```sql\nSELECT 1;\n```'} deck={loaded} />);
+    expect(container.querySelector('.katex')).toBeTruthy();
+    expect(container.querySelector('code.hljs.language-sql')).toBeTruthy();
+  });
+
+  it('S12: media the device keeps is shown from it, and a re-render keeps it', async () => {
+    await putMedia(mediaKey(repo, 'hsk1/media/cat.png', 'catsha'), new Blob([PNG]));
+    const { rerender } = render(<SideValue value="![a cat](media/cat.png)" deck={loaded} />);
+    await waitFor(() => expect(screen.getByRole('img', { name: 'a cat' }).getAttribute('src')).toBe('blob:https://app/1'));
+    // A re-render (the card revealing another side) keeps the device copy.
+    rerender(<SideValue value="![a cat](media/cat.png)" deck={loaded} autoplay />);
+    expect(screen.getByRole('img', { name: 'a cat' }).getAttribute('src')).toBe('blob:https://app/1');
+  });
+
+  it('G8: fetches a deck file through the API the first time it shows, keeps it, and shows an SVG as data:', async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"/>';
+    const fake = new FakeGitHub({ repos: [{ owner: 'learner', repo: 'decks', branch: 'main', files: [{ path: 'hsk1/media/dot.svg', text: svg }] }] });
+    vi.stubGlobal('fetch', fake.fetch);
+    const sha = fake.sha('learner', 'decks', 'hsk1/media/dot.svg') ?? '';
+    const withSvg = { ...loaded, media: { 'hsk1/media/dot.svg': sha } };
+    render(<SideValue value="![a dot](media/dot.svg)" deck={withSvg} />);
+    await waitFor(() => expect(screen.getByRole('img', { name: 'a dot' }).getAttribute('src')).toMatch(/^data:image\/svg\+xml;base64,/));
+    expect(fake.requests).toEqual(['/repos/learner/decks/contents/hsk1/media/dot.svg?ref=main']);
+    expect((await getMedia(mediaKey(repo, 'hsk1/media/dot.svg', sha)))?.type).toBe('image/svg+xml');
+  });
+
+  it("G5: offline, a deck file never shown isn't there, and says so", async () => {
+    vi.stubGlobal('navigator', { ...navigator, onLine: false });
+    render(<SideValue value="![a cat](media/cat.png)" deck={loaded} />);
+    const img = screen.getByRole('img', { name: 'a cat' });
+    await waitFor(() => expect(img.classList.contains('media-missing')).toBe(true));
+    expect(img.getAttribute('src')).toBeNull();
+  });
+
+  it("S3: a link climbing out of the repo is not the deck's media, and keeps its own URL", () => {
+    render(<SideValue value="![elsewhere](../../../../other/repo/main/cat.png)" deck={loaded} />);
+    const img = screen.getByRole('img', { name: 'elsewhere' });
+    expect(img.dataset.mediaKey).toBeUndefined();
+    expect(img.getAttribute('src')).toBe('https://raw.githubusercontent.com/other/repo/main/cat.png');
+  });
+});

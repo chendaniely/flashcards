@@ -16,7 +16,7 @@ flowchart LR
   subgraph Device["Browser on a laptop or phone"]
     UI["src/ui: React screens<br/>(Phase 1–5)"]:::planned
     FMT["src/format: read and write decks<br/>(Phase 1, built)"]
-    REN["src/render: cleaned Markdown, KaTeX,<br/>code, SMILES, Hanzi grid, speech<br/>(Phase 1)"]:::planned
+    REN["src/render: cleaned Markdown, KaTeX,<br/>code, SMILES, Hanzi grid, speech<br/>(Phase 1, built)"]
     STU["src/study: practice, FSRS review,<br/>typed answers (Phase 1–2)"]:::planned
     PRO["src/progress: review log<br/>(Phase 2)"]:::planned
     CON["src/convert: CSV, xlsx, Anki text,<br/>.apkg via sql.js WASM (Phase 3–4)"]:::planned

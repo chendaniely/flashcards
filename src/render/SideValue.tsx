@@ -1,0 +1,160 @@
+// Draws one side's value by its kind (docs/deck-format.md, "Side values"). Deck text reaches the
+// DOM only as cleaned HTML from renderMarkdown or cleanSvg, or as React text. The deck's own media
+// never loads from its URL: renderMarkdown holds its src back, and SideValue puts in a URL to the
+// copy on the device, fetching it first if this is its first showing.
+import 'katex/dist/katex.min.css';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { LoadedDeck } from '../store';
+import { classifyValue, resolveUrl, valueBody } from './classify';
+import { deckMediaRef, displayUrl, fetchDeckMedia } from './deckMedia';
+import { renderMarkdown } from './markdown';
+import { drawSmiles } from './smiles';
+import { speak, type SpeakResult } from './speech';
+
+export interface SideValueProps {
+  value: string;
+  deck: LoadedDeck;
+  /** Speak a tts: value, or play a sound, as soon as it is drawn. */
+  autoplay?: boolean;
+  /** Settings' "Allow online voices". */
+  allowOnlineVoices?: boolean;
+}
+
+const SPEECH_NOTES: Record<Exclude<SpeakResult, 'spoken'>, (lang: string) => string> = {
+  'no-voice': (lang) => `No on-device voice speaks ${lang}. Settings can allow online voices.`,
+  unsupported: () => "This browser can't speak text.",
+};
+
+function currentTheme(): 'light' | 'dark' {
+  const chosen = document.documentElement.dataset.theme;
+  if (chosen === 'light' || chosen === 'dark') return chosen;
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
+/** Puts a URL to the device's copy into every held media element; marks the ones it can't have yet. */
+function useDeckMedia(box: React.RefObject<HTMLElement | null>, deck: LoadedDeck, key: string) {
+  useEffect(() => {
+    const root = box.current;
+    if (!root) return;
+    const made: string[] = [];
+    let cancelled = false;
+    for (const element of root.querySelectorAll<HTMLElement>('[data-media-key]')) {
+      const ref = { key: element.dataset.mediaKey ?? '', path: element.dataset.mediaPath ?? '' };
+      void fetchDeckMedia(deck, ref).then(async (blob) => {
+        if (cancelled) return;
+        if (!blob) {
+          element.classList.add('media-missing');
+          element.title = 'Not on this device yet: it is kept the first time it shows while online.';
+          return;
+        }
+        const shown = await displayUrl(blob);
+        if (shown.revoke) made.push(shown.url);
+        if (!cancelled) element.setAttribute('src', shown.url);
+      });
+    }
+    return () => {
+      cancelled = true;
+      for (const url of made) URL.revokeObjectURL(url);
+    };
+  }, [box, deck, key]);
+}
+
+function Speech({ text, lang, autoplay, allowOnlineVoices }: { text: string; lang: string; autoplay: boolean; allowOnlineVoices: boolean }) {
+  const [note, setNote] = useState('');
+  const say = () => {
+    const result = speak(text, lang, allowOnlineVoices);
+    setNote(result === 'spoken' ? '' : SPEECH_NOTES[result](lang));
+  };
+  // Autoplay stays quiet when it can't speak; pressing Play says why.
+  useEffect(() => {
+    if (autoplay) speak(text, lang, allowOnlineVoices);
+  }, [autoplay, text, lang, allowOnlineVoices]);
+  return (
+    <>
+      <button
+        type="button"
+        className="play"
+        onClick={(event) => {
+          event.stopPropagation();
+          say();
+        }}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" />
+        </svg>
+        <span>Play</span>
+      </button>
+      {note && <p className="note" role="status">{note}</p>}
+    </>
+  );
+}
+
+function Smiles({ code }: { code: string }) {
+  const [drawn, setDrawn] = useState<{ code: string; svg: string | null; reason?: string } | null>(null);
+  const markup = useMemo(() => ({ __html: drawn?.svg ?? '' }), [drawn]);
+  useEffect(() => {
+    let cancelled = false;
+    drawSmiles(code, currentTheme()).then(
+      (svg) => !cancelled && setDrawn({ code, svg }),
+      (error: unknown) => !cancelled && setDrawn({ code, svg: null, reason: error instanceof Error ? error.message : undefined }),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [code]);
+  if (!drawn || drawn.code !== code) return <code className="smiles-source">{code}</code>;
+  if (drawn.svg === null) {
+    // drawSmiles refuses a value over 400 characters or 20 ring closures (Task 12): its message says why.
+    return (
+      <p className="note">
+        {`Couldn't draw the SMILES ${code}`}
+        {drawn.reason ? <span className="note-reason">{` (${drawn.reason})`}</span> : null}
+      </p>
+    );
+  }
+  return <div className="smiles-drawing" role="img" aria-label={`Structure drawn from the SMILES ${code}`} dangerouslySetInnerHTML={markup} />;
+}
+
+/** One side's value, drawn as its kind. */
+export function SideValue({ value, deck, autoplay = false, allowOnlineVoices = false }: SideValueProps) {
+  const box = useRef<HTMLDivElement>(null);
+  const kind = classifyValue(value);
+  const body = valueBody(value);
+  const html = useMemo(() => (kind === 'markdown' ? renderMarkdown(value, deck.url, (url) => deckMediaRef(deck, url)) : ''), [kind, value, deck]);
+  // One object per html: React re-sets innerHTML whenever this prop is a new object, which would
+  // undo the media URLs on every re-render.
+  const markup = useMemo(() => ({ __html: html }), [html]);
+  const soundUrl = kind === 'sound' ? resolveUrl(body, deck.url) : '';
+  const soundRef = soundUrl ? deckMediaRef(deck, soundUrl) : null;
+  useDeckMedia(box, deck, `${kind}:${html}:${soundUrl}`);
+
+  useEffect(() => {
+    if (!autoplay || kind !== 'sound') return;
+    void box.current?.querySelector('audio')?.play().catch(() => undefined);
+  }, [autoplay, kind, soundUrl]);
+
+  return (
+    <div className={`value v-${kind}`} ref={box}>
+      {kind === 'tts' && <Speech text={body} lang={deck.deck.settings.tts ?? 'en'} autoplay={autoplay} allowOnlineVoices={allowOnlineVoices} />}
+      {kind === 'sound' &&
+        (soundRef ? (
+          <audio controls preload="none" data-media-key={soundRef.key} data-media-path={soundRef.path} />
+        ) : soundUrl ? (
+          <audio controls preload="none" src={soundUrl} />
+        ) : (
+          <p className="note">{`Can't play ${body}: use an https address or a path beside the deck.`}</p>
+        ))}
+      {kind === 'smiles' && <Smiles code={body} />}
+      {kind === 'hanzi' && (
+        <span className="hanzi-grid" lang="zh">
+          {[...body].map((character, index) => (
+            <span className="tzg" key={index}>
+              {character}
+            </span>
+          ))}
+        </span>
+      )}
+      {kind === 'markdown' && <div className="md" dangerouslySetInnerHTML={markup} />}
+    </div>
+  );
+}

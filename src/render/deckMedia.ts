@@ -1,0 +1,83 @@
+// A deck's own media: the files its relative links name, beside the deck. They are fetched through
+// GitHub's API the first time a card shows them, kept on the device under their media key, and
+// shown from there, online or not (council G8, S3). Media at a full address is left to the browser.
+import { readBytes, repoPathFromRawUrl } from '../github';
+import { getMedia, mediaKey, putMedia, type LoadedDeck } from '../store';
+import { resolveUrl } from './classify';
+
+/** The URL root of decks kept on this device only. `.invalid` never resolves, and SideValue never lets it load. */
+export const LOCAL_MEDIA_ROOT = 'https://local.invalid/';
+
+/** The URL a device-only deck's relative links resolve against. */
+export function localDeckUrl(deckId: string, path: string): string {
+  return `${LOCAL_MEDIA_ROOT}${encodeURIComponent(deckId)}/${path.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+export interface DeckMediaRef {
+  key: string;
+  path: string;
+}
+
+function decodePath(rest: string): string | null {
+  try {
+    const path = rest.split(/[?#]/)[0].split('/').map(decodeURIComponent).join('/');
+    return path && !path.split('/').some((segment) => segment === '..' || segment === '.' || segment === '') ? path : null;
+  } catch {
+    return null; // a malformed % escape skips this one reference (council S3)
+  }
+}
+
+/**
+ * The media key and path for an absolute URL a deck names, when the URL is one of the deck's own
+ * files: inside its repo branch (for a repo deck) or under its local root (for a device-only deck).
+ * Null for anything else, a URL climbing into another repo included.
+ */
+export function deckMediaRef(deck: LoadedDeck, url: string): DeckMediaRef | null {
+  if (deck.repo) {
+    const branch = deck.repo.branch;
+    if (!branch) return null;
+    const path = repoPathFromRawUrl(url, { ...deck.repo, branch });
+    return path ? { path, key: mediaKey(deck.repo, path, deck.media?.[path] ?? null) } : null;
+  }
+  const prefix = `${LOCAL_MEDIA_ROOT}${encodeURIComponent(deck.id)}/`;
+  if (!url.startsWith(prefix)) return null;
+  const path = decodePath(url.slice(prefix.length));
+  return path ? { path, key: mediaKey(null, path, null, deck.id) } : null;
+}
+
+/** A stored media file, from a link as the side writes it ("media/cat.png"). */
+export async function getDeckMedia(deck: LoadedDeck, ref: string): Promise<Blob | undefined> {
+  const url = resolveUrl(ref, deck.url);
+  const found = url ? deckMediaRef(deck, url) : null;
+  return found ? getMedia(found.key) : undefined;
+}
+
+/**
+ * The deck's media file: from the device if it's kept, otherwise (a repo deck, online, a file the
+ * last refresh saw) fetched through the API, checked by its bytes, kept, and returned. Undefined
+ * when it can't be had now.
+ */
+export async function fetchDeckMedia(deck: LoadedDeck, ref: DeckMediaRef): Promise<Blob | undefined> {
+  const kept = await getMedia(ref.key);
+  if (kept) return kept;
+  const branch = deck.repo?.branch;
+  if (!deck.repo || !branch || deck.media?.[ref.path] === undefined) return undefined;
+  if (globalThis.navigator?.onLine === false) return undefined;
+  try {
+    const { bytes, sha } = await readBytes({ ...deck.repo, branch }, ref.path);
+    const key = mediaKey(deck.repo, ref.path, sha);
+    await putMedia(key, new Blob([bytes as Uint8Array<ArrayBuffer>]));
+    return await getMedia(key);
+  } catch {
+    return undefined; // over the size cap, not an allowed type, or GitHub unreachable
+  }
+}
+
+/** A URL to show a kept file from: a data: URL for SVG (never a blob: document), an object URL otherwise. */
+export async function displayUrl(blob: Blob): Promise<{ url: string; revoke: boolean }> {
+  if (blob.type !== 'image/svg+xml') return { url: URL.createObjectURL(blob), revoke: true };
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return { url: `data:image/svg+xml;base64,${btoa(binary)}`, revoke: false };
+}
