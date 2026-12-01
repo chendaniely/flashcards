@@ -109,7 +109,8 @@ test that pins it:
 ## Listings
 
 Every listing below ran on 2026-11-30, after the kickoff council. The build was a scratch copy of
-Phase 1's revised listings as Phase 1's writer had them, with all fourteen Phase 2 tasks applied:
+Phase 1's post-council replay (branch `phase-1`, one commit per task, HEAD `2002939`, all of
+Phase 1's listings green there), with all fourteen Phase 2 tasks applied:
 `ts-fsrs` 6.0.0 installed with `--ignore-scripts`, Phase 2's files, and the edits to Phase 1's
 files exactly as quoted. The results:
 - the whole Vitest suite, 417 of 417, again under `TZ=UTC` and `America/New_York`;

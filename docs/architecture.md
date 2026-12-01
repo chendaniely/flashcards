@@ -124,14 +124,15 @@ export interface RepoFile { path: string; sha: string; size: number }
 export class RateLimitError extends Error { resetAt: Date }
 export class NotFoundError extends Error {}
 export class AuthRequiredError extends Error {}                        // Phase 2
-export class ConflictError extends Error {}                            // Phase 2
+export class ConflictError extends Error { path?: string }             // Phase 2: path of the file that conflicted
 export class HostRefusedError extends Error {}                         // Phase 2
 
 export function listFiles(ref: RepoRef): Promise<RepoFile[]>;
 export function readText(ref: RepoRef, path: string): Promise<{ text: string; sha: string }>;
 export function readBytes(ref: RepoRef, path: string): Promise<{ bytes: Uint8Array; sha: string }>;
 // Phase 2
-export function signIn(login: string, token: string): Promise<{ login: string }>;  // checks GET /user; held in memory keyed by owner (the login)
+export function signIn(login: string, token: string): Promise<{ login: string; classic: boolean }>;  // checks GET /user; held in memory keyed by owner; classic: X-OAuth-Scopes present
+export function isPublicRepo(ref: RepoRef): Promise<boolean>;
 export function signOut(): void;
 export function signedIn(): string | null;                             // the login, never the token
 // A request for a repo whose owner has no token in memory goes unauthenticated (public read only).
@@ -172,7 +173,10 @@ export function saveSettings(s: Settings): Promise<void>;
 // Phase 2
 export function addUnsaved(deckId: string, e: LogEvent): Promise<void>;
 export function listUnsaved(deckId: string): Promise<LogEvent[]>;
-export function clearUnsaved(deckId: string, upTo: string): Promise<void>; // events with time <= upTo
+export function listUnsavedRecords(deckId: string): Promise<{ id: number; event: LogEvent }[]>;
+export function deleteUnsaved(ids: number[]): Promise<void>;              // exactly the records a save committed, in one transaction (council R3)
+export function getRepoChoice(ref: RepoRef): Promise<'commit' | 'device' | undefined>; // asked once per public repo (council G3)
+export function setRepoChoice(ref: RepoRef, choice: 'commit' | 'device'): Promise<void>;
 export function putLog(deckId: string, events: LogEvent[], sha: string | null): Promise<void>; // the committed log, cached for offline use
 export function getLog(deckId: string): Promise<{ events: LogEvent[]; sha: string | null } | undefined>;
 ```
@@ -209,7 +213,11 @@ export function writeLog(events: LogEvent[]): string;
 export function mergeLogs(a: LogEvent[], b: LogEvent[]): LogEvent[];   // union, duplicates dropped, by time
 export function directionId(d: Direction): string;                     // prompt and first revealed side: "English>Hanzi"
 export function replay(events: LogEvent[], now: Date, retention: number): Map<string, ScheduleState>; // key `${cardKey}␟${directionId}`
-export function saveProgress(deck: LoadedDeck): Promise<'saved' | 'nothing' | 'local-only'>;
+export function saveProgress(deck: LoadedDeck): Promise<'saved' | 'nothing' | 'local-only' | 'ask'>; // 'ask': a public repo with no choice yet
+// One read-merge-commit-retry path for every write that touches logs (council Y9); Phase 5's editor uses it too.
+export function commitWithLogs(plan: unknown, opts?: unknown): Promise<unknown>; // exact types in Phase 2's plan, Task 10
+export function logCollisions(decks: LoadedDeck[]): Map<string, string[]>;      // decks whose logs would share a path (council R7)
+export function keysWithHistory(events: LogEvent[]): Set<string>;
 // Each deck's events for Review and reminders, from the device only (works offline and signed out):
 // the cached committed log, if one exists, merged with unsaved events; otherwise the unsaved events.
 // A committed log is cached (putLog) only when fetched while logIsMine(deck) was true, so its
@@ -235,3 +243,7 @@ export function htmlToMarkdown(html: string): string;
 export function markdownToHtml(md: string): string;
 export function ankiGuid(deckName: string, key: string): string;        // stable across exports
 ```
+
+### Shared by several phases, defined in Phase 2
+
+`ScheduleState` is `{ cardKey, direction, due, card, firstReview, lastReview }`, where `direction` is a direction's id (`directionId`). `src/ui/download.ts` exports `downloadBlob(name: string, blob: Blob)`, used by Phases 2, 3 and 5. The exact signatures of `commitWithLogs` and the rest are in Phase 2's plan.
