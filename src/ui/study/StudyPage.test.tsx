@@ -1,8 +1,9 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseDeck } from '../../format';
-import { putDeck, resetDb, type LoadedDeck } from '../../store';
+import { DEFAULT_SETTINGS, putDeck, resetDb, saveSettings, type LoadedDeck } from '../../store';
 import { App } from '../App';
 
 function loaded(id: string, fileName: string, text: string): LoadedDeck {
@@ -14,6 +15,7 @@ function loaded(id: string, fileName: string, text: string): LoadedDeck {
 const HSK = loaded('hsk', 'hsk.txt', '#deck:HSK 1\n#columns:English|Hanzi|Pinyin\n#key:Hanzi\ntea|茶|chá\nhello|你好|nǐ hǎo\n');
 // A flagged deck (two cards share the key 行): Practice still studies it.
 const FLAGGED = loaded('flagged', 'flagged.txt', '#deck:Homographs\n#columns:Hanzi|English\n#key:Hanzi\n行|OK\n行|row\n');
+const SPOKEN = loaded('say', 'say.txt', '#deck:Spoken\n#columns:Front|Back\ntts:hello|hi\n');
 const REACTIONS = loaded('rx', 'rx.md', '---\ndeck: Named reactions\nsides: [Name, Steps]\n---\nName: SN2\n\nSteps: 1. Backside attack.\n\n---\n');
 
 beforeEach(async () => {
@@ -104,6 +106,80 @@ describe('Study: Practice', () => {
     });
     await waitFor(() => expect((screen.getByRole('checkbox', { name: /Named reactions/ }) as HTMLInputElement).checked).toBe(true));
     expect((screen.getByRole('checkbox', { name: /HSK 1/ }) as HTMLInputElement).checked).toBe(false);
+  });
+
+  it('M4: a held key does not repeat a grade', async () => {
+    await openStudy();
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '2', repeat: true }));
+    });
+    expect(screen.getByText('Card 1 · 3 left')).toBeTruthy();
+    expect(screen.getByText('0 first try · 0 again')).toBeTruthy();
+  });
+
+  it('S10: cha4 is Close and suggests Got it; tea is Not this time and suggests Again', async () => {
+    await openStudy();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Type Pinyin' }));
+    await userEvent.type(screen.getByLabelText('Type the Pinyin'), 'cha4');
+    await userEvent.click(screen.getByRole('button', { name: 'Check' }));
+    expect(screen.getByText('Close: you typed chà')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Got it/ }).className).toContain('suggested');
+    await userEvent.click(screen.getByRole('button', { name: /Got it/ }));
+    await userEvent.type(screen.getByLabelText('Type the Pinyin'), 'tea');
+    await userEvent.click(screen.getByRole('button', { name: 'Check' }));
+    expect(screen.getByText('Not this time: you typed tea')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Again/ }).className).toContain('suggested');
+  });
+
+  it('M3: the typed result is coloured by a rule that matches the markup it renders', async () => {
+    await openStudy();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Type Pinyin' }));
+    await userEvent.type(screen.getByLabelText('Type the Pinyin'), 'cha2');
+    await userEvent.click(screen.getByRole('button', { name: 'Check' }));
+    const result = screen.getByText('Right: you typed chá');
+    const css = readFileSync('src/ui/styles.css', 'utf8');
+    const selector = /([^{}]*\.result\.good)\s*\{/.exec(css)?.[1].trim();
+    expect(selector).toBeTruthy();
+    expect(result.matches(selector!)).toBe(true);
+  });
+
+  describe('autoplay', () => {
+    function stubSpeech() {
+      const spoken: string[] = [];
+      vi.stubGlobal('speechSynthesis', {
+        getVoices: () => [{ lang: 'en', localService: true }],
+        cancel: () => undefined,
+        speak: (utterance: { text: string }) => spoken.push(utterance.text),
+      });
+      vi.stubGlobal('SpeechSynthesisUtterance', class { constructor(public text: string) {} lang = ''; voice = null; rate = 1; });
+      return spoken;
+    }
+    async function openSpoken() {
+      await putDeck(SPOKEN);
+      window.location.hash = '#/study?deck=say';
+      render(<App />);
+      await screen.findByText('Study settings');
+      await userEvent.click(screen.getByRole('radio', { name: 'Deck order' }));
+      await userEvent.selectOptions(screen.getByLabelText('Start each card from'), 'Front');
+    }
+
+    it('waits for the first tap, then speaks', async () => {
+      const spoken = stubSpeech();
+      await openSpoken();
+      expect(spoken).toEqual([]);
+      await userEvent.click(screen.getByRole('button', { name: /Show next/ }));
+      await waitFor(() => expect(spoken).toEqual(['hello']));
+      vi.unstubAllGlobals();
+    });
+
+    it('stays silent when the setting is off', async () => {
+      await saveSettings({ ...DEFAULT_SETTINGS, autoplay: false });
+      const spoken = stubSpeech();
+      await openSpoken();
+      await userEvent.click(screen.getByRole('button', { name: /Show next/ }));
+      expect(spoken).toEqual([]);
+      vi.unstubAllGlobals();
+    });
   });
 
   it('says there is nothing to study when no deck is ticked', async () => {

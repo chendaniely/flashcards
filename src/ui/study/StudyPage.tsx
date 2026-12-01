@@ -8,7 +8,6 @@ import { CardView, PRACTICE_GRADES } from './CardView';
 import { PracticeSettings, type StudyChoices } from './PracticeSettings';
 import { usePractice } from './usePractice';
 
-
 function PracticeSession({ decks, choices, autoplay, allowOnlineVoices }: { decks: LoadedDeck[]; choices: StudyChoices; autoplay: boolean; allowOnlineVoices: boolean }) {
   const { state, item, reveal, answer, restart } = usePractice(decks, choices);
   const [interacted, setInteracted] = useState(false);
@@ -28,6 +27,7 @@ function PracticeSession({ decks, choices, autoplay, allowOnlineVoices }: { deck
   // Keys: Space or Enter shows the next side; 1 is Again, 2 is Got it. Not while typing in a field.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.repeat) return;
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest('input, select, textarea, summary') || event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.key === ' ' || event.key === 'Enter') {

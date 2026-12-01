@@ -121,10 +121,10 @@ details.settings summary .sum { color: var(--muted); font-weight: 400; font-size
 @media (prefers-reduced-motion: reduce) { .side.rest { animation: none; } .meter i { transition: none; } }
 .next-hint { margin-top: auto; font-size: 0.88rem; color: var(--muted); }
 .typed { display: grid; gap: 6px; }
-.typed .result { font-size: 0.95rem; }
-.typed .result.good { color: var(--good); }
-.typed .result.hard { color: var(--hard); }
-.typed .result.again { color: var(--again); }
+.result { font-size: 0.95rem; }
+.result.good { color: var(--good); }
+.result.hard { color: var(--hard); }
+.result.again { color: var(--again); }
 .grades { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .grades .btn { padding: 12px 6px; }
 .grades .again { color: var(--again); border-color: var(--again); }
