@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 3: The Content Security Policy, scoped to the app's path, open.
+**Now:** Task 4: The deck model, its settings and its checks, open.
 
 ***
 
@@ -1259,9 +1259,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 - Consumes: Task 1's `vite.config.ts`, `make e2e` (which builds with `APP_SITE`), the CI build job.
 - Produces: `PAGES_SITE = 'https://chendaniely.github.io/flashcards/'`, `contentSecurityPolicy(site: string): string` and `cspDirectives(policy: string): Map<string, string[]>` in `src/csp.ts`. The built `index.html` has the policy as the first element of a bare `<head>`, its sources scoped to `process.env.APP_SITE ?? PAGES_SITE` (Phase 6 passes `"'self'"` for its Android build). Later phases change the policy only in a Tier 1 task that also changes `src/csp.test.ts` (Phase 3 adds `blob:` to `worker-src`; Phase 4 adds `'wasm-unsafe-eval'` to `script-src`).
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** The policy's directives, pinned; then the built page: the meta tag first in `<head>`, scoped to the test server's path, no referrer, no violation on any page, and a request to another host refused.
+- [x] **Step 1: Write the failing test.** The policy's directives, pinned; then the built page: the meta tag first in `<head>`, scoped to the test server's path, no referrer, no violation on any page, and a request to another host refused.
 
   Create `src/csp.test.ts`:
 
@@ -1364,9 +1364,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/csp.test.ts`. Expected: FAIL, `Failed to resolve import "./csp"`. The kickoff run printed: `Error: Failed to resolve import "./csp" from "src/csp.test.ts". Does the file exist?`
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/csp.test.ts`. Expected: FAIL, `Failed to resolve import "./csp"`. The kickoff run printed: `Error: Failed to resolve import "./csp" from "src/csp.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** GitHub Pages serves every site of the account from one origin, so `'self'` would let any sibling site's scripts in: the policy names the app's own path instead (council S1; Dan keeps the app at this address, so this is the mitigation). The built page's sources come from `APP_SITE` (the test server, in `make e2e`) or `PAGES_SITE` (`make build`), so CI tests one build and deploys another that differs only in that string; a CI step checks the deployed one names the Pages site. `style-src-elem` allows the site's CSS only; `style-src-attr 'unsafe-inline'` is for KaTeX's and the SMILES drawing's style attributes, which deck HTML can't carry (Task 10 drops them). `font-src` keeps `data:` because Vite inlines KaTeX's small fonts, and `img-src` keeps it for SVG media (Task 15). `frame-src 'none'`, `base-uri 'none'` (council S22).
+- [x] **Step 3: Write the code.** GitHub Pages serves every site of the account from one origin, so `'self'` would let any sibling site's scripts in: the policy names the app's own path instead (council S1; Dan keeps the app at this address, so this is the mitigation). The built page's sources come from `APP_SITE` (the test server, in `make e2e`) or `PAGES_SITE` (`make build`), so CI tests one build and deploys another that differs only in that string; a CI step checks the deployed one names the Pages site. `style-src-elem` allows the site's CSS only; `style-src-attr 'unsafe-inline'` is for KaTeX's and the SMILES drawing's style attributes, which deck HTML can't carry (Task 10 drops them). `font-src` keeps `data:` because Vite inlines KaTeX's small fonts, and `img-src` keeps it for SVG media (Task 15). `frame-src 'none'`, `base-uri 'none'` (council S22).
 
   Create `src/csp.ts`:
 
@@ -1509,9 +1509,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
     # becomes the artifact the pages job deploys.
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [x] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
-- [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
+- [x] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -1538,7 +1538,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist covers the policy directive by directive: no `'self'` anywhere (S1); `script-src` and `style-src-elem` are the site only; `connect-src` the site and `https://api.github.com` only; `img-src` and `media-src` allow `https:` as Q&A 5 asks; `data:` only where something needs it (SVG media, KaTeX's inlined fonts); `frame-src`, `object-src`, `form-action` and `base-uri` are `'none'`. Known limits, for the spec's open items: a `<meta>` policy can't forbid framing, and a sibling site on the shared origin can still reach the app's storage (S1, Dan's call). Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 4: The deck model, its settings and its checks, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S07, S16 set to "Phase 1, Task 3" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [x] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist covers the policy directive by directive: no `'self'` anywhere (S1); `script-src` and `style-src-elem` are the site only; `connect-src` the site and `https://api.github.com` only; `img-src` and `media-src` allow `https:` as Q&A 5 asks; `data:` only where something needs it (SVG media, KaTeX's inlined fonts); `frame-src`, `object-src`, `form-action` and `base-uri` are `'none'`. Known limits, for the spec's open items: a `<meta>` policy can't forbid framing, and a sibling site on the shared origin can still reach the app's storage (S1, Dan's call). Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 4: The deck model, its settings and its checks, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S07, S16 set to "Phase 1, Task 3" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 3: The Content Security Policy, scoped to the app's path
