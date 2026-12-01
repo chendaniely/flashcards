@@ -63,4 +63,5 @@ install script run.
 
 ## License
 
-The code is MIT-licensed (`LICENSE`). The example decks in `decks/` are CC BY 4.0.
+The code is MIT-licensed ([`LICENSE`](LICENSE)). The example decks in [`decks/`](decks/) are
+CC BY 4.0 ([`decks/LICENSE.md`](decks/LICENSE.md)): share and adapt them, crediting this repo.
