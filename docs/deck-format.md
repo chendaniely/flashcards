@@ -87,8 +87,10 @@ One card per line, with Anki's text-import header lines (Anki 2.1.54 and later) 
 #directions:Hanzi>English,Pinyin,Audio; English>Hanzi,Pinyin,Audio
 hello|你好|nǐ hǎo|tts:你好|你好！我叫小明。
 OK; all right|行|xíng|tts:行|明天去，行吗？——行！
-row; line (of text)|行|háng|tts:行|这一行字很小。
+row; line (of text)|行|háng|tts:一行字|这一行字很小。
 ```
+
+The háng card speaks `tts:一行字`, because a voice reads 行 alone as xíng.
 
 **Header lines** come first, one `#name:value` per line; blank lines among them are allowed.
 

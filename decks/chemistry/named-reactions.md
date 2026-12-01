@@ -55,7 +55,7 @@ Tags: pericyclic cycloaddition
 ---
 Name: SN2 substitution
 
-Conditions: A strong nucleophile, a methyl or primary carbon with a good leaving group, a polar aprotic solvent (acetone, DMSO, DMF). Rate = k[substrate][nucleophile].
+Conditions: A strong nucleophile, a methyl or primary carbon (secondary reacts more slowly; tertiary not at all) with a good leaving group, a polar aprotic solvent (acetone, DMSO, DMF). Rate = k[substrate][nucleophile].
 
 Steps:
 1. The nucleophile approaches from the side opposite the leaving group (backside attack).
@@ -87,7 +87,7 @@ Conditions: A phosphonium ylide (from a phosphonium salt and a strong base such 
 
 Steps:
 1. The ylide's nucleophilic carbon adds to the carbonyl carbon.
-2. The carbon and oxygen join the phosphorus in a four-membered ring, an oxaphosphetane.
+2. The oxygen bonds to the phosphorus, closing a four-membered C–C–O–P ring, the oxaphosphetane.
 3. The ring breaks apart into the alkene and triphenylphosphine oxide; the strong P=O bond drives the reaction.
 
 Reaction: smiles:O=Cc1ccccc1.C=P(c1ccccc1)(c1ccccc1)c1ccccc1>>C=Cc1ccccc1.O=P(c1ccccc1)(c1ccccc1)c1ccccc1

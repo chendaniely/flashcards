@@ -26,6 +26,8 @@ describe('HSK 1 · first words', () => {
   it('G1: holds a homograph as two cards, and nothing is flagged', () => {
     expect(hsk.cards.filter((card) => card.values.Hanzi === '行').map((card) => card.values.Pinyin)).toEqual(['xíng', 'háng']);
     expect(validateDeck(hsk)).toEqual([]);
+    // A voice reads 行 alone as xíng, so the háng card speaks a phrase that gives it the right reading.
+    expect(hsk.cards.find((card) => card.values.Pinyin === 'háng')?.values.Audio).toBe('tts:一行字');
   });
 
   it('draws every Hanzi on the grid, speaks it, and spells the pinyin with tone marks only', () => {
