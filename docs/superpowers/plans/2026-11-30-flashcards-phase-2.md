@@ -4435,7 +4435,7 @@ correct the detection in `signIn` if not.
 
 ### Task 6: The review log: layout, reading, writing, merging
 
-**Tier:** 2 · **Scenarios:** S21, S22 (the merge)
+**Tier:** 1 (raised from 2 by Phase 1's retro: it stores, merges or deletes a learner's data) · **Scenarios:** S21, S22 (the merge)
 
 Listing run: 2026-11-30, in the scratch build described under *Listings* above: `log.test.ts` 7 of 7, `merge.test.ts` 5 of 5, also under `TZ=UTC` and `America/New_York`; `tsc --noEmit` and ESLint clean. Run again at Phase 2's start against Phase 1 as merged (consumes code from Phase 1).
 
@@ -4827,7 +4827,7 @@ there is one; a tab, a line break or a backslash inside a field is escaped (Revi
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
 - [ ] **Step 6: Review, look forward, close.**
 
-  Tier 2: Matt Pocock's `code-review` from `TASK_BASE`, its two axes in two subagents, given this task, its scenario rows and the spec; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Say at dispatch: "Tier 2; two-axis code-review."
+  Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `TASK_BASE`, its two axes (Standards, Spec) in two subagents, given this task, its scenario rows and the spec; plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), one line per item, failing closed read as "no path loses, or silently drops, a learner's reviews, decks or media, whatever the tab, the network or storage does"; at most one re-review (superpowers' `re-review-prompt.md`). Say at dispatch: "Tier 1; two-axis code-review plus the security checklist; one re-review at most."
 
   Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Grep the docs for every name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
 
@@ -5418,7 +5418,7 @@ FSRS in time order.
 > that a version-1 connection with no `blocking` handler holds the upgrade, and the app still draws
 > at once, with the "close other tabs" notice.
 
-**Tier:** 2 · **Scenarios:** S25 and S55 (the device side: a device-only log lives here), S60 (the
+**Tier:** 1 (raised from 2 by Phase 1's retro: it stores, merges or deletes a learner's data) · **Scenarios:** S25 and S55 (the device side: a device-only log lives here), S60 (the
 remembered answer) · **Council:** R3 (delete by id), R4 (the two-tab upgrade), R8 (which decks
 have progress), G3
 
@@ -5798,7 +5798,7 @@ are the user's own (Tasks 9 and 10), so a cached log on the device is the record
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
 - [ ] **Step 6: Review, look forward, close.**
 
-  Tier 2: Matt Pocock's `code-review` from `TASK_BASE`, its two axes in two subagents, given this task, its scenario rows and the spec; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Say at dispatch: "Tier 2; two-axis code-review."
+  Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `TASK_BASE`, its two axes (Standards, Spec) in two subagents, given this task, its scenario rows and the spec; plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), one line per item, failing closed read as "no path loses, or silently drops, a learner's reviews, decks or media, whatever the tab, the network or storage does"; at most one re-review (superpowers' `re-review-prompt.md`). Say at dispatch: "Tier 1; two-axis code-review plus the security checklist; one re-review at most."
 
   Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Grep the docs for every name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
 
@@ -5838,7 +5838,7 @@ are the user's own (Tasks 9 and 10), so a cached log on the device is the record
 > upgrade, which nothing has shipped yet. Not yet run: written against `phase-1` at f905bd5 and this
 > plan's Tasks 0 and 8.
 
-**Tier:** 2 · **Scenarios:** none of its own; S61 (a refresh costs only the decks) and S12 (offline
+**Tier:** 1 (raised from 2 by Phase 1's retro: it stores, merges or deletes a learner's data) · **Scenarios:** none of its own; S61 (a refresh costs only the decks) and S12 (offline
 study of what was shown) must still hold · **Council:** end council reliability 6, 7, 8
 
 Phase 1 loads every card of every deck into memory at every start (`listDecks()` in AppData): a
@@ -7061,7 +7061,7 @@ a session now shows "Loading decks…" for the moment its decks' cards take to l
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
 - [ ] **Step 16: Review, look forward, close.**
 
-  Tier 2: Matt Pocock's `code-review` from `TASK_BASE`, its two axes in two subagents, given this task, the end council's reliability 6, 7 and 8, its scenario rows and the spec; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Say at dispatch: "Tier 2; two-axis code-review." The review also checks that the pruning fails closed: a partial (truncated) or limited refresh, or one aborted by Remove, deletes nothing it didn't before (tests), and a file kept under no SHA stays.
+  Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `TASK_BASE`, its two axes (Standards, Spec) in two subagents, given this task, the end council's reliability 6, 7 and 8, its scenario rows and the spec; plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), one line per item, failing closed read as "no path loses, or silently drops, a learner's reviews, decks or media, whatever the tab, the network or storage does"; at most one re-review (superpowers' `re-review-prompt.md`). Say at dispatch: "Tier 1; two-axis code-review plus the security checklist; one re-review at most." The review also checks that the pruning fails closed: a partial (truncated) or limited refresh, or one aborted by Remove, deletes nothing it didn't before (tests), and a file kept under no SHA stays.
 
   Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Grep the docs for every name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
 
