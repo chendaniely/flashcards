@@ -27,6 +27,15 @@ export function parseRepoInput(text: string): (Pick<RepoRef, 'owner' | 'repo'> &
   return { owner, repo, ...(branch ? { branch } : {}), ...(folder ? { folder } : {}) };
 }
 
+/**
+ * The text inside one code fence of backticks (with or without a language) that wraps the whole of
+ * it, as an AI chat's copy button gives the photo prompt's answer; otherwise the text as it is.
+ */
+export function unwrapFence(text: string): string {
+  const match = /^\s*(`{3,})[^`\n]*\n([\s\S]*?)\n?\1`*\s*$/.exec(text);
+  return match ? match[2] : text;
+}
+
 /** A deck's flags, each with its line in the file (S05, S57), and what Practice and Review do about it. */
 function Flags({ loaded }: { loaded: LoadedDeck }) {
   // A deck kept before its flags were stored is checked again, without lines.
@@ -91,7 +100,11 @@ function PasteDeck({ onSaved }: { onSaved(deck: LoadedDeck): Promise<void> }) {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const fileName = name.trim() || 'pasted.txt';
-    const result = parseDeck(text, fileName);
+    // A pasted answer in a code fence is read as the deck inside it, and the box shows that deck, so
+    // the line a message names is the line in the box (S63).
+    const deckText = unwrapFence(text);
+    if (deckText !== text) setText(deckText);
+    const result = parseDeck(deckText, fileName);
     if (!result.ok) {
       setErrors(result.errors.map((error) => error.message));
       return;

@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseDeck } from '../../format';
 import { getDeck, putDeck, resetDb, saveRepos, type LoadedDeck } from '../../store';
 import { App } from '../App';
-import { parseRepoInput } from './LibraryPage';
+import { PHOTO_PROMPT } from '../guide/photoPrompt';
+import { parseRepoInput, unwrapFence } from './LibraryPage';
 
 beforeEach(async () => {
   await resetDb();
@@ -97,7 +98,46 @@ describe('Flags on a deck', () => {
   });
 });
 
+describe('unwrapFence', () => {
+  it('unwraps one code fence around the whole text, with or without a language', () => {
+    expect(unwrapFence('```\na|b\nc|d\n```')).toBe('a|b\nc|d');
+    expect(unwrapFence('\n```text\n---\nsides: [A]\n---\n```\n')).toBe('---\nsides: [A]\n---');
+    expect(unwrapFence('````markdown\nA: x\n```sql\nSELECT 1;\n```\n````')).toBe('A: x\n```sql\nSELECT 1;\n```');
+  });
+
+  it('leaves text that is not wrapped whole as it is', () => {
+    for (const text of ['a|b\n', 'Here it is:\n```\na|b\n```', '```\na|b\n```\nHope that helps!', '```\na|b']) expect(unwrapFence(text)).toBe(text);
+  });
+});
+
 describe('Paste a deck', () => {
+  it("S63: the photo prompt's answer, pasted with its code fence, reads as the deck inside the fence", async () => {
+    // The prompt's own sample answer, as photoPrompt.test.ts builds it, in the one code block the prompt asks for.
+    const header = PHOTO_PROMPT.split('\n').filter((line) => line.startsWith('#'));
+    const deck = [...header.map((line) => line.replace('<a short name for the sheet>', 'Sheet 1')), 'OK|行|xíng|tts:行', 'row|行|háng|tts:一行字'];
+    render(<App />);
+    const box = await screen.findByRole('form', { name: 'Paste a deck' });
+    await userEvent.click(box.querySelector('textarea') as HTMLTextAreaElement);
+    await userEvent.paste(['```text', ...deck, '```', ''].join('\n'));
+    await userEvent.click(screen.getByRole('button', { name: 'Study this deck' }));
+    await waitFor(() => expect(window.location.hash).toContain('study'));
+    const stored = await getDeck('local:pasted.txt');
+    expect(stored?.deck.settings.sides).toEqual(['English', 'Hanzi', 'Pinyin', 'Audio']);
+    expect(stored?.deck.settings.deck).toBe('Sheet 1');
+    expect(stored?.deck.cards).toHaveLength(2);
+  });
+
+  it('a fenced paste that does not read shows the deck text in the box, so the line in the message is the line there', async () => {
+    render(<App />);
+    const box = await screen.findByRole('form', { name: 'Paste a deck' });
+    const text = box.querySelector('textarea') as HTMLTextAreaElement;
+    await userEvent.click(text);
+    await userEvent.paste('```\n#columns:English|Hanzi\ntea|茶|extra\n```');
+    await userEvent.click(screen.getByRole('button', { name: 'Study this deck' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Line 2 has 3 cells, but there are 2 sides.');
+    expect(text.value).toBe('#columns:English|Hanzi\ntea|茶|extra');
+  });
+
   it('asks before replacing a deck already on this device under that name', async () => {
     render(<App />);
     const box = await screen.findByRole('form', { name: 'Paste a deck' });
