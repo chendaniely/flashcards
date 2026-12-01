@@ -148,8 +148,10 @@ median,the middle value when sorted
 mode,the most common value
 ```
 
-A text file whose first row names only one side isn't a deck: a `LICENSE.txt`, or a sentence above
-a pasted deck. It is refused at that line, and the Library lists it as skipped, with the reason:
+A file whose first row names only one side isn't a deck: a `LICENSE.txt`, say, or a sentence above
+a pasted deck that holds no tab, `|`, `,` or `;` (a sentence with a comma names two sides, so this
+rule doesn't catch it). It is refused at that line: a refresh lists the file as skipped, with the
+reason, and a paste shows the message in the box:
 
 ```text file=LICENSE.txt error-line=1
 MIT License

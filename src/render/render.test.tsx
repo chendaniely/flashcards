@@ -277,7 +277,7 @@ describe('S06: SideValue draws each kind of value', () => {
     expect(played).toEqual(['blob:https://app/1', 'blob:https://app/2']);
   });
 
-  it('wave 4a: a held sound already showing plays once when autoplay turns on, its URL kept', async () => {
+  it("a held sound already showing plays once when autoplay turns on at Practice's first tap, its URL kept", async () => {
     await putMedia(mediaKey(repo, 'hsk1/audio/nihao.mp3', 'mp3sha'), new Blob([new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0])]));
     let made = 0;
     Object.defineProperty(URL, 'createObjectURL', { value: vi.fn(() => `blob:https://app/${(made += 1)}`), configurable: true });
@@ -296,7 +296,7 @@ describe('S06: SideValue draws each kind of value', () => {
     expect(container.querySelector('audio')?.getAttribute('src')).toBe('blob:https://app/1');
   });
 
-  it('wave 4a: a held sound whose copy arrives after autoplay turned on plays once, when it arrives', async () => {
+  it('a held sound whose copy arrives after autoplay turned on plays once, when it arrives', async () => {
     await putMedia(mediaKey(repo, 'hsk1/audio/nihao.mp3', 'mp3sha'), new Blob([new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0])]));
     const played: (string | null)[] = [];
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (this: HTMLMediaElement) {

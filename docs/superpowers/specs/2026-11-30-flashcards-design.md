@@ -113,9 +113,9 @@ to draw (phase 1 end council, reliability 1 and 2). A `smiles:` value over 400 c
 `#deck`, `#columns`, `#tags column`) plus the app's (`#key`, `#tts`, `#directions`). Cells may be
 double-quoted to hold the separator or line breaks, with `""` for a quote, as in Anki's text
 import. A file with no `#` lines whose first row names the sides also reads as a deck, named after
-the file. Its first row must name at least two sides: one naming one (a `LICENSE.txt`, or a
-sentence above a pasted deck) is refused at that line, saying to paste only the deck, and a refresh
-lists it as skipped with that reason. Pasted text holding exactly one code block, as an AI chat's
+the file. Its first row must name at least two sides: a first row naming one (a `LICENSE.txt`, or
+a sentence with no tab, `|`, `,` or `;` above a pasted deck) is refused at that line; a paste shows
+the message, which says to paste only the deck, and a refresh lists the file as skipped with it. Pasted text holding exactly one code block, as an AI chat's
 answer with a sentence, a `---` rule or a heading around it does, is read from inside that block,
 and the page says so; text whose first line starts a deck (front matter, or a header line) is read
 whole (phase 1 end council, goal F1).

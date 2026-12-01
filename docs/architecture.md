@@ -316,7 +316,7 @@ export function AboutPage(): JSX.Element;      // about/AboutPage.tsx: #/about, 
 export function GuidePage(): JSX.Element;      // guide/: #/guide, four recipes each with Study this, and the photo prompt with a copy button
 // study/: Practice at #/study (#/study?deck=<id> opens with only that deck); its last choices kept on the device (goal F2); usePractice.ts holds a session in memory
 export function StudyPage(): JSX.Element;      // StudyPage.tsx
-export interface StudyChoices extends PracticeOptions { deckIds: string[]; reveal: 'one' | 'all'; typed: string[] }   // PracticeSettings.tsx
+export type StudyChoices = Omit<PracticeChoices, 'deckIds'> & { deckIds: string[] };   // PracticeSettings.tsx: the kept choices with the ticked decks named
 export function PracticeSettings(props: { decks: LoadedDeck[]; choices: StudyChoices; onChange(next: StudyChoices): void; onRestart(): void }): JSX.Element;
 export interface GradeButton { grade: Grade; label: string }   // CardView.tsx, with PRACTICE_GRADES (Again, Got it) and REVIEW_GRADES (Again, Hard, Good, Easy; keys 1 to 4)
 export const REVIEW_GRADES: GradeButton[];

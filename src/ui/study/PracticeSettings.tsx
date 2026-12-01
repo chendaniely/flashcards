@@ -1,17 +1,14 @@
 // The study settings beside the card (folded above it on phones): decks, start side, sides in play,
 // order, how much each tap shows, and which sides to type.
 import { studySides } from '../../format';
-import type { LoadedDeck } from '../../store';
-import { decksMissingSide, type PracticeOptions } from '../../study';
+import type { LoadedDeck, PracticeChoices } from '../../store';
+import { decksMissingSide } from '../../study';
 
-export interface StudyChoices extends PracticeOptions {
+/** Practice's choices as the settings show them (the kept PracticeChoices), with the ticked decks named. */
+export type StudyChoices = Omit<PracticeChoices, 'deckIds'> & {
   /** The ticked decks' ids. */
   deckIds: string[];
-  /** Each tap shows the next side, or all of them. */
-  reveal: 'one' | 'all';
-  /** Sides answered by typing, where the card's value is short text. */
-  typed: string[];
-}
+};
 
 /** Every side name of these decks, in first-seen order. */
 export function unionSides(decks: LoadedDeck[]): string[] {

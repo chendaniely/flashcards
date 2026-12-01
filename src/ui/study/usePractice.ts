@@ -1,5 +1,5 @@
-// A Practice session's state. It lives in memory only: Practice never writes to the store, the
-// schedule or a review log (D4), whatever the grade.
+// A Practice session's state. It lives in memory only: Practice never writes to the schedule or a
+// review log (D4), whatever the grade; its kept choices are StudyPage's.
 import { useState } from 'react';
 import type { LoadedDeck } from '../../store';
 import { buildPractice, requeueAgain, type Grade, type PracticeOptions, type StudyItem } from '../../study';
