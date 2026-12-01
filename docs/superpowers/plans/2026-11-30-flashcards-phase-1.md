@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Phase end, step 4: The phase-end list worked through.
+**Now:** Phase end, step 5: The forward look.
 
 ***
 
@@ -10230,6 +10230,8 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 
 **Tier:** 2 · **Scenarios:** S11, S05 (flags shown), S63
 
+> **Built differently (phase end):** the listing's `unwrapFence` and single `pasted.txt` are gone. Paste reads the deck from an AI answer's one fenced block when the text doesn't start as a deck (only its first non-blank line counts, a leading BOM ignored), and refuses a headerless table with fewer than two sides; each pasted deck is kept under its own name; flags show with their lines, a pasted deck's too; Remove saves first and stops, or waits for, a refresh kept outside the page. Why: the final review (Spec I1, I2) and the end council (goal F1, F8; reliability 5). Commits: 8e6922d, b639f8c, 7ca51b3, 386286d, 9255064, 50de4b3, 1041a60, 545cd00, 695845c, 8bddc4f, d8973df, 8cdeadf.
+
 **Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./LibraryPage" from "src/ui/library/LibraryPage.test.tsx". Does the file exist?`), then `make test` (246 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (6 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
 **Files:**
@@ -10819,6 +10821,8 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 ### Task 24: The Guide: four recipes and the photo prompt
 
 **Tier:** 3 · **Scenarios:** S14, S64 (the photo prompt)
+
+> **Built differently (phase end):** the photo prompt's polyphone sentence is new wording (a polyphone's audio is spoken from a phrase that fixes its reading, such as 一行字 for háng), and its test reads an answer the prompt asks for; the Guide's HSK text no longer promises directions Practice doesn't use. Why: the end council (goal F5, F7). Commit: b8a923c.
 
 **Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./photoPrompt" from "src/ui/guide/photoPrompt.test.ts". Does the file exist?`), then `make test` (247 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (9 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
@@ -11593,7 +11597,7 @@ Read `plan-driven-development/references/phase-end.md` before the first box. Eac
 - [x] **1. The final whole-branch review:** Matt Pocock's two-axis review (`mattpocock-skills:code-review`) from `git merge-base main HEAD`; then superpowers' one fix dispatch and one scoped re-review, with a ruling on whatever is left. Each fix is its own commit.
 - [x] **2. The rest of the ledger copied into the plan:** whatever `.superpowers/sdd/2026-11-30-flashcards-phase-1/progress.md` holds that no closing commit carries, under its task.
 - [x] **3. The phase-end council:** four read-only reviewers (goal fit and scenarios, reliability, security, simplicity) on the whole branch; their reports committed first in `docs/superpowers/plans/2026-11-30-flashcards-phase-1-end-council.md`; each claim checked against the code, then each finding given a severity and a decision. The security reviewer re-checks every task's tier (Tasks 1, 3, 9, 10, 12, 13, 15 and 25 are Tier 1).
-- [ ] **4. The phase-end list worked through:** each row fixed in its own commit at its tier, or moved to the spec's Later with a reason. Missing docs written now. In `docs/architecture.md`, parts Phase 1 finished drawn solid (`src/format`, `src/render` and the service worker are already; `PAGES` and its edge once the deploy has run) and the partly built ones (`src/ui`, `src/study`, `src/github`, `src/store`) relabelled with what Phase 1 built.
+- [x] **4. The phase-end list worked through:** each row fixed in its own commit at its tier, or moved to the spec's Later with a reason. Missing docs written now. In `docs/architecture.md`, parts Phase 1 finished drawn solid (`src/format`, `src/render` and the service worker are already; `PAGES` and its edge once the deploy has run) and the partly built ones (`src/ui`, `src/study`, `src/github`, `src/store`) relabelled with what Phase 1 built.
 - [ ] **5. The forward look:** Phases 2–6's plans rewritten to fit what was built: every name they consume from Phase 1 checked against the code (the run notes in this plan list the files they read).
 - [ ] **6. The retro:** `docs/superpowers/plans/2026-11-30-flashcards-phase-1-retro.md`, in four parts (departures, items carried forward, metrics per tier from the closing commits, starting over), with the retuning rules applied to Phase 2's tiers.
 - [ ] **7. A dated `CHANGELOG.md` entry** for Phase 1 (the study app live, both formats, the Library, offline install, the Guide's four recipes), and the spec's status line set to `PR open (#N)`, its number filled in once step 8 opens the PR. README's status line says the app is live.
@@ -11601,6 +11605,8 @@ Read `plan-driven-development/references/phase-end.md` before the first box. Eac
 - [ ] **9. After the merge:** the `pages` job deploys `main`; the live URL serves the new build (S16): `curl -fsS https://chendaniely.github.io/flashcards/` shows the Content Security Policy `<meta>` first in `<head>` and the same `assets/index-*.js` name as the merge commit's CI build, and the page loads in a browser. If the `pages` job fails because Pages isn't set to "GitHub Actions" as its source, that is a repo setting, Dan's (AGENTS.md, Stops), from kickoff's settings checklist. **[Dan] S13, on his phones:** open the live URL on an Android phone and an iPhone, install it (Chrome's install prompt; Safari's Share → Add to Home Screen), and open it from the home screen. Then, inside the installed app (iOS may keep a home-screen app's storage apart from Safari's, so the deck is added there, not in Safari; phase-end council, goal F3): (1) add a small public repo with a relative image or sound, or paste the photo prompt's answer; (2) show a card; (3) turn on airplane mode, force-close the app and reopen it; (4) study the card, and a recipe deck; (5) press Play on a `tts:` side, which now asks first whether to allow online voices when the phone has no voice for the language on the device (phase Q&A item 1); (6) type Pinyin. Each result recorded on the phase's Q&A page (`docs/superpowers/plans/2026-11-30-flashcards-phase-1-qa.md`) and S13's status set from them.
 
 > **Step 1 done** (2026-12-01): Standards and Spec axes on the most capable model (0 Critical; 5 Important new, plus Task 15's in-flight dedupe rated up); one fix dispatch d41ed84..152b2c9 (11 commits, each item test-first; the S12 offline test 10/10 then 20/20); one scoped re-review: all fixed, none regressed. Ruling on the rest: the re-review's F1–F3 (Minor) and the fix report's notes (some render tests call the real api.github.com, Important; a store that opens but missed the start-up sync; the hard-coded "30 seconds") join the phase-end list; the forward rewrites (Phase 2 Task 2's client.ts, LoadedDeck.flagged, Phase 4's globIgnores, Phase 6's base paths) go to step 5.
+
+> **Step 4 done** (2026-12-01): two fix waves, each reviewed on both axes with one fix round and one scoped re-review. Wave 4a (Tier 1 and data), f4b2b2c..e2155d4, fixes f449cc4..79d1676: hostile sides contained and budgeted, links only on links, an old tab survives the upgrade, bundled decks in memory and drawing at once, Remove during a refresh, bounded caches, per-file refresh failures and stops, the rate limit, SMILES per molecule, `<audio>`, no network in unit tests. Wave 4b (Tier 2 and 3), e2155d4..f449cc4, fixes 79d1676..f7933d9: Dan's ask-on-first-Play, paste reading an AI answer, named pastes, Practice's kept choices, `failOnFlakyTests`, prompt and Guide text, content and docs truth, S13's steps, the e2e smoke fold, a single first-tap play, a 500-formula cap, the test timeout and work-counting tests. Ruling at wave 4a's cap: its re-review's regression (Remove then re-add during a read) was fixed inside wave 4b's fix round, so wave 4b's re-review covered it (clean). Spec changes are logged as decided without Dan on the phase Q&A page (R1–R7), with scenarios S65 and S66. Listings these fixes supersede (Tasks 10, 12–15, 18, 19, 22–25) stay as planned; Tasks 23 and 24 carry Built differently notes. Carried forward, to the retro: the per-deck (not per-side) budget; "Loading decks…" while the store is late; closing the app during Remove's wait; the per-entry refresh report's copies; a stray network call between tests is unreported (it still fails); `classify.test.ts`'s clock-timed test; the CSV whose quoted cell starts with a code block; and the per-task code-quality Minors in each close's `Phase-end:` line.
 
 ## Phase-end list
 
