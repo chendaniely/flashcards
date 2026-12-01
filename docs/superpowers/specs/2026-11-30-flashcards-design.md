@@ -473,7 +473,11 @@ site.
   logs, unsaved reviews), replace its service worker, and open the app to watch the sign-in form.
   Since Task 25 it can also rewrite the app's offline cache (Cache Storage is per origin), so one
   visit to a compromised sibling page can persist script that runs as the app on every start,
-  offline too, until the next deploy replaces the cache (phase 1 end council, security F7).
+  offline too (phase 1 end council, security F7). A deploy doesn't clear it: the worker keeps each
+  cached file whose content the deploy didn't change, under the same key, and fetches only the
+  changed ones. A planted copy stays until a deploy changes that file, or the site's data is
+  cleared in the browser (a lazily loaded chunk, such as the SMILES drawer's, can stay for many
+  deploys).
   The policy names the app's own path instead of `'self'`, so files from sibling sites can't load
   as scripts inside the app (*Constraints*). Nothing the app or a deck does can stop a sibling
   site's own pages running script in the origin. The full fix is an origin of the app's own (a
