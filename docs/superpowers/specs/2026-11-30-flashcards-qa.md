@@ -70,6 +70,19 @@ Answers to kickoff's questions, in the order given, each with Dan's reason in hi
 | D5 | The editor, import and export | **OK as written** (2026-11-30): grid and card views with live previews; uploads committed beside the deck; checks before saving; save only if unchanged on GitHub, with key renames written to the review log in the same commit; decks written in one standard layout. Import: native files, spreadsheets, Anki text, `.apkg` in both layouts (fields → sides, card types → directions, HTML → Markdown, media to `media/`). Export: spreadsheets, `.md`, Anki text, `.apkg` (a card type per direction, Anki IDs derived from deck and key). Known limits: a deck from Anki duplicates once when sent back to the same collection; cloze kept as text; in-app audio recording on Later. | Chose "Nothing; it's right (Recommended)". |
 | D6 | The site, the architecture and the phases | **OK with a change** (2026-11-30): all computing happens in the browser; whatever needs more than plain JavaScript uses a WebAssembly build (as `sql.js` does for `.apkg`), never a server, in every phase including Android. Otherwise as written: the pages (Study, Library, Editor, Import / Export, Guide, About, Settings), `#/` addresses, the code layout with one network module, Vite, Vitest, Playwright and ESLint, CI with the Pages deploy, and six phases: study app → sign-in and spaced repetition → spreadsheets and Anki text → `.apkg` → editor → Android. Agent's call, logged: running the code in data-science cards (Pyodide for Python, webR for R) goes on the Later list. | Picked "Right, with changes", then: "whenever we need do something WASM compatiable just so we can have all compute in the browser." |
 
+## Builder check on the spec
+
+A fresh reviewer read the spec as a builder would (2026-11-30) and asked five questions. Four were
+settled as the agent's calls, logged in the spec, each one Dan's to overrule; one is Dan's:
+
+| # | Question | Settled |
+|---|---|---|
+| B1 | Whose committed `.reviews.tsv` counts when someone signed out, or without write access, studies a deck? | Agent's call: a committed log counts only when the token can write to its repo; otherwise a device-only log. This app's own recipe decks never get a committed log. |
+| B2 | What ties a direction's history together, so edits don't wipe it? | Agent's call: the card's key and the direction's prompt side; reveal lists may change; two directions may not share a prompt; the editor's side renames write a `rename-side` log line. |
+| B3 | Are all deck repos Dan writes to under his own GitHub account? (A fine-grained token covers one owner.) | Dan's: asked as design question 13. |
+| B4 | Does a card have its own tags, and where do they go in each format? | Agent's call: per card, in the side the `tags` setting names, space-separated; a table deck also writes Anki's `#tags column:N`. |
+| B5 | May `tts:` use voices that send text to an online service? | Agent's call: on-device voices only, unless Settings' "Allow online voices" (off by default) is on; About explains. |
+
 ## Added during kickoff
 
 - **A council on the plan** (2026-11-30): Dan asked for a council of agents to review the plan; kickoff's review before approval runs one on the spec and every phase plan. Dan: "also let's have you fan out with a council of agentts to review the plan"

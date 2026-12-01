@@ -81,7 +81,7 @@ export interface DeckSettings {
   key: string;                  // defaults to sides[0]
   tts?: string;                 // BCP 47 tag, e.g. "zh-CN"
   directions: Direction[];      // defaults to [{ prompt: sides[0], reveal: sides.slice(1) }]
-  tagsColumn?: number;          // table only: Anki's "#tags column:" (1-based)
+  tags?: string;                // the side holding each card's space-separated tags; never studied
 }
 export interface Card { values: Record<string, string>; tags: string[] }
 export interface TableLayout { separator: string; html: boolean; headerLines: boolean }
@@ -93,7 +93,8 @@ export type ParseResult =
 
 export function parseDeck(text: string, fileName: string): ParseResult;
 export function writeDeck(deck: Deck, format?: DeckFormat): string;   // stable: write(read(write(d))) === write(d)
-export function validateDeck(deck: Deck): Issue[];                     // empty or duplicate keys; unknown sides in directions
+export function validateDeck(deck: Deck): Issue[];                     // empty or duplicate keys; unknown sides in directions; two directions with one prompt
+export function studySides(deck: Deck): string[];                      // settings.sides without the tags side
 export function cardKey(deck: Deck, card: Card): string;               // card.values[deck.settings.key]
 ```
 
@@ -104,7 +105,7 @@ export type ValueKind = 'tts' | 'sound' | 'smiles' | 'hanzi' | 'markdown';
 export function classifyValue(value: string): ValueKind;
 export function resolveUrl(url: string, deckUrl: string): string;      // relative URLs against the deck file's URL
 export function renderMarkdown(md: string, deckUrl: string): string;   // KaTeX (trust: false), highlight.js, then DOMPurify
-export function speak(text: string, lang: string): 'spoken' | 'no-voice' | 'unsupported';
+export function speak(text: string, lang: string, allowOnline: boolean): 'spoken' | 'no-voice' | 'unsupported'; // on-device voices only unless allowOnline
 // React: <SideValue value={string} deck={LoadedDeck} /> draws any value by its kind
 ```
 
@@ -151,7 +152,7 @@ export function putMedia(url: string, blob: Blob): Promise<void>;
 export function getMedia(url: string): Promise<Blob | undefined>;
 export function listRepos(): Promise<RepoRef[]>;
 export function saveRepos(repos: RepoRef[]): Promise<void>;
-export interface Settings { newPerDay: number; retention: number; autoplay: boolean; theme: 'system' | 'light' | 'dark'; autoSave: boolean }
+export interface Settings { newPerDay: number; retention: number; autoplay: boolean; allowOnlineVoices: boolean; theme: 'system' | 'light' | 'dark'; autoSave: boolean }
 export function getSettings(): Promise<Settings>;
 export function saveSettings(s: Settings): Promise<void>;
 // Phase 2
@@ -181,13 +182,16 @@ export function buildReview(decks: LoadedDeck[], logs: Map<string, LogEvent[]>, 
 ```ts
 export type LogEvent =
   | { time: string; key: string; event: 'review'; direction: string; grade: Grade; typed?: string }
-  | { time: string; key: string; event: 'rename'; newKey: string };
+  | { time: string; key: string; event: 'rename'; newKey: string }
+  | { time: string; key: '';    event: 'rename-side'; from: string; to: string };
+// A direction's history is tied to (card key, prompt side): reveal lists may change freely.
 export function logPath(deckPath: string): string;                     // "a/b.txt" → "a/b.reviews.tsv"
+export function logIsMine(deck: LoadedDeck): Promise<boolean>;         // signed in, can write, and not this app's own repo
 export function parseLog(text: string): LogEvent[];
 export function writeLog(events: LogEvent[]): string;
 export function mergeLogs(a: LogEvent[], b: LogEvent[]): LogEvent[];   // union, duplicates dropped, by time
-export function directionId(d: Direction): string;                     // "English>Hanzi,Pinyin"
-export function replay(events: LogEvent[], now: Date, retention: number): Map<string, ScheduleState>; // key "card␟direction"
+export function directionId(d: Direction): string;                     // the prompt side: "English"
+export function replay(events: LogEvent[], now: Date, retention: number): Map<string, ScheduleState>; // key `${cardKey}␟${promptSide}`
 export function saveProgress(deck: LoadedDeck): Promise<'saved' | 'nothing' | 'local-only'>;
 ```
 

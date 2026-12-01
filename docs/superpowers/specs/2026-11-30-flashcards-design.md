@@ -148,9 +148,12 @@ Reaction: smiles:CC(=O)O.OCC>>CC(=O)OCC.O
 | `key` | the side that identifies a card (Q&A 7) | the first side |
 | `tts` | the language `tts:` values are spoken in, e.g. `zh-CN` | none |
 | `directions` | the prompt side and the sides it reveals, one per direction; used by Review and by Anki export (Q&A 9a, D4) | first side → the rest |
-| `tags` | Anki's tags, kept on the round trip | none |
+| `tags` | the name of the side that holds each card's tags, space-separated, as Anki writes them; that side is metadata, never studied or shown as a side; a table deck also writes Anki's `#tags column:N` for it | none |
 
-Keys must be non-empty and unique within a deck; a deck that breaks this is flagged, not studied.
+Keys must be non-empty and unique within a deck, and no two directions may share a prompt side; a
+deck that breaks either is flagged, not studied. (Agent's call after the builder check: tags are
+per card and live in a named side, so both formats carry them the same way and an `.apkg` round
+trip keeps them; one prompt per direction is what keeps a direction's history stable, below.)
 Which sides can be typed is chosen in the study settings, not the file (Q&A 8; agent's call, D2).
 
 ### Spreadsheets
@@ -202,12 +205,26 @@ R, Python or anything else write to (D1). A test reads every example in it and c
   exact answer suggests Good, a close one (a wrong tone, a one-letter slip) Hard, anything else
   Again; Dan can override. Audio, diagrams, steps and code stay flip-only.
 - **Grades:** Again, Hard, Good, Easy, on keys 1 to 4 (agent's call, logged with Q&A 7).
-- **Audio** plays when it appears, if the setting is on (Dan liked this in the spike).
+- **Audio** plays when it appears, if the setting is on (Dan liked this in the spike). `tts:` uses
+  only voices that run on the device; some browsers' voices send the text to an online service,
+  and those are used only if Settings' "Allow online voices" is on (off by default), which About
+  explains (agent's call after the builder check, under the browser-only rule).
 - **The scheduler** is FSRS via `ts-fsrs`, target retention 90% by default, changeable.
 - **The review log** sits beside its deck: `hsk1/chapter-3.txt` → `hsk1/chapter-3.reviews.tsv`.
   One line per event, tab-separated: time (UTC, ISO 8601), key, event (`review` or `rename`),
-  direction (`Prompt>Shown,…`) or the new key, grade, the typed answer if any. Schedules are
+  direction (`Prompt>Shown,…`, written in full for people reading the log; replay uses only the
+  prompt side) or the new key, grade, the typed answer if any. Schedules are
   replayed from the log, so the log is the only progress saved.
+- **What a direction's history is tied to** (agent's call after the builder check): the card's key
+  and the direction's prompt side. The sides it reveals can change, and sides can be added, without
+  any card starting over. Renaming a side in the editor writes a `rename-side` line (old name, new
+  name) to the log, as a key change writes `rename`. Renaming a side in a text editor starts the
+  directions prompted by it over, and the Library says how many cards' history no longer matches.
+- **Whose log counts** (agent's call after the builder check): a committed `.reviews.tsv` is
+  read and replayed only when the signed-in token can write to its repo, so a student studying
+  Dan's public repo never inherits his schedule. Otherwise Review uses a log kept on the device
+  only, exportable as `.tsv`. Decks in this app's own repo (`decks/`, the recipes) are never given
+  a committed log: their progress stays on the device.
 - **Merging:** logs merge by union, duplicates dropped, sorted by time. A commit that finds the
   file changed on GitHub fetches it, merges and tries again; it never overwrites.
 - **Saving:** auto save commits at a session's end and at most every 5 minutes; Save commits now;
@@ -245,8 +262,8 @@ R, Python or anything else write to (D1). A test reads every example in it and c
 
 **Pages:** Study (Review, Practice), Library, Editor, Import / Export, Guide (how decks work, the
 four recipes each with "Study this", the photo-to-table prompt, a link to the spec), About (what it
-is; only requests to GitHub leave the device), Settings (new cards a day, target retention,
-autoplay, theme).
+is; only requests to GitHub leave the device, unless online voices are allowed), Settings (new
+cards a day, target retention, autoplay, allow online voices, theme).
 
 **Code layout:**
 
@@ -314,6 +331,11 @@ The Phase and task column is filled in as the plans are written.
 | S25 | Studying a repo the token can't write to | the log stays on the device; it exports as `.tsv`, and importing one merges | Phase 2 | `src/progress/save.test.ts` | planned |
 | S26 | A Practice session | nothing written to the log or the schedule | Phase 2 | `src/study/practice.test.ts` | planned |
 | S27 | GitHub's hourly limit reached without a token | a message with the time it resets | Phase 2 | `src/github/client.test.ts` | planned |
+| S55 | Studying, signed out or without write access, a deck whose repo holds a committed log; then a recipe deck from this app's repo | the committed log is ignored and a device-only log is used; the recipe deck's progress is never committed | Phase 2 | `src/progress/save.test.ts` | planned |
+| S56 | Adding a side to a deck, adding a side to a direction's reveal list, and renaming a side in the editor | every card keeps its history; the editor's rename writes a `rename-side` line | Phase 2 (log), Phase 5 (editor) | `src/progress/replay.test.ts`, `src/progress/rename.test.ts` | planned |
+| S57 | A deck with two directions that share a prompt side | flagged, not studied | Phase 1 | `src/format/errors.test.ts` | planned |
+| S58 | A deck whose `tags` setting names a side, in each format | each card's tags read from that side, never shown as a side; a table deck also writes `#tags column:N` | Phase 1 | `src/format/table.test.ts`, `src/format/blocks.test.ts` | planned |
+| S59 | `tts:` on a browser whose only Chinese voice is an online one | "no on-device voice" unless "Allow online voices" is on | Phase 1 | `src/render/speech.test.ts` | planned |
 | S28 | An `.xlsx` with cards on sheet 1 and settings on sheet 2 | the same deck as its table form | Phase 3 | `src/convert/xlsx.test.ts` | planned |
 | S29 | A deck exported to `.xlsx`, CSV and TSV, then imported | the same deck; the CSV and TSV start with the UTF-8 mark | Phase 3 | `src/convert/xlsx.test.ts`, `src/convert/csv.test.ts` | planned |
 | S30 | A deck converted table → blocks → table | the same deck | Phase 3 | `src/convert/convert.test.ts` | planned |
