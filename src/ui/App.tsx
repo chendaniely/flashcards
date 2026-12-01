@@ -3,7 +3,7 @@
 import { Suspense, useEffect } from 'react';
 import { AppDataProvider } from './AppData';
 import { Header } from './Header';
-import { NOTICE_TEXT, useNotice, watchForTrouble } from './notices';
+import { NOTICE_TEXT, reloadForNotice, useNotice, watchForTrouble } from './notices';
 import { PAGES } from './pages';
 import { useRoute } from './router';
 import './styles.css';
@@ -14,7 +14,7 @@ function NoticeBanner() {
   return (
     <div className="notice" role="alert">
       <span>{NOTICE_TEXT[notice]}</span>
-      <button type="button" className="btn small" onClick={() => window.location.reload()}>
+      <button type="button" className="btn small" onClick={() => reloadForNotice(notice)}>
         Reload
       </button>
     </div>

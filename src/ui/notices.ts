@@ -4,21 +4,35 @@
 import { useSyncExternalStore } from 'react';
 import { onDbTrouble } from '../store';
 
-export type Notice = 'update-ready' | 'close-other-tabs' | 'storage-failed' | 'stale-app';
+export type Notice = 'update-ready' | 'close-other-tabs' | 'storage-failed' | 'stale-app' | 'app-update';
 
 export const NOTICE_TEXT: Record<Notice, string> = {
   'update-ready': 'A newer version of the app is open in another tab. Reload this one to keep going.',
   'close-other-tabs': 'An older copy of the app is open in another tab. Close it, then reload.',
   'storage-failed': "This browser won't let the app keep decks on the device (private browsing can do this). Decks you open won't be kept.",
   'stale-app': 'The app was updated while this page was open. Reload to finish loading it.',
+  'app-update': 'A new version of the app is ready. Reload to use it; nothing reloads until you do, so a session in progress is safe.',
 };
 
 let current: Notice | null = null;
+let applyUpdate: (() => void) | null = null;
 const listeners = new Set<() => void>();
 
 export function notify(notice: Notice | null): void {
   current = notice;
   for (const listener of listeners) listener();
+}
+
+/** The service worker has a newer version waiting; `apply` activates it and reloads the page. */
+export function announceAppUpdate(apply: () => void): void {
+  applyUpdate = apply;
+  notify('app-update');
+}
+
+/** What the banner's Reload button does: hand a waiting app update to the worker, else reload. */
+export function reloadForNotice(notice: Notice): void {
+  if (notice === 'app-update' && applyUpdate) applyUpdate();
+  else window.location.reload();
 }
 
 const subscribe = (listener: () => void) => {
