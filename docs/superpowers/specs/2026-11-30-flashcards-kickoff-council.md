@@ -533,3 +533,122 @@ Overall, the design keeps every decision Dan made. Most of the extra complexity 
 **Checked and not worth changing:** build-time PNG icons (binary files can't be leak-scanned); the test-only zstd encoder and the `.apkg` fixture builder (no binary fixtures); the hand-written protobuf reader and fflate's sync API; the separate Tier 1 security-policy tasks; `scripts/anki_check.py` through uv (dev-only). Nothing conflicts with the anti-goals.
 
 **Unverified:** bundle and chunk sizes; the `anki` package's text-import API; that the editor commits a broken block deck when a value holds a `---` line (from reading `checkForSave`, not running it).
+
+## Decisions
+
+The session checked the claims against the plans before deciding. Confirmed word for word: R1
+(P5:847), R3 (P2:3312), R7 (P2:2449), R12 (P3:2476–2479), R13 (P5:376), R2/G7 (P6:905, 2182), S2
+(P1:3592, 3627), S4 (P1:3304), S7 (P2:629, 952), S11 (P2:2061), G1 (P1:8850; spec:154), G4
+(P4:73), Y1 (P3:9, 640). One claim didn't hold as a finding: S6's `--no-verify` step is Dan's own
+step 10 from `phase-end.md` ("Dan runs, in the project's root"); the agent never runs it.
+
+"Fix" means the plans and docs change before approval, each phase's writer applying its own rows.
+Rulings below are decided without Dan (fully vibed) and logged on the Q&A page, where he can
+overrule them. "Dan" means the question goes to him.
+
+### Rulings that change the spec
+
+| Ruling | From | What changes |
+|---|---|---|
+| A **key may name several sides** (`#key:Hanzi,Pinyin`), joined into one key. The HSK recipe and the photo prompt use it, so homographs (行 xíng / háng) are two cards. A deck with a duplicate key is flagged but still studied in Practice; Review leaves out only the clashing cards and says which. | G1, G12 | spec *Settings*, S05, S57; P1 format, recipes, Guide; P2 review |
+| A **direction's history is tied to its prompt side and its first revealed side**, so Hanzi→Pinyin and Hanzi→English can both be scheduled; two directions may not share both. Revealed sides after the first can change freely. Revises B2. | G9 | spec *Studying*, S56, S57; P1 validate; P2 replay; P4 import |
+| **Before the first log commit to a public repo,** the app asks once per repo (commit, or keep on this device) and remembers the answer. About says progress in a public repo is public. | G3 | spec *Studying*; new S60; P2 |
+| **Anki export gets a direction picker,** preselected from the deck's `directions` and used for export only, so Review's schedule is untouched. The preview lists the card types it will make. | G4 | spec *Export*; P4 |
+| **Relative media is fetched on first show, not at refresh,** then kept for offline use. Refresh fetches decks only; on GitHub's hourly limit it says when it can resume. Media at a full URL works offline only once shown (images) or not at all (audio), and the spec, S12, the Guide and About say so. | G5, G8 | spec *Deck repos*, S12; new S61; P1 |
+| **Phase 1 adds "Paste a deck to study on this device"** to the Library, so the photo prompt's table can be studied before Phase 3's Import. | G6 | spec Phase 1 outline; P1; P3's Guide edit made unconditional |
+| **A block-format value line that would read as a side name or as `---` is written with a leading backslash** (`\Conditions:`, `\---`), and the reader removes it. Every writer path (export, convert, editor) checks that the text reads back as the same deck before saving. | R6, Y2 | spec *Deck files*; `docs/deck-format.md`; P1, P3, P5 |
+| **Decks whose review logs would share a path** (`ch3.txt` and `ch3.md`) are flagged; Review studies neither until one is renamed. | R7 | spec *Studying*; P2 |
+| **One table reader** in `src/format`, with the spreadsheet tolerances (`;` in a `.csv`, padded `#` lines, empty rows); `papaparse` is dropped. | Y1 | spec *Code layout*; P1, P3 |
+| **One media allowlist** everywhere (PNG, JPEG, GIF, WebP, SVG, MP3, M4A, Ogg, WAV), checked by content and always typed. SVG is shown from a `data:` URL in an `<img>`, never as a `blob:` document. Media is keyed by repo, branch, path and blob sha. | S3, S5 | spec *Deck repos*; P1, P3, P4, P5 |
+| **The editor's conflict view** offers "Use GitHub's version" and keeps the user's text visible to copy; "Keep mine" (overwrite) goes to Later. | Y17 | spec *Editor*; Later S62; P5 |
+| **The CSP names the app's own path** (`https://chendaniely.github.io/flashcards/`, from Vite's `base`) instead of `'self'`, adds `base-uri 'none'` and `frame-src 'none'`, and splits `style-src` so deck HTML can't carry style attributes. The shared-origin risk goes on the open items. | S1, S22 | spec *Deck repos*, *Open items*; P1 |
+
+### Each finding
+
+| ID | Severity | Decision |
+|---|---|---|
+| G1 | Important | Ruling: composite keys; Practice studies flagged decks (above). |
+| G2 | Important | Fix: one key-choice helper (sort field, then first unique field, then `Anki ID`), shared by P3's `readAnkiText` and P4. |
+| G3 | Important | Ruling: ask once per public repo (above). |
+| G4 | Important | Ruling: export picker (above). |
+| G5 | Important | Ruling: offline limit stated and tested (above). |
+| G6 | Important | Ruling: paste a deck in Phase 1 (above). |
+| G7 | Important | Fix now: an in-app progress backup and restore through the clipboard (no native code); `speechSynthesis` checked in P6 Task 1; README corrected. Dan, at Phase 6's start: a stable signing key (a repo secret), and Capacitor plugins for the back button and file saving. |
+| G8 | Important | Ruling: media on first show (above). |
+| G9 | Important | Ruling: prompt plus first revealed side (above). |
+| G10 | Minor | Fix: the Q&A page gains "Decided without Dan (planning)", pointing at each plan's rulings. |
+| G11 | Minor | Fix: spec examples also declare `key=` and `sides=`, and the test asserts them. |
+| G12 | Minor | Fix: the Library test includes a duplicate-key deck and asserts its flag. |
+| G13 | Minor | Fix: the photo prompt carries the HSK recipe's `#key` and `#directions`; a test parses its header with a sample row. |
+| G14 | Minor | Fix: Anki-text export writes `tts:` as Anki's tts tag, as `.apkg` does. |
+| G15 | Minor | Fix: Practice shows Again and Got it. |
+| G16 | Minor | Fix: Phase 1's "Done means" says the writer is built, and used from Phase 3. |
+| G17 | Minor | Fix: the stale lines in the Q&A page and spec. |
+| G18 | Minor | Covered by S5's ruling. |
+| G19 | Minor | Fix: S25's proof path. |
+| G20 | Minor | No change (agent's call B5); raised to Dan in the approval briefing. |
+| R1 | Critical | Fix: the editor's log write refuses a log with unreadable lines (`logProblems`), with a test. |
+| R2 | Critical | As G7: backup and restore now; the signing key to Dan at Phase 6's start. |
+| R3 | Critical | Fix: a save deletes exactly the unsaved records it committed, by id, in one transaction; a test imports older events mid-save. |
+| R4 | Important | Fix in Phase 1: IndexedDB `blocking`, `blocked` and failed opens are handled, with a "reload to update" banner. Phase 2 tests the two-tab upgrade. |
+| R5 | Important | Fix: a grade that can't be stored says so and doesn't advance. |
+| R6 | Important | Ruling: backslash escaping and read-back checks (above). |
+| R7 | Important | Ruling: colliding log paths flagged (above). |
+| R8 | Important | Fix: Remove asks first when a deck has unsaved reviews; the Library lists orphaned logs, with Export; refresh keeps a deck that no longer parses, flagged. |
+| R9 | Important | Fix: replay keeps an old→new alias for events logged after a rename; the editor refuses renaming onto a key that already has history. |
+| R10 | Important | Fix: a 30-second timeout on every request, with a sentence. |
+| R11 | Important | Fix: only a non-fast-forward answer is a conflict; other refusals show GitHub's message; retries back off 1–3 s. |
+| R12 | Important | Fix: P3's e2e signs in with Phase 2's `signInAs` and fake auth. |
+| R13 | Important | Fix: P5 imports from the format barrel. |
+| R14 | Important | Fix: leaving the editor with unsaved changes asks first, and the draft is kept in IndexedDB. |
+| R15 | Important | Fix: `make test-dst` (a zone with daylight saving) joins `make check` and CI; the real-Anki check runs at Phase 4's end and in a monthly CI run. |
+| R16 | Minor | Fix: Review tests fake the clock. |
+| R17 | Important | Fix: all changed logs in one repo save in one commit; large imports are throttled; a 403 with `retry-after` says when to try again. |
+| R18 | Minor | Fix: a chunk that fails to load after a deploy offers a reload. |
+| R19 | Minor | Fix: sentences for an empty repo and for offline; a truncated tree deletes nothing. |
+| R20 | Minor | Fix: P4 checks `npm ls fflate`; the stale P4 constraint and P3's `@types` dependencies are corrected. |
+| R21 | Minor | Fix: replacing a same-path deck on the device asks first; Replace compares against the sha that was shown. |
+| R22 | Minor | Fix: unsaved reviews save when the page is hidden, and the app asks for persistent storage. |
+| R23 | Minor | Fix: the editor shows the reader's warnings. |
+| R24 | Minor | Fix: the Export hint says re-exporting replaces edits made in Anki. |
+| S1 | Critical | Dan: the app's origin (its own origin, or staying with the path-scoped mitigations). Fixed now either way: the path-scoped CSP and the open item (above). |
+| S2 | Important | Fix: style attributes forbidden in deck HTML (KaTeX rendered to placeholders and inserted after cleaning); `dialog`, `map` and `area` forbidden; every URL attribute passes `resolveUrl`; a test for each. |
+| S3 | Important | Ruling: media keys and the prefix check (above); a malformed `%` skips one reference. |
+| S4 | Important | Fix: `resolveUrl` resolves first and accepts only `https:` (or the app's own origin, for bundled decks); control-character and backslash tests; Tier 1. |
+| S5 | Important | Ruling: one media allowlist (above). |
+| S6 | Important | No change: Dan's own step, as above. |
+| S7 | Important | Fix: `cache: 'no-store'` whenever a token is attached, with a test. |
+| S8 | Important | Fix: an npm config file in the repo setting `ignore-scripts=true`, and `npm ci --ignore-scripts` in CI, verified by running the build. |
+| S9 | Important | Fix: P1 Tasks 9 and 25 and P6 Task 2 become Tier 1; P1 Task 22 runs the security checklist. |
+| S10 | Minor | Fix: no npm cache in the Android job. |
+| S11 | Minor | Fix: the token field is uncontrolled and reset after submit; the test checks `outerHTML`. |
+| S12 | Minor | Fix: KaTeX `maxSize`. |
+| S13 | Minor | Fix: `<meta name="referrer" content="no-referrer">`. |
+| S14 | Minor | Fix: CSV and TSV export warn about values starting with `=`, `+`, `-` or `@`, and suggest `.xlsx`. |
+| S15 | Minor | Fix: Anki export keeps only `https:` and relative link targets. |
+| S16 | Minor | Fix: size caps on unzipped entries, zstd frames and fetched files. |
+| S17 | Minor | Fix: dot segments and backslashes refused; the owner read from the normalised path. |
+| S18 | Minor | Fix: sign-in warns when the token is a classic one. |
+| S19 | Minor | Fix: `android:allowBackup="false"`, tested; the README notes the debug build. |
+| S20 | Minor | Fix: ESLint refuses network globals outside `src/github/`. |
+| S21 | Minor | Fix: no sign-in form inside a frame. |
+| S22 | Minor | As S1's fix (above); `data:` dropped where nothing needs it. |
+| S23 | Minor | Fix: Dependabot watches Gradle. |
+| S24 | Minor | Fix: `SANITIZE_NAMED_PROPS`. |
+| Y1 | Important | Ruling: one table reader (above). |
+| Y2 | Important | Ruling: as R6 (above). |
+| Y3 | Important | Fix: one side-name rule, in `validateDeck`. |
+| Y4 | Important | Fix: Import/Export and the Editor load lazily; sql.js isn't precached. |
+| Y5 | Important | Fix: one GitHub fake, started in Phase 1 and extended in Phase 2. |
+| Y6 | Important | Fix: Anki's text import is checked by `scripts/anki_check.py` in Phase 3; one `make anki-check`; the by-eye check moves into Phase 4's end. |
+| Y7 | Important | Fix: `docs/architecture.md` keeps the diagrams and cross-module contracts; UI-internal modules get a line each. |
+| Y8 | Minor | Fix: `crypto.subtle` instead of a hand-written SHA-1. |
+| Y9 | Minor | Fix: one read-merge-commit-retry helper in `src/progress`, used by the editor too. |
+| Y10 | Minor | No change: side renames stay logged (agent's call B2), now with R9's aliases. |
+| Y11 | Minor | Fix: each helper written once, in the module that owns it. |
+| Y12 | Minor | Fix: config tests keep only the guards; `csp-workers` folds into `csp.test.ts`. |
+| Y13 | Minor | Fix: the Android job runs on `main`, by hand, and on changes to Android paths. |
+| Y14 | Minor | Fix: P5 Task 6 splits in two. |
+| Y15 | Minor | No change: the six-phase outline is Dan's (D6). |
+| Y16 | Minor | No change: tokens keyed by owner was described to Dan with B3. |
+| Y17 | Minor | Ruling: no "Keep mine" (above). |
