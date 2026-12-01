@@ -1,0 +1,6 @@
+// src/github: the only network code. Phase 1 reads public repos; Phase 2 adds the token and commits.
+export type { RepoFile, RepoRef } from './types';
+export { FileTooLargeError, NotFoundError, RateLimitError, RequestTimeoutError, StatusError } from './errors';
+export { API_ORIGIN, request, REQUEST_TIMEOUT_MS, requestJson } from './client';
+export { APP_REPO, defaultBranch, listFiles, listTree, MAX_FILE_BYTES, readBytes, readText } from './repo';
+export { rawPrefix, rawUrl, repoPathFromRawUrl } from './raw';
