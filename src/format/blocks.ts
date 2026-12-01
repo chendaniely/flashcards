@@ -107,8 +107,14 @@ export function readBlocks(input: string, fileName: string): ReadResult {
   let current: { line: number; values: Map<string, string[]> } | null = null;
   let side: string | null = null;
   let fence: string | null = null;
+  let fenceLine = 0;
+  const track = (text: string, lineNumber: number): void => {
+    const next = fenceAfter(text, fence);
+    if (fence === null && next !== null) fenceLine = lineNumber;
+    fence = next;
+  };
 
-  const finishCard = (): ReadResult | null => {
+  const finishCard = (): void => {
     if (current && current.values.size > 0) {
       const values: Record<string, string> = {};
       let cardTags: string[] = [];
@@ -122,7 +128,6 @@ export function readBlocks(input: string, fileName: string): ReadResult {
     }
     current = null;
     side = null;
-    return null;
   };
 
   for (let index = close + 1; index < lines.length; index += 1) {
@@ -142,10 +147,11 @@ export function readBlocks(input: string, fileName: string): ReadResult {
         }
         side = match[1];
         current.values.set(side, [line.slice(match[0].length)]);
+        track(line.slice(match[0].length), lineNumber);
         continue;
       }
     }
-    fence = fenceAfter(line, fence);
+    track(line, lineNumber);
     if (side === null || current === null) {
       if (line.trim()) {
         return fail(lineNumber, `Line ${lineNumber} is outside any side; start a side with one of: ${sides.join(', ')}.`);
@@ -155,6 +161,7 @@ export function readBlocks(input: string, fileName: string): ReadResult {
     // An escaped line (\Steps: or \---) loses one backslash.
     current.values.get(side)?.push(!wasInFence && escapable(line, sideStart) ? line.slice(1) : line);
   }
+  if (fence !== null) return fail(fenceLine, `A code fence opened on line ${fenceLine} never closes.`);
   finishCard();
   if (cards.length === 0) warnings.push({ line: settingLines.sides ?? 1, message: 'The deck has no cards yet.' });
 

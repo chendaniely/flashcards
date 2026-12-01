@@ -89,6 +89,24 @@ describe('readBlocks', () => {
     expect(deck.cards[0].values.Steps).toBe('First line\nName: not a side\n---\n\\Steps: one backslash kept\n\\plain');
   });
 
+  it('R6: more backslashes lose exactly one, and an escape-looking line inside a fence is left as written', () => {
+    const { deck } = read(['---', 'sides: [Name, Steps]', '---', 'Name: Escapes', '', 'Steps:', '\\\\---', '\\\\\\Name: three', '```', '\\Name: kept', '\\---', '```', '', '---', ''].join('\n'));
+    expect(deck.cards[0].values.Steps).toBe('\\---\n\\\\Name: three\n```\n\\Name: kept\n\\---\n```');
+  });
+
+  it('a fence opened on a side\'s first line keeps a later side name and --- in the value', () => {
+    const { deck } = read(['---', 'sides: [Name, Code]', '---', 'Name: Fence', '', 'Code: ```py', 'Name: inside', '---', '```', '', '---', ''].join('\n'));
+    expect(deck.cards).toHaveLength(1);
+    expect(deck.cards[0].values.Code).toBe('```py\nName: inside\n---\n```');
+  });
+
+  it('reports a code fence that never closes, with its opening line', () => {
+    expect(readBlocks(['---', 'sides: [A, B]', '---', 'A: 1', '', 'B:', '```', 'text', '---', 'A: 2', ''].join('\n'), 'x.md')).toEqual({
+      ok: false,
+      errors: [{ line: 7, message: 'A code fence opened on line 7 never closes.' }],
+    });
+  });
+
   it('G1: reads a key of several sides, as a list or a comma-joined string', () => {
     const list = read(['---', 'sides: [English, Hanzi, Pinyin]', 'key: [Hanzi, Pinyin]', '---', 'English: OK', '', 'Hanzi: 行', '', 'Pinyin: xíng', ''].join('\n'));
     const joined = read(['---', 'sides: [English, Hanzi, Pinyin]', 'key: Hanzi,Pinyin', '---', 'English: OK', ''].join('\n'));
