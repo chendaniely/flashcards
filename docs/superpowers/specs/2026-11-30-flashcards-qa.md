@@ -58,6 +58,12 @@ Answers to kickoff's questions, in the order given, each with Dan's reason in hi
 |---|---|---|---|
 | A1 | Which stack? | **TypeScript + React + Vite** (2026-11-30): a static build for GitHub Pages and the offline install; Capacitor wraps the same build for Android later; tests in Vitest and Playwright. Dropped before asking: Shinylive or Pyodide (about a 30 MB first download on a phone, weak offline), the app inside a Quarto site, native apps first. Also offered: TypeScript + Svelte + Vite; plain JavaScript with no build. | Chose "TypeScript + React + Vite (Recommended)". |
 
+## Design sections
+
+| # | Section | Dan's OK | Dan's words |
+|---|---|---|---|
+| D1 | What it is, and what it isn't | **OK with changes** (2026-11-30): `.xlsx` comes into scope (off the Later list); decks export to spreadsheet formats (CSV, TSV, `.xlsx`) as well as importing from them, not only to Anki; and a written spec of the two native formats is published, so other tools can read and write decks directly. | Picked "Bring .xlsx into scope", and: "i'd like a way to at least export out to some format that is spreadsheet compatiable. not just anki import/export. i feel like this will make creating the data much more modular. also provide the spec for the more native import/export if that is also easier to work with" |
+
 ## Added during kickoff
 
 - **Phone apps** (2026-11-30): an Android app to load decks onto the phone and practise, with room
