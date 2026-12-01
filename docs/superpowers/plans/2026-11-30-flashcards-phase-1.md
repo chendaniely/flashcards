@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Phase end, step 3: The phase-end council.
+**Now:** Phase end, step 4: The phase-end list worked through.
 
 ***
 
@@ -11592,7 +11592,7 @@ Read `plan-driven-development/references/phase-end.md` before the first box. Eac
 
 - [x] **1. The final whole-branch review:** Matt Pocock's two-axis review (`mattpocock-skills:code-review`) from `git merge-base main HEAD`; then superpowers' one fix dispatch and one scoped re-review, with a ruling on whatever is left. Each fix is its own commit.
 - [x] **2. The rest of the ledger copied into the plan:** whatever `.superpowers/sdd/2026-11-30-flashcards-phase-1/progress.md` holds that no closing commit carries, under its task.
-- [ ] **3. The phase-end council:** four read-only reviewers (goal fit and scenarios, reliability, security, simplicity) on the whole branch; their reports committed first in `docs/superpowers/plans/2026-11-30-flashcards-phase-1-end-council.md`; each claim checked against the code, then each finding given a severity and a decision. The security reviewer re-checks every task's tier (Tasks 1, 3, 9, 10, 12, 13, 15 and 25 are Tier 1).
+- [x] **3. The phase-end council:** four read-only reviewers (goal fit and scenarios, reliability, security, simplicity) on the whole branch; their reports committed first in `docs/superpowers/plans/2026-11-30-flashcards-phase-1-end-council.md`; each claim checked against the code, then each finding given a severity and a decision. The security reviewer re-checks every task's tier (Tasks 1, 3, 9, 10, 12, 13, 15 and 25 are Tier 1).
 - [ ] **4. The phase-end list worked through:** each row fixed in its own commit at its tier, or moved to the spec's Later with a reason. Missing docs written now. In `docs/architecture.md`, parts Phase 1 finished drawn solid (`src/format`, `src/render` and the service worker are already; `PAGES` and its edge once the deploy has run) and the partly built ones (`src/ui`, `src/study`, `src/github`, `src/store`) relabelled with what Phase 1 built.
 - [ ] **5. The forward look:** Phases 2–6's plans rewritten to fit what was built: every name they consume from Phase 1 checked against the code (the run notes in this plan list the files they read).
 - [ ] **6. The retro:** `docs/superpowers/plans/2026-11-30-flashcards-phase-1-retro.md`, in four parts (departures, items carried forward, metrics per tier from the closing commits, starting over), with the retuning rules applied to Phase 2's tiers.

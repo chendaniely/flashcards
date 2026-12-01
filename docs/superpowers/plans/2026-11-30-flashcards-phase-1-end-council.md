@@ -922,4 +922,34 @@ In this order, before Review and the review log build on them:
 
 ## Decisions
 
-Pending: each claim is checked against the code first.
+Each claim was checked against the code by a separate verifier, with reproductions in Chromium
+(`.superpowers/sdd/…/council-verify.md`, git-ignored; verdicts summarised here). Severity is the
+verified one. **4a** and **4b** are phase end step 4's two fix waves (4a: Tier 1 and data; 4b: Tier 2
+and 3); **P2** is Phase 2's plan, rewritten at step 5; **Later** is the spec's Later.
+
+| Finding | Verified | Severity | Decision |
+|---|---|---|---|
+| Goal F1: prose around the fence pastes as a junk deck | confirmed | Important | 4b: paste reads the one fenced block and says so; a headerless table with fewer than two sides is refused with a message |
+| Goal F2: Practice forgets its choices | confirmed (a goal-fit gap) | Important | 4b: the last Practice choices kept in the meta store and used when the address names no deck |
+| Goal F3: S13's check proves only bundled decks | partly: step 9 tests S13 as written | Minor | step 4 (plan text): step 9's [Dan] list adds Dan's own deck in the installed app, a force-close offline, Play on `tts:`, typed Pinyin |
+| Goal F4: G20 never asked | confirmed | Important | asked; Dan chose "ask on the first Play" (phase Q&A item 1); built in 4b with the spec's Audio paragraph |
+| Goal F5–F10 | confirmed | Minor | F5, F7, F9 in 4b (prompt, Guide, status rows); F8 in 4b (distinct pasted-deck names); F6 to P2 (typed glosses with alternatives); F10 waits on Dan (phase Q&A) |
+| Reliability 1 + 2, Security F1: a hostile side blanks or freezes the app | confirmed (smallest: `>`×1,756; `$$` lines quadratic) | Important | 4a: rendering failures contained (text with a note); an error boundary per side and per page; a per-side budget (characters and nesting) drawn as text beyond it; a linear `$$` tokenizer; the limit in `docs/deck-format.md` |
+| Reliability 3: an old tab after DB_VERSION 2 | confirmed in Chromium | Important | 4a: a superseded flag, notice priority, `reloadDecks` keeps its decks |
+| Reliability 4 + Simplicity 1: start-up waits on IndexedDB; bundled decks stored | confirmed (4 unlikely) | Important | 4a: bundled decks kept in memory and merged into the list; render at once; `watchForTrouble` before the first `openDb` |
+| Reliability 5: Remove during a refresh leaves ghost decks | confirmed | Important | 4a: the refresh aborts on Remove, Remove waits for a busy repo, `forgetRepo` spares ids another entry covers and deletes the repo's media |
+| Reliability 6 + Security F4: storage only grows | partly: a full quota blocks writes, it doesn't delete | Minor until Phase 2 | 4a: the image cache at 100 entries with `purgeOnQuotaError`; a quota refusal remembered for the session. P2: media no stored deck names deleted on a full refresh; usage in Settings |
+| Reliability 7: every deck loaded whole | partly (two reads, not two copies) | Important | the double read goes with 4a's in-memory bundled decks; P2: per-deck summaries, cards loaded when a session starts, a folder suggested for large repos |
+| Reliability 8–13 | mostly confirmed | Minor | 9 and 13 in 4a/4b (CI fails on a flaky test; one unreadable file doesn't fail a refresh); 10 in 4b (docs); 8 to P2 with media cleanup; 11 and 12 Later (local-only collision; a stale tab's message) |
+| Security F2: MathML `href` | Chromium: not followed; WebKit's source follows it | Important (iOS) | 4a: `href` and `xlink:href` dropped from every element but links |
+| Security F3: bare `npm install` in later plans | confirmed | Important | step 5: a `make add` target and every later listing through it |
+| Security F5–F9 | confirmed | Minor | F6 in 4a (`autoplay`, `popover` dropped); F8 in 4a (fetch refused by default in unit tests); F7 in 4b (S1 risk text); F5 to P2, before sign-in; F9 to the retro |
+| Simplicity 2: one home for ids, keys and paths | confirmed | Important | P2, its first task, with Simplicity 4, 5, 7, 10, 11 |
+| Simplicity 3: architecture.md lists UI internals | confirmed | Minor | 4b, with built parts drawn solid |
+| Simplicity 6, 8, 9 | partly | Minor | 6 to P2; 8 Later (measure KaTeX on a phone first); 9 in 4b |
+
+The per-task Minors on the phase-end list: behaviour fixes in 4a/4b where cheap (the 403 with no
+reset header and the local reset time; `#anchor` links; SMILES's ring limit per molecule after a
+timing check; the reused `<audio>` and the late object URL; an unclosed quote's line; Grignard's
+steps; the Rosetta example; the `//host` sentence); the rest carried forward in the retro and
+attached at step 5 to the later task that next touches the file.
