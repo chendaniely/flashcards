@@ -360,7 +360,7 @@ site.
 | ID | Situation | Expected | Phase and task | Proof | Status |
 |---|---|---|---|---|---|
 | S01 | A table deck with Anki headers, a quoted cell holding a line break and a pipe | every card has every side; the quoted cell keeps both | Phase 1, Task 5 | `src/format/table.test.ts` | built |
-| S02 | A block deck with front matter, a multi-line side, and a value line that starts with a word and a colon | each card's sides are split at declared side names only | Phase 1, Task 6 | `src/format/blocks.test.ts` | planned |
+| S02 | A block deck with front matter, a multi-line side, and a value line that starts with a word and a colon | each card's sides are split at declared side names only | Phase 1, Task 6 | `src/format/blocks.test.ts` | built |
 | S03 | Any deck written, then read back | the same deck; writing it again changes nothing | Phase 1, Task 8 | `src/format/roundtrip.test.ts` | planned |
 | S04 | A CSV whose first row names the sides, with no `#` lines | a deck named after the file, keyed on the first side | Phase 1, Task 5 | `src/format/table.test.ts` | built |
 | S05 | A file with no side names; a deck with an empty or duplicate key | a clear message with the line. The Library lists the first file as skipped, with the reason, and the deck as flagged, with the message; Practice still studies the deck, and Review leaves out only the cards with a bad key and says which | Phase 1, Tasks 4, 7, 22, 23 | `src/format/errors.test.ts`; the Library's test with a duplicate-key deck, and Review's, named with the tasks | built (the checks; routing is Task 7, the Library and Review later) |

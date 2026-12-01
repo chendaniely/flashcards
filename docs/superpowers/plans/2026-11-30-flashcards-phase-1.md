@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 6: Read the block format, with its backslash escapes, open.
+**Now:** Task 7: parseDeck: either format, checked, with lines, open.
 
 ***
 
@@ -2588,9 +2588,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 - Consumes: Task 4: the types, `defaultDirections`, `nameFromFile`, `parseDirections`, `parseKey`.
 - Produces: `readBlocks(input: string, fileName: string): ReadResult`. A side starts only at a declared side name and a colon, outside a fenced code block; a line of `---` outside a fence ends the card. A value line (outside a fence) that, with its leading backslashes taken away, would start a side or end the card loses exactly one backslash (council R6, Y2): `\---` reads as `---`, `\\---` as `\---`. `key` reads as one side, a comma-joined string, or a YAML list.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** S02's split at declared side names only, a fenced code block holding `Name:` and `---` (Review Focus 2), the escapes, CRLF and a byte-order mark (Review Focus 1), a key of two sides, and S58's tags side.
+- [x] **Step 1: Write the failing test.** S02's split at declared side names only, a fenced code block holding `Name:` and `---` (Review Focus 2), the escapes, CRLF and a byte-order mark (Review Focus 1), a key of two sides, and S58's tags side.
 
   Create `src/format/blocks.test.ts`:
 
@@ -2728,9 +2728,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   });
   ````
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/format/blocks.test.ts`. Expected: FAIL, `Failed to resolve import "./blocks"`. The kickoff run printed: `Error: Failed to resolve import "./blocks" from "src/format/blocks.test.ts". Does the file exist?`
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/format/blocks.test.ts`. Expected: FAIL, `Failed to resolve import "./blocks"`. The kickoff run printed: `Error: Failed to resolve import "./blocks" from "src/format/blocks.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** The YAML front matter through `yaml`, then a line scanner that tracks fences and takes one backslash off an escaped line.
+- [x] **Step 3: Write the code.** The YAML front matter through `yaml`, then a line scanner that tracks fences and takes one backslash off an escaped line.
 
   Run:
 
@@ -2919,9 +2919,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   }
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [x] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
-- [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
+- [x] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -2946,7 +2946,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 7: parseDeck: either format, checked, with lines, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S02, S58 set to "Phase 1, Task 6" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [x] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 7: parseDeck: either format, checked, with lines, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S02, S58 set to "Phase 1, Task 6" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 6: Read the block format, with its backslash escapes
@@ -2972,6 +2972,8 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   ```
 
   Then the ledger line, `Task 6: complete (commits <base7>..<close7>, review clean)` (or `, <K> parked`), and the push. The task is closed once CI is green on the closing commit or a later one; a red run reopens it (`docs(plan): 🤖 reopen Task 6: CI red`).
+
+**Built differently:** an unclosed fence is refused with its line ("A code fence opened on line N never closes."), and a fence opened on a side's first line is tracked, beyond the listing; `docs/deck-format.md` already required both. Commit 54f97e9.
 
 ***
 
@@ -3415,7 +3417,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
       const unclosed = parse(REACTIONS, 'reactions.md');
       unclosed.cards[0].values.Steps = '```python\nprint(1)';
       expect(readsBack(unclosed)).toEqual([
-        { line: 0, card: 0, message: 'Card 1 (Fischer esterification): its Steps side doesn\'t read back the same.' },
+        { line: 0, message: expect.stringMatching(/^The deck doesn't read back: A code fence opened on line \d+ never closes\.$/) },
       ]);
     });
 
