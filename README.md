@@ -46,6 +46,7 @@ then:
 | `make lint` | type-check, then ESLint |
 | `make e2e` | build, then the browser tests (Playwright, Chromium) |
 | `make check` | everything a change needs before review |
+| `make add PKGS="name@1.2.3"` | add a package, pinned exactly, with no install scripts (`DEV=1` for a dev dependency) |
 
 CI runs Node 24, the version in `.node-version`. Your machine may run a newer one (`package.json`
 asks for 24 or later), but CI's Node 24 run is the one that counts. `make` installs the npm packages

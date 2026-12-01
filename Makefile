@@ -12,7 +12,7 @@ export npm_config_ignore_scripts := true
 # npx never offers to download a package that is not installed; it fails instead.
 export npm_config_yes := false
 .DEFAULT_GOAL := help
-.PHONY: help hooks check test test-utc test-dst lint leaks dev build e2e
+.PHONY: help hooks check test test-utc test-dst lint leaks dev build e2e add
 
 help: ## List the targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -34,6 +34,12 @@ check: test test-utc test-dst lint leaks e2e ## Everything a task runs before re
 node_modules: package-lock.json
 	npm ci
 	@touch node_modules
+
+# Every new package goes in through here, pinned exactly and with no install script (council S8; the
+# phase 1 end council's F3): a bare npm install outside make would run them.
+add: ## Add npm packages, pinned exactly, with no install scripts: make add PKGS="name@1.2.3" [DEV=1]
+	@[ -n "$(PKGS)" ] || { echo 'name the packages: make add PKGS="name@1.2.3"'; exit 1; }
+	npm install --save-exact --ignore-scripts $(if $(DEV),--save-dev,) $(PKGS)
 
 test: node_modules ## Run the unit tests (Vitest); ARGS=<file> runs one file
 	npx vitest run $(ARGS)
