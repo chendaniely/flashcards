@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseDeck } from '../../format';
-import { DEFAULT_SETTINGS, putDeck, resetDb, saveSettings, type LoadedDeck } from '../../store';
+import { DEFAULT_SETTINGS, getSettings, putDeck, resetDb, saveSettings, type LoadedDeck } from '../../store';
 import { App } from '../App';
 
 // These tests study their own decks: the bundled ones, always in the app's list, are left out (one
@@ -151,10 +151,10 @@ describe('Study: Practice', () => {
   });
 
   describe('autoplay', () => {
-    function stubSpeech() {
+    function stubSpeech(local = true) {
       const spoken: string[] = [];
       vi.stubGlobal('speechSynthesis', {
-        getVoices: () => [{ lang: 'en', localService: true }],
+        getVoices: () => [{ lang: 'en', localService: local }],
         cancel: () => undefined,
         speak: (utterance: { text: string }) => spoken.push(utterance.text),
       });
@@ -185,6 +185,23 @@ describe('Study: Practice', () => {
       await openSpoken();
       await userEvent.click(screen.getByRole('button', { name: /Show next/ }));
       expect(spoken).toEqual([]);
+      vi.unstubAllGlobals();
+    });
+
+    it("phase Q&A 1: Play with only an online voice asks once, and the answer is kept in Settings", async () => {
+      const spoken = stubSpeech(false);
+      await openSpoken();
+      await userEvent.click(within(card()).getByRole('button', { name: 'Play' }));
+      const question = screen.getByRole('group', { name: 'Allow online voices?' });
+      expect(spoken).toEqual([]);
+      await userEvent.click(within(question).getByRole('button', { name: 'Allow online voices' }));
+      expect(spoken).toEqual(['hello']);
+      await waitFor(async () => expect((await getSettings()).allowOnlineVoices).toBe(true));
+      // The session goes on: the same card, and Play speaks with no question.
+      expect(screen.getByText('Card 1 · 1 left')).toBeTruthy();
+      await userEvent.click(within(card()).getByRole('button', { name: 'Play' }));
+      expect(spoken).toEqual(['hello', 'hello']);
+      expect(screen.queryByRole('group', { name: 'Allow online voices?' })).toBeNull();
       vi.unstubAllGlobals();
     });
   });

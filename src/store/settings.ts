@@ -9,8 +9,11 @@ export interface Settings {
   retention: number;
   /** Play audio when it appears. */
   autoplay: boolean;
-  /** Let tts: use voices that send the text to an online service. */
-  allowOnlineVoices: boolean;
+  /**
+   * Let tts: use voices that send the text to an online service (the browser's maker). null until
+   * the learner answers: the first Play that finds only an online voice asks (phase Q&A item 1).
+   */
+  allowOnlineVoices: boolean | null;
   theme: 'system' | 'light' | 'dark';
   /** Commit progress automatically (Phase 2). */
   autoSave: boolean;
@@ -20,7 +23,7 @@ export const DEFAULT_SETTINGS: Settings = {
   newPerDay: 20,
   retention: 0.9,
   autoplay: true,
-  allowOnlineVoices: false,
+  allowOnlineVoices: null,
   theme: 'system',
   autoSave: true,
 };

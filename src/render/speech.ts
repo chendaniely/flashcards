@@ -1,5 +1,6 @@
 // tts: values, spoken by the browser's speech synthesis. On-device voices only, unless Settings'
-// "Allow online voices" is on: some browsers' voices send the text to an online service.
+// "Allow online voices" is on: some browsers' voices send the text to an online service. Until the
+// learner has answered, the first Play that finds only an online voice asks (SideValue).
 
 export type SpeakResult = 'spoken' | 'no-voice' | 'unsupported';
 
@@ -45,6 +46,12 @@ export function speak(text: string, lang: string, allowOnline: boolean): SpeakRe
   utterance.rate = 0.85;
   synth.speak(utterance);
   return 'spoken';
+}
+
+/** Whether a voice speaks lang once online voices are allowed: after speak said 'no-voice', an online one. */
+export function onlineVoiceSpeaks(lang: string): boolean {
+  const synth = globalThis.speechSynthesis;
+  return !!synth && pickVoice(synth.getVoices(), lang, true) !== null;
 }
 
 /**

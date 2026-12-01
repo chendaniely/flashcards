@@ -18,8 +18,10 @@ export function AboutPage() {
         </li>
         <li>Images and sounds a deck names by a full address load from that address, as on any web page.</li>
         <li>
-          Speaking <code>tts:</code> sides uses the voices on this device. Some browsers' voices send the text to an online
-          service instead; those are used only if you turn on <a href={href('/settings')}>Allow online voices</a>.
+          Speaking <code>tts:</code> sides uses the voices on this device. Some browsers' voices send the side's text to the
+          browser's maker instead, for example Google or Apple, to be spoken. Those are used only if you allow them: the first
+          time Play finds only such a voice for a side's language, the app asks, and{' '}
+          <a href={href('/settings')}>Allow online voices</a> in Settings keeps your answer, where you can change it.
         </li>
       </ul>
       <h3>What stays on this device</h3>

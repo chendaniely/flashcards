@@ -41,13 +41,17 @@ describe('App', () => {
     expect(screen.getByRole('link', { name: 'About' }).getAttribute('aria-current')).toBe('page');
   });
 
-  it('S59: "Allow online voices" is off at first, and saved on this device when turned on', async () => {
+  it('S59: "Allow online voices" is undecided at first and says Play asks; saved on this device when turned on or off', async () => {
     render(<App />);
     await go('#/settings');
     const box = (await screen.findByRole('checkbox', { name: /Allow online voices/ })) as HTMLInputElement;
     await waitFor(() => expect(box.checked).toBe(false));
+    expect(box.closest('label')?.textContent).toContain('Not decided yet: the first Play that needs an online voice asks.');
     await userEvent.click(box);
     await waitFor(async () => expect((await getSettings()).allowOnlineVoices).toBe(true));
+    expect(box.closest('label')?.textContent).not.toContain('Not decided yet');
+    await userEvent.click(box);
+    await waitFor(async () => expect((await getSettings()).allowOnlineVoices).toBe(false));
   });
 
   it('R1: a page that fails to draw keeps the header, says so with a link to the Library, and the next route draws', async () => {

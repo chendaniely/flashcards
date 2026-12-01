@@ -10,21 +10,25 @@ import { deckMediaRef, displayUrl, fetchDeckMedia, mediaFailure } from './deckMe
 import { ErrorBoundary } from './ErrorBoundary';
 import { renderMarkdown, UNDRAWN } from './markdown';
 import { drawSmiles } from './smiles';
-import { speak, whenVoicesReady, type SpeakResult } from './speech';
+import { onlineVoiceSpeaks, speak, whenVoicesReady, type SpeakResult } from './speech';
 
 export interface SideValueProps {
   value: string;
   deck: LoadedDeck;
   /** Speak a tts: value, or play a sound, as soon as it is drawn. */
   autoplay?: boolean;
-  /** Settings' "Allow online voices". */
-  allowOnlineVoices?: boolean;
+  /** Settings' "Allow online voices": null until the learner answers the first Play's question. */
+  allowOnlineVoices?: boolean | null;
+  /** Keeps the answer when Play asks whether to allow online voices (phase Q&A item 1). */
+  onOnlineVoices?(allow: boolean): void;
 }
 
-const SPEECH_NOTES: Record<Exclude<SpeakResult, 'spoken'>, (lang: string) => string> = {
-  'no-voice': (lang) => `No on-device voice speaks ${lang}. Settings can allow online voices.`,
-  unsupported: () => "This browser can't speak text.",
-};
+/** Play's note when it can't speak: online voices off, no voice at all, or no speech. */
+function speechNote(result: Exclude<SpeakResult, 'spoken'>, lang: string, allowOnline: boolean | null): string {
+  if (result === 'unsupported') return "This browser can't speak text.";
+  if (allowOnline === false) return `No on-device voice speaks ${lang}. Online voices are off: "Allow online voices" in Settings turns them on.`;
+  return `No voice in this browser speaks ${lang}.`;
+}
 
 function currentTheme(): 'light' | 'dark' {
   const chosen = document.documentElement.dataset.theme;
@@ -67,25 +71,48 @@ function useDeckMedia(box: React.RefObject<HTMLElement | null>, deck: LoadedDeck
   }, [box, deck, key, autoplay]);
 }
 
-function Speech({ text, lang, autoplay, allowOnlineVoices }: { text: string; lang: string; autoplay: boolean; allowOnlineVoices: boolean }) {
+interface SpeechProps {
+  text: string;
+  lang: string;
+  autoplay: boolean;
+  allowOnlineVoices: boolean | null;
+  onOnlineVoices?(allow: boolean): void;
+}
+
+function Speech({ text, lang, autoplay, allowOnlineVoices, onOnlineVoices }: SpeechProps) {
   const [note, setNote] = useState('');
+  const [asking, setAsking] = useState(false);
+  // Autoplay reads the setting without re-running for it: answering the question speaks already.
+  const allowed = useRef(allowOnlineVoices === true);
+  useEffect(() => {
+    allowed.current = allowOnlineVoices === true;
+  }, [allowOnlineVoices]);
+
   // Both wait for the browser's voice list (whenVoicesReady), so a first Play doesn't say no voice exists.
-  const say = () =>
+  const say = (allowOnline: boolean | null) =>
     whenVoicesReady(() => {
-      const result = speak(text, lang, allowOnlineVoices);
-      setNote(result === 'spoken' ? '' : SPEECH_NOTES[result](lang));
+      const result = speak(text, lang, allowOnline === true);
+      // Not yet decided, and only an online voice speaks it: ask before sending the text anywhere.
+      const ask = result === 'no-voice' && allowOnline === null && onlineVoiceSpeaks(lang);
+      setAsking(ask);
+      setNote(result === 'spoken' || ask ? '' : speechNote(result, lang, allowOnline));
     });
-  // Autoplay stays quiet when it can't speak; pressing Play says why.
+  const answer = (allow: boolean) => {
+    setAsking(false);
+    onOnlineVoices?.(allow);
+    say(allow);
+  };
+  // Autoplay stays quiet when it can't speak, and never asks; pressing Play says why, or asks.
   useEffect(() => {
     if (!autoplay) return;
     let cancelled = false;
     whenVoicesReady(() => {
-      if (!cancelled) speak(text, lang, allowOnlineVoices);
+      if (!cancelled) speak(text, lang, allowed.current);
     });
     return () => {
       cancelled = true;
     };
-  }, [autoplay, text, lang, allowOnlineVoices]);
+  }, [autoplay, text, lang]);
   return (
     <>
       <button
@@ -93,7 +120,7 @@ function Speech({ text, lang, autoplay, allowOnlineVoices }: { text: string; lan
         className="play"
         onClick={(event) => {
           event.stopPropagation();
-          say();
+          say(allowOnlineVoices);
         }}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -101,6 +128,22 @@ function Speech({ text, lang, autoplay, allowOnlineVoices }: { text: string; lan
         </svg>
         <span>Play</span>
       </button>
+      {asking && allowOnlineVoices === null && (
+        // A tap on the question doesn't turn the card.
+        <div className="ask" role="group" aria-label="Allow online voices?" onClick={(event) => event.stopPropagation()}>
+          <p>
+            {`No voice on this device speaks ${lang}, but an online one does. To use it, your browser sends this side's text (${text}) to its maker, for example Google or Apple, to be spoken. Allow online voices? Settings keeps the answer, and can change it.`}
+          </p>
+          <div className="row">
+            <button type="button" className="btn primary" onClick={() => answer(true)}>
+              Allow online voices
+            </button>
+            <button type="button" className="btn" onClick={() => answer(false)}>
+              Keep to this device
+            </button>
+          </div>
+        </div>
+      )}
       {note && <p className="note" role="status">{note}</p>}
     </>
   );
@@ -153,7 +196,7 @@ function ValueAsText({ value }: { value: string }) {
   );
 }
 
-function DrawnValue({ value, deck, autoplay = false, allowOnlineVoices = false }: SideValueProps) {
+function DrawnValue({ value, deck, autoplay = false, allowOnlineVoices = false, onOnlineVoices }: SideValueProps) {
   const box = useRef<HTMLDivElement>(null);
   const kind = classifyValue(value);
   const body = valueBody(value);
@@ -174,7 +217,9 @@ function DrawnValue({ value, deck, autoplay = false, allowOnlineVoices = false }
 
   return (
     <div className={`value v-${kind}`} ref={box}>
-      {kind === 'tts' && <Speech text={body} lang={deck.deck.settings.tts ?? 'en'} autoplay={autoplay} allowOnlineVoices={allowOnlineVoices} />}
+      {kind === 'tts' && (
+        <Speech text={body} lang={deck.deck.settings.tts ?? 'en'} autoplay={autoplay} allowOnlineVoices={allowOnlineVoices} onOnlineVoices={onOnlineVoices} />
+      )}
       {/* Keyed by its URL: a new sound gets a new element, so the old one's src (set outside React)
           can't play again when autoplay starts the new one (Task 15's Minor). */}
       {kind === 'sound' &&

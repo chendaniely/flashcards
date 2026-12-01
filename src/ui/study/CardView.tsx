@@ -14,7 +14,10 @@ export interface CardViewProps {
   /** The reveal sides to type before they show (already only typeable values). */
   typedSides: string[];
   autoplay: boolean;
-  allowOnlineVoices: boolean;
+  /** Settings' "Allow online voices": null until Play has asked. */
+  allowOnlineVoices: boolean | null;
+  /** Keeps the answer when a tts: side's Play asks whether to allow online voices. */
+  onOnlineVoices(allow: boolean): void;
   /** Shown in the corner when the card is back after an Again. */
   again: boolean;
   /** The grade buttons, in key order (1, 2, …): PRACTICE_GRADES or REVIEW_GRADES. */
@@ -45,11 +48,17 @@ export const REVIEW_GRADES: GradeButton[] = [
 const RANK: Record<Suggestion, number> = { again: 0, hard: 1, good: 2 };
 const SAID: Record<Suggestion, string> = { good: 'Right', hard: 'Close', again: 'Not this time' };
 
-function Side({ name, value, deck, prompt, autoplay, allowOnlineVoices }: { name: string; value: string; deck: LoadedDeck; prompt: boolean; autoplay: boolean; allowOnlineVoices: boolean }) {
+interface SideProps extends Pick<CardViewProps, 'deck' | 'autoplay' | 'allowOnlineVoices' | 'onOnlineVoices'> {
+  name: string;
+  value: string;
+  prompt: boolean;
+}
+
+function Side({ name, value, deck, prompt, autoplay, allowOnlineVoices, onOnlineVoices }: SideProps) {
   return (
     <div className={`side ${prompt ? 'prompt' : 'rest'}`}>
       <div className="name">{name}</div>
-      <SideValue value={value} deck={deck} autoplay={autoplay} allowOnlineVoices={allowOnlineVoices} />
+      <SideValue value={value} deck={deck} autoplay={autoplay} allowOnlineVoices={allowOnlineVoices} onOnlineVoices={onOnlineVoices} />
     </div>
   );
 }
@@ -61,7 +70,8 @@ function suggestedGrade(suggestion: Suggestion | null, grades: GradeButton[]): G
   return suggestion === 'again' ? 'again' : 'good';
 }
 
-export function CardView({ item, deck, card, revealed, typedSides, autoplay, allowOnlineVoices, again, grades, onReveal, onGrade }: CardViewProps) {
+export function CardView({ item, deck, card, revealed, typedSides, autoplay, allowOnlineVoices, onOnlineVoices, again, grades, onReveal, onGrade }: CardViewProps) {
+  const voices = { autoplay, allowOnlineVoices, onOnlineVoices };
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [checked, setChecked] = useState<Record<string, { suggestion: Suggestion; shown: string }> | null>(null);
   const waitingForTyping = typedSides.length > 0 && checked === null;
@@ -94,7 +104,7 @@ export function CardView({ item, deck, card, revealed, typedSides, autoplay, all
           <span>{deck.deck.settings.deck}</span>
           <span>{again ? 'Again' : ''}</span>
         </div>
-        <Side name={item.prompt} value={card.values[item.prompt] ?? ''} deck={deck} prompt autoplay={autoplay} allowOnlineVoices={allowOnlineVoices} />
+        <Side name={item.prompt} value={card.values[item.prompt] ?? ''} deck={deck} prompt {...voices} />
         {waitingForTyping && (
           <form
             className="typed"
@@ -114,7 +124,7 @@ export function CardView({ item, deck, card, revealed, typedSides, autoplay, all
         )}
         {shownSides.map((side) => (
           <div key={side}>
-            <Side name={side} value={card.values[side] ?? ''} deck={deck} prompt={false} autoplay={autoplay} allowOnlineVoices={allowOnlineVoices} />
+            <Side name={side} value={card.values[side] ?? ''} deck={deck} prompt={false} {...voices} />
             {checked?.[side] && (
               <p className={`result ${checked[side].suggestion}`}>{`${SAID[checked[side].suggestion]}: you typed ${checked[side].shown}`}</p>
             )}

@@ -19,10 +19,14 @@ export function SettingsPage() {
         </span>
       </label>
       <label className="opt">
-        <input type="checkbox" checked={settings.allowOnlineVoices} onChange={(event) => change({ allowOnlineVoices: event.target.checked })} />
+        <input type="checkbox" checked={settings.allowOnlineVoices === true} onChange={(event) => change({ allowOnlineVoices: event.target.checked })} />
         <span>
           Allow online voices
-          <small>Some browsers' voices send the text to an online service to speak it. Off: only voices on this device are used.</small>
+          <small>
+            Some browsers' voices send the text to the browser's maker, for example Google or Apple, to speak it. Off: only
+            voices on this device are used.
+            {settings.allowOnlineVoices === null && ' Not decided yet: the first Play that needs an online voice asks.'}
+          </small>
         </span>
       </label>
       <fieldset>

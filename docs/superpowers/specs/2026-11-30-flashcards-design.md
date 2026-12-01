@@ -245,9 +245,14 @@ R, Python or anything else write to (D1). A test reads every example in it and c
   Again; Dan can override. Audio, diagrams, steps and code stay flip-only.
 - **Grades** in Review: Again, Hard, Good, Easy, on keys 1 to 4 (agent's call, logged with Q&A 7).
 - **Audio** plays when it appears, if Settings' autoplay is on (agent's call). `tts:` uses
-  only voices that run on the device; some browsers' voices send the text to an online service,
-  and those are used only if Settings' "Allow online voices" is on (off by default), which About
-  explains (agent's call after the builder check, under the browser-only rule).
+  voices that run on the device; some browsers' voices send the side's text to the browser's maker
+  (for example Google or Apple) to be spoken, and those are used only once allowed (agent's call
+  after the builder check, under the browser-only rule). The first time Play finds no on-device
+  voice for a side's language while an online one would speak it, the app asks once whether to
+  allow online voices, naming what is sent (the side's text) and to whom; yes speaks it, no says no
+  on-device voice speaks it and where to change that. The answer is kept in Settings' "Allow online
+  voices", undecided until then, where it can be changed; autoplay never asks. About explains it
+  (Dan, [phase 1 Q&A](../plans/2026-11-30-flashcards-phase-1-qa.md) item 1).
 - **The scheduler** is FSRS via `ts-fsrs`, target retention 90% by default, changeable.
 - **The review log** sits beside its deck: `hsk1/chapter-3.txt` → `hsk1/chapter-3.reviews.tsv`.
   One line per event, tab-separated: time (UTC, ISO 8601), key, event (`review` or `rename`),
@@ -322,7 +327,7 @@ R, Python or anything else write to (D1). A test reads every example in it and c
 **Pages:** Study (Review, Practice), Library, Editor, Import / Export, Guide (how decks work, the
 four recipes each with "Study this", the photo-to-table prompt, a link to the spec), About (what it
 is; what leaves the device: the app's own requests go only to GitHub, media a deck names by a full
-URL loads from that address, and online voices are used only if allowed; what works offline; that
+URL loads from that address, and online voices are used only once allowed; what works offline; that
 progress in a public repo is public), Settings (new cards a day, target retention, autoplay, allow
 online voices, theme).
 
@@ -394,7 +399,7 @@ site.
 | S56 | Adding a side to a deck, adding a side after the first to a direction's reveal list, and renaming a side in the editor; two directions from one prompt (Hanzi→Pinyin, Hanzi→English) | every card keeps its history; the editor's rename writes a `rename-side` line; the two directions are scheduled on their own | Phase 2, Tasks 7, 14 (log); Phase 5, Tasks 1, 2, 5 (editor) | `src/progress/replay.test.ts`, `src/progress/rename.test.ts` | planned |
 | S57 | A deck with two directions that share both a prompt side and a first revealed side | flagged, with the line; Practice still studies the deck; Review leaves out the clashing directions and says which | Phase 1, Tasks 4, 7; Phase 2, Task 12 | `src/format/errors.test.ts`; Review's test named with the tasks | partly built (the check and the flag routing, Task 7; the Library shows it at the `directions` line, the phase-end fix wave; Review's part is Phase 2) |
 | S58 | A deck whose `tags` setting names a side, in each format | each card's tags read from that side, never shown as a side; a table deck also writes `#tags column:N` | Phase 1, Tasks 5, 6, 8 | `src/format/table.test.ts`, `src/format/blocks.test.ts` | built |
-| S59 | `tts:` on a browser whose only Chinese voice is an online one | "no on-device voice" unless "Allow online voices" is on | Phase 1, Tasks 11, 18 | `src/render/speech.test.ts` | built (speech, Task 11; the setting, Task 18) |
+| S59 | `tts:` on a browser whose only Chinese voice is an online one | the first Play asks once whether to allow online voices, naming the side's text and the browser's maker; yes speaks with the online voice, no says "no on-device voice" and where Settings changes it; the answer is kept in Settings' "Allow online voices", and never asked again | Phase 1, Tasks 11, 18 and phase end (Dan, phase 1 Q&A item 1) | `src/render/speech.test.ts`, `src/render/render.test.tsx`, `src/ui/study/StudyPage.test.tsx`, `src/ui/App.test.tsx` | built (speech, Task 11; the setting, Task 18; the question, the phase-end fix wave) |
 | S60 | The first save of progress to a public repo the token can write to | before the first log commit, the app asks once for that repo: commit the log (the progress becomes public) or keep it on this device; the answer is remembered and not asked again | Phase 2, Tasks 10, 13 | named with the tasks | planned |
 | S61 | A repo with 100 media files, studied signed out | Refresh fetches the decks only; each card's media is fetched the first time it's shown, then kept for offline use; when GitHub's hourly limit is reached, the message says when refresh can resume | Phase 1, Tasks 15, 22, 25 | named with the tasks | built |
 | S63 | The photo prompt's answer pasted into "Paste a deck to study on this device" | the text is checked as a deck file is, kept on this device only and studied in Practice; text that doesn't read as a deck gets a clear message with the line | Phase 1, Task 23 | `src/ui/library/LibraryPage.test.tsx` | built (Task 23; a fenced answer and a pasted deck's flags, the phase-end fix wave) |
@@ -449,7 +454,9 @@ site.
   against the storage every Pages site on the host shares; so at most 100 are kept, and the cache is
   emptied when storage is full (phase 1 end council, security F4). Audio at a full URL isn't kept,
   so it plays only online. The Guide says to put audio beside the deck (S12).
-- **Speech:** `tts:` needs a voice for the language on the device; without one the app says so.
+- **Speech:** `tts:` needs a voice for the language on the device; without one, the first Play
+  asks whether to allow an online voice (the text then goes to the browser's maker), and once the
+  answer is no, or no voice at all speaks the language, the app says so.
 - **No framing protection:** a `<meta>` policy can't stop other sites framing the app. Low risk:
   the token is never stored.
 - **A shared origin** (the kickoff council's S1; Dan accepted it with the mitigations, approval question 1): the app is served from the

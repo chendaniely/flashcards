@@ -1,6 +1,6 @@
 // S06: every kind of side drawn as its kind; a relative URL resolves against the deck file, and
 // media the store keeps is shown from the device.
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Deck } from '../format';
@@ -40,6 +40,9 @@ const loaded: LoadedDeck = {
   fetchedAt: '2026-11-30T00:00:00Z',
 };
 
+/** Play's note when online voices are off (Settings holds no). */
+const NO_ONLINE = 'No on-device voice speaks zh-CN. Online voices are off: "Allow online voices" in Settings turns them on.';
+
 beforeEach(async () => {
   await resetDb();
   forgetMediaFailures();
@@ -54,7 +57,7 @@ describe('S06: SideValue draws each kind of value', () => {
     vi.stubGlobal('SpeechSynthesisUtterance', class { constructor(public text: string) {} });
     const { rerender } = render(<SideValue value="tts:你好" deck={loaded} />);
     await userEvent.click(screen.getByRole('button', { name: 'Play' }));
-    expect(screen.getByRole('status').textContent).toBe('No on-device voice speaks zh-CN. Settings can allow online voices.');
+    expect(screen.getByRole('status').textContent).toBe(NO_ONLINE);
     rerender(<SideValue value="tts:你好" deck={loaded} allowOnlineVoices />);
     await userEvent.click(screen.getByRole('button', { name: 'Play' }));
     expect(synth.speak).toHaveBeenCalledTimes(1);
@@ -87,6 +90,68 @@ describe('S06: SideValue draws each kind of value', () => {
     render(<SideValue value="tts:你好" deck={loaded} autoplay />);
     arrive();
     await waitFor(() => expect(synth.speak).toHaveBeenCalledTimes(1));
+  });
+
+  describe('phase Q&A 1: the first Play with no on-device voice asks before using an online one', () => {
+    function onlineOnly(local = false) {
+      const synth = { getVoices: () => [{ lang: 'zh-CN', localService: local, name: 'Google 普通话' }], speak: vi.fn(), cancel: vi.fn() };
+      vi.stubGlobal('speechSynthesis', synth);
+      vi.stubGlobal('SpeechSynthesisUtterance', class { constructor(public text: string) {} });
+      return synth;
+    }
+    const question = () => screen.queryByRole('group', { name: 'Allow online voices?' });
+
+    it("asks, naming the side's text and who it goes to; yes is kept and speaks at once", async () => {
+      const synth = onlineOnly();
+      const answer = vi.fn();
+      render(<SideValue value="tts:你好" deck={loaded} allowOnlineVoices={null} onOnlineVoices={answer} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Play' }));
+      expect(question()?.textContent).toContain('sends this side\'s text (你好) to its maker, for example Google or Apple');
+      expect(synth.speak).not.toHaveBeenCalled();
+      await userEvent.click(within(question()!).getByRole('button', { name: 'Allow online voices' }));
+      expect(answer).toHaveBeenCalledWith(true);
+      expect(synth.speak).toHaveBeenCalledTimes(1);
+      expect(question()).toBeNull();
+    });
+
+    it('no is kept, and the note says no on-device voice speaks it and where to change that', async () => {
+      const synth = onlineOnly();
+      const answer = vi.fn();
+      const { rerender } = render(<SideValue value="tts:你好" deck={loaded} allowOnlineVoices={null} onOnlineVoices={answer} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Play' }));
+      await userEvent.click(within(question()!).getByRole('button', { name: 'Keep to this device' }));
+      expect(answer).toHaveBeenCalledWith(false);
+      expect(screen.getByRole('status').textContent).toBe(NO_ONLINE);
+      // Settings now holds no: Play says the same, and never asks again.
+      rerender(<SideValue value="tts:你好" deck={loaded} allowOnlineVoices={false} onOnlineVoices={answer} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Play' }));
+      expect(question()).toBeNull();
+      expect(answer).toHaveBeenCalledTimes(1);
+      expect(synth.speak).not.toHaveBeenCalled();
+    });
+
+    it('asks nothing when a voice on the device speaks the language, or when no voice at all does', async () => {
+      const synth = onlineOnly(true);
+      render(<SideValue value="tts:你好" deck={loaded} allowOnlineVoices={null} onOnlineVoices={vi.fn()} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Play' }));
+      expect(synth.speak).toHaveBeenCalledTimes(1);
+      expect(question()).toBeNull();
+      vi.stubGlobal('speechSynthesis', { getVoices: () => [{ lang: 'en-US', localService: false, name: 'online English' }], speak: vi.fn(), cancel: vi.fn() });
+      await userEvent.click(screen.getByRole('button', { name: 'Play' }));
+      expect(question()).toBeNull();
+      expect(screen.getByRole('status').textContent).toBe('No voice in this browser speaks zh-CN.');
+    });
+
+    it('autoplay never asks; once yes is kept, the side is spoken once, not again for the new setting', async () => {
+      const synth = onlineOnly();
+      const { rerender } = render(<SideValue value="tts:你好" deck={loaded} autoplay allowOnlineVoices={null} onOnlineVoices={vi.fn()} />);
+      expect(question()).toBeNull();
+      expect(synth.speak).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole('button', { name: 'Play' }));
+      await userEvent.click(within(question()!).getByRole('button', { name: 'Allow online voices' }));
+      rerender(<SideValue value="tts:你好" deck={loaded} autoplay allowOnlineVoices onOnlineVoices={vi.fn()} />);
+      expect(synth.speak).toHaveBeenCalledTimes(1);
+    });
   });
 
   // The deck's own media comes through the API: these two use the fake GitHub, and wait for it, so

@@ -158,6 +158,9 @@ span.math { display: inline-block; max-width: 100%; vertical-align: baseline; }
 }
 .play { display: inline-flex; align-items: center; gap: 8px; font: 600 1rem var(--f-ui); padding: 8px 16px 8px 12px; border-radius: 999px; border: 1.5px solid var(--accent); color: var(--accent); background: transparent; cursor: pointer; }
 .play svg { width: 1.1em; height: 1.1em; fill: currentColor; }
+/* Play's one question: whether to allow online voices (phase Q&A item 1). */
+.ask { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; display: grid; gap: 8px; font: 0.92rem var(--f-ui); text-align: left; }
+.ask p { margin: 0; }
 .smiles-drawing svg { width: 100%; height: auto; display: block; }
 .v-smiles { max-width: 100%; overflow-x: auto; }
 .math-display { overflow-x: auto; }

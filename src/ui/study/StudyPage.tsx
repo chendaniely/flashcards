@@ -8,7 +8,15 @@ import { CardView, PRACTICE_GRADES } from './CardView';
 import { PracticeSettings, type StudyChoices } from './PracticeSettings';
 import { usePractice } from './usePractice';
 
-function PracticeSession({ decks, choices, autoplay, allowOnlineVoices }: { decks: LoadedDeck[]; choices: StudyChoices; autoplay: boolean; allowOnlineVoices: boolean }) {
+interface SessionProps {
+  decks: LoadedDeck[];
+  choices: StudyChoices;
+  autoplay: boolean;
+  allowOnlineVoices: boolean | null;
+  onOnlineVoices(allow: boolean): void;
+}
+
+function PracticeSession({ decks, choices, autoplay, allowOnlineVoices, onOnlineVoices }: SessionProps) {
   const { state, item, reveal, answer, restart } = usePractice(decks, choices);
   const [interacted, setInteracted] = useState(false);
   const deck = item && decks.find((loaded) => loaded.id === item.deckId);
@@ -73,6 +81,7 @@ function PracticeSession({ decks, choices, autoplay, allowOnlineVoices }: { deck
           typedSides={typedSides}
           autoplay={autoplay && interacted}
           allowOnlineVoices={allowOnlineVoices}
+          onOnlineVoices={onOnlineVoices}
           again={state.againIds.includes(`${item.deckId}␟${item.cardIndex}`)}
           grades={PRACTICE_GRADES}
           onReveal={doReveal}
@@ -93,7 +102,7 @@ function PracticeSession({ decks, choices, autoplay, allowOnlineVoices }: { deck
 
 /** Practice with its study settings; a new address (Guide's "Study this") starts it afresh. */
 function Practice({ only }: { only: string | null }) {
-  const { decks, settings, ready } = useAppData();
+  const { decks, settings, setSettings, ready } = useAppData();
   const [choices, setChoices] = useState<Omit<StudyChoices, 'deckIds'> & { deckIds: string[] | null }>({
     deckIds: null,
     start: { kind: 'random' },
@@ -119,7 +128,14 @@ function Practice({ only }: { only: string | null }) {
     <section className="study">
       <h2 className="visually-hidden">Practice</h2>
       <PracticeSettings decks={decks} choices={full} onChange={change} onRestart={() => setRound(round + 1)} />
-      <PracticeSession key={sessionKey} decks={ticked} choices={full} autoplay={settings.autoplay} allowOnlineVoices={settings.allowOnlineVoices} />
+      <PracticeSession
+        key={sessionKey}
+        decks={ticked}
+        choices={full}
+        autoplay={settings.autoplay}
+        allowOnlineVoices={settings.allowOnlineVoices}
+        onOnlineVoices={(allow) => void setSettings({ ...settings, allowOnlineVoices: allow })}
+      />
     </section>
   );
 }

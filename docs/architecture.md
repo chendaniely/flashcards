@@ -143,7 +143,9 @@ export function drawSmiles(code: string, theme: 'light' | 'dark'): Promise<strin
 export function speak(text: string, lang: string, allowOnline: boolean): 'spoken' | 'no-voice' | 'unsupported'; // on-device voices only unless allowOnline, and then on-device first; never a Cantonese voice for Mandarin
 export function loadVoices(timeoutMs?: number): Promise<SpeechSynthesisVoice[]>; // the voice list, waiting up to 1.5 s for a browser that lists it after the page loads
 export function whenVoicesReady(then: () => void): void; // at once when voices are listed, else after loadVoices: Play and autoplay speak through it, so Chrome's late list isn't "no voice"
-// React: <SideValue value={string} deck={LoadedDeck} /> draws any value by its kind; inside an ErrorBoundary, so a value that throws shows as its text
+export function onlineVoiceSpeaks(lang: string): boolean; // a voice speaks lang once online voices are allowed
+// React: <SideValue value={string} deck={LoadedDeck} autoplay? allowOnlineVoices?={boolean | null} onOnlineVoices?={(allow) => void} /> draws any value by its kind; inside an ErrorBoundary, so a value that throws shows as its text.
+//   A tts: side's Play, with allowOnlineVoices null and only an online voice for the language, asks once and hands the answer to onOnlineVoices (phase Q&A item 1)
 // React: <ErrorBoundary resetKey fallback> keeps a part that throws while drawing from blanking the app: one per side value (SideValue), one per page (App)
 ```
 
@@ -235,7 +237,7 @@ export function saveSkipped(prefix: string, memos: SkippedMemos): Promise<void>;
 export function forgetSkipped(owner: string, repo: string): Promise<void>;  // every branch of the repo
 export function listRepos(): Promise<RepoRef[]>;
 export function saveRepos(repos: RepoRef[]): Promise<void>;
-export interface Settings { newPerDay: number; retention: number; autoplay: boolean; allowOnlineVoices: boolean; theme: 'system' | 'light' | 'dark'; autoSave: boolean }
+export interface Settings { newPerDay: number; retention: number; autoplay: boolean; allowOnlineVoices: boolean | null; theme: 'system' | 'light' | 'dark'; autoSave: boolean }
 export function getSettings(): Promise<Settings>;
 export function saveSettings(s: Settings): Promise<void>;
 export const DEFAULT_SETTINGS: Settings;
@@ -333,7 +335,7 @@ export function usePractice(decks: LoadedDeck[], opts: PracticeOptions, rand?: (
 export interface GradeButton { grade: Grade; label: string }                     // CardView.tsx
 export const PRACTICE_GRADES: GradeButton[];   // Again, Got it (keys 1, 2; council G15)
 export const REVIEW_GRADES: GradeButton[];     // Again, Hard, Good, Easy (keys 1 to 4; Phase 2)
-export function CardView(props: CardViewProps): JSX.Element;   // { item, deck, card, revealed, typedSides, autoplay, allowOnlineVoices, again, grades, onReveal(all), onGrade(grade, typed?) }
+export function CardView(props: CardViewProps): JSX.Element;   // { item, deck, card, revealed, typedSides, autoplay, allowOnlineVoices, onOnlineVoices(allow), again, grades, onReveal(all), onGrade(grade, typed?) }
 export interface StudyChoices extends PracticeOptions { deckIds: string[]; reveal: 'one' | 'all'; typed: string[] }   // PracticeSettings.tsx
 export function unionSides(decks: LoadedDeck[]): string[];
 export function PracticeSettings(props: { decks: LoadedDeck[]; choices: StudyChoices; onChange(next: StudyChoices): void; onRestart(): void }): JSX.Element;

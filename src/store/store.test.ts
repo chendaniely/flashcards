@@ -188,7 +188,8 @@ describe('persistent storage', () => {
 describe('settings and repos', () => {
   it('starts from the defaults and keeps what is saved', async () => {
     expect(await getSettings()).toEqual(DEFAULT_SETTINGS);
-    expect(DEFAULT_SETTINGS).toEqual({ newPerDay: 20, retention: 0.9, autoplay: true, allowOnlineVoices: false, theme: 'system', autoSave: true });
+    // Online voices start undecided: the first Play that needs one asks (phase Q&A item 1).
+    expect(DEFAULT_SETTINGS).toEqual({ newPerDay: 20, retention: 0.9, autoplay: true, allowOnlineVoices: null, theme: 'system', autoSave: true });
     await saveSettings({ ...DEFAULT_SETTINGS, allowOnlineVoices: true, theme: 'dark' });
     expect(await getSettings()).toEqual({ ...DEFAULT_SETTINGS, allowOnlineVoices: true, theme: 'dark' });
   });
