@@ -59,6 +59,10 @@ drawn by KaTeX. Four kinds of value are drawn differently:
 A `smiles:` value draws only the text up to the first space: text after a space isn't drawn. A value
 longer than 400 characters, or with more than 20 ring-closure numbers (about 10 rings), shows as text, with a short reason.
 
+Any other value is Markdown, with a budget: a value longer than 20,000 characters, or nested more
+than 50 levels deep (quote markers `>`, list levels, or `{` braces), shows as plain text with the
+reason, and so does one the app fails to draw. A hostile side can't freeze or blank the app.
+
 A **URL** is a full `https://` address, or a path relative to the deck file: `media/cat.png`
 beside `animals.txt`, or `../shared/bell.mp3`. Anything that isn't `https:` once resolved
 (`http:`, `javascript:`, `data:`) is dropped.

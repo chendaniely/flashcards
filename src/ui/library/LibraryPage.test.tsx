@@ -181,7 +181,7 @@ describe('Paste a deck', () => {
     await userEvent.paste(`#columns:Front|Back\n${hostile}|${hostile}\n`);
     await userEvent.click(screen.getByRole('button', { name: 'Study this deck' }));
     const card = await screen.findByRole('article', { name: /^Card from / });
-    expect(within(card).getByText("This side couldn't be drawn, so it shows as plain text.")).toBeTruthy();
+    expect(within(card).getByText(/, so it shows as plain text\.$/)).toBeTruthy();
     expect(card.querySelector('.plain')?.textContent).toBe(hostile);
     expect(screen.getByRole('navigation', { name: 'Pages' })).toBeTruthy();
   });

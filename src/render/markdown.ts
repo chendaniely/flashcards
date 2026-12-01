@@ -41,13 +41,50 @@ function slot(tex: string, displayMode: boolean): string {
   return `MATHSLOT${slots.nonce}N${slots.html.length - 1}X`;
 }
 
+/**
+ * The display formula at the start of `src`: $$, something, then $$ ending a line (spaces after it
+ * allowed). It reads line by line and gives up at a later line that starts with $$ without closing
+ * the formula, so a side of many $$ lines is read once, not searched to its end from each of them
+ * (council security F1).
+ */
+export function blockMathAt(src: string): { raw: string; text: string } | undefined {
+  if (!src.startsWith('$$')) return undefined;
+  for (let lineStart = 0; ; ) {
+    const newline = src.indexOf('\n', lineStart);
+    const line = src.slice(lineStart, newline < 0 ? src.length : newline).trimEnd();
+    // On the opening line, the closing $$ needs one character between it and the opening one.
+    if (line.endsWith('$$') && line.length >= (lineStart === 0 ? 5 : 2)) {
+      return { raw: src.slice(0, newline < 0 ? src.length : newline + 1), text: src.slice(2, lineStart + line.length - 2).trim() };
+    }
+    if ((lineStart > 0 && line.startsWith('$$')) || newline < 0) return undefined;
+    lineStart = newline + 1;
+  }
+}
+
+/** How far past a $$ line nextBlockMath looks for the formula's closing $$. */
+const CUT_LOOKAHEAD = 2_000;
+
+/**
+ * Where marked should cut the paragraph it is reading, so a display formula on the next line starts
+ * its own block: the paragraph's first line that starts with $$, when blockMathAt reads a formula
+ * closing within CUT_LOOKAHEAD from it. After a cut marked starts its own tokenizers again, some of
+ * which read to the end of the side, so a $$ line that opens nothing must not cut it (council
+ * security F1: one cut per line of "$$a" made the side quadratic). The search stops at a blank line,
+ * where the paragraph ends anyway. A formula that starts a block needs no cut, and has no length limit.
+ */
+export function nextBlockMath(src: string): number | undefined {
+  const found = /^(?:\$\$| *$)/m.exec(src);
+  if (!found || found[0] !== '$$') return undefined;
+  return blockMathAt(src.slice(found.index, found.index + CUT_LOOKAHEAD)) ? found.index : undefined;
+}
+
 const blockMath: TokenizerAndRendererExtension = {
   name: 'blockMath',
   level: 'block',
-  start: (src) => src.match(/^\$\$/m)?.index,
+  start: nextBlockMath,
   tokenizer(src) {
-    const match = /^\$\$([\s\S]+?)\$\$[^\S\n]*(?:\n|$)/.exec(src);
-    return match ? { type: 'blockMath', raw: match[0], text: match[1].trim() } : undefined;
+    const found = blockMathAt(src);
+    return found ? { type: 'blockMath', ...found } : undefined;
   },
   renderer: (token) => `<div class="math-display">${slot(token.text as string, true)}</div>\n`,
 };
@@ -140,6 +177,62 @@ function nonce(): string {
 /** What a side that couldn't be drawn says above its text. */
 export const UNDRAWN = "This side couldn't be drawn, so it shows as plain text.";
 
+/**
+ * A side's budget: longer than this, or nested deeper, it is shown as plain text and never drawn as
+ * Markdown. Drawing time grows faster than the length for some shapes (100 KB of `*a` took 1 s in
+ * Chromium), and each level of nesting is a recursion in marked or KaTeX (council reliability 1, 2).
+ */
+export const MAX_SIDE_CHARACTERS = 20_000;
+export const MAX_SIDE_DEPTH = 50;
+
+/** A list marker at `at`: -, + or *, or up to nine digits then . or ); followed by a space, a tab or the line's end. Its length, or 0. */
+function listMarker(line: string, at: number): number {
+  let end = at;
+  if ('-+*'.includes(line[at])) end = at + 1;
+  else {
+    while (end < line.length && end - at < 9 && line[end] >= '0' && line[end] <= '9') end += 1;
+    end = end > at && (line[end] === '.' || line[end] === ')') ? end + 1 : at;
+  }
+  return end > at && (end === line.length || line[end] === ' ' || line[end] === '\t') ? end - at : 0;
+}
+
+/** How deep a line nests: its indent at two columns a level, then each quote marker (>) and list marker before its text. */
+function lineDepth(line: string): number {
+  let at = 0;
+  let columns = 0;
+  for (; line[at] === ' ' || line[at] === '\t'; at += 1) columns += line[at] === '\t' ? 4 : 1;
+  if (at === line.length) return 0; // a blank line
+  let depth = Math.floor(columns / 2);
+  for (;;) {
+    while (line[at] === ' ' || line[at] === '\t') at += 1;
+    const marker = line[at] === '>' ? 1 : listMarker(line, at);
+    if (marker === 0) return depth;
+    depth += 1;
+    at += marker;
+  }
+}
+
+/** How deep {…} groups nest; an escaped brace (\{) is a character, not a group. */
+function braceDepth(md: string): number {
+  let depth = 0;
+  let deepest = 0;
+  for (let at = 0; at < md.length; at += 1) {
+    const char = md[at];
+    if (char === '\\') at += 1;
+    else if (char === '{') deepest = Math.max(deepest, (depth += 1));
+    else if (char === '}' && depth > 0) depth -= 1;
+  }
+  return deepest;
+}
+
+/** Why a side is over its budget, as the note above its text, or null when it is within it. */
+function overBudget(md: string): string | null {
+  if (md.length > MAX_SIDE_CHARACTERS) return `This side is over ${MAX_SIDE_CHARACTERS.toLocaleString('en')} characters, so it shows as plain text.`;
+  let deepest = braceDepth(md);
+  for (const line of md.split('\n')) deepest = Math.max(deepest, lineDepth(line));
+  return deepest > MAX_SIDE_DEPTH ? `This side nests more than ${MAX_SIDE_DEPTH} levels deep, so it shows as plain text.` : null;
+}
+
 /** The side's own text under a note: set as text, never parsed, so it is escaped when serialised. */
 function plainText(md: string, note: string): string {
   const said = document.createElement('p');
@@ -158,11 +251,13 @@ function plainText(md: string, note: string): string {
  * script, every URL resolved, ids and names prefixed so they can't clash with the app's), and then
  * the formulas put back in their placeholders. `holdMedia` names the deck's own media: those
  * elements lose their src and carry data-media-key and data-media-path instead. Never throws: a side
- * that marked, the cleaning or a formula fails on (a hostile one overflows the stack at about 2,000
- * nested quotes) comes back as its own text with a note, as a SMILES drawing does (council
- * reliability 1).
+ * over its budget (MAX_SIDE_CHARACTERS, MAX_SIDE_DEPTH), or one that marked, the cleaning or a
+ * formula fails on (a hostile one overflows the stack at about 2,000 nested quotes), comes back as
+ * its own text with a note saying why, as a SMILES drawing does (council reliability 1, 2).
  */
 export function renderMarkdown(md: string, deckUrl: string, holdMedia?: (url: string) => { key: string; path: string } | null): string {
+  const over = overBudget(md);
+  if (over) return plainText(md, over);
   try {
     return draw(md, deckUrl, holdMedia);
   } catch {

@@ -101,7 +101,10 @@ Every side's value is Markdown: text, lists, emphasis, inline code and fenced co
 | 1 to 6 Chinese characters and nothing else | each character on a 田字格 practice grid |
 
 A URL is a full `https` address or a path relative to the deck file (Q&A 5). Values are never
-inserted as raw HTML: Markdown is rendered, then cleaned (D3).
+inserted as raw HTML: Markdown is rendered, then cleaned (D3). A Markdown value longer than 20,000
+characters, or nested more than 50 levels deep (quote markers, list levels, `{` braces), shows as
+plain text with the reason, as does one that fails to draw (phase 1 end council, reliability 1 and
+2).
 
 ### The table format
 

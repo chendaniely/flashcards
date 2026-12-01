@@ -1,6 +1,6 @@
 import katex from 'katex';
 import { describe, expect, it, vi } from 'vitest';
-import { renderMarkdown } from './markdown';
+import { blockMathAt, nextBlockMath, renderMarkdown } from './markdown';
 
 const DECK = 'https://raw.githubusercontent.com/learner/decks/main/ml/concepts.md';
 
@@ -72,5 +72,84 @@ describe('a side the renderer would fail on (council reliability 1)', () => {
     }
     // The next side draws as usual.
     expect(renderMarkdown('$x$', DECK)).toContain('class="katex"');
+  });
+});
+
+describe("a side's budget (council reliability 2, security F1)", () => {
+  function shown(md: string) {
+    const box = document.createElement('div');
+    box.innerHTML = renderMarkdown(md, DECK);
+    return { note: box.querySelector('p.note')?.textContent ?? null, text: box.querySelector('.plain')?.textContent ?? null, box };
+  }
+  const LONG = 'This side is over 20,000 characters, so it shows as plain text.';
+  const DEEP = 'This side nests more than 50 levels deep, so it shows as plain text.';
+
+  it('R2: a side over 20,000 characters shows as plain text with the reason; one of 20,000 is drawn', () => {
+    const long = `*a* ${'x'.repeat(20_000)}`;
+    expect(shown(long)).toMatchObject({ note: LONG, text: long });
+    const atLimit = `*a* ${'x'.repeat(20_000 - 4)}`;
+    expect(shown(atLimit).box.querySelector('em')?.textContent).toBe('a');
+  });
+
+  it.each([
+    ['quote markers', '>'.repeat(51), '>'.repeat(50) + ' a'],
+    ['list markers on one line', '- '.repeat(1100), '- '.repeat(50) + 'a'],
+    ['list levels by indent', Array.from({ length: 52 }, (_, i) => `${'  '.repeat(i)}- a`).join('\n'), Array.from({ length: 25 }, (_, i) => `${'  '.repeat(i)}- a`).join('\n')],
+    ['braces in a formula', `$${'{'.repeat(51)}x${'}'.repeat(51)}$`, `$${'{'.repeat(50)}x${'}'.repeat(50)}$`],
+  ])('R2: %s nested more than 50 deep show as plain text with the reason; 50 are drawn', (_shape, deep, drawn) => {
+    expect(shown(deep)).toMatchObject({ note: DEEP, text: deep });
+    expect(shown(drawn).note).toBeNull();
+  });
+
+  it('R2: escaped braces are characters, not nesting', () => {
+    const escaped = `$x = \\${'{'.repeat(1)}${'\\{'.repeat(60)}$`;
+    expect(shown(escaped).note).not.toBe(DEEP);
+  });
+
+  it('F1: 64 KB of $$a lines renders well under a second', () => {
+    const side = '$$a\n'.repeat(16_384);
+    const start = performance.now();
+    const { note } = shown(side);
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(note).toBe(LONG);
+  });
+
+  // Past the budget, but marked calls the tokenizer from each $$ line: 128 KB took 3.8 s with the old regex.
+  it('F1: the display-formula tokenizer reads each $$ line once, not the rest of the side from each', () => {
+    const side = '$$a\n'.repeat(32_768);
+    const start = performance.now();
+    for (let at = 0; at < side.length; at += 4) expect(blockMathAt(side.slice(at))).toBeUndefined();
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  // marked starts its own tokenizers again after each cut, and some of them read to the end of the side.
+  it('F1: a paragraph is cut only where a display formula opens, and the search stops at its end', () => {
+    expect(nextBlockMath('a\n$$b$$\n')).toBe(2);
+    expect(nextBlockMath('a\n$$\nb\n$$\n')).toBe(2);
+    expect(nextBlockMath('a\n$$b\n$$c\n')).toBeUndefined();
+    expect(nextBlockMath('a\n\n$$b$$\n')).toBeUndefined();
+    expect(nextBlockMath('a\n   \n$$b$$\n')).toBeUndefined();
+    expect(nextBlockMath(`a\n$$${'x'.repeat(2_000)}$$\n`)).toBeUndefined();
+    const side = '$$a\n'.repeat(32_768);
+    const start = performance.now();
+    for (let at = 1; at < side.length; at += 4) expect(nextBlockMath(side.slice(at))).toBeUndefined();
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  it('F1: a display formula on the line after text still starts its own block', () => {
+    const { box } = shown('The loss:\n$$\nL = x\n$$\nafter');
+    expect(box.querySelector('p')?.textContent).toBe('The loss:');
+    expect(box.querySelector('div.math-display .katex-display')).toBeTruthy();
+  });
+
+  it('F1: display formulas still read: on one line, over several, and with spaces after the closing $$', () => {
+    expect(blockMathAt('$$x^2$$\nnext')).toEqual({ raw: '$$x^2$$\n', text: 'x^2' });
+    expect(blockMathAt('$$\na +\nb\n$$  \nnext')).toEqual({ raw: '$$\na +\nb\n$$  \n', text: 'a +\nb' });
+    expect(blockMathAt('$$a$$ and $$b\nc$$')).toEqual({ raw: '$$a$$ and $$b\nc$$', text: 'a$$ and $$b\nc' });
+    expect(blockMathAt('$$$$\n')).toBeUndefined();
+    expect(blockMathAt('$$a\n$$b\n$$')).toBeUndefined();
+    expect(blockMathAt('not math')).toBeUndefined();
+    const box = shown('$$\nx\n$$').box;
+    expect(box.querySelector('.math-display .katex-display')).toBeTruthy();
   });
 });
