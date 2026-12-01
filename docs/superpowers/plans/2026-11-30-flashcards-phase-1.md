@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 25: Offline install: the service worker, manifest and icons, open.
+**Now:** Phase end, step 1: The final whole-branch review.
 
 ***
 
@@ -11168,9 +11168,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 - Consumes: Tasks 22–23: the Library and the bundled decks; Task 15: media from the device; Task 3: the policy plugin in `vite.config.ts`.
 - Produces: `encodePng(width: number, height: number, pixel: (x: number, y: number) => [number, number, number, number]): Buffer`, `iconPixel(size: number)`, `ICONS`, `appIcons(): Plugin` in `build/icons.ts` (PNG icons drawn at build time, so no binary file is committed); the web app manifest (`name` and `short_name` Flashcards, `start_url` and `scope` `/flashcards/`, `display: standalone`, 192 and 512 icons, a maskable 512); a Workbox service worker that precaches the shell (`**/*.{js,css,html,svg,png,woff2}`, KaTeX's fonts and the lazily loaded smiles-drawer chunk included) and keeps cross-site images once shown in a `media` cache (CacheFirst, 300 entries, opaque responses allowed).
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** The icon encoder checked byte by byte, then S12 in a real browser with the service worker on (council G5, G8): add a repo whose deck shows two pictures; the refresh fetches neither; studying online fetches and keeps the first; offline, after a reload, the first shows from the device and the second, never shown, is marked missing; a recipe deck studies offline too. The manifest and its icons are served.
+- [x] **Step 1: Write the failing test.** The icon encoder checked byte by byte, then S12 in a real browser with the service worker on (council G5, G8): add a repo whose deck shows two pictures; the refresh fetches neither; studying online fetches and keeps the first; offline, after a reload, the first shows from the device and the second, never shown, is marked missing; a recipe deck studies offline too. The manifest and its icons are served.
 
   Vitest's include gains `build/`, so the icon test runs:
 
@@ -11295,9 +11295,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=build/icons.test.ts`. Expected: FAIL, `Failed to resolve import "./icons"`. The kickoff run printed: `Error: Failed to resolve import "./icons" from "build/icons.test.ts". Does the file exist?`
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=build/icons.test.ts`. Expected: FAIL, `Failed to resolve import "./icons"`. The kickoff run printed: `Error: Failed to resolve import "./icons" from "build/icons.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** Cross-site audio isn't cached for offline: a cached opaque response can't answer the range requests audio players make. Audio beside the deck is kept in IndexedDB on first show, like images. Tier 1 because the task replaces `vite.config.ts`, which holds the policy plugin, and adds the service worker (council S9).
+- [x] **Step 3: Write the code.** Cross-site audio isn't cached for offline: a cached opaque response can't answer the range requests audio players make. Audio beside the deck is kept in IndexedDB on first show, like images. Tier 1 because the task replaces `vite.config.ts`, which holds the policy plugin, and adds the service worker (council S9).
 
   Run:
 
@@ -11501,9 +11501,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
       SW["service worker: offline shell<br/>(Phase 1, built)"]
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [x] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
-- [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
+- [x] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -11529,7 +11529,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist on the service worker and the config: the worker caches only cross-site images (never an API answer, never a document), the policy plugin is unchanged and still writes the first element of `<head>`, nothing in the manifest widens the scope beyond `/flashcards/`. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Phase end, step 1: The final whole-branch review.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S12, S13, S61 set to "Phase 1, Task 25" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [x] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist on the service worker and the config: the worker caches only cross-site images (never an API answer, never a document), the policy plugin is unchanged and still writes the first element of `<head>`, nothing in the manifest widens the scope beyond `/flashcards/`. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Phase end, step 1: The final whole-branch review.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S12, S13, S61 set to "Phase 1, Task 25" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 25: Offline install: the service worker, manifest and icons
@@ -11555,6 +11555,10 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   ```
 
   Then the ledger line, `Task 25: complete (commits <base7>..<close7>, review clean)` (or `, <K> parked`), and the push. The task is closed once CI is green on the closing commit or a later one; a red run reopens it (`docs(plan): 🤖 reopen Task 25: CI red`).
+
+**Built differently:** `registerType: 'prompt'` with an app-owned update notice (pre-flight F2: nothing reloads by itself, so a Practice session is never dropped), `injectRegister: false` (`src/main.tsx` registers through `watchAppUpdates`) and `clientsClaim: true`; the media cache is named `flashcards-media` (shared Pages origin). bc19e96's body claims I1 fully fixed: the re-review found a tab loaded with no worker still gets no stale-app notice and a dead Reload (B3). `maxAgeSeconds` was dropped (fix 38fed05): images are kept once shown.
+
+**Ruling:** at the Tier 1 re-review cap, I1-half (a tab loaded with no worker) and B1 (a dead Reload press leaves an armed `controllerchange` listener) go to the phase-end list as Important, to be fixed before the PR: nothing deploys before the merge.
 
 ***
 
