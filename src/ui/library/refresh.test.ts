@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { validateDeck } from '../../format';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { parseDeck, validateDeck } from '../../format';
 import { RateLimitError, RequestTimeoutError } from '../../github';
 import { getDeck, getSkipped, hasMedia, listDecks, mediaKey, putMedia, resetDb } from '../../store';
 import { FakeGitHub, type FakeFile } from '../../test/fake-github';
@@ -7,6 +7,15 @@ import { builtinDecks } from './builtin';
 import { deckLocation } from './location';
 import { errorMessage } from './messages';
 import { forgetRepo, isDeckCandidate, MAX_DECK_BYTES, refreshRepo } from './refresh';
+
+vi.mock('../../format', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../format')>();
+  return { ...actual, parseDeck: vi.fn(actual.parseDeck) };
+});
+
+afterEach(() => {
+  vi.mocked(parseDeck).mockReset(); // back to the real parser (restoreMocks leaves a vi.fn's own implementations)
+});
 
 /** A public repo on a fake api.github.com, in place of the global fetch. */
 function github(repo: string, files: FakeFile[]): FakeGitHub {
@@ -228,6 +237,66 @@ describe('refreshRepo: media SHAs', () => {
     expect(report.decks).toEqual([]);
     expect(report.skipped.map((file) => file.path)).toEqual(['a.txt']);
     expect(fake.requests.some((request) => request.includes('/contents/'))).toBe(false);
+  });
+});
+
+describe('refreshRepo: one file it cannot read (council reliability 13)', () => {
+  it('R13: a file GitHub won\'t give, or that fails to read as a deck, is skipped with its reason, and the rest carry on', async () => {
+    const fake = github('odd', [
+      { path: 'a.txt', text: '#columns:A|B\nx|y\n' },
+      { path: 'broken.txt', text: '#columns:A|B\nx|y\n' },
+      { path: 'link.txt', text: 'a.txt' },
+      { path: 'quote.txt', text: '#columns:A|B\n"x|y\n' },
+      { path: 'throws.txt', text: '#columns:A|B\nx|y\n' },
+      { path: 'z.txt', text: '#columns:A|B\nz|w\n' },
+    ]);
+    fake.answer('/repos/learner/odd/contents/broken.txt', { status: 500, body: {} });
+    fake.answer('/repos/learner/odd/contents/link.txt', { status: 200, body: { type: 'symlink', target: 'a.txt', sha: 'l1', size: 5 } });
+    const { parseDeck: realParse } = await vi.importActual<typeof import('../../format')>('../../format');
+    vi.mocked(parseDeck).mockImplementation((text, fileName) => {
+      if (fileName === 'throws.txt') throw new RangeError('Maximum call stack size exceeded');
+      return realParse(text, fileName);
+    });
+    const report = await refreshRepo({ owner: 'learner', repo: 'odd' });
+    expect(report.decks.map((loaded) => loaded.path)).toEqual(['a.txt', 'z.txt']);
+    expect(report.skipped).toEqual([
+      { path: 'broken.txt', reason: "Couldn't read it: GitHub answered 500 for /repos/learner/odd/contents/broken.txt.", kept: false },
+      { path: 'link.txt', reason: "Couldn't read it: link.txt isn't a file.", kept: false },
+      { path: 'quote.txt', reason: 'Line 2 opens a quoted cell that never closes.', kept: false },
+      { path: 'throws.txt', reason: "Couldn't read it as a deck: Maximum call stack size exceeded", kept: false },
+    ]);
+    // A file that couldn't be read, or whose reading failed, is read again next time; one that read
+    // and isn't a deck is remembered by its SHA.
+    const before = fake.requests.length;
+    await refreshRepo({ owner: 'learner', repo: 'odd' });
+    expect(fake.requests.slice(before).filter((request) => request.includes('/contents/')).sort()).toEqual(
+      ['broken.txt', 'link.txt', 'throws.txt'].map((path) => `/repos/learner/odd/contents/${path}?ref=main`),
+    );
+  });
+
+  it('R13: losing the connection partway still stops the refresh, keeping what it read', async () => {
+    const fake = new FakeGitHub({ repos: [{ owner: 'learner', repo: 'cut', branch: 'main', files: [{ path: 'a.txt', text: '#columns:A|B\nx|y\n' }, { path: 'b.txt', text: '#columns:A|B\nz|w\n' }] }] });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (new Request(input).url.includes('/contents/b.txt')) throw new TypeError('Failed to fetch');
+        return fake.fetch(input, init);
+      }),
+    );
+    const error = await refreshRepo({ owner: 'learner', repo: 'cut' }).catch((caught: unknown) => caught);
+    expect(errorMessage(error)).toBe("Couldn't reach GitHub. Decks already on this device still work offline.");
+    expect((await listDecks()).map((loaded) => loaded.path)).toEqual(['a.txt']);
+  });
+
+  it('R13: a stored deck GitHub won\'t give this time stays on the device, kept', async () => {
+    const fake = github('flaky', [{ path: 'a.txt', text: '#columns:A|B\nx|y\n' }]);
+    await refreshRepo({ owner: 'learner', repo: 'flaky' });
+    fake.setFile('learner', 'flaky', 'a.txt', '#columns:A|B\nx|new\n');
+    fake.answer('/repos/learner/flaky/contents/a.txt', { status: 502, body: {} });
+    const report = await refreshRepo({ owner: 'learner', repo: 'flaky' });
+    expect(report.skipped.map((file) => [file.path, file.kept])).toEqual([['a.txt', true]]);
+    expect(report.decks.map((loaded) => loaded.deck.cards[0].values.B)).toEqual(['y']);
+    expect((await listDecks()).map((loaded) => loaded.deck.cards[0].values.B)).toEqual(['y']);
   });
 });
 

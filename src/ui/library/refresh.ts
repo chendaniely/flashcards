@@ -3,7 +3,7 @@
 // the SHAs of the media files it names, and a card fetches one the first time it shows it
 // (council G8). The hourly limit stops a refresh partway, keeping what it read.
 import { formatOf, parseDeck, type Deck } from '../../format';
-import { listTree, RateLimitError, readText, repoPathFromRawUrl, type RepoRef } from '../../github';
+import { listTree, RateLimitError, readText, repoPathFromRawUrl, RequestTimeoutError, type RepoRef } from '../../github';
 import { mediaRefs, resolveUrl } from '../../render/classify';
 import { forgetMedia, forgetSkipped, getSkipped, listDecks, putDeck, removeDeck, saveSkipped, type LoadedDeck } from '../../store';
 import { covers, deckLocation, inFolder, repoPrefix } from './location';
@@ -95,16 +95,32 @@ export async function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<R
       try {
         read = await readText(pinned, file.path);
       } catch (error) {
-        if (!(error instanceof RateLimitError)) throw error;
-        // Keep everything not yet read as it is, and say when the rest can be read.
-        report.limited = { resetAt: error.resetAt, unread: candidates.length - index };
-        for (const rest of [loaded, ...stored.values()]) if (rest) report.decks.push(rest);
-        await remember();
-        return report;
+        if (error instanceof RateLimitError) {
+          // Keep everything not yet read as it is, and say when the rest can be read.
+          report.limited = { resetAt: error.resetAt, unread: candidates.length - index };
+          for (const rest of [loaded, ...stored.values()]) if (rest) report.decks.push(rest);
+          await remember();
+          return report;
+        }
+        // The connection, not this file (offline, nothing from GitHub, or Remove): the refresh stops.
+        if (error instanceof TypeError || error instanceof RequestTimeoutError || signal?.aborted) throw error;
+        // This file only (a link or submodule isn't a file, a 500, an answer that isn't JSON): it is
+        // skipped with the reason, read again next time, and the rest carry on (council reliability 13).
+        report.skipped.push({ path: file.path, reason: `Couldn't read it: ${error instanceof Error ? error.message : String(error)}`, kept: !!loaded });
+        if (loaded) report.decks.push(loaded);
+        continue;
       }
       report.fetched += 1;
       readNow = true;
-      const result = parseDeck(read.text, file.path);
+      let result: ReturnType<typeof parseDeck>;
+      try {
+        result = parseDeck(read.text, file.path);
+      } catch (error) {
+        // A reader that throws is a bug: the file is skipped, not remembered, so a fixed app reads it again.
+        report.skipped.push({ path: file.path, reason: `Couldn't read it as a deck: ${error instanceof Error ? error.message : String(error)}`, kept: !!loaded });
+        if (loaded) report.decks.push(loaded);
+        continue;
+      }
       if (!result.ok) {
         memos[file.path] = { sha: read.sha, reason: result.errors[0].message };
         // A deck that no longer reads keeps its last good copy, flagged (council R8).
