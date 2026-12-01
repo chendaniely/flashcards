@@ -42,3 +42,10 @@ tailscale-status.txt
 website/_site/
 website/.quarto/
 website/.render.log
+
+# The app's build, its packages and the browser tests' output
+node_modules/
+dist/
+dev-dist/
+playwright-report/
+test-results/

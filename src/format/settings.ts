@@ -1,0 +1,113 @@
+// Settings shared by both formats: defaults, the directions text, separator names.
+import type { Deck, DeckSettings, Direction } from './types';
+
+/** The deck name a file gets when it names none: its base name without the extension. */
+export function nameFromFile(fileName: string): string {
+  const base = fileName.split('/').pop() ?? fileName;
+  const dot = base.lastIndexOf('.');
+  return dot > 0 ? base.slice(0, dot) : base;
+}
+
+/** The file's extension, lower-cased, with its dot: ".txt", ".md"; "" when it has none. */
+export function extensionOf(fileName: string): string {
+  const base = fileName.split('/').pop() ?? fileName;
+  const dot = base.lastIndexOf('.');
+  return dot > 0 ? base.slice(dot).toLowerCase() : '';
+}
+
+/** The side names that are studied: every side but the tags side. */
+export function studiedSides(settings: Pick<DeckSettings, 'sides' | 'tags'>): string[] {
+  return settings.sides.filter((side) => side !== settings.tags);
+}
+
+/** A value as the readers give it back: trimmed, with line breaks as \n. */
+export function normalValue(value: string): string {
+  return value.replace(/\r\n?/g, '\n').trim();
+}
+
+/** The default direction: the first studied side reveals the rest. */
+export function defaultDirections(settings: Pick<DeckSettings, 'sides' | 'tags'>): Direction[] {
+  const [first, ...rest] = studiedSides(settings);
+  return first === undefined ? [] : [{ prompt: first, reveal: rest }];
+}
+
+/** Reads a key setting: one side name, or several joined by commas ("Hanzi,Pinyin"), or a list. */
+export function parseKey(input: string | string[]): string[] {
+  return (Array.isArray(input) ? input : input.split(',')).map((side) => side.trim()).filter(Boolean);
+}
+
+/** What joins the values of a key's sides into one key: "行 · xíng". */
+export const KEY_JOINER = ' · ';
+
+/** "Hanzi>English,Pinyin" for one direction. */
+export function formatDirection(direction: Direction): string {
+  return `${direction.prompt}>${direction.reveal.join(',')}`;
+}
+
+/** Reads one "Prompt>Side,Side" direction; null when it has no ">" or no prompt. */
+export function parseDirection(text: string): Direction | null {
+  const arrow = text.indexOf('>');
+  if (arrow < 0) return null;
+  const prompt = text.slice(0, arrow).trim();
+  if (!prompt) return null;
+  const reveal = text
+    .slice(arrow + 1)
+    .split(',')
+    .map((side) => side.trim())
+    .filter(Boolean);
+  return { prompt, reveal };
+}
+
+/**
+ * Reads directions written as "A>B,C; B>A" (one string) or as a list of "A>B,C" strings.
+ * Returns the directions, or the first piece that isn't one.
+ */
+export function parseDirections(input: string | string[]): { directions: Direction[] } | { bad: string } {
+  const pieces = (Array.isArray(input) ? input : input.split(';')).map((piece) => piece.trim()).filter(Boolean);
+  const directions: Direction[] = [];
+  for (const piece of pieces) {
+    const direction = parseDirection(piece);
+    if (!direction) return { bad: piece };
+    directions.push(direction);
+  }
+  return { directions };
+}
+
+export function sameDirections(a: Direction[], b: Direction[]): boolean {
+  return a.map(formatDirection).join(';') === b.map(formatDirection).join(';');
+}
+
+/** True when the deck's directions are the default ones, so a writer may leave them out. */
+export function hasDefaultDirections(deck: Deck): boolean {
+  return sameDirections(deck.settings.directions, defaultDirections(deck.settings));
+}
+
+/** Anki's separator names, as #separator writes them. */
+const SEPARATOR_NAMES: Record<string, string> = {
+  pipe: '|',
+  tab: '\t',
+  comma: ',',
+  semicolon: ';',
+  colon: ':',
+  space: ' ',
+};
+
+/** The separator a #separator value means: an Anki name (any case) or one literal character. */
+export function separatorFromHeader(value: string): string | null {
+  const named = SEPARATOR_NAMES[value.trim().toLowerCase()];
+  if (named) return named;
+  if (value === '\t' || value.length === 1) return value;
+  return null;
+}
+
+/** The Anki name the writer gives a separator character. */
+export function separatorName(separator: string): string {
+  const entry = Object.entries(SEPARATOR_NAMES).find(([, char]) => char === separator);
+  return entry ? entry[0][0].toUpperCase() + entry[0].slice(1) : separator;
+}
+
+/** Characters a side name may not hold: they separate sides, keys, directions or columns. */
+export const SIDE_NAME_FORBIDDEN = /[:>,;|\t\r\n]/;
+
+/** Characters a side name may not start with: a header line, a quoted cell, an escaped line. */
+export const SIDE_NAME_FORBIDDEN_START = /^[#"\\]/;

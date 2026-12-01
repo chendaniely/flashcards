@@ -1,0 +1,211 @@
+// S07: a hostile deck. Nothing in it may run: no script, no event attribute, no javascript: link,
+// and KaTeX's \href stays text.
+import { describe, expect, it, vi } from 'vitest';
+import { renderMarkdown } from './markdown';
+
+const DECK = 'https://raw.githubusercontent.com/someone/decks/main/evil.txt';
+
+function render(md: string): HTMLElement {
+  const box = document.createElement('div');
+  box.innerHTML = renderMarkdown(md, DECK);
+  return box;
+}
+
+describe('S07: renderMarkdown removes everything that could run', () => {
+  it('drops a <script> element and its content', () => {
+    const html = renderMarkdown('hello <script>window.pwned = 1</script> world', DECK);
+    expect(html).not.toMatch(/<script/i);
+    expect(html).not.toContain('pwned');
+  });
+
+  it('drops an onerror attribute but keeps the image', () => {
+    const box = render('<img src="cat.png" onerror="window.pwned = 1">');
+    const img = box.querySelector('img');
+    expect(img?.getAttribute('onerror')).toBeNull();
+    expect(img?.getAttribute('src')).toBe('https://raw.githubusercontent.com/someone/decks/main/cat.png');
+    expect(box.innerHTML).not.toContain('pwned');
+  });
+
+  it('drops a javascript: link target, in Markdown and in HTML, whatever its case', () => {
+    const box = render('[click](javascript:alert(1)) <a href="JaVaScRiPt:alert(2)">two</a> <a href="data:text/html,<b>x</b>">three</a>');
+    const links = [...box.querySelectorAll('a')];
+    expect(links).toHaveLength(3);
+    for (const link of links) expect(link.getAttribute('href')).toBeNull();
+    expect(box.innerHTML.toLowerCase()).not.toContain('javascript:');
+  });
+
+  it("renders KaTeX's \\href as text, with no link", () => {
+    const box = render('$\\href{javascript:alert(1)}{click}$ and $\\url{javascript:alert(2)}$');
+    expect(box.querySelector('a')).toBeNull();
+    expect(box.innerHTML.toLowerCase()).not.toContain('href="javascript');
+  });
+
+  it('drops iframes, forms, styles, SVG scripts and SVG event handlers', () => {
+    const html = renderMarkdown(
+      '<iframe src="https://evil.example"></iframe><form action="https://evil.example"><input name="token"></form>' +
+        '<style>body{display:none}</style><svg><script>alert(1)</script><a onclick="alert(2)"><text>x</text></a></svg>' +
+        '<div onmouseover="alert(3)">hover</div>',
+      DECK,
+    );
+    expect(html).not.toMatch(/<(iframe|form|input|style|script)/i);
+    expect(html).not.toMatch(/on(click|mouseover)=/i);
+    expect(html).toContain('hover');
+  });
+
+  it('opens kept links in a new tab without a referrer, and drops http: media', () => {
+    const box = render('[docs](https://example.org/docs) ![x](http://example.org/x.png)');
+    const link = box.querySelector('a');
+    expect(link?.getAttribute('target')).toBe('_blank');
+    expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(box.querySelector('img')?.getAttribute('src')).toBeNull();
+  });
+
+  it('S2: drops style attributes, so a deck cannot lay a fake prompt over the app', () => {
+    const box = render('<div style="position:fixed;inset:0;z-index:9;background:url(https://evil.example/x.png)">Session expired</div>');
+    expect(box.innerHTML).not.toMatch(/style=/i);
+    expect(box.textContent).toBe('Session expired');
+  });
+
+  it('S2: SVG links, image maps, dialogs and filter images go; other URL attributes are resolved or dropped', () => {
+    const box = render(
+      '<svg><a href="javascript:alert(1)"><text>one</text></a><a xlink:href="http://evil.example"><text>two</text></a>' +
+        '<filter><feImage href="https://evil.example/x.png"/></filter></svg>' +
+        '<map name="m"><area href="https://evil.example" shape="rect"></map><dialog open>fake</dialog>' +
+        '<video poster="javascript:alert(2)"></video><table background="poster.png"><tr><td>x</td></tr></table>',
+    );
+    const html = box.innerHTML.toLowerCase();
+    expect(html).not.toContain('javascript:');
+    expect(html).not.toContain('http://evil.example');
+    expect(html).not.toMatch(/<(feimage|area|map|dialog)/);
+    for (const link of box.querySelectorAll('a')) expect(link.getAttribute('href')).toBeNull();
+    expect(box.querySelector('video')?.getAttribute('poster')).toBeNull();
+    expect(box.querySelector('table')?.getAttribute('background')).toBe('https://raw.githubusercontent.com/someone/decks/main/poster.png');
+  });
+
+  it("S24: prefixes ids and names, so a deck's elements can't stand in for the app's", () => {
+    const box = render('<div id="root">a</div><img name="root" src="x.png">');
+    expect(box.querySelector('div')?.id).toBe('user-content-root');
+    expect(box.querySelector('img')?.getAttribute('name')).toBe('user-content-root');
+  });
+
+  it('S12: caps the size of what a formula can draw', () => {
+    const html = renderMarkdown('$\\rule{1000em}{1000em}$', DECK);
+    const sizes = [...html.matchAll(/(?:width|height|border-right-width|border-top-width):\s*([\d.]+)em/g)].map((match) => Number(match[1]));
+    expect(sizes.length).toBeGreaterThan(0);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(10);
+  });
+
+  it('puts formulas in after the cleaning, inside an app-made span.math', () => {
+    const box = render('$x^2$');
+    expect(box.querySelector('span.math > .katex')).toBeTruthy();
+    expect(box.querySelector('.katex [style]')).toBeTruthy();
+  });
+
+  it('a deck that writes the real placeholder text gets no markup from it', () => {
+    const spy = vi.spyOn(crypto, 'getRandomValues').mockImplementation(<T extends ArrayBufferView | null>(array: T): T => {
+      (array as unknown as Uint8Array).fill(0x11);
+      return array;
+    });
+    try {
+      const forged = 'MATHSLOT1111111111111111N0X';
+      // No formula behind the slot: it vanishes, and nothing else appears.
+      const none = render(`a ${forged} b <img alt="${forged}" src="x.png">`);
+      expect(none.querySelector('.katex, .math')).toBeNull();
+      expect(none.querySelector('img')?.getAttribute('alt')).toBe('');
+      expect(none.textContent?.trim()).toBe('a  b');
+      // With a real formula in slot 0, a forged slot can only repeat KaTeX's own output.
+      const some = render(`$x$ ${forged} <b title="${forged}">t</b>`);
+      expect(some.querySelector('b')?.getAttribute('title')).toBe('x');
+      expect(some.querySelectorAll('.math > .katex')).toHaveLength(2);
+      expect(some.querySelectorAll('b')).toHaveLength(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('a formula in an image label becomes TeX text in alt and breaks no attribute', () => {
+    const hold = (url: string) => ({ key: 'k', path: url.split('/').pop() ?? '' });
+    for (const holdMedia of [undefined, hold]) {
+      const box = document.createElement('div');
+      box.innerHTML = renderMarkdown('![curve $y=x^2$](plot.png "the plot")', DECK, holdMedia);
+      const img = box.querySelector('img');
+      expect(img?.getAttribute('alt')).toBe('curve y=x^2');
+      expect(img?.getAttribute('title')).toBe('the plot');
+      expect(img?.getAttribute('referrerpolicy')).toBe('no-referrer');
+      expect(box.textContent?.trim()).toBe('');
+      for (const name of img?.getAttributeNames() ?? []) expect(img?.getAttribute(name)).not.toMatch(/[<>]/);
+      if (holdMedia) {
+        expect(img?.getAttribute('data-media-key')).toBe('k');
+        expect(img?.getAttribute('data-media-path')).toBe('plot.png');
+      }
+    }
+  });
+
+  it('N1: a formula inside an inline <title> stays TeX text, so no markup sits in raw text', () => {
+    const html = renderMarkdown('a <title>$x^2$</title> b', DECK);
+    expect(html).not.toMatch(/<title>[^]*<span/);
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    expect(box.querySelector('title')?.textContent).toBe('x^2');
+  });
+
+  it('N1: a formula inside SVG text stays TeX text, so the next element stays inside the <svg> on a reparse', () => {
+    const box = render('<svg><text>$x$</text><a href="https://example.org/a"><text>y</text></a></svg>');
+    expect(box.querySelector('svg text')?.textContent).toBe('x');
+    expect(box.querySelector('svg a')).toBeTruthy();
+    expect(box.querySelector('.katex, .math')).toBeNull();
+  });
+
+  it('N1: a formula still renders inside MathML text and ordinary HTML elements', () => {
+    const box = render('<math><mtext>$x$</mtext></math> <b>$y$</b>');
+    expect(box.querySelector('mtext .math > .katex')).toBeTruthy();
+    expect(box.querySelector('b > .math > .katex')).toBeTruthy();
+  });
+
+  it("N5: TeX put into an alt passes DOMPurify's value checks", () => {
+    const box = render('![$a-->b$](p.png) ![$c$](q.png)');
+    const [first, second] = [...box.querySelectorAll('img')];
+    expect(first.hasAttribute('alt')).toBe(false);
+    expect(second.getAttribute('alt')).toBe('c');
+  });
+
+  it('F2: links only on links: href and xlink:href are dropped from MathML and every other element', () => {
+    const box = render(
+      '<math href="https://evil.example/a"><mrow href="https://evil.example/b"><mi href="/c" xlink:href="/d">x</mi></mrow></math>' +
+        '<svg><text href="https://evil.example/e">t</text><a href="https://example.org/ok"><text>ok</text></a></svg>' +
+        '<a href="https://example.org/html">html</a>',
+    );
+    const withHref = [...box.querySelectorAll('[href], [*|href]')].map((element) => element.localName);
+    expect(withHref).toEqual(['a', 'a']);
+    expect(box.querySelector('svg a')?.getAttribute('href')).toBe('https://example.org/ok');
+    expect(box.innerHTML).not.toContain('evil.example');
+  });
+
+  it('F6: drops autoplay and popover, so a deck can neither start a sound nor lay a popover over the app', () => {
+    const box = render(
+      '<audio autoplay src="https://example.org/a.mp3"></audio><video autoplay loop></video>' +
+        '<div popover id="p">Session expired</div><a href="https://example.org/x" popovertarget="p" popovertargetaction="show">open</a>',
+    );
+    expect(box.querySelector('[autoplay], [popover], [popovertarget], [popovertargetaction]')).toBeNull();
+    expect(box.querySelector('audio')?.getAttribute('src')).toBe('https://example.org/a.mp3');
+    expect(box.textContent).toContain('Session expired');
+  });
+
+  it('T10: a #fragment link is not turned into a link to the deck file; its text stays', () => {
+    const box = render('[see below](#below) and <a href="#top">top</a>');
+    const links = [...box.querySelectorAll('a')];
+    expect(links.map((link) => link.textContent)).toEqual(['see below', 'top']);
+    for (const link of links) {
+      expect(link.getAttribute('href')).toBeNull();
+      expect(link.getAttribute('target')).toBeNull();
+    }
+  });
+
+  it('S2: drops SVG overflow and MathML mpadded, which paint outside their box', () => {
+    const box = render(
+      '<svg width="10" height="10" overflow="visible"><rect width="4000" height="4000"/></svg>' +
+        '<math><mpadded voffset="5em"><mtext>SESSION EXPIRED</mtext></mpadded></math>',
+    );
+    expect(box.innerHTML).not.toMatch(/overflow|mpadded/i);
+  });
+});

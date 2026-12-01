@@ -1,13 +1,18 @@
 # flashcards: the front door for every command, for agents and people alike. `make help` lists
 # the targets. Made from plan-driven-development's template, kept to GNU make 3.81 features so it
-# runs on macOS as well as Linux. The test and lint commands fail on purpose until Phase 1's CI task
-# sets the real ones. There is no docs target: the docs are read on GitHub (AGENTS.md, Docs and security).
-# A command anyone will run more than once becomes a target here.
+# runs on macOS as well as Linux. There is no docs target: the docs are read on GitHub (AGENTS.md,
+# Docs and security). A command anyone will run more than once becomes a target here.
+# ARGS passes through to Vitest or Playwright: `make test ARGS=src/format/table.test.ts`.
 
 SHELL := /bin/bash
 LEAKCHECK := uv run --quiet --script scripts/leakcheck.py
+# No npm package runs an install script through make (council S8): a compromised dependency could
+# otherwise read the secrets a shell exports. Nothing this project uses needs one.
+export npm_config_ignore_scripts := true
+# npx never offers to download a package that is not installed; it fails instead.
+export npm_config_yes := false
 .DEFAULT_GOAL := help
-.PHONY: help hooks check test test-utc lint leaks
+.PHONY: help hooks check test test-utc test-dst lint leaks dev build e2e add
 
 help: ## List the targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -23,16 +28,43 @@ hooks: ## Turn this clone's leak and commit-message hooks on, after checking the
 	git config core.hooksPath .githooks
 	@echo "hooks on for this clone"
 
-check: test test-utc lint leaks ## Everything a task runs before review: the suite, again under TZ=UTC, lint, the leak scan
+check: test test-utc test-dst lint leaks e2e ## Everything a task runs before review: the suite, again under TZ=UTC and a daylight-saving zone, lint, the leak scan, a build and the browser tests
 
-test: ## Run the test suite
-	echo "no test command yet: the plan's CI task sets it"; exit 1
+# npm ci again whenever the lockfile is newer than the installed packages.
+node_modules: package-lock.json
+	npm ci
+	@touch node_modules
 
-test-utc: ## Run the test suite again under TZ=UTC, as CI does
-	export TZ=UTC; echo "no test command yet: the plan's CI task sets it"; exit 1
+# Every new package goes in through here, pinned exactly and with no install script (council S8; the
+# phase 1 end council's F3): a bare npm install outside make would run them.
+add: ## Add npm packages, pinned exactly, with no install scripts: make add PKGS="name@1.2.3" [DEV=1]
+	@[ -n "$(PKGS)" ] || { echo 'name the packages: make add PKGS="name@1.2.3"'; exit 1; }
+	npm install --save-exact --ignore-scripts $(if $(DEV),--save-dev,) $(PKGS)
 
-lint: ## Run the linters
-	echo "no lint command yet: the plan's CI task sets it"; exit 1
+test: node_modules ## Run the unit tests (Vitest); ARGS=<file> runs one file
+	npx vitest run $(ARGS)
+
+test-utc: node_modules ## Run the unit tests again under TZ=UTC, as CI does
+	TZ=UTC npx vitest run $(ARGS)
+
+test-dst: node_modules ## Run the unit tests again in a zone with daylight saving (America/New_York), as CI does
+	TZ=America/New_York npx vitest run $(ARGS)
+
+lint: node_modules ## Type-check (tsc --noEmit), then ESLint
+	npx tsc --noEmit
+	npx eslint .
+
+dev: node_modules ## Serve the app with live reload at http://localhost:5173/flashcards/
+	npx vite
+
+build: node_modules ## Build the static site into dist/, its policy naming the Pages site
+	npx vite build
+
+# The browser tests need a build whose Content Security Policy names the test server, not Pages.
+e2e: node_modules ## Build for the test server, then run the browser tests (Playwright, Chromium); ARGS=<file> runs one
+	APP_SITE=http://localhost:4173/flashcards/ npx vite build
+	npx playwright install chromium
+	npx playwright test $(ARGS)
 
 leaks: ## Scan every tracked file with the leak check and this machine's denylist
 	$(LEAKCHECK) --tracked

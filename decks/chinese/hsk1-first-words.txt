@@ -1,0 +1,37 @@
+#separator:Pipe
+#html:false
+#deck:HSK 1 · first words
+#columns:English|Hanzi|Pinyin|Audio|Example
+#key:Hanzi,Pinyin
+#tts:zh-CN
+#directions:Hanzi>English,Pinyin,Audio; English>Hanzi,Pinyin,Audio; Audio>Hanzi,English,Pinyin
+hello|你好|nǐ hǎo|tts:你好|你好！我叫小明。
+thank you|谢谢|xièxie|tts:谢谢|谢谢你！
+goodbye|再见|zàijiàn|tts:再见|老师，再见！
+you're welcome|不客气|bú kèqi|tts:不客气|谢谢你！——不客气。
+sorry|对不起|duìbuqǐ|tts:对不起|对不起！——没关系。
+it doesn't matter|没关系|méi guānxi|tts:没关系|没关系，明天见！
+teacher|老师|lǎoshī|tts:老师|她是我的老师。
+student|学生|xuésheng|tts:学生|我是学生。
+friend|朋友|péngyou|tts:朋友|他是我的好朋友。
+water|水|shuǐ|tts:水|我想喝水。
+tea|茶|chá|tts:茶|我喜欢喝茶。
+to eat|吃|chī|tts:吃|你吃饭了吗？
+to drink|喝|hē|tts:喝|你想喝什么？
+China|中国|Zhōngguó|tts:中国|我是中国人。
+Beijing|北京|Běijīng|tts:北京|我住在北京。
+to love|爱|ài|tts:爱|我爱我的妈妈。
+big|大|dà|tts:大|这个杯子很大。
+small|小|xiǎo|tts:小|我的猫很小。
+cat|猫|māo|tts:猫|我有一只猫。
+dog|狗|gǒu|tts:狗|我家有一只狗。
+today|今天|jīntiān|tts:今天|今天是星期一。
+tomorrow|明天|míngtiān|tts:明天|明天见！
+what|什么|shénme|tts:什么|你叫什么名字？
+name|名字|míngzi|tts:名字|我的名字是小明。
+to study|学习|xuéxí|tts:学习|我在学习汉语。
+Chinese (language)|汉语|Hànyǔ|tts:汉语|我会说汉语。
+mother|妈妈|māma|tts:妈妈|我妈妈是医生。
+father|爸爸|bàba|tts:爸爸|我爸爸是老师。
+OK; all right|行|xíng|tts:行|明天去，行吗？——行！
+row; line (of text)|行|háng|tts:一行字|这一行字很小。

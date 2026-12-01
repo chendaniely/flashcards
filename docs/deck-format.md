@@ -1,0 +1,340 @@
+# The deck format
+
+**Version 1** (2026-11-30). This page is the contract for deck files: what the flashcards app
+reads and writes, and what a script in R, Python or anything else should write. A later version
+only adds rules; a file that follows version 1 always reads the same way. Every example below
+that names a file is read by a test (`src/format/spec-examples.test.ts`), so the examples and the
+app can't drift apart.
+
+## A deck
+
+A deck is one text file, UTF-8, holding cards. Every card has the same **sides** (English, Hanzi,
+Pinyin, …), any number of them. The file's extension picks the format:
+
+| Extension | Format | Good for |
+|---|---|---|
+| `.txt`, `.tsv`, `.csv` | the table format: one card per line | vocabulary, anything from a spreadsheet |
+| `.md` | the block format: one card per block of lines | long sides: steps, code, formulas |
+
+Both formats hold the same settings and the same cards, and the app converts one to the other
+without losing anything.
+
+## Settings
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `deck` | the deck's name | the file name without its extension |
+| `columns` (table) or `sides` (blocks) | the side names, in order | required |
+| `key` | the side, or sides joined by commas (`Hanzi,Pinyin`), that identify a card: its progress follows the key | the first studied side |
+| `tts` | the language `tts:` values are spoken in, as a BCP 47 tag, e.g. `zh-CN` | none |
+| `directions` | the study directions: each names a prompt side and the sides it reveals | the first studied side reveals the rest |
+| `tags` | the side that holds each card's tags, space-separated; it is never studied or shown | none |
+
+A **key** of several sides joins their values with ` · `, so two cards may share a Hanzi as long
+as their Pinyin differs: 行 · xíng and 行 · háng are two cards.
+
+A **direction** is written `Prompt>Side,Side`: `Hanzi>English,Pinyin` shows the Hanzi and reveals
+the English and the Pinyin. Review (spaced repetition) schedules each direction of a card on its
+own, and an Anki export makes one card type per direction. A direction is known by its prompt side
+and the first side it reveals: `Hanzi>Pinyin` and `Hanzi>English` are two directions, and the
+sides revealed after the first can change without losing the card's progress.
+
+A **side name** can't hold `:` `>` `,` `;` `|`, a tab or a line break, and can't start with `#`,
+`"` or `\`: those characters separate sides, keys, directions and columns. In a table deck it
+can't hold the deck's separator either (a space, with `#separator:Space`).
+
+## Side values
+
+Every value is Markdown: text, lists, *emphasis*, `inline code`, fenced code blocks (highlighted
+by their language), images as `![alt](url)`, and formulas as `$…$` (inline) or `$$…$$` (display),
+drawn by KaTeX. Four kinds of value are drawn differently:
+
+| Value | Drawn as |
+|---|---|
+| `tts:你好` | a play button that speaks the text, in the deck's `tts` language |
+| `[sound:url]` | an audio player (Anki's own way of naming a sound) |
+| `smiles:CC(=O)O.OCC>>CC(=O)OCC.O` | a structure, or with `>>` a reaction, drawn from SMILES |
+| one to six Chinese characters and nothing else | each character on a 田字格 practice grid |
+
+A `smiles:` value draws only the text up to the first space: text after a space isn't drawn. A value
+longer than 400 characters, or with more than 20 ring-closure digits (about 10 rings), shows as
+text, with a short reason. In a reaction (with `>`) the 20 digits are for each molecule, and 60
+for the whole reaction.
+
+Any other value is Markdown, with a budget: a value longer than 20,000 characters, or nested more
+than 50 levels deep, shows as plain text with the reason, and so does one the app fails to draw.
+A line's depth is its leading indentation at two spaces a level (a tab counts as four spaces),
+plus each quote marker `>` and list marker before its text; `{` braces count by how deeply they
+nest anywhere in the value, code included (an escaped `\{` doesn't count). A value with more than
+500 formulas draws the first 500, and shows the rest as their TeX, with the reason. A hostile side
+can't blank the app, and the time one side takes to draw is bounded.
+
+A **URL** is a full `https://` address, or a path relative to the deck file: `media/cat.png`
+beside `animals.txt`, or `../shared/bell.mp3`. A value that starts with `//` (or `\\`) isn't a
+path beside the deck: it names a host, so `//example.org/cat.png` loads from another https host,
+`https://example.org/cat.png`, as a full address does. Anything that isn't `https:` once resolved
+(`http:`, `javascript:`, `data:`) is dropped.
+
+**Media beside the deck** (PNG, JPEG, GIF, WebP, SVG, MP3, M4A, Ogg or WAV, checked by content)
+is fetched the first time a card shows it, then kept on the device for offline study. Media at a
+full address belongs to another site: an image works offline once it has been shown; audio doesn't
+work offline. Put sounds beside the deck to study them anywhere.
+
+**Values are never raw HTML.** HTML inside a value is cleaned: tags that can run code, and every
+event attribute, are removed before anything is shown. Only a link (`<a>`, or `[text](url)`) keeps
+a link target (`href`), and it opens in a new tab; a `#fragment` link shows as its text. `style`, `autoplay`
+and `popover` are dropped: a sound plays as Settings' autoplay says.
+
+Leading and trailing spaces and blank lines around a value are dropped, in both formats.
+
+## The table format
+
+One card per line, with Anki's text-import header lines (Anki 2.1.54 and later) and the app's own.
+
+```text file=hsk1.txt cards=3 key=Hanzi,Pinyin sides=English,Hanzi,Pinyin,Audio,Example
+#separator:Pipe
+#html:false
+#deck:HSK 1 · first words
+#columns:English|Hanzi|Pinyin|Audio|Example
+#key:Hanzi,Pinyin
+#tts:zh-CN
+#directions:Hanzi>English,Pinyin,Audio; English>Hanzi,Pinyin,Audio
+hello|你好|nǐ hǎo|tts:你好|你好！我叫小明。
+OK; all right|行|xíng|tts:行|明天去，行吗？——行！
+row; line (of text)|行|háng|tts:一行字|这一行字很小。
+```
+
+The háng card speaks `tts:一行字`, because a voice reads 行 alone as xíng.
+
+**Header lines** come first, one `#name:value` per line; blank lines among them are allowed.
+
+| Header | From | Meaning |
+|---|---|---|
+| `#separator:` | Anki | `Pipe`, `Tab`, `Comma`, `Semicolon`, `Colon` or `Space` (any case), or the character itself |
+| `#html:` | Anki | `true` or `false`; kept as written, values are read as Markdown either way |
+| `#deck:` | Anki | the `deck` setting |
+| `#columns:` | Anki | the side names, split by the separator |
+| `#tags column:` | Anki | the `tags` setting, as the side's column number, counting from 1 |
+| `#key:` | this app | the `key` setting |
+| `#tts:` | this app | the `tts` setting |
+| `#directions:` | this app | the directions, `;` between them |
+
+Any other `#name:` line (Anki's `#notetype:`, say) is reported, ignored, and left out when the app
+saves the deck. Anki's `#tags:` header, which tags every note, is one of these: in this format a
+card's tags live in its tags column.
+
+**Without `#separator:`** a `.csv` uses commas, a `.tsv` tabs, and a `.txt` the first of tab,
+`|`, `,` and `;` found in its `#columns:` line (or first row).
+
+**Cards** follow, one per line; blank lines are skipped. A line may have fewer cells than there are
+sides (the rest are empty), never more. A cell that holds the separator, a double quote or a line
+break is written in double quotes, with `""` for a quote inside, as in Anki's text import:
+
+```text file=quoted.txt cards=2 key=Front sides=Front,Back
+#separator:Pipe
+#columns:Front|Back
+"either | or"|"two lines:
+first, then second"
+"say ""hi"""|greet
+```
+
+**A plain spreadsheet** with no `#` lines at all is a deck too: its first row names the sides, and
+the deck is named after the file. It needs at least two sides. This is what a spreadsheet saved as
+CSV looks like:
+
+```text file=statistics.csv cards=3 key=Term sides=Term,Meaning
+Term,Meaning
+mean,"the sum, divided by the count"
+median,the middle value when sorted
+mode,the most common value
+```
+
+A file whose first row names only one side isn't a deck: a `LICENSE.txt`, say, or a sentence above
+a pasted deck that holds no tab, `|`, `,` or `;` (a sentence with a comma names two sides, so this
+rule doesn't catch it). It is refused at that line: a refresh lists the file as skipped, with the
+reason, and a paste shows the message in the box:
+
+```text file=LICENSE.txt error-line=1
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+```
+
+**A pasted deck** (the Library's "Paste a deck") is read as a file is, with one addition for an AI
+chat's answer: text holding exactly one code block fenced with backticks, with sentences before or
+after it, is read from inside that block, and the page says so. A `---` rule or a heading above the
+block is part of the answer, `# Deck: …` included. Text whose first line starts a deck (front
+matter, or a header line such as `#columns:`, with no space after the `#`) is read whole: the block
+is a card's code.
+
+**Tags** live in a side named by `#tags column:`, space-separated, as Anki writes them:
+
+```text file=animals.tsv cards=2 key=English sides=English,Hanzi,Tags
+#separator:Tab
+#columns:English	Hanzi	Tags
+#tags column:3
+cat	猫	animals hsk2
+dog	狗	animals hsk2
+```
+
+## The block format
+
+YAML front matter holds the settings; then each card is `Side: value` lines, with a blank line
+between sides (so GitHub shows each side as its own paragraph), and a line of `---` after the card.
+
+````markdown file=named-reactions.md cards=2 key=Name sides=Name,Conditions,Steps,Reaction
+---
+deck: Named reactions
+sides: [Name, Conditions, Steps, Reaction]
+key: Name
+---
+Name: Fischer esterification
+
+Conditions: A carboxylic acid and an alcohol, catalytic H₂SO₄, heat.
+
+Steps:
+1. Protonate the carbonyl oxygen.
+2. The alcohol attacks the carbonyl carbon.
+3. Water leaves, and loss of a proton gives the ester.
+
+Reaction: smiles:CC(=O)O.OCC>>CC(=O)OCC.O
+
+---
+Name: SN2 substitution
+
+Steps:
+1. The nucleophile attacks from the side opposite the leaving group.
+2. The bond to the nucleophile forms as the bond to the leaving group breaks.
+
+---
+````
+
+**Front matter** keys are the settings: `deck`, `sides` (a list), `key`, `tts`, `tags`, and
+`directions`, a list of `Prompt>Side,Side` strings (one `;`-joined string also reads). Any other
+key is reported, ignored, and left out when the app saves the deck.
+
+**A side starts** at a line that begins with a declared side name and a colon. Its value runs until
+the next such line or the `---` that ends the card. A line that starts with any other word and a
+colon (`Note: …`) belongs to the value. A side may start on its own line (`Steps:`) with its value
+below. Sides a card leaves out are empty.
+
+**Inside a fenced code block** (```` ``` ```` or `~~~`) nothing starts a side or ends the card, so
+code can hold `Name:` or `---`. A block a value opens must close inside that value.
+
+**Outside a fenced block,** a value line that would read as a side's start or the card's end is
+written with a backslash in front: `\---` for a horizontal rule, `\Conditions: acid` for a line
+that starts with a side name and a colon. The reader takes the backslash away. A line that already
+starts with backslashes before such text gets one more (`\\Name:` reads as `\Name:`); any other
+line that starts with a backslash is read as written.
+
+````markdown file=escapes.md cards=1 key=Name sides=Name,Steps
+---
+deck: Escapes
+sides: [Name, Steps]
+---
+Name: A side holding structure-like lines
+
+Steps:
+1. Mix.
+\---
+\Name: this line belongs to Steps
+\\---
+
+---
+````
+
+Read back, that card's Steps side has four lines: `1. Mix.`, `---`, `Name: this line belongs to
+Steps`, and `\---` (the text itself starts with a backslash, so it is written with two).
+
+````markdown file=rosetta.md cards=1 key=Task sides=Task,pandas,dplyr,SQL,Tags
+---
+deck: Data wrangling Rosetta
+sides: [Task, pandas, dplyr, SQL, Tags]
+key: Task
+tags: Tags
+directions:
+  - Task>pandas,dplyr,SQL
+  - pandas>Task,dplyr,SQL
+---
+Task: Count the rows in each group: penguins per species
+
+pandas:
+```python
+penguins.groupby("species").size().reset_index(name="n")
+```
+
+dplyr:
+```r
+penguins |> count(species)
+```
+
+SQL:
+```sql
+SELECT species, COUNT(*) AS n
+FROM penguins
+GROUP BY species
+ORDER BY species;
+```
+
+Tags: grouping counting
+
+---
+````
+
+## Checks
+
+A deck that fails one of these checks is listed with the reason and its line, and is not studied:
+
+- the deck has no name, or its side names are missing, empty, repeated, or break the side-name
+  rule above; a table with no header lines names fewer than two sides in its first row;
+- the `key` names a side the deck doesn't have, or the tags side; the `tags` setting names a side
+  the deck doesn't have;
+- a direction names a side the deck doesn't have.
+
+A card whose key is empty (any of its key sides blank), or repeats another card's key, is
+**flagged**: the Library shows its line and reason, Practice still studies the deck, and Review
+leaves that card out until the key is fixed (a key of two sides often is the fix).
+
+A deck whose two directions share both a prompt side and the first side they reveal is flagged the
+same way: the Library shows the line of the `directions` setting, and Practice still studies the deck. A
+direction's review history is tied to that pair, so change one of the two to tell them apart.
+
+```text file=duplicate-key.txt cards=2 key=Hanzi sides=English,Hanzi flagged-line=4
+#columns:English|Hanzi
+#key:Hanzi
+tea|茶
+tea (drink)|茶
+```
+
+```text file=shared-prompt.txt cards=1 key=Hanzi sides=Hanzi,English,Pinyin flagged-line=2
+#columns:Hanzi|English|Pinyin
+#directions:Hanzi>English; Hanzi>English,Pinyin
+茶|tea|chá
+```
+
+````markdown file=README.md error-line=1
+# Decks
+
+This folder holds decks. A README isn't one: it has no front matter.
+````
+
+## How the app writes decks
+
+The app writes one standard layout, so writing a deck it read from its own output changes nothing.
+The first save of a hand-written deck may tidy it once: header lines in the order of the table
+above, `#html:` and `#key:` always written, the default directions left out, cells trimmed and
+quoted only where needed; front matter as `deck`, `sides`, `key` (a list when it names several
+sides), then `tts`, `tags` and `directions` when set, with the sides a card leaves empty left out,
+and value lines escaped as above. A plain spreadsheet stays plain unless a setting needs a header
+line. Before it saves, the app reads what it wrote back and refuses to save a deck that wouldn't
+read back the same, naming the card and side.
+
+**A spreadsheet's CSV** may use semicolons (where the comma is the decimal mark), pad `#` lines
+with separators, or hold empty rows: a `.csv` with semicolons and no commas in its first row is
+read with semicolons, trailing separators on `#` lines are dropped, and rows with no values are
+skipped.
+
+## Versions
+
+- **1** (2026-11-30): the table and block formats, the six settings (a key of one or more
+  sides), the four drawn kinds of value, and backslash escapes in the block format.
