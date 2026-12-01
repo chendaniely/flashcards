@@ -14,7 +14,7 @@ flowchart LR
   classDef planned stroke-dasharray: 5 5
 
   subgraph Device["Browser on a laptop or phone"]
-    UI["src/ui: React screens<br/>(Phase 1: shell, Settings, About, Study,<br/>Library refresh; pages in Tasks 23–24)"]
+    UI["src/ui: React screens<br/>(Phase 1: shell, Settings, About, Study,<br/>Library; the Guide is Task 24)"]
     FMT["src/format: read and write decks<br/>(Phase 1, built)"]
     REN["src/render: cleaned Markdown, KaTeX,<br/>code, SMILES, Hanzi grid, speech<br/>(Phase 1, built)"]
     STU["src/study: practice, FSRS review,<br/>typed answers (Phase 1–2)"]:::planned
@@ -234,7 +234,7 @@ export function putLog(deckId: string, events: LogEvent[], sha: string | null): 
 export function getLog(deckId: string): Promise<{ events: LogEvent[]; sha: string | null } | undefined>;
 ```
 
-### `src/ui/library` (Phase 1: refresh and bundled decks; the page is Task 23)
+### `src/ui/library` (Phase 1: the Library page, refresh and bundled decks)
 
 ```ts
 // location.ts: one id and URL for a repo deck however it was opened (Phase 5's editor uses it so its ids match)
@@ -255,6 +255,9 @@ export function builtinFile(path: string): string | undefined;
 export function builtinId(path: string): string;
 export function isBuiltin(deck: LoadedDeck): boolean;
 export function syncBuiltinDecks(): Promise<void>;                       // into the store, only what changed; never touches the network
+// LibraryPage.tsx: #/library, in this order: an add form (Repo, Branch, Folder), this app's own decks/, "Paste a deck", "On this device", then one article per added repo
+export function parseRepoInput(text: string): { owner: string; repo: string; branch?: string; folder?: string } | null;  // owner/repo, or a github.com address with /tree/<branch>/<folder>; refuses ".", "..", empty segments and backslashes anywhere (S17)
+export function LibraryPage(): JSX.Element;   // Add refuses this app's own repo (F4) and a typed branch or folder with ".", ".." or a backslash; Paste a deck stores `local:<file name>` on this device only (G6) and asks before replacing a deck of that name; a flag shows on its deck: "Review leaves the card out", or "leaves out the clashing directions" when it has no card (G12, S57); skipped files and the refresh report live in page state, not the store
 // messages.ts
 export function errorMessage(error: unknown): string;                    // a sentence for RateLimitError (local time), NotFoundError, a network TypeError, else error.message
 ```
@@ -277,7 +280,9 @@ export function checkTyped(typed: string, expected: string): { suggestion: Sugge
 export function buildReview(decks: LoadedDeck[], logs: Map<string, LogEvent[]>, now: Date, s: Settings): StudyItem[];
 ```
 
-### `src/ui` (Phase 1: shell, Settings, About, Study; pages in Tasks 23–24)
+### `src/ui` (Phase 1: shell, Settings, About, Study, Library; the Guide is Task 24)
+
+Start-up (`src/main.tsx`): `syncBuiltinDecks()` first, so every page sees the bundled decks (a failure is swallowed and the app starts anyway); then `<App />` renders; then `askPersistentStorage()`, not awaited, asks the browser to keep the storage (council R22).
 
 ```ts
 // router.ts: hash routes, #/path?query

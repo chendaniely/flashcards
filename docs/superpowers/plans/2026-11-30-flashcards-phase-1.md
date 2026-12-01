@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 23: The Library page, with Paste a deck, open.
+**Now:** Task 24: The Guide: four recipes and the photo prompt, open.
 
 ***
 
@@ -10233,9 +10233,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 - Consumes: Task 22: `refreshRepo`, `forgetRepo`, `builtinDecks`, `isBuiltin`, `syncBuiltinDecks`, `inFolder`, `errorMessage`; Task 15: `localDeckUrl`; Task 14: `listRepos`, `saveRepos`, `putDeck`, `removeDeck`, `askPersistentStorage`; Task 18: `useAppData`, `href`, `navigate`; Task 13: `FakeGitHub`.
 - Produces: `parseRepoInput(text: string)` (owner/repo, or a github.com address with `/tree/<branch>/<folder>`; `.` and `..` refused anywhere, council S17); `LibraryPage` at `#/library`: an add form ("Repo" with placeholder owner/repo, "Branch", "Folder", "Add"); this repo's decks first; a `form` named "Paste a deck" ("File name", default `pasted.txt`; "Deck text"; "Study this deck"), which stores a deck as `local:<file name>` with `url = localDeckUrl(id, name)` and opens it in Practice (council G6); an "On this device" list with Remove; then each repo as an `article` named `<owner>/<repo>[ @ branch][ · folder/] decks` with "Refresh" and "Remove", its decks as links to `#/study?deck=<id>`, each flagged card as `Flagged: <message> Practice still studies the deck; Review leaves the card out.` (G12), its skipped files with reasons (and "The last copy that read is kept on this device."), a refresh report (the hourly limit's reset time, a partial list), and a refresh error as a `role="alert"` sentence. `e2e/fake-github.ts`: `fakeGitHub(page: Page, repos: FakeRepo[]): Promise<FakeGitHub>`, routing through the shared fake with the CORS headers api.github.com sends, re-exporting `blobSha`, `FakeGitHub`, `fakeToken`, `FakeFile`, `FakeRepo` (Phase 2 adds `auth` and `signInAs`).
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** The repo field's parser, and the paste box through `App` (a mistake named by its line, then a deck studied on this device). Then S11 in the browser against the fake GitHub, with the service worker off so routing sees every request: decks listed, a README skipped with the reason, a deck with a repeated key flagged (G12), nothing outside the folder, still listed after a reload with no new request, and no host contacted but the site and api.github.com.
+- [x] **Step 1: Write the failing test.** The repo field's parser, and the paste box through `App` (a mistake named by its line, then a deck studied on this device). Then S11 in the browser against the fake GitHub, with the service worker off so routing sees every request: decks listed, a README skipped with the reason, a deck with a repeated key flagged (G12), nothing outside the folder, still listed after a reload with no new request, and no host contacted but the site and api.github.com.
 
   Create `src/ui/library/LibraryPage.test.tsx`:
 
@@ -10401,9 +10401,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/ui/library/LibraryPage.test.tsx`. Expected: FAIL, `Failed to resolve import "./LibraryPage"`; `make e2e ARGS=e2e/library.spec.ts` fails too, finding no "chendaniely/flashcards · decks/" heading. The kickoff run printed: `Error: Failed to resolve import "./LibraryPage" from "src/ui/library/LibraryPage.test.tsx". Does the file exist?`
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/ui/library/LibraryPage.test.tsx`. Expected: FAIL, `Failed to resolve import "./LibraryPage"`; `make e2e ARGS=e2e/library.spec.ts` fails too, finding no "chendaniely/flashcards · decks/" heading. The kickoff run printed: `Error: Failed to resolve import "./LibraryPage" from "src/ui/library/LibraryPage.test.tsx". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** `main.tsx` puts the bundled decks into the store before the first render, so every page sees them, then asks the browser to keep the storage (council R22); the app still starts if the browser refuses storage.
+- [x] **Step 3: Write the code.** `main.tsx` puts the bundled decks into the store before the first render, so every page sees them, then asks the browser to keep the storage (council R22); the app still starts if the browser refuses storage.
 
   Create `src/ui/library/LibraryPage.tsx`:
 
@@ -10746,9 +10746,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
     });
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [x] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
-- [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
+- [x] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -10775,7 +10775,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 24: The Guide: four recipes and the photo prompt, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S11, S05, S63 set to "Phase 1, Task 23" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [x] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 24: The Guide: four recipes and the photo prompt, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S11, S05, S63 set to "Phase 1, Task 23" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 23: The Library page, with Paste a deck
@@ -10801,6 +10801,10 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   ```
 
   Then the ledger line, `Task 23: complete (commits <base7>..<close7>, review clean)` (or `, <K> parked`), and the push. The task is closed once CI is green on the closing commit or a later one; a red run reopens it (`docs(plan): 🤖 reopen Task 23: CI red`).
+
+**Built differently:** the Library route sits after Study in `pages.tsx`; the branch field, the flag wording, the F1 test, the paste confirmation and the built-in e2e check follow the reviews (fix 1de7498): a typed Branch is refused for `.`, `..`, backslashes and control characters (S17); a card flag says Review leaves the card out and a flag with no card says Review leaves out the clashing directions (S57); pasting under a name already on the device asks before replacing; a Library test shows clashing directions listed with that flag (F1); the e2e test asserts a built-in deck link. Pre-flight rulings F4 (Add refuses this app's own repo) and S17 (backslashes, `.` and `..` in the repo and folder fields) are built.
+
+**Ruling:** Co-Authored-By names the committing model.
 
 ***
 
