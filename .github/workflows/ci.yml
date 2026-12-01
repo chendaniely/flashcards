@@ -1,0 +1,126 @@
+name: ci
+# Made from plan-driven-development's template. Runs on every push and PR; on main it also deploys
+# the built app to GitHub Pages (the pages job), and so does a run by hand from the Actions tab on
+# main. The docs are read on GitHub, so the template's Quarto site job is replaced by the app's
+# build job (AGENTS.md, Docs and security).
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+# A newer push cancels a branch's older runs, except on main, where a deploy may be running; a task
+# counts as closed when any run from its closing commit onward is green (AGENTS.md, Each task's loop).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+# Every job gets a time limit, so a hung step fails instead of holding a runner for six hours.
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No dependency cache, as with uv in the leaks job: a cache restored from another run is one
+      # more thing that could change what is tested.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      # No install scripts: no package's lifecycle script runs (council S8; the Makefile says the same).
+      - run: npm ci --ignore-scripts
+      - run: |
+          make lint
+          make test
+          make test-utc
+          make test-dst
+
+  leaks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          version: "0.12.18"
+          enable-cache: false
+      # Three gitleaks steps, so a red one names its cause: a failed download is a network problem,
+      # a failed checksum is a tampered or corrupt download, and only the scan reports leaks.
+      - name: download gitleaks
+        run: curl -fsSL --retry 3 --max-time 120 -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz"
+      - name: check gitleaks against its pinned checksum, then unpack it
+        run: |
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+      - name: gitleaks over the whole history
+        run: ./gitleaks git --redact --no-banner -v --ignore-gitleaks-allow --log-opts="--all --full-history -m" --config .githooks/gitleaks.toml .
+      - name: the leak check over every tracked file
+        env:
+          CI: "true"
+        run: uv run --script scripts/leakcheck.py --tracked --ci
+      # gitleaks' rules don't cover addresses, so the leak check also reads every commit's patches
+      # (--cc adds a merge's conflict resolutions) and messages, not only today's tree.
+      - name: the leak check over every commit's patches and messages
+        env:
+          CI: "true"
+        run: |
+          git log -p --cc --format='%H%n%B' > "$RUNNER_TEMP/history.txt"
+          uv run --script scripts/leakcheck.py --message "$RUNNER_TEMP/history.txt" --ci
+
+  shellcheck:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: shellcheck .githooks/pre-commit .githooks/commit-msg .githooks/pre-push .githooks/pre-merge-commit
+
+  # Builds the site and runs the browser tests against that build; on main, the same dist/ becomes
+  # the artifact the pages job deploys.
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - run: make e2e
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: dist
+
+  # Publishes the app with GitHub's Pages actions ("GitHub Actions" as the Pages source), so there
+  # is no gh-pages branch keeping every built version. It runs only on main and only once every
+  # other job passed, so nothing reaches the public site past a failed test or leak scan, and it
+  # alone gets Pages' permissions. One deploy at a time: a newer one waits.
+  pages:
+    if: github.ref == 'refs/heads/main'
+    needs: [tests, leaks, shellcheck, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
