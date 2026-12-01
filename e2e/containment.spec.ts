@@ -1,10 +1,12 @@
 // Deck content can't paint outside its card. CSS containment on .value and .math is the defence
 // against deck SVG and MathML (and KaTeX's \kern and \rule) drawing over the app's own controls;
-// jsdom has no layout, so this runs in Chromium. No page renders decks yet, so the card is put into
-// the live app's DOM here: the real stylesheet applies, and the content is the worst case the
-// sanitiser could let through (raw, unsanitised), plus real KaTeX output for the formula.
-import { expect, test } from '@playwright/test';
+// jsdom has no layout, so this runs in Chromium. The first test is the real thing: a deck seeded in
+// IndexedDB, opened in Study, so the card is drawn by the app, the deck text goes through the real
+// sanitiser and KaTeX, and KaTeX's CSS is loaded. The second keeps the stylesheet proved against
+// content the sanitiser missed, put raw into the card's DOM.
+import { expect, test, type Page } from '@playwright/test';
 import katex from 'katex';
+import { parseDeck } from '../src/format';
 
 const SVG = `
   <svg width="10" height="10" overflow="visible">
@@ -27,7 +29,65 @@ const FORMULA = katex.renderToString(String.raw`\kern{-1000em}\rule{9999em}{9999
   output: 'htmlAndMathml',
 });
 
-test('deck SVG, MathML and formulas paint nothing outside their card', async ({ page }) => {
+
+const ONE_LINE = (text: string) => text.replace(/\s*\n\s*/g, ' ').trim();
+
+/** Seeds one deck whose prompt is the attack, opens Study on it, and returns once the card shows. */
+async function studyAttackDeck(page: Page) {
+  const prompt = ONE_LINE(`${SVG} ${MATHML} $\\kern{-1000em}\\rule{9999em}{9999em}$`);
+  const parsed = parseDeck(`#deck:Attack\n#columns:Front|Back\n${prompt}|safe\n`, 'attack.txt');
+  if (!parsed.ok) throw new Error(parsed.errors[0].message);
+  const loaded = { id: 'attack', repo: null, path: 'attack.txt', url: 'https://example.org/attack.txt', sha: null, deck: parsed.deck, fetchedAt: '2026-11-30T00:00:00Z' };
+
+  await page.goto('#/about');
+  await expect(page.getByRole('heading', { level: 1, name: 'Flashcards' })).toBeVisible();
+  await page.evaluate(
+    (deck) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('flashcards');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const tx = open.result.transaction('decks', 'readwrite');
+          tx.objectStore('decks').put(deck);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    loaded,
+  );
+  await page.goto('#/study?deck=attack');
+  await page.reload();
+  await page.getByRole('radio', { name: 'Deck order' }).check();
+  await page.getByLabel('Start each card from').selectOption('Front');
+  await expect(page.getByRole('article')).toBeVisible();
+}
+
+test('a real Practice card, with deck SVG, MathML and formulas, paints nothing outside itself', async ({ page }) => {
+  await studyAttackDeck(page);
+  const result = await page.evaluate(() => {
+    const header = document.querySelector('header')!;
+    const box = header.getBoundingClientRect();
+    const y = box.top + box.height / 2;
+    const hits = [0.1, 0.5, 0.9].map((fraction) => {
+      const hit = document.elementFromPoint(box.left + box.width * fraction, y);
+      return { inHeader: !!hit && header.contains(hit), tag: hit?.tagName ?? null };
+    });
+    const cardTop = document.querySelector('article.card')!.getBoundingClientRect().top;
+    const contain = [...document.querySelectorAll('article .value, article .math')].map((el) => getComputedStyle(el).contain);
+    return { hits, contain, cardTop, headerBottom: box.bottom, katexCss: !!document.querySelector('article .katex') };
+  });
+  expect(result.katexCss).toBe(true);
+  expect(result.cardTop).toBeGreaterThan(result.headerBottom);
+  expect(result.hits).toEqual([
+    expect.objectContaining({ inHeader: true }),
+    expect.objectContaining({ inHeader: true }),
+    expect.objectContaining({ inHeader: true }),
+  ]);
+  expect(result.contain.length).toBeGreaterThan(1);
+  for (const contain of result.contain) expect(contain).toContain('paint');
+});
+
+test('raw SVG, MathML and formulas the sanitiser missed paint nothing outside their card', async ({ page }) => {
   await page.goto('#/about');
   await expect(page.getByRole('heading', { level: 1, name: 'Flashcards' })).toBeVisible();
 

@@ -1,0 +1,129 @@
+// Study: Practice, the spike's free mode (Phase 2 adds Review beside it).
+import { useEffect, useState } from 'react';
+import { useAppData } from '../AppData';
+import { href, useRoute } from '../router';
+import type { LoadedDeck } from '../../store';
+import { typeable, type Grade } from '../../study';
+import { CardView, PRACTICE_GRADES } from './CardView';
+import { PracticeSettings, type StudyChoices } from './PracticeSettings';
+import { usePractice } from './usePractice';
+
+
+function PracticeSession({ decks, choices, autoplay, allowOnlineVoices }: { decks: LoadedDeck[]; choices: StudyChoices; autoplay: boolean; allowOnlineVoices: boolean }) {
+  const { state, item, reveal, answer, restart } = usePractice(decks, choices);
+  const [interacted, setInteracted] = useState(false);
+  const deck = item && decks.find((loaded) => loaded.id === item.deckId);
+  const card = item ? deck?.deck.cards[item.cardIndex] : undefined;
+  const typedSides = item && card ? item.reveal.filter((side) => choices.typed.includes(side) && typeable(card.values[side] ?? '')) : [];
+
+  const doReveal = (all: boolean) => {
+    setInteracted(true);
+    reveal(all || choices.reveal === 'all');
+  };
+  const doAnswer = (grade: Grade) => {
+    setInteracted(true);
+    answer(grade);
+  };
+
+  // Keys: Space or Enter shows the next side; 1 is Again, 2 is Got it. Not while typing in a field.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('input, select, textarea, summary') || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === ' ' || event.key === 'Enter') {
+        if (target?.closest('button, a')) return;
+        event.preventDefault();
+        if (typedSides.length === 0) doReveal(false);
+      } else if (PRACTICE_GRADES[Number(event.key) - 1]) {
+        doAnswer(PRACTICE_GRADES[Number(event.key) - 1].grade);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  if (state.queue.length === 0) {
+    return (
+      <div className="card done">
+        <h2>No cards to study</h2>
+        <p className="note">
+          Tick a deck, or turn a side back on, in Study settings. Decks come from the <a href={href('/library')}>Library</a>; the{' '}
+          <a href={href('/guide')}>Guide</a> has four to try.
+        </p>
+      </div>
+    );
+  }
+  const remaining = Math.max(0, state.queue.length - state.index);
+  return (
+    <div className="stage">
+      <div className="progress">
+        <span>{item ? `Card ${state.index + 1} · ${remaining} left` : 'Done'}</span>
+        <span>{`${state.firstTry} first try · ${state.agains} again`}</span>
+      </div>
+      <div className="meter" aria-hidden="true">
+        <i style={{ width: `${(100 * state.index) / state.queue.length}%` }} />
+      </div>
+      {item && deck && card ? (
+        <CardView
+          key={state.index}
+          item={item}
+          deck={deck}
+          card={card}
+          revealed={state.revealed}
+          typedSides={typedSides}
+          autoplay={autoplay && interacted}
+          allowOnlineVoices={allowOnlineVoices}
+          again={state.againIds.includes(`${item.deckId}␟${item.cardIndex}`)}
+          grades={PRACTICE_GRADES}
+          onReveal={doReveal}
+          onGrade={doAnswer}
+        />
+      ) : (
+        <div className="card done">
+          <h2>Session done</h2>
+          <p>{`${state.firstTry} of ${state.cards} cards on the first try; ${state.agains} Again ${state.agains === 1 ? 'tap' : 'taps'}.`}</p>
+          <div className="row">
+            <button type="button" className="btn primary" onClick={restart}>Study these again</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Practice with its study settings; a new address (Guide's "Study this") starts it afresh. */
+function Practice({ only }: { only: string | null }) {
+  const { decks, settings, ready } = useAppData();
+  const [choices, setChoices] = useState<Omit<StudyChoices, 'deckIds'> & { deckIds: string[] | null }>({
+    deckIds: null,
+    start: { kind: 'random' },
+    hidden: [],
+    order: 'shuffle',
+    reveal: 'one',
+    typed: [],
+  });
+  const [round, setRound] = useState(0);
+  // Until a deck is ticked or unticked: the deck the address names, or all.
+  const deckIds = choices.deckIds ?? (only ? [only] : decks.map((loaded) => loaded.id));
+  const full: StudyChoices = { ...choices, deckIds };
+  const ticked = decks.filter((loaded) => deckIds.includes(loaded.id));
+  const change = (next: StudyChoices) => {
+    const sameDecks = next.deckIds.length === deckIds.length && next.deckIds.every((id) => deckIds.includes(id));
+    setChoices({ ...next, deckIds: sameDecks ? choices.deckIds : next.deckIds });
+  };
+
+  if (!ready) return <p className="note">Loading decks…</p>;
+  const sessionKey = JSON.stringify([full, round, ticked.map((loaded) => `${loaded.id}@${loaded.sha ?? loaded.fetchedAt}`)]);
+  return (
+    <section className="study">
+      <h2 className="visually-hidden">Practice</h2>
+      <PracticeSettings decks={decks} choices={full} onChange={change} onRestart={() => setRound(round + 1)} />
+      <PracticeSession key={sessionKey} decks={ticked} choices={full} autoplay={settings.autoplay} allowOnlineVoices={settings.allowOnlineVoices} />
+    </section>
+  );
+}
+
+export function StudyPage() {
+  const only = useRoute().params.get('deck');
+  return <Practice key={only ?? ''} only={only} />;
+}

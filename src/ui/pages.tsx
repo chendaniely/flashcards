@@ -3,6 +3,7 @@
 import type { ComponentType } from 'react';
 import { AboutPage } from './about/AboutPage';
 import { SettingsPage } from './settings/SettingsPage';
+import { StudyPage } from './study/StudyPage';
 
 export interface Page {
   path: string;
@@ -13,6 +14,7 @@ export interface Page {
 }
 
 export const PAGES: Page[] = [
+  { path: '/study', label: 'Study', nav: true, Component: StudyPage },
   { path: '/settings', label: 'Settings', nav: true, Component: SettingsPage },
   { path: '/about', label: 'About', nav: true, Component: AboutPage },
 ];
