@@ -11,25 +11,51 @@ for long sides.
 Everything runs in your browser: there is no server and no account. The app installs on Android
 and iOS and studies offline.
 
-**Status:** being planned. Phase 1, the study app with four example decks, is next; the live app
-will be at <https://chendaniely.github.io/flashcards/>.
+**Status:** Phase 1, the study app, is being built on the `phase-1` branch. When it merges, the app
+is live at <https://chendaniely.github.io/flashcards/>.
+
+## Phase 1: the study app
+
+- both deck formats, read and written, CSV and TSV included: [the deck format](docs/deck-format.md);
+- sides drawn by kind: Markdown, formulas (KaTeX), highlighted code, `tts:` speech, `[sound:]`
+  audio, images, SMILES diagrams, and Hanzi on a 田字格 grid;
+- Practice: mix decks, start from a named, first or random side, leave sides out, type short answers
+  (tone numbers become marks: `cha2` → chá);
+- a Library of public GitHub deck repos, kept on the device for offline study, and a box to paste
+  a deck and study it on this device;
+- a Guide with four recipe decks (in [`decks/`](decks/)) and a photo-to-deck prompt.
 
 ## Planned
 
 - spaced repetition, with progress committed beside each deck as a plain-text review log;
 - private deck repos, through a GitHub token you paste in, held in memory only;
-- import and export: CSV, TSV, `.xlsx`, Anki plain text and Anki `.apkg`;
+- import and export: `.xlsx`, Anki plain text and Anki `.apkg`;
 - a deck editor that commits to GitHub;
 - an Android app.
 
 ## Working on it
 
-`make help` lists every command. Start with `make hooks`, which turns on this clone's leak checks.
+`make help` lists every command. Start with `make hooks`, which turns on this clone's leak checks,
+then:
+
+| Command | What it does |
+|---|---|
+| `make dev` | serve the app with live reload at <http://localhost:5173/flashcards/> |
+| `make test` | the unit tests (Vitest); `make test ARGS=src/format/table.test.ts` runs one file |
+| `make test-utc`, `make test-dst` | the unit tests again in UTC and in a zone with daylight saving, as CI runs them |
+| `make lint` | type-check, then ESLint |
+| `make e2e` | build, then the browser tests (Playwright, Chromium) |
+| `make check` | everything a change needs before review |
+
+Node 24 (see `.node-version`); `make` installs the npm packages on first use, with no package's
+install script run.
 
 ## Docs
 
+- [The deck format](docs/deck-format.md): how to write decks, for people and scripts.
 - [The design spec](docs/superpowers/specs/2026-11-30-flashcards-design.md): what the app does,
   and the phases that build it.
+- [Architecture](docs/architecture.md): the diagrams and module interfaces.
 - [Kickoff Q&A](docs/superpowers/specs/2026-11-30-flashcards-qa.md): every decision, in the owner's
   words.
 - [How we work](AGENTS.md): the rules every session follows.
