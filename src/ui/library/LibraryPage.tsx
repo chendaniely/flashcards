@@ -1,7 +1,7 @@
 // The Library: this app's own decks, decks pasted on this device, then each deck repo added here,
 // with its decks, their flagged cards, and the files that were skipped (and why).
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { parseDeck, validateDeck } from '../../format';
+import { nameFromFile, parseDeck, validateDeck } from '../../format';
 import { APP_REPO, type RepoRef } from '../../github';
 import { localDeckUrl } from '../../render';
 import { getDeck, listRepos, putDeck, removeDeck, saveRepos, type LoadedDeck } from '../../store';
@@ -54,6 +54,37 @@ export function fencedDeck(text: string): string | null {
   const [{ start, end }] = blocks;
   if (lines.slice(0, start).some((line) => /^---\s*$/.test(line) || /^#[^:\s][^:]*:/.test(line))) return null;
   return lines.slice(start + 1, end).join('\n');
+}
+
+/** A file name's stem from a deck's name: letters and digits in any script, other runs as one hyphen. */
+function slug(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/** The first of name(1), name(2), … that no deck on this device has. */
+async function firstFree(name: (n: number) => string): Promise<string> {
+  for (let n = 1; ; n += 1) {
+    if (!(await getDeck(`local:${name(n)}`))) return name(n);
+  }
+}
+
+/** stem + ext, then stem-2 + ext, stem-3 + ext, …: the first no deck on this device has. */
+const numbered = (stem: string, ext: string) => firstFree((n) => (n === 1 ? `${stem}${ext}` : `${stem}-${n}${ext}`));
+
+/**
+ * A pasted deck's own file name, so a second paste never replaces the first (goal F8): the name
+ * typed, else one from the deck's own name, else pasted-1, pasted-2, …; numbered when taken.
+ */
+function pastedFileName(typed: string, deckName: string | null, ext: string): Promise<string> {
+  if (typed) {
+    const dot = typed.lastIndexOf('.');
+    return dot > 0 ? numbered(typed.slice(0, dot), typed.slice(dot)) : numbered(typed, '');
+  }
+  const stem = deckName ? slug(deckName) : '';
+  return stem ? numbered(stem, ext) : firstFree((n) => `pasted-${n}${ext}`);
 }
 
 /** A deck's flags, each with its line in the file (S05, S57), and what Practice and Review do about it. */
@@ -114,14 +145,13 @@ function reportText(report: RefreshReport): string {
 
 /** "Paste a deck": a deck's text (from the Guide's photo prompt, say) studied on this device only. */
 function PasteDeck({ onSaved }: { onSaved(deck: LoadedDeck): Promise<void> }) {
-  const [name, setName] = useState('pasted.txt');
+  const [name, setName] = useState('');
   const [text, setText] = useState('');
   const [errors, setErrors] = useState<string[]>([]);
   // Whether the box shows the code block a pasted answer held, read in place of the whole answer.
   const [fromBlock, setFromBlock] = useState(false);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const fileName = name.trim() || 'pasted.txt';
     // A pasted answer holding one code block is read as the deck inside it, and the box shows that
     // deck, so the line a message names is the line in the box (S63, goal F1).
     const block = fencedDeck(text);
@@ -130,23 +160,35 @@ function PasteDeck({ onSaved }: { onSaved(deck: LoadedDeck): Promise<void> }) {
       setText(block);
       setFromBlock(true);
     }
-    const result = parseDeck(deckText, fileName);
+    // With no name typed, front matter means the block format, and anything else the table format.
+    const typed = name.trim();
+    const ext = /^\s*---[ \t]*\n/.test(deckText) ? '.md' : '.txt';
+    const first = typed || `pasted${ext}`;
+    let result = parseDeck(deckText, first);
     if (!result.ok) {
       setErrors(result.errors.map((error) => error.message));
       return;
     }
     setErrors([]);
+    const ownName = result.deck.settings.deck !== nameFromFile(first) ? result.deck.settings.deck : null;
+    const fileName = await pastedFileName(typed, ownName, ext);
+    // A deck with no name of its own is named after the file it gets.
+    if (fileName !== first) result = parseDeck(deckText, fileName);
+    if (!result.ok) return;
     const id = `local:${fileName}`;
-    if ((await getDeck(id)) && !window.confirm(`${fileName} is already on this device. Replace it?`)) return;
     await onSaved({ id, repo: null, path: fileName, url: localDeckUrl(id, fileName), sha: null, deck: result.deck, flagged: result.flagged, fetchedAt: new Date().toISOString() });
   };
   return (
     <form className="panel paste" aria-label="Paste a deck" onSubmit={(event) => void submit(event)}>
       <h3>Paste a deck</h3>
-      <p className="note">Study a deck's text on this device only: the table an AI chat made from a photo, say. Name it .txt, .tsv, .csv or .md for its format.</p>
+      <p className="note">
+        Study a deck's text on this device only: the table an AI chat made from a photo, say. It is kept under the deck's
+        name, or as pasted-1, pasted-2 and so on, and never replaces a deck already here. A file name ending .txt, .tsv, .csv
+        or .md picks its format.
+      </p>
       <label>
         File name
-        <input type="text" value={name} onChange={(event) => setName(event.target.value)} />
+        <input type="text" placeholder="from the deck's name" value={name} onChange={(event) => setName(event.target.value)} />
       </label>
       <label>
         Deck text

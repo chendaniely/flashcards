@@ -166,7 +166,7 @@ describe('Paste a deck', () => {
     await userEvent.paste(['```text', ...deck, '```', ''].join('\n'));
     await userEvent.click(screen.getByRole('button', { name: 'Study this deck' }));
     await waitFor(() => expect(window.location.hash).toContain('study'));
-    const stored = await getDeck('local:pasted.txt');
+    const stored = await getDeck('local:sheet-1.txt');
     expect(stored?.deck.settings.sides).toEqual(['English', 'Hanzi', 'Pinyin', 'Audio']);
     expect(stored?.deck.settings.deck).toBe('Sheet 1');
     expect(stored?.deck.cards).toHaveLength(2);
@@ -216,24 +216,43 @@ describe('Paste a deck', () => {
     expect(text.value).toBe('#columns:English|Hanzi\ntea|茶|extra');
   });
 
-  it('asks before replacing a deck already on this device under that name', async () => {
+  it('goal F8: a second paste never replaces the first: each gets its own id and file name, from its deck name or a numbered pasted-N', async () => {
+    const confirm = vi.spyOn(window, 'confirm');
     render(<App />);
-    const box = await screen.findByRole('form', { name: 'Paste a deck' });
-    const text = box.querySelector('textarea') as HTMLTextAreaElement;
-    await userEvent.type(text, '#columns:English|Hanzi{enter}tea|茶{enter}');
-    await userEvent.click(screen.getByRole('button', { name: 'Study this deck' }));
-    await waitFor(() => expect(window.location.hash).toContain('study'));
-    window.location.hash = '#/library';
-    const again = await screen.findByRole('form', { name: 'Paste a deck' });
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-    await userEvent.type(again.querySelector('textarea') as HTMLTextAreaElement, '#columns:English|Hanzi{enter}milk|奶{enter}');
-    await userEvent.click(screen.getByRole('button', { name: 'Study this deck' }));
-    expect(confirm).toHaveBeenCalledWith('pasted.txt is already on this device. Replace it?');
-    expect((await getDeck('local:pasted.txt'))?.deck.cards[0].values.English).toBe('tea');
-    confirm.mockReturnValue(true);
-    await userEvent.click(screen.getByRole('button', { name: 'Study this deck' }));
-    await waitFor(async () => expect((await getDeck('local:pasted.txt'))?.deck.cards[0].values.English).toBe('milk'));
-    confirm.mockRestore();
+    /** Pastes text into the Library's box (with a file name, if given), studies it, and comes back. */
+    const paste = async (text: string, fileName?: string) => {
+      await act(async () => {
+        window.location.hash = '#/library';
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+      });
+      const box = await screen.findByRole('form', { name: 'Paste a deck' });
+      if (fileName) await userEvent.type(within(box).getByRole('textbox', { name: /File name/ }), fileName);
+      await userEvent.click(box.querySelector('textarea') as HTMLTextAreaElement);
+      await userEvent.paste(text);
+      await userEvent.click(within(box).getByRole('button', { name: 'Study this deck' }));
+      await waitFor(() => expect(window.location.hash).toContain('study'));
+      return decodeURIComponent(window.location.hash.slice(window.location.hash.indexOf('deck=') + 5));
+    };
+    expect(await paste('#columns:English|Hanzi\ntea|茶\n')).toBe('local:pasted-1.txt');
+    expect(await paste('#columns:English|Hanzi\nmilk|奶\n')).toBe('local:pasted-2.txt');
+    expect(await paste('#deck:HSK 1 · first words\n#columns:English|Hanzi\nhello|你好\n')).toBe('local:hsk-1-first-words.txt');
+    expect(await paste('#deck:HSK 1 · first words\n#columns:English|Hanzi\nthank you|谢谢\n')).toBe('local:hsk-1-first-words-2.txt');
+    expect(await paste('---\ndeck: Named reactions\nsides: [Name, Steps]\n---\nName: SN2\n\nSteps: Backside attack.\n\n---\n')).toBe('local:named-reactions.md');
+    expect(await paste('Term,Meaning\nmean,the average\n', 'terms.csv')).toBe('local:terms.csv');
+    expect(await paste('Term,Meaning\nmode,the most common\n', 'terms.csv')).toBe('local:terms-2.csv');
+    const kept = await listDecks();
+    expect(kept.map((loaded) => [loaded.id, loaded.path, loaded.deck.cards[0].values])).toEqual([
+      ['local:hsk-1-first-words-2.txt', 'hsk-1-first-words-2.txt', { English: 'thank you', Hanzi: '谢谢' }],
+      ['local:hsk-1-first-words.txt', 'hsk-1-first-words.txt', { English: 'hello', Hanzi: '你好' }],
+      ['local:named-reactions.md', 'named-reactions.md', { Name: 'SN2', Steps: 'Backside attack.' }],
+      ['local:pasted-1.txt', 'pasted-1.txt', { English: 'tea', Hanzi: '茶' }],
+      ['local:pasted-2.txt', 'pasted-2.txt', { English: 'milk', Hanzi: '奶' }],
+      ['local:terms-2.csv', 'terms-2.csv', { Term: 'mode', Meaning: 'the most common' }],
+      ['local:terms.csv', 'terms.csv', { Term: 'mean', Meaning: 'the average' }],
+    ]);
+    // A deck with no name of its own is named after its file.
+    expect(kept.find((loaded) => loaded.id === 'local:pasted-2.txt')?.deck.settings.deck).toBe('pasted-2');
+    expect(confirm).not.toHaveBeenCalled();
   });
 
   it("S63, S05: a pasted deck's flags show under On this device, with their lines", async () => {
@@ -273,7 +292,7 @@ describe('Paste a deck', () => {
     await userEvent.clear(box.querySelector('textarea') as HTMLTextAreaElement);
     await userEvent.type(box.querySelector('textarea') as HTMLTextAreaElement, '#columns:English|Hanzi{enter}tea|茶{enter}');
     await userEvent.click(screen.getByRole('button', { name: 'Study this deck' }));
-    await waitFor(() => expect(window.location.hash).toBe(`#/study?deck=${encodeURIComponent('local:pasted.txt')}`));
-    expect((await getDeck('local:pasted.txt'))?.deck.cards[0].values).toEqual({ English: 'tea', Hanzi: '茶' });
+    await waitFor(() => expect(window.location.hash).toBe(`#/study?deck=${encodeURIComponent('local:pasted-1.txt')}`));
+    expect((await getDeck('local:pasted-1.txt'))?.deck.cards[0].values).toEqual({ English: 'tea', Hanzi: '茶' });
   });
 });

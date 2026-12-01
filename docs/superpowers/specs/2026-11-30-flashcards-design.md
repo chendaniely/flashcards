@@ -199,7 +199,8 @@ R, Python or anything else write to (D1). A test reads every example in it and c
   deck; other files (a `README.md`) are skipped, and the skip is shown with its reason. From
   Phase 1, "Paste a deck to study on this device" takes a deck's text, such as the photo prompt's
   answer, checks it as it would a file, and keeps it on the device (agent's ruling after the kickoff
-  council, decided without Dan).
+  council, decided without Dan), each paste under its own name: the deck's, else `pasted-N`, so a
+  second paste never replaces the first (phase 1 end council, goal F8).
 - **Offline:** the app shell installs with the page (service worker). Decks, the media beside them
   and progress are kept in IndexedDB. Refresh fetches decks only; relative media is fetched the
   first time a card shows it, then kept for offline use. When GitHub's hourly limit stops a refresh,
