@@ -124,9 +124,10 @@ export function listFiles(ref: RepoRef): Promise<RepoFile[]>;
 export function readText(ref: RepoRef, path: string): Promise<{ text: string; sha: string }>;
 export function readBytes(ref: RepoRef, path: string): Promise<{ bytes: Uint8Array; sha: string }>;
 // Phase 2
-export function signIn(login: string, token: string): Promise<{ login: string }>;  // checks GET /user
+export function signIn(login: string, token: string): Promise<{ login: string }>;  // checks GET /user; held in memory keyed by owner (the login)
 export function signOut(): void;
 export function signedIn(): string | null;                             // the login, never the token
+// A request for a repo whose owner has no token in memory goes unauthenticated (public read only).
 export interface FileChange { path: string; content: string | Uint8Array | null; expectedSha?: string }
 export function commitFiles(ref: RepoRef, changes: FileChange[], message: string): Promise<{ commitSha: string }>;
 export function canWrite(ref: RepoRef): Promise<boolean>;

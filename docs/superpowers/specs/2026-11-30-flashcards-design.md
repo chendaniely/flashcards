@@ -177,7 +177,10 @@ R, Python or anything else write to (D1). A test reads every example in it and c
 - **Import** opens a file from the device (a spreadsheet, an `.apkg`, a deck file): study it on
   this device only, or save it to a deck repo, which commits it.
 - **The token:** a fine-grained personal access token with "Contents: read and write" on the deck
-  repos Dan picks (Q&A 4, 6). The app asks for it in a sign-in form a password manager can fill
+  repos Dan picks (Q&A 4, 6). A fine-grained token covers one owner, and Dan's deck repos are all
+  under his own account: one token, one sign-in (Q&A B3). A repo under another owner (a course
+  organisation) can be studied if public, its progress kept on the device. Tokens are held keyed by
+  owner inside the app, so more owners can be added later as a sign-in change only. The app asks for it in a sign-in form a password manager can fill
   (GitHub login, then the token as the password). It is held in memory only: never in
   `localStorage`, `sessionStorage`, IndexedDB, a URL, a log or an error message; cleared when the
   tab closes and by "Forget token". `src/github/` is the only module that makes requests, and with

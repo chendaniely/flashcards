@@ -79,7 +79,7 @@ settled as the agent's calls, logged in the spec, each one Dan's to overrule; on
 |---|---|---|
 | B1 | Whose committed `.reviews.tsv` counts when someone signed out, or without write access, studies a deck? | Agent's call: a committed log counts only when the token can write to its repo; otherwise a device-only log. This app's own recipe decks never get a committed log. |
 | B2 | What ties a direction's history together, so edits don't wipe it? | Agent's call: the card's key and the direction's prompt side; reveal lists may change; two directions may not share a prompt; the editor's side renames write a `rename-side` log line. |
-| B3 | Are all deck repos Dan writes to under his own GitHub account? (A fine-grained token covers one owner.) | Dan's: asked as design question 13. |
+| B3 | Are all deck repos Dan writes to under his own GitHub account? (A fine-grained token covers one owner.) | **Dan's answer, design question 13** (2026-11-30): **his account only, one token.** Progress saves to repos under his own account; an organisation's public repo can be studied with its progress kept on the device. Agent's call with it: tokens are keyed by owner inside the app, so more owners can be added later as a sign-in change only. Dan chose "My account only, one token (Recommended)". |
 | B4 | Does a card have its own tags, and where do they go in each format? | Agent's call: per card, in the side the `tags` setting names, space-separated; a table deck also writes Anki's `#tags column:N`. |
 | B5 | May `tts:` use voices that send text to an online service? | Agent's call: on-device voices only, unless Settings' "Allow online voices" (off by default) is on; About explains. |
 
