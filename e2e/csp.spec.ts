@@ -31,15 +31,21 @@ test('every page loads with no policy violation', async ({ page }) => {
   expect(violations).toEqual([]);
 });
 
-test('a request to another host is refused by the browser', async ({ page }) => {
+test('a request to another host is refused by the policy', async ({ page }) => {
+  // Answered here if it gets past the policy, so only the policy can refuse it: not CORS, not the network.
+  await page.route('https://example.org/**', (route) => route.fulfill({ status: 200, body: '' }));
   await page.goto('./');
-  const outcome = await page.evaluate(async () => {
+  const result = await page.evaluate(async () => {
+    const violated = new Promise<string>((resolve) => {
+      document.addEventListener('securitypolicyviolation', (event) => resolve(event.effectiveDirective), { once: true });
+    });
+    let outcome = 'sent';
     try {
-      await fetch('https://example.org/');
-      return 'sent';
+      await fetch('https://example.org/', { mode: 'no-cors' });
     } catch {
-      return 'refused';
+      outcome = 'refused';
     }
+    return { outcome, directive: await Promise.race([violated, new Promise<string>((resolve) => setTimeout(() => resolve('none'), 2000))]) };
   });
-  expect(outcome).toBe('refused');
+  expect(result).toEqual({ outcome: 'refused', directive: 'connect-src' });
 });

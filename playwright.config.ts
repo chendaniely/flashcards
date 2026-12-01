@@ -1,5 +1,6 @@
 // Browser tests run against the built site, served by `vite preview` at the Pages path. `make e2e`
-// builds first, so the tests always see what CI deploys.
+// builds first, the same site CI deploys except that its Content Security Policy names this test
+// server instead of the Pages address (CI checks the deployed one separately).
 import { defineConfig, devices } from '@playwright/test';
 
 const baseURL = 'http://localhost:4173/flashcards/';

@@ -10,6 +10,9 @@ export const PAGES_SITE = 'https://chendaniely.github.io/flashcards/';
 
 /** The policy for a site: an https path such as PAGES_SITE, the test server's, or "'self'". */
 export function contentSecurityPolicy(site: string): string {
+  // The trailing slash is load-bearing (without it only that exact path matches), and a space or ';'
+  // would add sources or directives: refuse a malformed site at build time rather than ship a broken policy.
+  if (site !== "'self'" && !/^https?:\/\/[^\s;,'"]+\/$/.test(site)) throw new Error(`Not a site the policy can name: ${site}`);
   return [
     `default-src ${site}`,
     `script-src ${site}`,

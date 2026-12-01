@@ -13,6 +13,7 @@ describe('the Content Security Policy', () => {
 
   it('runs scripts from the site only: no inline script, no eval', () => {
     expect(csp.get('script-src')).toEqual([SITE]);
+    expect(csp.get('script-src')).not.toContain("'unsafe-inline'");
     expect(contentSecurityPolicy(SITE)).not.toContain("'unsafe-eval'");
   });
 
@@ -37,7 +38,14 @@ describe('the Content Security Policy', () => {
     expect(csp.get('object-src')).toEqual(["'none'"]);
     expect(csp.get('base-uri')).toEqual(["'none'"]);
     expect(csp.get('form-action')).toEqual(["'none'"]);
-    for (const sources of csp.values()) expect(sources).not.toContain('*');
+    for (const sources of csp.values()) expect(sources.filter((source) => source.includes('*'))).toEqual([]);
+  });
+
+  it('refuses a site that does not end in a slash, or that could add sources or directives', () => {
+    expect(() => contentSecurityPolicy('https://chendaniely.github.io/flashcards')).toThrow();
+    expect(() => contentSecurityPolicy('https://example.org/; script-src *')).toThrow();
+    expect(() => contentSecurityPolicy('')).toThrow();
+    expect(contentSecurityPolicy("'self'")).toContain("script-src 'self';");
   });
 
   it('builds the same policy for another site, such as the test server', () => {
