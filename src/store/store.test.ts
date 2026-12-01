@@ -1,0 +1,169 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Deck } from '../format';
+import {
+  askPersistentStorage,
+  DB_NAME,
+  DB_VERSION,
+  DEFAULT_SETTINGS,
+  getDeck,
+  getMedia,
+  getSettings,
+  hasMedia,
+  listDecks,
+  listRepos,
+  mediaKey,
+  MediaTypeError,
+  onDbTrouble,
+  openDb,
+  putDeck,
+  putMedia,
+  removeDeck,
+  resetDb,
+  saveRepos,
+  saveSettings,
+  sniffMediaType,
+} from '.';
+import type { LoadedDeck } from '.';
+
+const deck: Deck = {
+  format: 'table',
+  settings: { deck: 'HSK 1', sides: ['English', 'Hanzi'], key: ['Hanzi'], directions: [{ prompt: 'English', reveal: ['Hanzi'] }] },
+  cards: [{ values: { English: 'tea', Hanzi: '茶' }, tags: [] }],
+  table: { separator: '|', html: false, headerLines: true },
+};
+
+const loaded = (path: string): LoadedDeck => ({
+  id: `learner/decks@main:${path}`,
+  repo: { owner: 'learner', repo: 'decks', branch: 'main' },
+  path,
+  url: `https://raw.githubusercontent.com/learner/decks/main/${path}`,
+  sha: 'b1',
+  deck,
+  fetchedAt: '2026-11-30T12:00:00.000Z',
+});
+
+beforeEach(async () => {
+  await resetDb();
+});
+
+describe('decks', () => {
+  it('keeps a deck and gives it back as it was', async () => {
+    await putDeck(loaded('hsk1.txt'));
+    expect(await getDeck('learner/decks@main:hsk1.txt')).toEqual(loaded('hsk1.txt'));
+    expect(await getDeck('nope')).toBeUndefined();
+  });
+
+  it('lists, replaces and removes decks', async () => {
+    await putDeck(loaded('b.txt'));
+    await putDeck(loaded('a.txt'));
+    await putDeck({ ...loaded('a.txt'), sha: 'b2' });
+    expect((await listDecks()).map((d) => [d.path, d.sha])).toEqual([
+      ['a.txt', 'b2'],
+      ['b.txt', 'b1'],
+    ]);
+    await removeDeck('learner/decks@main:a.txt');
+    expect((await listDecks()).map((d) => d.path)).toEqual(['b.txt']);
+  });
+});
+
+describe('media', () => {
+  const MP3 = new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0]);
+
+  it('S3: keys a file by repo, branch, path and blob sha, or by local deck', () => {
+    expect(mediaKey({ owner: 'learner', repo: 'decks', branch: 'main' }, 'hsk1/audio/nihao.mp3', 'abc123')).toBe('learner/decks@main:hsk1/audio/nihao.mp3#abc123');
+    expect(mediaKey({ owner: 'learner', repo: 'decks', branch: 'main' }, 'hsk1/audio/nihao.mp3', null)).toBe('learner/decks@main:hsk1/audio/nihao.mp3');
+    expect(mediaKey(null, 'media/cat.png', null, 'local:pasted.txt')).toBe('local:local:pasted.txt:media/cat.png');
+  });
+
+  it('keeps a file by its key and gives back a Blob typed by its bytes', async () => {
+    const key = mediaKey({ owner: 'learner', repo: 'decks', branch: 'main' }, 'audio/nihao.mp3', 'abc123');
+    expect(await hasMedia(key)).toBe(false);
+    await putMedia(key, new Blob([MP3], { type: 'text/html' }));
+    const blob = await getMedia(key);
+    expect(blob?.type).toBe('audio/mpeg');
+    expect([...new Uint8Array(await blob!.arrayBuffer())]).toEqual([...MP3]);
+    expect(await hasMedia(key)).toBe(true);
+  });
+
+  it('S5: refuses anything that is not a picture or sound on the list, whatever it claims', async () => {
+    await expect(putMedia('k', new Blob(['<html><script>alert(1)</script>'], { type: 'image/png' }))).rejects.toBeInstanceOf(MediaTypeError);
+    expect(await hasMedia('k')).toBe(false);
+  });
+
+  it('S5: knows each allowed type by its bytes', () => {
+    const bytes = (...values: (number | string)[]) => new Uint8Array(values.flatMap((v) => (typeof v === 'string' ? [...v].map((c) => c.charCodeAt(0)) : [v])));
+    expect(sniffMediaType(bytes(0x89, 'PNG', 0x0d, 0x0a, 0x1a, 0x0a))).toBe('image/png');
+    expect(sniffMediaType(bytes(0xff, 0xd8, 0xff, 0xe0))).toBe('image/jpeg');
+    expect(sniffMediaType(bytes('GIF89a'))).toBe('image/gif');
+    expect(sniffMediaType(bytes('RIFF', 0, 0, 0, 0, 'WEBP'))).toBe('image/webp');
+    expect(sniffMediaType(bytes('RIFF', 0, 0, 0, 0, 'WAVE'))).toBe('audio/wav');
+    expect(sniffMediaType(bytes('OggS'))).toBe('audio/ogg');
+    expect(sniffMediaType(bytes(0, 0, 0, 0x20, 'ftypM4A '))).toBe('audio/mp4');
+    expect(sniffMediaType(bytes('ID3'))).toBe('audio/mpeg');
+    expect(sniffMediaType(bytes('<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"/>'))).toBe('image/svg+xml');
+    expect(sniffMediaType(bytes('<html><svg>'))).toBeNull();
+    expect(sniffMediaType(bytes('%PDF-1.7'))).toBeNull();
+  });
+});
+
+describe('trouble opening the database', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('R4: a newer version opened in another tab is let in, and the app is told to reload', async () => {
+    const troubles: string[] = [];
+    const stop = onDbTrouble((trouble) => troubles.push(trouble));
+    await putDeck(loaded('a.txt'));
+    const newer = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open(DB_NAME, DB_VERSION + 1);
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    expect(troubles).toEqual(['blocking']);
+    newer.close();
+    stop();
+  });
+
+  it('R4: a refused open is reported, and the next call tries again', async () => {
+    const troubles: string[] = [];
+    const stop = onDbTrouble((trouble) => troubles.push(trouble));
+    const real = indexedDB;
+    vi.stubGlobal('indexedDB', {
+      open: () => {
+        throw new DOMException('refused', 'InvalidStateError');
+      },
+    });
+    await expect(openDb()).rejects.toThrow();
+    await Promise.resolve();
+    expect(troubles).toEqual(['failed']);
+    vi.stubGlobal('indexedDB', real);
+    await expect(openDb()).resolves.toBeTruthy();
+    stop();
+  });
+});
+
+describe('persistent storage', () => {
+  it('R22: asks the browser to keep the storage, once it is not kept already', async () => {
+    const persist = vi.fn(async () => true);
+    vi.stubGlobal('navigator', { storage: { persisted: async () => false, persist } });
+    expect(await askPersistentStorage()).toBe(true);
+    expect(persist).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('settings and repos', () => {
+  it('starts from the defaults and keeps what is saved', async () => {
+    expect(await getSettings()).toEqual(DEFAULT_SETTINGS);
+    expect(DEFAULT_SETTINGS).toEqual({ newPerDay: 20, retention: 0.9, autoplay: true, allowOnlineVoices: false, theme: 'system', autoSave: true });
+    await saveSettings({ ...DEFAULT_SETTINGS, allowOnlineVoices: true, theme: 'dark' });
+    expect(await getSettings()).toEqual({ ...DEFAULT_SETTINGS, allowOnlineVoices: true, theme: 'dark' });
+  });
+
+  it('keeps the Library repo list, empty at first', async () => {
+    expect(await listRepos()).toEqual([]);
+    await saveRepos([{ owner: 'learner', repo: 'chinese-decks', folder: 'hsk1' }]);
+    expect(await listRepos()).toEqual([{ owner: 'learner', repo: 'chinese-decks', folder: 'hsk1' }]);
+  });
+});
