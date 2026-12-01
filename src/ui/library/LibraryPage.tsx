@@ -1,0 +1,288 @@
+// The Library: this app's own decks, decks pasted on this device, then each deck repo added here,
+// with its decks, their flagged cards, and the files that were skipped (and why).
+import { useEffect, useState, type FormEvent } from 'react';
+import { parseDeck, validateDeck } from '../../format';
+import { APP_REPO, type RepoRef } from '../../github';
+import { localDeckUrl } from '../../render';
+import { listRepos, putDeck, removeDeck, saveRepos, type LoadedDeck } from '../../store';
+import { useAppData } from '../AppData';
+import { href, navigate } from '../router';
+import { builtinDecks, isBuiltin } from './builtin';
+import { inFolder } from './location';
+import { errorMessage } from './messages';
+import { forgetRepo, refreshRepo, type RefreshReport } from './refresh';
+
+const repoKey = (ref: RepoRef) => `${ref.owner}/${ref.repo}@${ref.branch ?? ''}:${ref.folder ?? ''}`;
+const repoLabel = (ref: RepoRef) => `${ref.owner}/${ref.repo}${ref.branch ? ` @ ${ref.branch}` : ''}${ref.folder ? ` · ${ref.folder}/` : ''}`;
+const time = (date: Date) => date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+/** "owner/repo", or a github.com address, possibly with /tree/<branch>/<folder>. Refuses . and .. anywhere. */
+export function parseRepoInput(text: string): (Pick<RepoRef, 'owner' | 'repo'> & { branch?: string; folder?: string }) | null {
+  const trimmed = text.trim().replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/+$/, '');
+  const match = /^([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]+)(?:\/tree\/([^/]+)(?:\/(.+))?)?$/.exec(trimmed);
+  if (!match) return null;
+  const [, owner, repo, branch, folder] = match;
+  const dotted = (part: string | undefined) => part !== undefined && part.split('/').some((segment) => segment === '.' || segment === '..' || segment === '');
+  if (trimmed.includes('\\') || repo === '.' || repo === '..' || dotted(branch) || dotted(folder)) return null;
+  return { owner, repo, ...(branch ? { branch } : {}), ...(folder ? { folder } : {}) };
+}
+
+function DeckList({ decks }: { decks: LoadedDeck[] }) {
+  if (decks.length === 0) return <p className="note">No decks yet.</p>;
+  return (
+    <ul>
+      {decks.map((loaded) => {
+        const flagged = validateDeck(loaded.deck).filter((issue) => issue.flag);
+        return (
+          <li key={loaded.id}>
+            <a href={href(`/study?deck=${encodeURIComponent(loaded.id)}`)}>{loaded.deck.settings.deck}</a>
+            <span className="note">{` · ${loaded.deck.cards.length} cards · ${loaded.path}`}</span>
+            {flagged.length > 0 && (
+              <ul className="flagged">
+                {flagged.map((issue) => (
+                  <li key={issue.message}>{`Flagged: ${issue.message} Practice still studies the deck; Review leaves the card out.`}</li>
+                ))}
+              </ul>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Skipped({ files }: { files: RefreshReport['skipped'] }) {
+  if (files.length === 0) return null;
+  return (
+    <details>
+      <summary>{`${files.length} ${files.length === 1 ? 'file' : 'files'} skipped`}</summary>
+      <ul className="skipped">
+        {files.map((file) => (
+          <li key={file.path}>
+            <code>{file.path}</code>: {file.reason}
+            {file.kept ? ' The last copy that read is kept on this device.' : ''}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** What a refresh did, in a sentence or two. */
+function reportText(report: RefreshReport): string {
+  const parts = [`Read ${report.fetched} changed deck ${report.fetched === 1 ? 'file' : 'files'}.`];
+  if (report.limited) {
+    parts.push(`GitHub's hourly limit for this device is used up with ${report.limited.unread} deck ${report.limited.unread === 1 ? 'file' : 'files'} still to read: Refresh again after ${time(report.limited.resetAt)}.`);
+  }
+  if (report.truncated) parts.push('GitHub listed only part of this very large repo, so no deck was removed.');
+  return parts.join(' ');
+}
+
+/** "Paste a deck": a deck's text (from the Guide's photo prompt, say) studied on this device only. */
+function PasteDeck({ onSaved }: { onSaved(deck: LoadedDeck): Promise<void> }) {
+  const [name, setName] = useState('pasted.txt');
+  const [text, setText] = useState('');
+  const [errors, setErrors] = useState<string[]>([]);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const fileName = name.trim() || 'pasted.txt';
+    const result = parseDeck(text, fileName);
+    if (!result.ok) {
+      setErrors(result.errors.map((error) => error.message));
+      return;
+    }
+    setErrors([]);
+    const id = `local:${fileName}`;
+    await onSaved({ id, repo: null, path: fileName, url: localDeckUrl(id, fileName), sha: null, deck: result.deck, fetchedAt: new Date().toISOString() });
+  };
+  return (
+    <form className="panel paste" aria-label="Paste a deck" onSubmit={(event) => void submit(event)}>
+      <h3>Paste a deck</h3>
+      <p className="note">Study a deck's text on this device only: the table an AI chat made from a photo, say. Name it .txt, .tsv, .csv or .md for its format.</p>
+      <label>
+        File name
+        <input type="text" value={name} onChange={(event) => setName(event.target.value)} />
+      </label>
+      <label>
+        Deck text
+        <textarea rows={8} spellCheck={false} value={text} onChange={(event) => setText(event.target.value)} />
+      </label>
+      <button type="submit" className="btn primary">Study this deck</button>
+      {errors.length > 0 && (
+        <ul className="note error" role="alert">
+          {errors.map((message) => (
+            <li key={message}>{message}</li>
+          ))}
+        </ul>
+      )}
+    </form>
+  );
+}
+
+type Status = { busy: true } | { busy: false; report?: RefreshReport; error?: string };
+
+export function LibraryPage() {
+  const { decks, reloadDecks } = useAppData();
+  const [repos, setRepos] = useState<RepoRef[] | null>(null);
+  const [status, setStatus] = useState<Record<string, Status>>({});
+  const [input, setInput] = useState({ repo: '', branch: '', folder: '' });
+  const [formError, setFormError] = useState('');
+  const builtin = builtinDecks();
+  const local = decks.filter((loaded) => loaded.repo === null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void listRepos().then((saved) => !cancelled && setRepos(saved));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const refresh = async (ref: RepoRef) => {
+    const key = repoKey(ref);
+    setStatus((current) => ({ ...current, [key]: { busy: true } }));
+    try {
+      const report = await refreshRepo(ref);
+      setStatus((current) => ({ ...current, [key]: { busy: false, report } }));
+    } catch (error) {
+      setStatus((current) => ({ ...current, [key]: { busy: false, error: errorMessage(error) } }));
+    }
+    await reloadDecks();
+  };
+
+  const add = async (event: FormEvent) => {
+    event.preventDefault();
+    const parsed = parseRepoInput(input.repo);
+    const folder = input.folder.trim().replace(/^\/+|\/+$/g, '');
+    if (!parsed || folder.includes('\\') || folder.split('/').some((segment) => segment === '.' || segment === '..')) {
+      setFormError('Write the repo as owner/repo, or paste its github.com address.');
+      return;
+    }
+    const ref: RepoRef = { ...parsed, ...(input.branch.trim() ? { branch: input.branch.trim() } : {}), ...(folder ? { folder } : {}) };
+    if (`${parsed.owner}/${parsed.repo}`.toLowerCase() === `${APP_REPO.owner}/${APP_REPO.repo}`.toLowerCase()) {
+      setFormError("That is this app's own repo, and its decks are already here, built in.");
+      return;
+    }
+    if ((repos ?? []).some((known) => repoKey(known) === repoKey(ref))) {
+      setFormError(`${repoLabel(ref)} is in the Library already.`);
+      return;
+    }
+    setFormError('');
+    const next = [...(repos ?? []), ref];
+    setRepos(next);
+    await saveRepos(next);
+    setInput({ repo: '', branch: '', folder: '' });
+    await refresh(ref);
+  };
+
+  const remove = async (ref: RepoRef) => {
+    const next = (repos ?? []).filter((known) => repoKey(known) !== repoKey(ref));
+    setRepos(next);
+    await saveRepos(next);
+    await forgetRepo(ref);
+    await reloadDecks();
+  };
+
+  const decksOf = (ref: RepoRef) =>
+    decks.filter((loaded) => !isBuiltin(loaded) && loaded.repo?.owner === ref.owner && loaded.repo.repo === ref.repo && (!ref.branch || loaded.repo.branch === ref.branch) && inFolder(ref, loaded.path));
+
+  return (
+    <section className="page">
+      <h2>Library</h2>
+      <p className="note">
+        Decks come from GitHub repos. Every file that reads as a deck is listed; other files are skipped, with the reason. Decks
+        stay on this device for offline study; Refresh reads what changed. A picture or sound beside a deck is kept the first
+        time its card shows.
+      </p>
+
+      <form className="panel addrepo" onSubmit={(event) => void add(event)}>
+        <label>
+          Repo
+          <input type="text" placeholder="owner/repo" value={input.repo} onChange={(event) => setInput({ ...input, repo: event.target.value })} />
+        </label>
+        <label>
+          Branch
+          <input type="text" placeholder="default" value={input.branch} onChange={(event) => setInput({ ...input, branch: event.target.value })} />
+        </label>
+        <label>
+          Folder
+          <input type="text" placeholder="whole repo" value={input.folder} onChange={(event) => setInput({ ...input, folder: event.target.value })} />
+        </label>
+        <button type="submit" className="btn primary">Add</button>
+        {formError && (
+          <p className="note error" role="alert">
+            {formError}
+          </p>
+        )}
+      </form>
+
+      <article className="panel repo" aria-label={`${APP_REPO.owner}/${APP_REPO.repo} decks`}>
+        <header>
+          <h3>{`${APP_REPO.owner}/${APP_REPO.repo} · decks/`}</h3>
+          <span className="note">Built in: the Guide's recipes, always here</span>
+        </header>
+        <DeckList decks={decks.filter(isBuiltin)} />
+        <Skipped files={builtin.skipped} />
+      </article>
+
+      <PasteDeck
+        onSaved={async (loaded) => {
+          await putDeck(loaded);
+          await reloadDecks();
+          navigate(`/study?deck=${encodeURIComponent(loaded.id)}`);
+        }}
+      />
+
+      {local.length > 0 && (
+        <article className="panel repo" aria-label="On this device">
+          <header>
+            <h3>On this device</h3>
+          </header>
+          <ul>
+            {local.map((loaded) => (
+              <li key={loaded.id}>
+                <a href={href(`/study?deck=${encodeURIComponent(loaded.id)}`)}>{loaded.deck.settings.deck}</a>
+                <span className="note">{` · ${loaded.deck.cards.length} cards · ${loaded.path} `}</span>
+                <button type="button" className="btn small" onClick={() => void removeDeck(loaded.id).then(reloadDecks)}>
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        </article>
+      )}
+
+      {(repos ?? []).map((ref) => {
+        const key = repoKey(ref);
+        const state = status[key];
+        return (
+          <article className="panel repo" key={key} aria-label={`${repoLabel(ref)} decks`}>
+            <header>
+              <h3>{repoLabel(ref)}</h3>
+              <span className="row">
+                <button type="button" className="btn small" disabled={state?.busy} onClick={() => void refresh(ref)}>
+                  {state?.busy ? 'Refreshing…' : 'Refresh'}
+                </button>
+                <button type="button" className="btn small" onClick={() => void remove(ref)}>
+                  Remove
+                </button>
+              </span>
+            </header>
+            {state && !state.busy && state.error && (
+              <p className="note error" role="alert">
+                {state.error}
+              </p>
+            )}
+            {state && !state.busy && state.report && (
+              <p className="note" role="status">
+                {reportText(state.report)}
+              </p>
+            )}
+            <DeckList decks={decksOf(ref)} />
+            {state && !state.busy && state.report && <Skipped files={state.report.skipped} />}
+          </article>
+        );
+      })}
+    </section>
+  );
+}
