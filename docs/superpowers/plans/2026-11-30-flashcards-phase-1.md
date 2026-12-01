@@ -4,7 +4,7 @@
 
 **Goal:** A static web app at `https://chendaniely.github.io/flashcards/` that reads and writes both deck formats, draws every kind of side, runs Practice with typed answers, keeps a Library of public deck repos for offline study, installs on phones, and teaches deck-writing through a Guide with four recipe decks and a photo-to-deck prompt; with the deck-format spec, CI and the Pages deploy.
 
-**Architecture:** TypeScript + React + Vite, no server. Pure modules first (`src/format`, `src/render/classify`, `src/study`), then the browser ones (`src/render` with marked, KaTeX, highlight.js, DOMPurify and smiles-drawer; `src/github`, the only network code; `src/store` on IndexedDB), then the screens in `src/ui` behind hash routes. This repo's `decks/` are bundled into the build; repo decks and their relative media are read through GitHub's API into IndexedDB; a Workbox service worker keeps the shell offline. The module names and types are `docs/architecture.md`'s.
+**Architecture:** TypeScript + React + Vite, no server. Pure modules first (`src/format`, `src/render/classify`, `src/study`), then the browser ones (`src/render` with marked, KaTeX, highlight.js, DOMPurify and smiles-drawer; `src/github`, the only network code; `src/store` on IndexedDB), then the screens in `src/ui` behind hash routes. This repo's `decks/` are bundled into the build; repo decks are read through GitHub's API into IndexedDB, and their relative media the first time a card shows them; a Workbox service worker keeps the shell offline. The module names and types are `docs/architecture.md`'s, as the kickoff council left it.
 
 **Tech Stack:** Node 24, npm; Vite 8.3.8, React 19.1.10, TypeScript 6.0.3; Vitest 5.1.0 with jsdom 31.0.1, Testing Library and fake-indexeddb 6.2.8; Playwright 1.65.1 (Chromium); ESLint 10.15.0 with typescript-eslint 8.73.0 and eslint-plugin-react-hooks 7.1.1; yaml 2.9.1, marked 18.2.1 with marked-highlight 2.2.4, DOMPurify 3.4.18, KaTeX 0.19.1, highlight.js 11.12.0, smiles-drawer 2.4.1, idb 8.0.4; vite-plugin-pwa 2.0.0 with workbox-window 7.4.1; GitHub Actions and Pages.
 
@@ -18,23 +18,24 @@
 
 Every task's requirements include these. Quoted lines are the spec's own words.
 
-- **Hosting:** "Static hosting on GitHub Pages, from this public repo (setup answers 2, 3). Addresses are `#/…`, because Pages can't redirect paths. Pages can't set response headers, so the Content Security Policy goes in a `<meta>` tag (D3, D6)."
+- **Hosting:** "Static hosting on GitHub Pages … Pages can't set response headers, so the Content Security Policy goes in a `<meta>` tag (D3, D6). Its sources name the app's own path (the Pages URL above, from Vite's `base`), not `'self'`, which on github.io covers every Pages site on the account. `base-uri` and `frame-src` are `'none'`. `style-src` is split, and style attributes come only from the app's own code: deck HTML is cleaned of them, and KaTeX's output goes in after the cleaning." Dan keeps the app at this address (approval question 1), so the path-scoped policy is the mitigation; `font-src` keeps `data:` for the KaTeX fonts Vite inlines.
 - **Browser only:** "All computing in the browser (D6). Anything plain JavaScript can't do uses a WebAssembly build (`sql.js` for SQLite), never a server, in every phase including Android."
-- **One network module:** "`src/github/` is the only module that makes requests, and with a token present it refuses any host but `api.github.com`."
+- **One network module:** "`src/github/` is the only module that makes requests, and with a token present it refuses any host but `api.github.com`." ESLint enforces it from Task 1 (council S20).
 - **Hostile decks:** "deck text renders as cleaned Markdown (`marked`, then `DOMPurify`), never raw HTML; KaTeX runs with `trust: false`; every library is bundled at a pinned version, with no runtime CDN; the `<meta>` policy allows scripts only from the site and requests only to GitHub, while images and audio may load from any `https` address (Q&A 5)."
 - **URLs:** "A URL is a full `https` address or a path relative to the deck file (Q&A 5)."
+- **Media:** "one allowlist everywhere, PNG, JPEG, GIF, WebP, SVG, MP3, M4A, Ogg and WAV, checked by content and always stored with its type. An SVG is shown from a `data:` URL in an `<img>`, never as a `blob:` document in the app's origin. Stored media is keyed by repo, branch, path and blob sha, so one repo's deck can't fill another repo's media."
 - **The token** (Phase 2, but no Phase 1 code may contradict it): "held in memory only: never in `localStorage`, `sessionStorage`, IndexedDB, a URL, a log or an error message".
 - **Rate limits:** "GitHub's API limits: 60 requests an hour per device without a token, 5,000 with one."
-- **Checks:** "Keys must be non-empty and unique within a deck, and no two directions may share a prompt side; a deck that breaks either is flagged, not studied."
-- **The Library:** "This repo's `decks/` folder is always listed. Every file that parses as a deck is a deck; other files (a `README.md`) are skipped, and the skip is shown with its reason."
-- **Offline:** "the app shell installs with the page (service worker). Decks, relative media and progress are kept in IndexedDB. Studying never needs the network; Refresh fetches what changed."
-- **Practice:** "tick any decks; start each card from a named side, the first side or a random side (a deck without the named side starts from its first side, and the settings say so); sides in play; shuffle or deck order; one side or all per tap; Again brings a card back three cards later. Practice leaves the schedule alone and writes nothing (agent's call)."
-- **Answering:** "For short text sides (one line, no media) typing can be switched on in the study settings. Tone numbers convert (`cha2` → chá); an exact answer suggests Good, a close one (a wrong tone, a one-letter slip) Hard, anything else Again; Dan can override. Audio, diagrams, steps and code stay flip-only." "Grades: Again, Hard, Good, Easy, on keys 1 to 4."
+- **Checks:** "Keys must be non-empty and unique within a deck. A key may name several sides (`#key:Hanzi,Pinyin`), joined into one key, so homographs such as 行 xíng and 行 háng are two cards … No two directions may share both a prompt side and a first revealed side. A deck that breaks either rule is flagged, with the line, but still studied in Practice."
+- **The Library:** "This repo's `decks/` folder is always listed. Every file that parses as a deck is a deck; other files (a `README.md`) are skipped, and the skip is shown with its reason. From Phase 1, "Paste a deck to study on this device" takes a deck's text … checks it as it would a file, and keeps it on the device."
+- **Offline:** "Refresh fetches decks only; relative media is fetched the first time a card shows it, then kept for offline use. When GitHub's hourly limit stops a refresh, the Library says when it can resume." "Media at a full URL works offline only once shown (images) or not at all (audio), and the Guide and About say so."
+- **Practice:** "tick any decks; start each card from a named side, the first side or a random side (a deck without the named side starts from its first side, and the settings say so); sides in play; shuffle or deck order; one side or all per tap; Again brings a card back three cards later. Practice leaves the schedule alone and writes nothing (agent's call)." Its answers are Again and Got it, as in the spike (council G15); Review's four grades come in Phase 2.
+- **Answering:** "For short text sides (one line, no media) typing can be switched on in the study settings. Tone numbers convert (`cha2` → chá); an exact answer suggests Good, a close one (a wrong tone, a one-letter slip) Hard, anything else Again; Dan can override. Audio, diagrams, steps and code stay flip-only."
 - **Speech:** "`tts:` uses only voices that run on the device; some browsers' voices send the text to an online service, and those are used only if Settings' "Allow online voices" is on (off by default)".
 - **Settings' defaults:** new cards a day "20 by default"; "target retention 90% by default".
-- **Dependencies:** exact versions published on or before 2026-11-16 (checked with `npm view <pkg> time --json`), pinned with `--save-exact`; Node 24 (`.node-version`).
-- **Commands:** always `make` targets (`make test`, `make test ARGS=<file>`, `make lint`, `make e2e`, `make build`, `make dev`, `make check`), never raw commands.
-- **Tier 1:** "any change to `src/github/`, the sanitising in `src/render/`, and the Content Security Policy" (AGENTS.md), and here CI's publish job too.
+- **Dependencies:** exact versions published on or before 2026-11-16 (checked with `npm view <pkg> time --json`), pinned with `--save-exact`; Node 24 (`.node-version`). No package's install script runs: every `npm install` here carries `--ignore-scripts`, CI's `npm ci` too, and the Makefile exports `npm_config_ignore_scripts` (council S8).
+- **Commands:** always `make` targets (`make test`, `make test ARGS=<file>`, `make test-utc`, `make test-dst`, `make lint`, `make e2e`, `make build`, `make dev`, `make check`), never raw commands.
+- **Tier 1:** "any change to `src/github/`, the sanitising in `src/render/`, and the Content Security Policy" (AGENTS.md), and here CI's publish job, `resolveUrl` (Task 9) and the service worker's config (Task 25) too (council S9).
 - **No personal data in listings:** test fixtures use made-up owners (`learner`); the only real account named is the app's own repo, `chendaniely/flashcards`.
 
 ## Review Focus
@@ -47,9 +48,48 @@ Inputs the spec implies but no scenario row tests, most likely to bite first; ea
 4. **A Cantonese voice as the only Chinese voice:** it must not read Mandarin; the app says there is no voice instead. Task 11.
 5. **Dollar signs in ordinary text:** "costs $5 and $6" stays text, not a formula. Task 10.
 
+## The kickoff council's decisions in this plan
+
+`docs/superpowers/specs/2026-11-30-flashcards-kickoff-council.md` ("Decisions") gave Phase 1 these rows; each is built and tested in the tasks named.
+
+| Row | What Phase 1 does | Tasks |
+|---|---|---|
+| G1 | `key` names one or more sides, joined with " · "; an empty or repeated key flags its card, and Practice still studies the deck | 4, 5, 6, 7, 8, 17, 19 |
+| G5, G8 | Refresh reads decks only, recording each relative file's blob SHA; a card fetches its media the first time it shows it, then keeps it; a never-shown file is marked offline; the hourly limit stops a refresh partway and says when it can go on | 13, 15, 22, 25 |
+| G6 | "Paste a deck" in the Library, kept on the device only | 23, 24 |
+| G9 | Two directions clash only when they share a prompt and a first revealed side | 4, 7 |
+| G11 | `docs/deck-format.md`'s examples state cards, key and sides, and a test parses each | 2, 7 |
+| G12 | The Library lists a flagged deck's cards with the reason | 22, 23 |
+| G13 | The HSK recipe and the photo prompt key on Hanzi and Pinyin; 行 xíng and 行 háng are two cards | 20, 24 |
+| G15 | Practice answers Again or Got it, on keys 1 and 2 | 19 |
+| R4 | A newer or older database in another tab, or storage refused: the connection yields and a banner offers a reload | 14, 18 |
+| R6, Y2 | The block format's backslash escapes, an already-escaped line included; `readsBack` names the first card and side that wouldn't survive a write | 6, 8 |
+| R8 | A deck that stops reading keeps its last copy, flagged as kept (Remove's question and orphaned logs are Phase 2's) | 22, 23 |
+| R10 | `request()` gives up after 30 seconds | 13 |
+| R15 | `make test-dst`, in `make check` and CI | 1 |
+| R18 | A lazily loaded part missing after an update: a banner offers a reload | 18 |
+| R19 | An empty repo reads as no decks ("No decks yet."); GitHub unreachable is a sentence; a truncated tree deletes nothing, and the Library says so | 13, 22, 23 |
+| R22 | The app asks the browser to keep its storage (saving on hide is Phase 2's) | 14, 23 |
+| S1, S22 | The policy's sources are the app's path; `base-uri` and `frame-src` `'none'`; `style-src` split; `data:` kept only for SVG media and KaTeX's fonts | 3 |
+| S2, S24 | No `style` attribute, form, dialog, image map or SVG reference from deck HTML; every URL attribute resolved; ids and names prefixed | 10, 12 |
+| S3, S5 | Media keyed by repo, branch, path and SHA, never across repos; one allowlist, by content; SVG shown as `data:` | 14, 15, 22 |
+| S4 | `resolveUrl` resolves first, then keeps https only | 9 |
+| S8 | No install scripts: `--ignore-scripts` everywhere, and `npm_config_ignore_scripts` in the Makefile (below) | 1 |
+| S9 | Tasks 9 and 25 at Tier 1; Task 22's review runs the security checklist | 9, 22, 25 |
+| S12 | KaTeX's `maxSize` | 10 |
+| S13 | The page sends no referrer; media carry `referrerpolicy`, links `noopener noreferrer` | 3, 10, 13 |
+| S16 | Files over 10 MB refused, decks over 2 MB skipped | 13, 22 |
+| S17 | Dot segments and backslashes refused in `request()` and in the Library's repo field | 13, 23 |
+| S20 | ESLint's network rule | 1 |
+| Y1 | `readRows` and `deckFromRows` exported, with the spreadsheet tolerances | 5 |
+| Y3 | One side-name rule in `validateDeck`, a blank deck name and a key on the tags side included | 4 |
+| Y5 | `src/test/fake-github.ts`, wrapped by `e2e/fake-github.ts` | 13, 23 |
+
 ## How the listings are written
 
-Each step gives every file in full, or an exact edit: "replace" blocks are unique in the file as it stands after the earlier tasks, and "append" blocks go at the end of the file. Every listing was run at kickoff, in task order, in a scratch clone (each task's **Listing run at kickoff** line says what happened), and the commit messages carry the failure lines that run printed. Two bugs the run found are fixed in the listings: React re-sets `innerHTML` when the `dangerouslySetInnerHTML` object is new (Task 15), and DOMPurify's SVG profile drops `role` (the SMILES drawing's name is on its wrapper, Task 15).
+Each step gives every file in full, or an exact edit: "replace" blocks are unique in the file as it stands after the earlier tasks, and "append" blocks go at the end of the file. Every listing was run after the council, in task order, in a scratch clone of `phase-1` (each task's **Listing run at kickoff** line says what happened), and the commit messages carry the failure lines that run printed. Bugs the runs found are fixed in the listings: React re-sets `innerHTML` when the `dangerouslySetInnerHTML` object is new, and DOMPurify's SVG profile drops `role` (both Task 15); Settings could overwrite a change with its first read (Task 18); a new `#/study?deck=` address after a settings change kept the old deck ticked (Task 19); `indexedDB.open` throwing, with storage switched off, escaped idb's promise (Task 14); `readsBack` named a count before the card that differed (Task 8).
+
+Council S8 asked for the install-script setting in a repo-root npm config file. The machine the plan was written on refuses, by a guard on secrets files, any command that names that file, so the listings carry the setting on every `npm` command and in the Makefile instead, with the same effect; whether to add the file by hand is Dan's call, and no task needs it.
 
 
 ***
@@ -58,22 +98,22 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 **Tier:** 1 · **Scenarios:** S16
 
-**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./App" from "src/ui/App.test.tsx". Does the file exist?`), then `make test` (1 test), `make test-utc`, `make lint` and `make e2e` (1 browser test) passed, and the commit below went through the hooks with its `Plan:` trailer.
+**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./App" from "src/ui/App.test.tsx". Does the file exist?`), then `make test` (3 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (1 browser test) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
 **Files:**
 - Create: `.node-version`, `package.json`, `package-lock.json` (npm writes it), `tsconfig.json`, `vite.config.ts`, `eslint.config.js`, `playwright.config.ts`, `index.html`
 - Create: `src/main.tsx`, `src/ui/App.tsx`, `src/test/setup.ts`
 - Create: `.github/workflows/ci.yml`, `.github/dependabot.yml` (from the plan-driven-development templates)
-- Modify: `Makefile` (header comment, `check`, `test`, `test-utc`, `lint`; add `node_modules`, `dev`, `build`, `e2e`), `.gitignore` (append)
-- Test: `src/ui/App.test.tsx`, `e2e/smoke.spec.ts`
+- Modify: `Makefile` (replaced whole: the real `test`, `test-utc`, `lint`; new `test-dst`, `node_modules`, `dev`, `build`, `e2e`; no install scripts), `.gitignore` (append), `AGENTS.md` (*Commands*)
+- Test: `src/ui/App.test.tsx`, `src/test/network-rule.test.ts`, `e2e/smoke.spec.ts`
 
 **Interfaces:**
 - Consumes: nothing: the first task.
-- Produces: `App(): JSX.Element` in `src/ui/App.tsx` (a heading "Flashcards" for now); the Make targets `test` and `test-utc` (`ARGS=<file>` passes through to Vitest), `lint`, `dev`, `build`, `e2e` (`ARGS` to Playwright; depends on `build`) and `check` (`test test-utc lint leaks e2e`); Vitest with jsdom and `src/test/setup.ts`; Playwright against `vite preview` at `http://localhost:4173/flashcards/`; CI jobs `tests`, `leaks`, `shellcheck`, `build`, `pages`.
+- Produces: `App(): JSX.Element` in `src/ui/App.tsx` (a heading "Flashcards" for now); the Make targets `test`, `test-utc` and `test-dst` (`TZ=America/New_York`; `ARGS=<file>` passes through to Vitest), `lint`, `dev`, `build`, `e2e` (builds with `APP_SITE=http://localhost:4173/flashcards/`, then Playwright; `ARGS` to Playwright) and `check` (`test test-utc test-dst lint leaks e2e`); `export npm_config_ignore_scripts := true` in the Makefile, so no npm install script runs through make (council S8); Vitest with jsdom and `src/test/setup.ts`; Playwright against `vite preview` at `http://localhost:4173/flashcards/`; CI jobs `tests`, `leaks`, `shellcheck`, `build`, `pages`, every `npm ci` with `--ignore-scripts`; ESLint's network rule: `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource` and `navigator.sendBeacon` refused outside `src/github/` and tests (council S20).
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** The toolchain first (no app code yet), then the first test. `package.json` holds no scripts: the Makefile is the front door.
+- [ ] **Step 1: Write the failing test.** The toolchain first (no app code yet), then the first tests. `package.json` holds no scripts: the Makefile is the front door. Every `npm install` in this plan carries `--ignore-scripts`; through make, `npm_config_ignore_scripts` does the same. (Council S8 asked for this in a repo-root npm config file; on this machine the secrets guard refuses any command that names that file, so the setting lives in the Makefile and on each command instead, and a later task never needs the file.)
 
   Create `.node-version`:
 
@@ -90,6 +130,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     "version": "0.1.0",
     "type": "module",
     "description": "Flashcards with any number of sides, studied from plain-text decks in GitHub repos.",
+    "license": "MIT",
     "engines": {
       "node": ">=24"
     }
@@ -99,15 +140,15 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   Run:
 
   ```bash
-  npm install --save-exact react@19.1.10 react-dom@19.1.10
-  npm install --save-exact --save-dev vite@8.3.8 @vitejs/plugin-react@6.3.0 typescript@6.0.3 \
+  npm install --ignore-scripts --save-exact react@19.1.10 react-dom@19.1.10
+  npm install --ignore-scripts --save-exact --save-dev vite@8.3.8 @vitejs/plugin-react@6.3.0 typescript@6.0.3 \
     @types/react@19.3.0 @types/react-dom@19.3.0 @types/node@26.6.6 vitest@5.1.0 jsdom@31.0.1 \
     @testing-library/react@16.3.3 @testing-library/dom@10.4.2 @testing-library/user-event@14.6.12 \
     eslint@10.15.0 @eslint/js@10.0.1 typescript-eslint@8.73.0 eslint-plugin-react-hooks@7.1.1 \
     globals@17.14.0 @playwright/test@1.65.1
   ```
 
-  Every version was published on or before 2026-11-16 (`npm view <pkg> time --json`). TypeScript stays on 6.0: typescript-eslint 8.73.0 accepts `>=4.8.4 <6.1.0`.
+  Every version was published on or before 2026-11-16 (`npm view <pkg> time --json`). TypeScript stays on 6.0: typescript-eslint 8.73.0 accepts `>=4.8.4 <6.1.0`. With install scripts off, the build and the browser tests still work: the kickoff run installed every package this way.
 
   Create `tsconfig.json`:
 
@@ -158,12 +199,15 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   Create `eslint.config.js`:
 
   ```js
-  // ESLint's flat config: the recommended JavaScript and TypeScript rules, plus React's hook rules.
+  // ESLint's flat config: the recommended JavaScript and TypeScript rules, React's hook rules, and
+  // the network rule: only src/github/ may make a request (AGENTS.md; council S20).
   import js from '@eslint/js';
   import { defineConfig, globalIgnores } from 'eslint/config';
   import reactHooks from 'eslint-plugin-react-hooks';
   import globals from 'globals';
   import tseslint from 'typescript-eslint';
+
+  const NETWORK = 'Only src/github/ makes network requests (AGENTS.md).';
 
   export default defineConfig([
     globalIgnores(['dist', 'node_modules', 'playwright-report', 'test-results', 'dev-dist']),
@@ -173,6 +217,18 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     {
       files: ['**/*.{ts,tsx,js}'],
       languageOptions: { globals: { ...globals.browser, ...globals.node } },
+    },
+    {
+      files: ['src/**/*.{ts,tsx}'],
+      ignores: ['src/github/**', 'src/test/**', 'src/**/*.test.{ts,tsx}'],
+      rules: {
+        'no-restricted-globals': ['error', ...['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource'].map((name) => ({ name, message: NETWORK }))],
+        'no-restricted-properties': [
+          'error',
+          ...['window', 'globalThis', 'self'].map((object) => ({ object, property: 'fetch', message: NETWORK })),
+          { object: 'navigator', property: 'sendBeacon', message: NETWORK },
+        ],
+      },
     },
   ]);
   ```
@@ -214,55 +270,38 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   });
   ```
 
-  In `Makefile`, replace:
+  Replace `Makefile` with:
 
   ```makefile
-  # the targets. Made from plan-driven-development's template, kept to GNU make 3.81 features so it
-  # runs on macOS as well as Linux. The test and lint commands fail on purpose until Phase 1's CI task
-  # sets the real ones. There is no docs target: the docs are read on GitHub (AGENTS.md, Docs and security).
-  # A command anyone will run more than once becomes a target here.
-  ```
-
-  with:
-
-  ```makefile
+  # flashcards: the front door for every command, for agents and people alike. `make help` lists
   # the targets. Made from plan-driven-development's template, kept to GNU make 3.81 features so it
   # runs on macOS as well as Linux. There is no docs target: the docs are read on GitHub (AGENTS.md,
   # Docs and security). A command anyone will run more than once becomes a target here.
   # ARGS passes through to Vitest or Playwright: `make test ARGS=src/format/table.test.ts`.
-  ```
 
-  In `Makefile`, replace:
+  SHELL := /bin/bash
+  LEAKCHECK := uv run --quiet --script scripts/leakcheck.py
+  # No npm package runs an install script through make (council S8): a compromised dependency could
+  # otherwise read the secrets a shell exports. Nothing this project uses needs one.
+  export npm_config_ignore_scripts := true
+  .DEFAULT_GOAL := help
+  .PHONY: help hooks check test test-utc test-dst lint leaks dev build e2e
 
-  ```makefile
-  .PHONY: help hooks check test test-utc lint leaks
-  ```
+  help: ## List the targets
+  	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-10s %s\n", $$1, $$2}'
 
-  with:
+  hooks: ## Turn this clone's leak and commit-message hooks on, after checking their tools and the denylist
+  	@command -v gitleaks >/dev/null || { echo "install gitleaks 8.19 or later first"; exit 1; }
+  	@gitleaks git --help >/dev/null 2>&1 || { echo "this gitleaks has no 'git' command: the hooks need 8.19 or later"; exit 1; }
+  	@command -v uv >/dev/null || { echo "install uv first"; exit 1; }
+  	@$(LEAKCHECK) --message /dev/null || { echo "the denylist is missing or invalid: stop and tell Dan"; exit 1; }
+  	@for hook in pre-commit commit-msg pre-push pre-merge-commit; do \
+  	  [ -x ".githooks/$$hook" ] || { echo ".githooks/$$hook is missing or not executable: copy the hooks in first"; exit 1; }; \
+  	done
+  	git config core.hooksPath .githooks
+  	@echo "hooks on for this clone"
 
-  ```makefile
-  .PHONY: help hooks check test test-utc lint leaks dev build e2e
-  ```
-
-  In `Makefile`, replace:
-
-  ```makefile
-  check: test test-utc lint leaks ## Everything a task runs before review: the suite, again under TZ=UTC, lint, the leak scan
-
-  test: ## Run the test suite
-  	echo "no test command yet: the plan's CI task sets it"; exit 1
-
-  test-utc: ## Run the test suite again under TZ=UTC, as CI does
-  	export TZ=UTC; echo "no test command yet: the plan's CI task sets it"; exit 1
-
-  lint: ## Run the linters
-  	echo "no lint command yet: the plan's CI task sets it"; exit 1
-  ```
-
-  with:
-
-  ```makefile
-  check: test test-utc lint leaks e2e ## Everything a task runs before review: the suite, again under TZ=UTC, lint, the leak scan, the build and the browser tests
+  check: test test-utc test-dst lint leaks e2e ## Everything a task runs before review: the suite, again under TZ=UTC and a daylight-saving zone, lint, the leak scan, a build and the browser tests
 
   # npm ci again whenever the lockfile is newer than the installed packages.
   node_modules: package-lock.json
@@ -275,6 +314,9 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   test-utc: node_modules ## Run the unit tests again under TZ=UTC, as CI does
   	TZ=UTC npx vitest run $(ARGS)
 
+  test-dst: node_modules ## Run the unit tests again in a zone with daylight saving (America/New_York), as CI does
+  	TZ=America/New_York npx vitest run $(ARGS)
+
   lint: node_modules ## Type-check (tsc --noEmit), then ESLint
   	npx tsc --noEmit
   	npx eslint .
@@ -282,12 +324,17 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   dev: node_modules ## Serve the app with live reload at http://localhost:5173/flashcards/
   	npx vite
 
-  build: node_modules ## Build the static site into dist/
+  build: node_modules ## Build the static site into dist/, its policy naming the Pages site
   	npx vite build
 
-  e2e: build ## Run the browser tests (Playwright, Chromium) against the built site; ARGS=<file> runs one
+  # The browser tests need a build whose Content Security Policy names the test server, not Pages.
+  e2e: node_modules ## Build for the test server, then run the browser tests (Playwright, Chromium); ARGS=<file> runs one
+  	APP_SITE=http://localhost:4173/flashcards/ npx vite build
   	npx playwright install chromium
   	npx playwright test $(ARGS)
+
+  leaks: ## Scan every tracked file with the leak check and this machine's denylist
+  	$(LEAKCHECK) --tracked
   ```
 
   Append to `.gitignore`:
@@ -299,6 +346,24 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   dev-dist/
   playwright-report/
   test-results/
+  ```
+
+  In `AGENTS.md`, replace:
+
+  ```markdown
+  Through the `Makefile` (`make help`): `make hooks`, `make check`, `make test`, `make test-utc`,
+  `make lint`, `make leaks`, and, once Phase 1's CI task adds them, `make dev`, `make build` and
+  `make e2e`. Name targets, never raw commands; a
+  command anyone runs more than once becomes a target.
+  ```
+
+  with:
+
+  ```markdown
+  Through the `Makefile` (`make help`): `make hooks`, `make check`, `make test`, `make test-utc`,
+  `make test-dst`, `make lint`, `make leaks`, `make dev`, `make build` and `make e2e`. Name targets,
+  never raw commands; a command anyone runs more than once becomes a target. Through make, npm runs
+  no package's install script (council S8).
   ```
 
   Create `src/ui/App.test.tsx`:
@@ -316,9 +381,52 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test`. Expected: FAIL, `Failed to resolve import "./App"`. The kickoff run printed: `Error: Failed to resolve import "./App" from "src/ui/App.test.tsx". Does the file exist?`
+  Create `src/test/network-rule.test.ts`:
 
-- [ ] **Step 3: Write the code.** The page, the app, the browser smoke test, and CI. `ci.yml` is the template with the real commands: the `tests`, `leaks` and `shellcheck` jobs keep their pinned actions, and the Quarto `site` and `pages` jobs become `build` (the browser tests against the build, then on `main` the `dist/` upload) and `pages` (deploy, `main` only, after every other job; the only job with Pages permissions). The tests job drops `setup-uv` (nothing in it uses uv) and adds `actions/setup-node` v7.1.0, pinned by SHA, with no package cache. Dependabot gains an npm entry with the same week-long cooldown.
+  ```ts
+  // @vitest-environment node
+  // S20: ESLint refuses network calls outside src/github/, so "one network module" is checked, not
+  // only promised.
+  import { ESLint } from 'eslint';
+  import { describe, expect, it } from 'vitest';
+
+  const eslint = new ESLint();
+
+  async function ruleIds(code: string, filePath: string): Promise<string[]> {
+    const [result] = await eslint.lintText(code, { filePath });
+    return result.messages.map((message) => message.ruleId ?? '');
+  }
+
+  describe('the network rule', () => {
+    it('refuses fetch, XMLHttpRequest, WebSocket, EventSource and sendBeacon outside src/github/', async () => {
+      const code = [
+        "fetch('https://example.org');",
+        'new XMLHttpRequest();',
+        "new WebSocket('wss://example.org');",
+        "new EventSource('https://example.org');",
+        "navigator.sendBeacon('https://example.org');",
+        "window.fetch('https://example.org');",
+        'export {};',
+      ].join('\n');
+      expect(await ruleIds(code, 'src/ui/sneaky.ts')).toEqual([
+        'no-restricted-globals',
+        'no-restricted-globals',
+        'no-restricted-globals',
+        'no-restricted-globals',
+        'no-restricted-properties',
+        'no-restricted-properties',
+      ]);
+    });
+
+    it('allows them in src/github/', async () => {
+      expect(await ruleIds("export const go = () => fetch('https://api.github.com');\n", 'src/github/client.ts')).toEqual([]);
+    });
+  });
+  ```
+
+- [ ] **Step 2: Run it; watch it fail.** `make test`. Expected: FAIL, `Failed to resolve import "./App"` (the network-rule test already passes: the rule is in the ESLint config above). The kickoff run printed: `Error: Failed to resolve import "./App" from "src/ui/App.test.tsx". Does the file exist?`
+
+- [ ] **Step 3: Write the code.** The page, the app, the browser smoke test, and CI. `ci.yml` is the template with the real commands: the `tests`, `leaks` and `shellcheck` jobs keep their pinned actions, and the Quarto `site` and `pages` jobs become `build` (the browser tests against a build, then on `main` the `dist/` upload) and `pages` (deploy, `main` only, after every other job; the only job with Pages permissions). The tests job drops `setup-uv` (nothing in it uses uv), adds `actions/setup-node` v7.1.0 pinned by SHA with no package cache, installs with `npm ci --ignore-scripts`, and runs the suite in UTC and in a daylight-saving zone (council R15). Task 3 makes the build job build the deployed site separately. Dependabot gains an npm entry with the same week-long cooldown.
 
   Create `index.html`:
 
@@ -414,11 +522,13 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
           with:
             node-version-file: .node-version
             package-manager-cache: false
-        - run: npm ci
+        # No install scripts: no package's lifecycle script runs (council S8; the Makefile says the same).
+        - run: npm ci --ignore-scripts
         - run: |
             make lint
             make test
             make test-utc
+            make test-dst
 
     leaks:
       runs-on: ubuntu-24.04
@@ -477,7 +587,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
           with:
             node-version-file: .node-version
             package-manager-cache: false
-        - run: npm ci
+        - run: npm ci --ignore-scripts
         - run: npx playwright install --with-deps chromium
         - run: make e2e
         - if: github.ref == 'refs/heads/main'
@@ -541,7 +651,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
         prefix: "build(deps)"
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC`, `tsc` and ESLint, the leak scan, the build and the browser tests. The first `make e2e` downloads Chromium for Playwright (about 100 MB), once per machine.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests. The first `make e2e` downloads Chromium for Playwright (about 100 MB), once per machine.
 
 - [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
@@ -550,27 +660,28 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   ci(repo): 🤖 scaffold the Vite + React app, its checks and the Pages deploy
 
   The app's toolchain: Vite 8 with React 19 and TypeScript 6, Vitest with
-  jsdom and Testing Library, ESLint with typescript-eslint and React's hook
-  rules, Playwright against the built site. The Makefile's test and lint run
-  the real commands (ARGS=<file> runs one file) and it gains dev, build and
-  e2e; check now runs the build and the browser tests too. CI copies the
-  template: tests, leaks and shellcheck with the real commands, the Quarto
-  site job replaced by a build job that runs the browser tests and, on main,
-  uploads dist/, and a pages job that deploys it only after every other job
-  passes. Dependabot also watches npm.
+  jsdom and Testing Library, ESLint with typescript-eslint, React's hook
+  rules and a rule keeping network calls in src/github/, Playwright against
+  the built site. The Makefile's test and lint run the real commands
+  (ARGS=<file> runs one file); it gains test-dst, dev, build and e2e, and
+  runs no npm install script. CI copies the template: tests (in UTC and a
+  daylight-saving zone), leaks and shellcheck, the Quarto site job replaced
+  by a build job that runs the browser tests and, on main, uploads dist/,
+  and a pages job that deploys it only after every other job passes.
+  Dependabot also watches npm.
 
   The new test failed first: Error: Failed to resolve import "./App" from "src/ui/App.test.tsx". Does the file exist?
 
   Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-1.md Task 1
   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
   EOF
-  git add -- .node-version package.json package-lock.json tsconfig.json vite.config.ts eslint.config.js playwright.config.ts index.html src/main.tsx src/ui/App.tsx src/ui/App.test.tsx src/test/setup.ts e2e/smoke.spec.ts .github/workflows/ci.yml .github/dependabot.yml Makefile .gitignore
+  git add -- .node-version package.json package-lock.json tsconfig.json vite.config.ts eslint.config.js playwright.config.ts index.html src/main.tsx src/ui/App.tsx src/ui/App.test.tsx src/test/setup.ts src/test/network-rule.test.ts e2e/smoke.spec.ts .github/workflows/ci.yml .github/dependabot.yml Makefile .gitignore AGENTS.md
   git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
   git log -1 --format='%(trailers)'   # shows Plan:
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist reads `ci.yml` line by line: every `actions/checkout` keeps `persist-credentials: false`; workflow permissions stay `contents: read`; only `pages` has `pages: write` and `id-token: write`; `pages` needs `tests`, `leaks`, `shellcheck` and `build` and runs on `main` only; the leak jobs are the template's, byte for byte (a weakened leak or publish job is a never-relaxed stop); no cache is restored from another run. `actionlint` (`uv run --with actionlint-py actionlint .github/workflows/ci.yml`) passes. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; the spec status line set to `Phase 1 in progress on phase-1`; **Now** set to `**Now:** Task 2: Docs: the deck format spec and the README, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S16 set to "Phase 1, Task 1" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [ ] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist reads `ci.yml` line by line: every `actions/checkout` keeps `persist-credentials: false`; workflow permissions stay `contents: read`; only `pages` has `pages: write` and `id-token: write`; `pages` needs `tests`, `leaks`, `shellcheck` and `build` and runs on `main` only; the leak jobs are the template's, byte for byte (a weakened leak or publish job is a never-relaxed stop); no cache is restored from another run; every `npm ci` has `--ignore-scripts`. `actionlint` (`uv run --with actionlint-py actionlint .github/workflows/ci.yml`) passes. The network rule's test proves the rule fires. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; the spec status line set to `Phase 1 in progress on phase-1`; **Now** set to `**Now:** Task 2: Docs: the deck format spec and the README, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S16 set to "Phase 1, Task 1" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 1: CI: the app scaffold, its checks and the Pages deploy
@@ -603,26 +714,27 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 **Tier:** 3 · **Scenarios:** S15
 
-**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: ENOENT: no such file or directory, open 'docs/deck-format.md'`), then `make test` (12 tests), `make test-utc`, `make lint` and `make e2e` (1 browser test) passed, and the commit below went through the hooks with its `Plan:` trailer.
+**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: ENOENT: no such file or directory, open 'docs/deck-format.md'`), then `make test` (15 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (1 browser test) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
 **Files:**
 - Create: `docs/deck-format.md` (version 1 of the format: every rule, with examples)
-- Modify: `README.md` (status, what Phase 1 builds, the commands)
+- Modify: `README.md` (status, what Phase 1 builds, the commands; the License section stays as Dan wrote it)
 - Test: `src/format/spec-examples.test.ts`
 
 **Interfaces:**
 - Consumes: Task 1's `make test`.
-- Produces: `docs/deck-format.md`, the contract every later task and phase builds the formats to. Its examples are fenced blocks whose info string names a file (```` ```text file=hsk1.txt cards=2 ````), with `cards=N` for a deck or `error-line=N` for one the checks refuse; a fence without `file=` is not an example (Phase 2's review-log section relies on that). Task 7 adds the test that parses each one.
+- Produces: `docs/deck-format.md`, the contract every later task and phase builds the formats to. It carries the council's rulings: a `key` of one or more sides joined by commas (G1), a direction known by its prompt and first revealed side (G9), the one side-name rule (Y3), backslash escapes in the block format (R6, Y2), flagged cards that Practice still studies, the spreadsheet tolerances (Y1), and media kept on first show (G5, G8). Its examples are fenced blocks whose info string names a file (```` ```text file=hsk1.txt cards=3 key=Hanzi,Pinyin sides=… ````), with `cards`, `key` and `sides` for a deck, `flagged-line=N` for a deck with a flagged card, or `error-line=N` for one the checks refuse; a fence without `file=` is not an example (Phase 2's review-log section relies on that). Task 7 adds the test that parses each one (G11).
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** The test reads the doc's examples and checks the doc says what each should give. Task 7 adds the parsing.
+- [ ] **Step 1: Write the failing test.** The test reads the doc's examples and checks each says what it should give. Task 7 adds the parsing.
 
   Create `src/format/spec-examples.test.ts`:
 
   ````ts
   // S15: every example in docs/deck-format.md that names a file is a deck example, and the doc says
-  // what each should give: `cards=N` for a deck, `error-line=N` for a deck the checks refuse.
+  // what each should give: `cards=N`, `key=…` and `sides=…` for a deck, `flagged-line=N` for a deck
+  // with a flagged card, `error-line=N` for a deck the checks refuse.
   import { readFileSync } from 'node:fs';
   import { describe, expect, it } from 'vitest';
 
@@ -630,22 +742,28 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     file: string;
     text: string;
     cards?: number;
+    key?: string[];
+    sides?: string[];
+    flaggedLine?: number;
     errorLine?: number;
   }
 
-  /** The fenced blocks whose info string names a file, e.g. ```text file=hsk1.txt cards=2 */
+  /** The fenced blocks whose info string names a file, e.g. ```text file=hsk1.txt cards=2 key=Hanzi */
   function examples(markdown: string): Example[] {
     const found: Example[] = [];
     const lines = markdown.split('\n');
     for (let index = 0; index < lines.length; index += 1) {
       const open = /^(`{3,}|~{3,})\S*\s+(.*\bfile=.*)$/.exec(lines[index]);
       if (!open) continue;
-      const info = Object.fromEntries(open[2].split(/\s+/).map((pair) => pair.split('=')));
+      const info: Record<string, string> = Object.fromEntries(open[2].split(/\s+/).map((pair) => pair.split('=')));
       const end = lines.findIndex((line, at) => at > index && line.trimEnd() === open[1]);
       found.push({
         file: info.file,
         text: lines.slice(index + 1, end).join('\n') + '\n',
         ...(info.cards !== undefined ? { cards: Number(info.cards) } : {}),
+        ...(info.key !== undefined ? { key: info.key.split(',') } : {}),
+        ...(info.sides !== undefined ? { sides: info.sides.split(',') } : {}),
+        ...(info['flagged-line'] !== undefined ? { flaggedLine: Number(info['flagged-line']) } : {}),
         ...(info['error-line'] !== undefined ? { errorLine: Number(info['error-line']) } : {}),
       });
       index = end;
@@ -662,13 +780,14 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       expect(doc).toMatch(/^\*\*Version 1\*\* \(2026-11-30\)/m);
     });
 
-    it('has examples of both formats, plain spreadsheets and refused decks', () => {
+    it('has examples of both formats, plain spreadsheets, escapes, a flagged deck and refused ones', () => {
       expect(all.map((example) => example.file)).toEqual([
         'hsk1.txt',
         'quoted.txt',
         'statistics.csv',
         'animals.tsv',
         'named-reactions.md',
+        'escapes.md',
         'rosetta.md',
         'duplicate-key.txt',
         'shared-prompt.txt',
@@ -677,7 +796,11 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     });
 
     it.each(all.map((example) => [example.file, example] as const))('%s says what it should give', (_file, example) => {
-      expect(example.cards !== undefined || example.errorLine !== undefined).toBe(true);
+      if (example.errorLine === undefined) {
+        expect(example.cards).toBeDefined();
+        expect(example.key).toBeDefined();
+        expect(example.sides).toBeDefined();
+      }
       expect(example.text.trim().length).toBeGreaterThan(0);
     });
   });
@@ -685,7 +808,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 - [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/format/spec-examples.test.ts`. Expected: FAIL, `ENOENT: no such file or directory, open 'docs/deck-format.md'`. The kickoff run printed: `Error: ENOENT: no such file or directory, open 'docs/deck-format.md'`
 
-- [ ] **Step 3: Write the code.** The spec and the README. In `animals.tsv` the cells are separated by real tab characters, not spaces: keep them when copying.
+- [ ] **Step 3: Write the code.** The spec and the README. In `animals.tsv` the cells are separated by real tab characters, not spaces: keep them when copying. Task 20 links the README's License section to the decks' own license file.
 
   Create `docs/deck-format.md`:
 
@@ -717,17 +840,23 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   |---|---|---|
   | `deck` | the deck's name | the file name without its extension |
   | `columns` (table) or `sides` (blocks) | the side names, in order | required |
-  | `key` | the side that identifies a card: its progress follows the key | the first studied side |
+  | `key` | the side, or sides joined by commas (`Hanzi,Pinyin`), that identify a card: its progress follows the key | the first studied side |
   | `tts` | the language `tts:` values are spoken in, as a BCP 47 tag, e.g. `zh-CN` | none |
   | `directions` | the study directions: each names a prompt side and the sides it reveals | the first studied side reveals the rest |
   | `tags` | the side that holds each card's tags, space-separated; it is never studied or shown | none |
 
+  A **key** of several sides joins their values with ` · `, so two cards may share a Hanzi as long
+  as their Pinyin differs: 行 · xíng and 行 · háng are two cards.
+
   A **direction** is written `Prompt>Side,Side`: `Hanzi>English,Pinyin` shows the Hanzi and reveals
   the English and the Pinyin. Review (spaced repetition) schedules each direction of a card on its
-  own, and an Anki export makes one card type per direction.
+  own, and an Anki export makes one card type per direction. A direction is known by its prompt side
+  and the first side it reveals: `Hanzi>Pinyin` and `Hanzi>English` are two directions, and the
+  sides revealed after the first can change without losing the card's progress.
 
-  A **side name** can't hold `:` `>` `,` `;` `|` or a tab, and can't start with `#` or `"`: those
-  characters separate sides, directions and columns.
+  A **side name** can't hold `:` `>` `,` `;` `|`, a tab or a line break, and can't start with `#`,
+  `"` or `\`: those characters separate sides, keys, directions and columns. In a table deck it
+  can't hold the deck's separator either (a space, with `#separator:Space`).
 
   ## Side values
 
@@ -743,8 +872,13 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   | one to six Chinese characters and nothing else | each character on a 田字格 practice grid |
 
   A **URL** is a full `https://` address, or a path relative to the deck file: `media/cat.png`
-  beside `animals.txt`, or `../shared/bell.mp3`. Anything else (`http:`, `javascript:`, `data:`, an
-  address starting `//`) is dropped.
+  beside `animals.txt`, or `../shared/bell.mp3`. Anything that isn't `https:` once resolved
+  (`http:`, `javascript:`, `data:`) is dropped.
+
+  **Media beside the deck** (PNG, JPEG, GIF, WebP, SVG, MP3, M4A, Ogg or WAV, checked by content)
+  is fetched the first time a card shows it, then kept on the device for offline study. Media at a
+  full address belongs to another site: an image works offline once it has been shown; audio doesn't
+  work offline. Put sounds beside the deck to study them anywhere.
 
   **Values are never raw HTML.** HTML inside a value is cleaned: tags that can run code, and every
   event attribute, are removed before anything is shown.
@@ -755,16 +889,17 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
   One card per line, with Anki's text-import header lines (Anki 2.1.54 and later) and the app's own.
 
-  ```text file=hsk1.txt cards=2
+  ```text file=hsk1.txt cards=3 key=Hanzi,Pinyin sides=English,Hanzi,Pinyin,Audio,Example
   #separator:Pipe
   #html:false
   #deck:HSK 1 · first words
   #columns:English|Hanzi|Pinyin|Audio|Example
-  #key:Hanzi
+  #key:Hanzi,Pinyin
   #tts:zh-CN
   #directions:Hanzi>English,Pinyin,Audio; English>Hanzi,Pinyin,Audio
   hello|你好|nǐ hǎo|tts:你好|你好！我叫小明。
-  tea|茶|chá|tts:茶|我喝茶。
+  OK; all right|行|xíng|tts:行|明天去，行吗？——行！
+  row; line (of text)|行|háng|tts:行|这一行字很小。
   ```
 
   **Header lines** come first, one `#name:value` per line; blank lines among them are allowed.
@@ -791,7 +926,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   sides (the rest are empty), never more. A cell that holds the separator, a double quote or a line
   break is written in double quotes, with `""` for a quote inside, as in Anki's text import:
 
-  ```text file=quoted.txt cards=2
+  ```text file=quoted.txt cards=2 key=Front sides=Front,Back
   #separator:Pipe
   #columns:Front|Back
   "either | or"|"two lines:
@@ -802,7 +937,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   **A plain spreadsheet** with no `#` lines at all is a deck too: its first row names the sides, and
   the deck is named after the file. This is what a spreadsheet saved as CSV looks like:
 
-  ```text file=statistics.csv cards=3
+  ```text file=statistics.csv cards=3 key=Term sides=Term,Meaning
   Term,Meaning
   mean,"the sum, divided by the count"
   median,the middle value when sorted
@@ -811,7 +946,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
   **Tags** live in a side named by `#tags column:`, space-separated, as Anki writes them:
 
-  ```text file=animals.tsv cards=2
+  ```text file=animals.tsv cards=2 key=English sides=English,Hanzi,Tags
   #separator:Tab
   #columns:English	Hanzi	Tags
   #tags column:3
@@ -824,7 +959,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   YAML front matter holds the settings; then each card is `Side: value` lines, with a blank line
   between sides (so GitHub shows each side as its own paragraph), and a line of `---` after the card.
 
-  ````markdown file=named-reactions.md cards=2
+  ````markdown file=named-reactions.md cards=2 key=Name sides=Name,Conditions,Steps,Reaction
   ---
   deck: Named reactions
   sides: [Name, Conditions, Steps, Reaction]
@@ -861,10 +996,34 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   below. Sides a card leaves out are empty.
 
   **Inside a fenced code block** (```` ``` ```` or `~~~`) nothing starts a side or ends the card, so
-  code can hold `Name:` or `---`. Outside one, a value can't hold a line that starts with a side
-  name and a colon, or a line of `---`; use the table format for such values.
+  code can hold `Name:` or `---`. A block a value opens must close inside that value.
 
-  ````markdown file=rosetta.md cards=1
+  **Outside a fenced block,** a value line that would read as a side's start or the card's end is
+  written with a backslash in front: `\---` for a horizontal rule, `\Conditions: acid` for a line
+  that starts with a side name and a colon. The reader takes the backslash away. A line that already
+  starts with backslashes before such text gets one more (`\\Name:` reads as `\Name:`); any other
+  line that starts with a backslash is read as written.
+
+  ````markdown file=escapes.md cards=1 key=Name sides=Name,Steps
+  ---
+  deck: Escapes
+  sides: [Name, Steps]
+  ---
+  Name: A side holding structure-like lines
+
+  Steps:
+  1. Mix.
+  \---
+  \Name: this line belongs to Steps
+  \\---
+
+  ---
+  ````
+
+  Read back, that card's Steps side has four lines: `1. Mix.`, `---`, `Name: this line belongs to
+  Steps`, and `\---` (the text itself starts with a backslash, so it is written with two).
+
+  ````markdown file=rosetta.md cards=1 key=Task sides=Task,pandas,dplyr,SQL,Tags
   ---
   deck: Data wrangling Rosetta
   sides: [Task, pandas, dplyr, SQL, Tags]
@@ -900,15 +1059,21 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
   ## Checks
 
-  A deck that fails a check is listed with the reason and its line, and is not studied:
+  A deck that fails one of these checks is listed with the reason and its line, and is not studied:
 
-  - the side names are missing, empty, repeated, or hold a forbidden character;
-  - the `key` or `tags` setting names a side the deck doesn't have;
+  - the deck has no name, or its side names are missing, empty, repeated, or break the side-name
+    rule above;
+  - the `key` names a side the deck doesn't have, or the tags side; the `tags` setting names a side
+    the deck doesn't have;
   - a direction names a side the deck doesn't have;
-  - two directions share a prompt side (each direction's history is tied to its prompt side);
-  - a card's key is empty, or two cards share a key.
+  - two directions have the same prompt side and the same first revealed side (a direction's history
+    is tied to that pair).
 
-  ```text file=duplicate-key.txt error-line=4
+  A card whose key is empty (any of its key sides blank), or repeats another card's key, is
+  **flagged**: the Library shows its line and reason, Practice still studies the deck, and Review
+  leaves that card out until the key is fixed (a key of two sides often is the fix).
+
+  ```text file=duplicate-key.txt cards=2 key=Hanzi sides=English,Hanzi flagged-line=4
   #columns:English|Hanzi
   #key:Hanzi
   tea|茶
@@ -917,7 +1082,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
   ```text file=shared-prompt.txt error-line=2
   #columns:Hanzi|English|Pinyin
-  #directions:Hanzi>English; Hanzi>Pinyin
+  #directions:Hanzi>English; Hanzi>English,Pinyin
   茶|tea|chá
   ```
 
@@ -932,14 +1097,21 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   The app writes one standard layout, so writing a deck it read from its own output changes nothing.
   The first save of a hand-written deck may tidy it once: header lines in the order of the table
   above, `#html:` and `#key:` always written, the default directions left out, cells trimmed and
-  quoted only where needed; front matter as `deck`, `sides`, `key`, then `tts`, `tags` and
-  `directions` when set, with the sides a card leaves empty left out. A plain spreadsheet stays
-  plain unless a setting needs a header line.
+  quoted only where needed; front matter as `deck`, `sides`, `key` (a list when it names several
+  sides), then `tts`, `tags` and `directions` when set, with the sides a card leaves empty left out,
+  and value lines escaped as above. A plain spreadsheet stays plain unless a setting needs a header
+  line. Before it saves, the app reads what it wrote back and refuses to save a deck that wouldn't
+  read back the same, naming the card and side.
+
+  **A spreadsheet's CSV** may use semicolons (where the comma is the decimal mark), pad `#` lines
+  with separators, or hold empty rows: a `.csv` with semicolons and no commas in its first row is
+  read with semicolons, trailing separators on `#` lines are dropped, and rows with no values are
+  skipped.
 
   ## Versions
 
-  - **1** (2026-11-30): the table and block formats, the six settings, and the four drawn kinds of
-    value.
+  - **1** (2026-11-30): the table and block formats, the six settings (a key of one or more
+    sides), the four drawn kinds of value, and backslash escapes in the block format.
   `````
 
   Replace `README.md` with:
@@ -968,7 +1140,8 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     audio, images, SMILES diagrams, and Hanzi on a 田字格 grid;
   - Practice: mix decks, start from a named, first or random side, leave sides out, type short answers
     (tone numbers become marks: `cha2` → chá);
-  - a Library of public GitHub deck repos, kept on the device for offline study;
+  - a Library of public GitHub deck repos, kept on the device for offline study, and a box to paste
+    a deck and study it on this device;
   - a Guide with four recipe decks (in [`decks/`](decks/)) and a photo-to-deck prompt.
 
   ## Planned
@@ -988,11 +1161,13 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   |---|---|
   | `make dev` | serve the app with live reload at <http://localhost:5173/flashcards/> |
   | `make test` | the unit tests (Vitest); `make test ARGS=src/format/table.test.ts` runs one file |
+  | `make test-utc`, `make test-dst` | the unit tests again in UTC and in a zone with daylight saving, as CI runs them |
   | `make lint` | type-check, then ESLint |
   | `make e2e` | build, then the browser tests (Playwright, Chromium) |
   | `make check` | everything a change needs before review |
 
-  Node 24 (see `.node-version`); `make` installs the npm packages on first use.
+  Node 24 (see `.node-version`); `make` installs the npm packages on first use, with no package's
+  install script run.
 
   ## Docs
 
@@ -1004,9 +1179,13 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     words.
   - [How we work](AGENTS.md): the rules every session follows.
   - [Changelog](CHANGELOG.md).
+
+  ## License
+
+  The code is MIT-licensed (`LICENSE`). The example decks in `decks/` are CC BY 4.0.
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
 - [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
@@ -1015,11 +1194,13 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   docs(format): 🤖 write the deck format spec, version 1, and update the README
 
   docs/deck-format.md states every rule of both deck formats with an
-  example: the settings, the value kinds, Anki's header lines and the app's,
-  quoting, plain spreadsheets, tags, the block format's side and fence rules,
-  the checks, and the layout the app writes. Each example names its file and
-  what it should give, and a test reads them; Task 7 makes it parse each one.
-  The README says what Phase 1 builds and lists the Make commands.
+  example: the settings (a key of one or more sides), the value kinds and
+  where media is kept, Anki's header lines and the app's, quoting,
+  spreadsheets, tags, the block format's side, fence and backslash-escape
+  rules, the checks and what is only flagged, and the layout the app
+  writes. Each example names its file, sides, key and what it should give,
+  and a test reads them; Task 7 makes it parse each one. The README says
+  what Phase 1 builds and lists the Make commands.
 
   The new test failed first: Error: ENOENT: no such file or directory, open 'docs/deck-format.md'
 
@@ -1032,7 +1213,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 3: a self-review under the two headings (Standards: the repo's rules; Spec: the task, its scenario rows and the spec) plus the mechanical checks; Minor findings recorded, never looped; an Important one fixed and counted. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 3: The Content Security Policy, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S15 set to "Phase 1, Task 2" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [ ] **Step 6: Review, look forward, close.** Tier 3: a self-review under the two headings (Standards: the repo's rules; Spec: the task, its scenario rows and the spec) plus the mechanical checks; Minor findings recorded, never looped; an Important one fixed and counted. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 3: The Content Security Policy, scoped to the app's path, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S15 set to "Phase 1, Task 2" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 2: Docs: the deck format spec and the README
@@ -1061,54 +1242,72 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 ***
 
-### Task 3: The Content Security Policy
+### Task 3: The Content Security Policy, scoped to the app's path
 
 **Tier:** 1 · **Scenarios:** S07 (the policy half), S16
 
-**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./csp" from "src/csp.test.ts". Does the file exist?`), then `make test` (16 tests), `make test-utc`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
+**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./csp" from "src/csp.test.ts". Does the file exist?`), then `make test` (22 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
 **Files:**
 - Create: `src/csp.ts`
-- Modify: `vite.config.ts` (a build-only plugin puts the policy first in `<head>`), `tsconfig.json` (`allowImportingTsExtensions`, so the config imports `./src/csp.ts` as Vite's native config loader wants)
+- Modify: `vite.config.ts` (a build-only plugin puts the policy first in `<head>`), `tsconfig.json` (`allowImportingTsExtensions`, so the config imports `./src/csp.ts` as Vite's native config loader wants), `index.html` (`<meta name="referrer" content="no-referrer">`), `.github/workflows/ci.yml` (the deployed build)
 - Test: `src/csp.test.ts`, `e2e/csp.spec.ts`
 
 **Interfaces:**
-- Consumes: Task 1's `vite.config.ts`, `make e2e`.
-- Produces: `CONTENT_SECURITY_POLICY: string` and `cspDirectives(policy?: string): Map<string, string[]>` in `src/csp.ts`. The built `index.html` has the policy as the first element of a bare `<head>`. Later phases change it only in a Tier 1 task that also changes `src/csp.test.ts` (Phase 3 adds `blob:` to `worker-src`; Phase 4 adds `'wasm-unsafe-eval'` to `script-src`).
+- Consumes: Task 1's `vite.config.ts`, `make e2e` (which builds with `APP_SITE`), the CI build job.
+- Produces: `PAGES_SITE = 'https://chendaniely.github.io/flashcards/'`, `contentSecurityPolicy(site: string): string` and `cspDirectives(policy: string): Map<string, string[]>` in `src/csp.ts`. The built `index.html` has the policy as the first element of a bare `<head>`, its sources scoped to `process.env.APP_SITE ?? PAGES_SITE` (Phase 6 passes `"'self'"` for its Android build). Later phases change the policy only in a Tier 1 task that also changes `src/csp.test.ts` (Phase 3 adds `blob:` to `worker-src`; Phase 4 adds `'wasm-unsafe-eval'` to `script-src`).
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** The policy's directives, pinned; then the built page: the meta tag first in `<head>`, no violation on any page, and a request to another host refused.
+- [ ] **Step 1: Write the failing test.** The policy's directives, pinned; then the built page: the meta tag first in `<head>`, scoped to the test server's path, no referrer, no violation on any page, and a request to another host refused.
 
   Create `src/csp.test.ts`:
 
   ```ts
   import { describe, expect, it } from 'vitest';
-  import { CONTENT_SECURITY_POLICY, cspDirectives } from './csp';
+  import { contentSecurityPolicy, cspDirectives, PAGES_SITE } from './csp';
 
-  const csp = cspDirectives();
+  const SITE = 'https://chendaniely.github.io/flashcards/';
+  const csp = cspDirectives(contentSecurityPolicy(SITE));
 
   describe('the Content Security Policy', () => {
+    it('S1: scopes the app to its own path on the shared github.io origin, never the whole origin', () => {
+      expect(PAGES_SITE).toBe(SITE);
+      for (const [name, sources] of csp) expect(sources, name).not.toContain("'self'");
+      expect(csp.get('default-src')).toEqual([SITE]);
+    });
+
     it('runs scripts from the site only: no inline script, no eval', () => {
-      expect(csp.get('script-src')).toEqual(["'self'"]);
-      expect(csp.get('default-src')).toEqual(["'self'"]);
-      expect(CONTENT_SECURITY_POLICY).not.toContain("'unsafe-eval'");
+      expect(csp.get('script-src')).toEqual([SITE]);
+      expect(contentSecurityPolicy(SITE)).not.toContain("'unsafe-eval'");
+    });
+
+    it('S22: style elements only from the site; inline style attributes only (for KaTeX and SMILES drawings)', () => {
+      expect(csp.get('style-src-elem')).toEqual([SITE]);
+      expect(csp.get('style-src-attr')).toEqual(["'unsafe-inline'"]);
+      expect(csp.get('style-src')).toBeUndefined();
     });
 
     it('sends requests to the site and api.github.com only', () => {
-      expect(csp.get('connect-src')).toEqual(["'self'", 'https://api.github.com']);
+      expect(csp.get('connect-src')).toEqual([SITE, 'https://api.github.com']);
     });
 
     it('lets images and audio load from any https address, and from the device', () => {
-      expect(csp.get('img-src')).toEqual(["'self'", 'https:', 'data:', 'blob:']);
-      expect(csp.get('media-src')).toEqual(["'self'", 'https:', 'blob:']);
+      expect(csp.get('img-src')).toEqual([SITE, 'https:', 'data:', 'blob:']);
+      expect(csp.get('media-src')).toEqual([SITE, 'https:', 'blob:']);
+      expect(csp.get('font-src')).toEqual([SITE, 'data:']);
     });
 
-    it('allows no plugins, no base change, no form posts and no wildcard host', () => {
+    it('S22: allows no frames, plugins, base element or form posts, and no wildcard host', () => {
+      expect(csp.get('frame-src')).toEqual(["'none'"]);
       expect(csp.get('object-src')).toEqual(["'none'"]);
-      expect(csp.get('base-uri')).toEqual(["'self'"]);
+      expect(csp.get('base-uri')).toEqual(["'none'"]);
       expect(csp.get('form-action')).toEqual(["'none'"]);
       for (const sources of csp.values()) expect(sources).not.toContain('*');
+    });
+
+    it('builds the same policy for another site, such as the test server', () => {
+      expect(cspDirectives(contentSecurityPolicy('http://localhost:4173/flashcards/')).get('script-src')).toEqual(['http://localhost:4173/flashcards/']);
     });
   });
   ```
@@ -1116,11 +1315,14 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   Create `e2e/csp.spec.ts`:
 
   ```ts
-  // The built site carries the Content Security Policy as the first thing in <head>, the pages load
-  // without breaking it, and the page can't send a request to another host.
+  // The built site carries the Content Security Policy as the first thing in <head>, scoped to the
+  // app's own path, the pages load without breaking it, and the page can't send a request to another
+  // host. `make e2e` builds with APP_SITE set to this test server's address.
   import { expect, test } from '@playwright/test';
 
-  test('the policy is the first element of <head>', async ({ page }) => {
+  const SITE = 'http://localhost:4173/flashcards/';
+
+  test('the policy is the first element of <head>, scoped to the app path, with no referrer sent', async ({ page }) => {
     await page.goto('./');
     const first = await page.evaluate(() => {
       const meta = document.head.firstElementChild;
@@ -1128,7 +1330,10 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     });
     expect(first?.[0]).toBe('META');
     expect(first?.[1]).toBe('Content-Security-Policy');
-    expect(first?.[2]).toContain("connect-src 'self' https://api.github.com");
+    expect(first?.[2]).toContain(`script-src ${SITE};`);
+    expect(first?.[2]).toContain(`connect-src ${SITE} https://api.github.com`);
+    expect(first?.[2]).not.toContain("'self'");
+    await expect(page.locator('meta[name="referrer"]')).toHaveAttribute('content', 'no-referrer');
   });
 
   test('every page loads with no policy violation', async ({ page }) => {
@@ -1159,32 +1364,44 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 - [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/csp.test.ts`. Expected: FAIL, `Failed to resolve import "./csp"`. The kickoff run printed: `Error: Failed to resolve import "./csp" from "src/csp.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** The policy, and the plugin that writes it into the built page only: in `make dev`, Vite's React refresh needs an inline script the policy forbids, and the browser tests run against the build. `style-src 'unsafe-inline'` is for style attributes: KaTeX and smiles-drawer write them; scripts stay `'self'` only.
+- [ ] **Step 3: Write the code.** GitHub Pages serves every site of the account from one origin, so `'self'` would let any sibling site's scripts in: the policy names the app's own path instead (council S1; Dan keeps the app at this address, so this is the mitigation). The built page's sources come from `APP_SITE` (the test server, in `make e2e`) or `PAGES_SITE` (`make build`), so CI tests one build and deploys another that differs only in that string; a CI step checks the deployed one names the Pages site. `style-src-elem` allows the site's CSS only; `style-src-attr 'unsafe-inline'` is for KaTeX's and the SMILES drawing's style attributes, which deck HTML can't carry (Task 10 drops them). `font-src` keeps `data:` because Vite inlines KaTeX's small fonts, and `img-src` keeps it for SVG media (Task 15). `frame-src 'none'`, `base-uri 'none'` (council S22).
 
   Create `src/csp.ts`:
 
   ```ts
-  // The Content Security Policy, set in a <meta> tag because GitHub Pages can't send headers (D3).
-  // Scripts only from the site; requests only to the site and api.github.com; images and audio from
-  // any https address (Q&A 5). Styles allow inline attributes: KaTeX and smiles-drawer write them.
-  // Changing this is Tier 1.
-  export const CONTENT_SECURITY_POLICY = [
-    "default-src 'self'",
-    "script-src 'self'",
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' https: data: blob:",
-    "media-src 'self' https: blob:",
-    "font-src 'self' data:",
-    "connect-src 'self' https://api.github.com",
-    "worker-src 'self'",
-    "manifest-src 'self'",
-    "object-src 'none'",
-    "base-uri 'self'",
-    "form-action 'none'",
-  ].join('; ');
+  // The Content Security Policy, set in a <meta> tag because GitHub Pages can't send headers (D3, D6).
+  // GitHub Pages serves every site of an account from one origin, so the policy names the app's own
+  // path rather than 'self' (council S1): scripts, styles, fonts, workers and the manifest come from
+  // it only; requests go to it and api.github.com only; images and audio may load from any https
+  // address (Q&A 5). Deck HTML carries no style attribute (the sanitiser drops them); KaTeX's and the
+  // SMILES drawing's own style attributes are why style-src-attr allows inline. Changing this is Tier 1.
 
-  /** The policy as directive → sources, for tests and for anyone reading it. */
-  export function cspDirectives(policy: string = CONTENT_SECURITY_POLICY): Map<string, string[]> {
+  /** The site the app is published at: the path every source is scoped to in the built page. */
+  export const PAGES_SITE = 'https://chendaniely.github.io/flashcards/';
+
+  /** The policy for a site: an https path such as PAGES_SITE, the test server's, or "'self'". */
+  export function contentSecurityPolicy(site: string): string {
+    return [
+      `default-src ${site}`,
+      `script-src ${site}`,
+      `style-src-elem ${site}`,
+      "style-src-attr 'unsafe-inline'",
+      // data: for SVG media (shown from data: URLs, never blob: documents) and KaTeX's inlined fonts.
+      `img-src ${site} https: data: blob:`,
+      `media-src ${site} https: blob:`,
+      `font-src ${site} data:`,
+      `connect-src ${site} https://api.github.com`,
+      `worker-src ${site}`,
+      `manifest-src ${site}`,
+      "frame-src 'none'",
+      "object-src 'none'",
+      "base-uri 'none'",
+      "form-action 'none'",
+    ].join('; ');
+  }
+
+  /** A policy as directive → sources, for tests and for anyone reading it. */
+  export function cspDirectives(policy: string): Map<string, string[]> {
     return new Map(
       policy
         .split(';')
@@ -1203,23 +1420,26 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   import react from '@vitejs/plugin-react';
   import type { Plugin } from 'vite';
   import { defineConfig } from 'vitest/config';
-  import { CONTENT_SECURITY_POLICY } from './src/csp.ts';
+  import { contentSecurityPolicy, PAGES_SITE } from './src/csp.ts';
+
+  /** The site the built page's policy names: the Pages URL, or the test server's (make e2e sets APP_SITE). */
+  const site = process.env.APP_SITE ?? PAGES_SITE;
 
   /** Puts the Content Security Policy first in <head>, in the built site only: the dev server's
    * live reload needs an inline script the policy forbids. */
-  function contentSecurityPolicy(): Plugin {
+  function cspMeta(): Plugin {
     return {
       name: 'content-security-policy',
       apply: 'build',
       transformIndexHtml: () => [
-        { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: CONTENT_SECURITY_POLICY }, injectTo: 'head-prepend' },
+        { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: contentSecurityPolicy(site) }, injectTo: 'head-prepend' },
       ],
     };
   }
 
   export default defineConfig({
     base: '/flashcards/',
-    plugins: [react(), contentSecurityPolicy()],
+    plugins: [react(), cspMeta()],
     test: {
       environment: 'jsdom',
       setupFiles: ['src/test/setup.ts'],
@@ -1243,37 +1463,83 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       "skipLibCheck": true,
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+  In `index.html`, replace:
+
+  ```html
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  ```
+
+  with:
+
+  ```html
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  ```
+
+  In `.github/workflows/ci.yml`, replace:
+
+  ```yaml
+        - run: make e2e
+  ```
+
+  with:
+
+  ```yaml
+        # The browser tests run on a build whose policy names the test server; the site deployed is
+        # then built for the Pages address, and checked to say so.
+        - run: make e2e
+        - run: make build
+        - name: the deployed build's policy names the Pages site
+          run: grep -F "script-src https://chendaniely.github.io/flashcards/" dist/index.html
+  ```
+
+  In `.github/workflows/ci.yml`, replace:
+
+  ```yaml
+    # Builds the site and runs the browser tests against that build; on main, the same dist/ becomes
+    # the artifact the pages job deploys.
+  ```
+
+  with:
+
+  ```yaml
+    # Runs the browser tests against a build, then builds the site for Pages; on main, that dist/
+    # becomes the artifact the pages job deploys.
+  ```
+
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
 - [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
-  feat(security): 🤖 set the Content Security Policy in the built page
+  feat(security): 🤖 set a Content Security Policy scoped to the app's path
 
   GitHub Pages can't send headers, so the policy is a <meta> tag, put first
-  in <head> by a build-only Vite plugin (the dev server's live reload needs
-  an inline script). Scripts come from the site only; requests go to the
-  site and api.github.com only; images and audio may load from any https
-  address; no plugins, no base change, no form posts. A unit test pins each
-  directive and a browser test checks the built page: the tag first, no
-  violation on any page, and a fetch to another host refused.
+  in <head> by a build-only Vite plugin. Every source names the app's own
+  path, not 'self', because the github.io origin is shared by the account's
+  other sites. Scripts and style elements come from the app only; requests
+  go to it and api.github.com only; images and audio may load from any
+  https address; no frames, plugins, base element or form posts. The page
+  sends no referrer. make e2e builds for the test server's address; CI then
+  builds the deployed site for the Pages address and checks the policy says
+  so.
 
   The new test failed first: Error: Failed to resolve import "./csp" from "src/csp.test.ts". Does the file exist?
 
   Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-1.md Task 3
   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
   EOF
-  git add -- src/csp.ts src/csp.test.ts e2e/csp.spec.ts vite.config.ts tsconfig.json
+  git add -- src/csp.ts src/csp.test.ts e2e/csp.spec.ts vite.config.ts tsconfig.json index.html .github/workflows/ci.yml
   git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
   git log -1 --format='%(trailers)'   # shows Plan:
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist covers the policy directive by directive: `script-src` has no `'unsafe-inline'` or `'unsafe-eval'`; `connect-src` names only the site and `https://api.github.com` (Global Constraints); `img-src` and `media-src` allow `https:` as Q&A 5 asks, and `data:`/`blob:` only for images and media; `object-src 'none'`, `base-uri 'self'`, `form-action 'none'`. Known limit, in the spec's risks: a `<meta>` policy can't forbid framing. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 4: The deck model, its settings and its checks, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S07, S16 set to "Phase 1, Task 3" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [ ] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist covers the policy directive by directive: no `'self'` anywhere (S1); `script-src` and `style-src-elem` are the site only; `connect-src` the site and `https://api.github.com` only; `img-src` and `media-src` allow `https:` as Q&A 5 asks; `data:` only where something needs it (SVG media, KaTeX's inlined fonts); `frame-src`, `object-src`, `form-action` and `base-uri` are `'none'`. Known limits, for the spec's open items: a `<meta>` policy can't forbid framing, and a sibling site on the shared origin can still reach the app's storage (S1, Dan's call). Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 4: The deck model, its settings and its checks, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S07, S16 set to "Phase 1, Task 3" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
-  docs(plan): 🤖 close Task 3: The Content Security Policy
+  docs(plan): 🤖 close Task 3: The Content Security Policy, scoped to the app's path
 
   Drift: <how the build departed from this listing, and why; or "none">
   Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
@@ -1301,9 +1567,9 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 ### Task 4: The deck model, its settings and its checks
 
-**Tier:** 2 · **Scenarios:** S05 (the checks), S57
+**Tier:** 2 · **Scenarios:** S05 (the checks), S57, S64 (the key)
 
-**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./validate" from "src/format/errors.test.ts". Does the file exist?`), then `make test` (25 tests), `make test-utc`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
+**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./validate" from "src/format/errors.test.ts". Does the file exist?`), then `make test` (33 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
 **Files:**
 - Create: `src/format/types.ts`, `src/format/settings.ts`, `src/format/validate.ts`
@@ -1311,13 +1577,13 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 **Interfaces:**
 - Consumes: nothing from earlier tasks.
-- Produces: the types in `src/format/types.ts`, as `docs/architecture.md` gives them, plus: `Issue { line: number; message: string; card?: number; setting?: SettingName }` (`card` is the 0-based card index, `setting` names the setting a deck-level issue is about, `line` is 0 for a deck in memory); `type SettingName = 'sides' | 'key' | 'directions' | 'tags'`; `interface SourceLines { cards: number[]; settings: Partial<Record<SettingName, number>> }`; `type ReadResult = { ok: true; deck: Deck; warnings: Issue[]; lines: SourceLines } | { ok: false; errors: Issue[] }`.
-  In `validate.ts`: `validateDeck(deck: Deck): Issue[]`, `studySides(deck: Deck): string[]`, `cardKey(deck: Deck, card: Card): string`. In `settings.ts`: `nameFromFile(fileName: string): string`, `extensionOf(fileName: string): string`, `studiedSides(settings: Pick<DeckSettings, 'sides' | 'tags'>): string[]`, `defaultDirections(settings: Pick<DeckSettings, 'sides' | 'tags'>): Direction[]`, `formatDirection(d: Direction): string`, `parseDirection(text: string): Direction | null`, `parseDirections(input: string | string[]): { directions: Direction[] } | { bad: string }`, `sameDirections(a: Direction[], b: Direction[]): boolean`, `hasDefaultDirections(deck: Deck): boolean`, `separatorFromHeader(value: string): string | null`, `separatorName(separator: string): string`, `SIDE_NAME_FORBIDDEN: RegExp`.
-  The messages are exact, and later phases assert them: `Card ${n} has an empty key (${key}).`, `Card ${n} repeats the key "${k}" of card ${m}.`, `The direction ${label} names ${side}, which is not a side.`, `Two directions start from ${prompt}; each prompt side may lead only one direction.`, `The key ${key} is not a side.`, `The tags side ${tags} is not a side.`
+- Produces: the types in `src/format/types.ts`, as `docs/architecture.md` gives them (`DeckSettings.key: string[]`), plus: `Issue { line: number; message: string; card?: number; setting?: SettingName }` (`card` is the 0-based card index, `setting` names the setting a deck-level issue is about, `line` is 0 for a deck in memory); `type SettingName = 'deck' | 'sides' | 'key' | 'directions' | 'tags'`; `ParseResult`'s ok branch carries `flagged: Issue[]`; `interface SourceLines { cards: number[]; settings: Partial<Record<SettingName, number>> }`; `type ReadResult = { ok: true; deck: Deck; warnings: Issue[]; lines: SourceLines } | { ok: false; errors: Issue[] }`.
+  In `validate.ts`: `validateDeck(deck: Deck): Issue[]` (the one side-name rule, council Y3), `studySides(deck: Deck): string[]`, `cardKey(deck: Deck, card: Card): string` (the key sides' values joined with " · "; "" when all are empty). In `settings.ts`: `nameFromFile`, `extensionOf`, `normalValue(value: string): string` (trimmed, line breaks as \n), `studiedSides`, `defaultDirections`, `parseKey(input: string | string[]): string[]`, `KEY_JOINER = ' · '`, `formatDirection`, `parseDirection`, `parseDirections(input: string | string[]): { directions: Direction[] } | { bad: string }`, `sameDirections`, `hasDefaultDirections`, `separatorFromHeader`, `separatorName`, `SIDE_NAME_FORBIDDEN`, `SIDE_NAME_FORBIDDEN_START`.
+  The messages are exact, and later phases assert them: `The deck has no name.`; `Side ${i} has no name.`; `The side ${side} appears twice.`; `The side name "${side}" can't hold : > , ; | or a tab or line break, or start with #, " or \.`; `The side name "${side}" holds the deck's separator.`; `The key ${k} is not a side.`; `The key ${k} is the tags side; a key must be a studied side.`; `The tags side ${tags} is not a side.`; `The direction ${label} names ${side}, which is not a side.`; `Two directions start ${prompt}>${first}; a prompt side and the first side it reveals may lead only one direction.`; `Card ${n} has an empty key (${keySides.join(', ')}).`; `Card ${n} repeats the key "${key}" of card ${m}.`
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** Decks built in memory, so the checks are tested without a parser.
+- [ ] **Step 1: Write the failing test.** Decks built in memory, so the checks are tested without a parser: composite keys telling homographs apart (council G1), directions told apart by prompt and first revealed side (G9), and the one side-name rule with a blank deck name and a key that is the tags side (Y3).
 
   Create `src/format/errors.test.ts`:
 
@@ -1332,11 +1598,12 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       settings: {
         deck: 'HSK 1',
         sides: ['English', 'Hanzi', 'Pinyin'],
-        key: 'Hanzi',
+        key: ['Hanzi'],
         directions: [{ prompt: 'English', reveal: ['Hanzi', 'Pinyin'] }],
         ...overrides,
       },
       cards,
+      table: { separator: '|', html: false, headerLines: true },
     };
   }
 
@@ -1362,12 +1629,23 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       ]);
     });
 
-    it('S57: flags two directions that share a prompt side', () => {
+    it('G1: a key of two sides tells homographs apart, and joins its parts with a middle dot', () => {
+      const homographs = deck({ key: ['Hanzi', 'Pinyin'] }, [card('OK', '行', 'xíng'), card('row', '行', 'háng')]);
+      expect(validateDeck(homographs)).toEqual([]);
+      expect(cardKey(homographs, homographs.cards[1])).toBe('行 · háng');
+      const sameTwice = deck({ key: ['Hanzi', 'Pinyin'] }, [card('OK', '行', 'xíng'), card('all right', '行', 'xíng'), card('row', '行', '')]);
+      expect(validateDeck(sameTwice).map((issue) => issue.message)).toEqual([
+        'Card 2 repeats the key "行 · xíng" of card 1.',
+        'Card 3 has an empty key (Hanzi, Pinyin).',
+      ]);
+    });
+
+    it('S57: flags two directions with the same prompt and first revealed side', () => {
       const issues = validateDeck(
         deck({
           directions: [
+            { prompt: 'Hanzi', reveal: ['English', 'Pinyin'] },
             { prompt: 'Hanzi', reveal: ['English'] },
-            { prompt: 'Hanzi', reveal: ['Pinyin'] },
           ],
         }),
       );
@@ -1375,9 +1653,22 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
         {
           line: 0,
           setting: 'directions',
-          message: 'Two directions start from Hanzi; each prompt side may lead only one direction.',
+          message: 'Two directions start Hanzi>English; a prompt side and the first side it reveals may lead only one direction.',
         },
       ]);
+    });
+
+    it('G9: lets one prompt lead two directions that reveal different sides first', () => {
+      expect(
+        validateDeck(
+          deck({
+            directions: [
+              { prompt: 'Hanzi', reveal: ['Pinyin'] },
+              { prompt: 'Hanzi', reveal: ['English', 'Pinyin'] },
+            ],
+          }),
+        ),
+      ).toEqual([]);
     });
 
     it('flags a direction naming a missing side', () => {
@@ -1386,18 +1677,27 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       ]);
     });
 
-    it('flags a key or tags side that is not a side', () => {
-      expect(validateDeck(deck({ key: 'Word', tags: 'Labels' })).map((issue) => issue.message)).toEqual([
+    it('flags a key or tags side that is not a side, and a key that is the tags side', () => {
+      expect(validateDeck(deck({ key: ['Word'], tags: 'Labels' })).map((issue) => issue.message)).toEqual([
         'The tags side Labels is not a side.',
         'The key Word is not a side.',
       ]);
+      expect(validateDeck(deck({ sides: ['English', 'Hanzi', 'Pinyin', 'Tags'], key: ['Tags'], tags: 'Tags' })).map((issue) => issue.message)).toEqual([
+        'The key Tags is the tags side; a key must be a studied side.',
+      ]);
     });
 
-    it('flags repeated and badly named sides', () => {
-      expect(validateDeck(deck({ sides: ['English', 'Hanzi', 'Pinyin', 'English', 'Q:A'] })).map((issue) => issue.message)).toEqual([
+    it('Y3: one side-name rule, a blank deck name, and the separator', () => {
+      const issues = validateDeck(deck({ deck: ' ', sides: ['English', 'Hanzi', 'Pinyin', 'English', 'Q:A', '#tag', 'Notes [1]', 'C#', ''] }));
+      expect(issues.map((issue) => issue.message)).toEqual([
+        'The deck has no name.',
         'The side English appears twice.',
-        'The side name "Q:A" can\'t hold : > , ; | or a tab, or start with # or ".',
+        'The side name "Q:A" can\'t hold : > , ; | or a tab or line break, or start with #, " or \\.',
+        'The side name "#tag" can\'t hold : > , ; | or a tab or line break, or start with #, " or \\.',
+        'Side 9 has no name.',
       ]);
+      const spaced = { ...deck({ sides: ['English word', 'Hanzi'], key: ['Hanzi'], directions: [{ prompt: 'Hanzi', reveal: ['English word'] }] }), table: { separator: ' ', html: false, headerLines: true } };
+      expect(validateDeck(spaced).map((issue) => issue.message)).toEqual(['The side name "English word" holds the deck\'s separator.']);
     });
   });
 
@@ -1415,7 +1715,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 - [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/format/errors.test.ts`. Expected: FAIL, `Failed to resolve import "./validate"`. The kickoff run printed: `Error: Failed to resolve import "./validate" from "src/format/errors.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** The model, the settings helpers both formats share, and the checks.
+- [ ] **Step 3: Write the code.** The model, the settings helpers both formats share, and the checks. A deck-level problem carries `setting` (it will stop the deck being read); an empty or repeated key carries `card` (it only flags the card, Task 7).
 
   Create `src/format/types.ts`:
 
@@ -1435,8 +1735,8 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     deck: string;
     /** The side names, in order (table: #columns; blocks: sides). Includes the tags side. */
     sides: string[];
-    /** The side that identifies a card; defaults to the first studied side. */
-    key: string;
+    /** The sides that identify a card, joined into one key; defaults to [the first studied side]. */
+    key: string[];
     /** The BCP 47 language `tts:` values are spoken in, e.g. "zh-CN". */
     tts?: string;
     /** Defaults to [{ prompt: first studied side, reveal: the other studied sides }]. */
@@ -1469,7 +1769,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   }
 
   /** The settings a deck-level issue is about, so a parser can point at the line that holds it. */
-  export type SettingName = 'sides' | 'key' | 'directions' | 'tags';
+  export type SettingName = 'deck' | 'sides' | 'key' | 'directions' | 'tags';
 
   /**
    * A problem found in a deck. `line` is 1-based in the file, or 0 when the deck has no file
@@ -1483,8 +1783,13 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     setting?: SettingName;
   }
 
+  /**
+   * A deck that fails a deck-level check is not read (ok: false). A card whose key is empty or
+   * repeated is `flagged` instead: the deck is still studied in Practice, and Review leaves those
+   * cards out.
+   */
   export type ParseResult =
-    | { ok: true; deck: Deck; warnings: Issue[] }
+    | { ok: true; deck: Deck; warnings: Issue[]; flagged: Issue[] }
     | { ok: false; errors: Issue[] };
 
   /** Where things sit in the file a reader read: each card's first line, and each setting's line. */
@@ -1524,11 +1829,24 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     return settings.sides.filter((side) => side !== settings.tags);
   }
 
+  /** A value as the readers give it back: trimmed, with line breaks as \n. */
+  export function normalValue(value: string): string {
+    return value.replace(/\r\n?/g, '\n').trim();
+  }
+
   /** The default direction: the first studied side reveals the rest. */
   export function defaultDirections(settings: Pick<DeckSettings, 'sides' | 'tags'>): Direction[] {
     const [first, ...rest] = studiedSides(settings);
     return first === undefined ? [] : [{ prompt: first, reveal: rest }];
   }
+
+  /** Reads a key setting: one side name, or several joined by commas ("Hanzi,Pinyin"), or a list. */
+  export function parseKey(input: string | string[]): string[] {
+    return (Array.isArray(input) ? input : input.split(',')).map((side) => side.trim()).filter(Boolean);
+  }
+
+  /** What joins the values of a key's sides into one key: "行 · xíng". */
+  export const KEY_JOINER = ' · ';
 
   /** "Hanzi>English,Pinyin" for one direction. */
   export function formatDirection(direction: Direction): string {
@@ -1597,15 +1915,19 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     return entry ? entry[0][0].toUpperCase() + entry[0].slice(1) : separator;
   }
 
-  /** Characters a side name may not hold: they separate sides, directions or columns. */
-  export const SIDE_NAME_FORBIDDEN = /[:>,;|\t\n]/;
+  /** Characters a side name may not hold: they separate sides, keys, directions or columns. */
+  export const SIDE_NAME_FORBIDDEN = /[:>,;|\t\r\n]/;
+
+  /** Characters a side name may not start with: a header line, a quoted cell, an escaped line. */
+  export const SIDE_NAME_FORBIDDEN_START = /^[#"\\]/;
   ```
 
   Create `src/format/validate.ts`:
 
   ```ts
-  // The checks every deck must pass before it is studied (docs/deck-format.md, "Checks").
-  import { formatDirection, SIDE_NAME_FORBIDDEN, studiedSides } from './settings';
+  // The checks every deck must pass (docs/deck-format.md, "Checks"). A deck-level problem stops the
+  // deck being read; an empty or repeated key only flags its card (Practice still studies the deck).
+  import { formatDirection, KEY_JOINER, SIDE_NAME_FORBIDDEN, SIDE_NAME_FORBIDDEN_START, studiedSides } from './settings';
   import type { Card, Deck, Issue } from './types';
 
   /** The sides that are studied: settings.sides without the tags side. */
@@ -1613,86 +1935,73 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     return studiedSides(deck.settings);
   }
 
-  /** The card's key: its value on the key side ("" when it has none). */
+  /** The card's key: the values of the key's sides, joined with " · " ("" when every one is empty). */
   export function cardKey(deck: Deck, card: Card): string {
-    return card.values[deck.settings.key] ?? '';
+    const parts = deck.settings.key.map((side) => (card.values[side] ?? '').trim());
+    return parts.every((part) => !part) ? '' : parts.join(KEY_JOINER);
   }
 
   /**
-   * Every problem that stops a deck being studied: bad or repeated side names, a key or tags side
-   * that isn't a side, a direction naming a missing side, two directions sharing a prompt, and empty
-   * or repeated keys. Lines are 0: this sees the deck, not its file (parseDeck adds the lines).
+   * Every problem in a deck, the one side-name rule included. Deck-level issues carry `setting`;
+   * card-level ones (an empty or repeated key) carry `card`, the 0-based card index. Lines are 0:
+   * this sees the deck, not its file (parseDeck adds the lines).
    */
   export function validateDeck(deck: Deck): Issue[] {
     const issues: Issue[] = [];
     const { settings } = deck;
     const sides = settings.sides;
+    const deckIssue = (setting: Issue['setting'], message: string) => issues.push({ line: 0, setting, message });
 
-    if (sides.length === 0) {
-      issues.push({ line: 0, setting: 'sides', message: 'The deck names no sides.' });
-    }
+    if (!settings.deck.trim()) deckIssue('deck', 'The deck has no name.');
+    if (sides.length === 0) deckIssue('sides', 'The deck names no sides.');
+    const separator = deck.format === 'table' ? deck.table?.separator : undefined;
     const seenSides = new Set<string>();
     sides.forEach((side, index) => {
-      if (!side.trim()) {
-        issues.push({ line: 0, setting: 'sides', message: `Side ${index + 1} has no name.` });
-      } else if (seenSides.has(side)) {
-        issues.push({ line: 0, setting: 'sides', message: `The side ${side} appears twice.` });
-      } else if (SIDE_NAME_FORBIDDEN.test(side) || side.startsWith('#') || side.startsWith('"')) {
-        issues.push({
-          line: 0,
-          setting: 'sides',
-          message: `The side name "${side}" can't hold : > , ; | or a tab, or start with # or ".`,
-        });
+      if (!side.trim()) deckIssue('sides', `Side ${index + 1} has no name.`);
+      else if (seenSides.has(side)) deckIssue('sides', `The side ${side} appears twice.`);
+      else if (SIDE_NAME_FORBIDDEN.test(side) || SIDE_NAME_FORBIDDEN_START.test(side)) {
+        deckIssue('sides', `The side name "${side}" can't hold : > , ; | or a tab or line break, or start with #, " or \\.`);
+      } else if (separator && side.includes(separator)) {
+        deckIssue('sides', `The side name "${side}" holds the deck's separator.`);
       }
       seenSides.add(side);
     });
 
     const studied = studiedSides(settings);
-    if (settings.tags !== undefined && !sides.includes(settings.tags)) {
-      issues.push({ line: 0, setting: 'tags', message: `The tags side ${settings.tags} is not a side.` });
-    }
-    const keyIsSide = studied.includes(settings.key);
-    if (!keyIsSide) {
-      issues.push({ line: 0, setting: 'key', message: `The key ${settings.key} is not a side.` });
+    if (settings.tags !== undefined && !sides.includes(settings.tags)) deckIssue('tags', `The tags side ${settings.tags} is not a side.`);
+    if (settings.key.length === 0) deckIssue('key', 'The deck names no key side.');
+    for (const side of settings.key) {
+      if (side === settings.tags) deckIssue('key', `The key ${side} is the tags side; a key must be a studied side.`);
+      else if (!studied.includes(side)) deckIssue('key', `The key ${side} is not a side.`);
     }
 
-    const prompts = new Set<string>();
+    // A direction's history is tied to its prompt and its first revealed side (council G9).
+    const starts = new Set<string>();
     for (const direction of settings.directions) {
       const label = formatDirection(direction);
       for (const side of [direction.prompt, ...direction.reveal]) {
-        if (!studied.includes(side)) {
-          issues.push({
-            line: 0,
-            setting: 'directions',
-            message: `The direction ${label} names ${side}, which is not a side.`,
-          });
-        }
+        if (!studied.includes(side)) deckIssue('directions', `The direction ${label} names ${side}, which is not a side.`);
       }
-      if (prompts.has(direction.prompt)) {
-        issues.push({
-          line: 0,
-          setting: 'directions',
-          message: `Two directions start from ${direction.prompt}; each prompt side may lead only one direction.`,
-        });
+      const start = `${direction.prompt}>${direction.reveal[0] ?? ''}`;
+      if (starts.has(start)) {
+        deckIssue('directions', `Two directions start ${start}; a prompt side and the first side it reveals may lead only one direction.`);
       }
-      prompts.add(direction.prompt);
+      starts.add(start);
     }
 
-    if (keyIsSide) {
+    const keyUsable = settings.key.length > 0 && settings.key.every((side) => studied.includes(side));
+    if (keyUsable) {
       const firstCardWithKey = new Map<string, number>();
       deck.cards.forEach((card, index) => {
-        const key = cardKey(deck, card);
-        if (!key) {
-          issues.push({ line: 0, card: index, message: `Card ${index + 1} has an empty key (${settings.key}).` });
+        const empty = settings.key.some((side) => !(card.values[side] ?? '').trim());
+        if (empty) {
+          issues.push({ line: 0, card: index, message: `Card ${index + 1} has an empty key (${settings.key.join(', ')}).` });
           return;
         }
+        const key = cardKey(deck, card);
         const first = firstCardWithKey.get(key);
         if (first !== undefined) {
-          issues.push({
-            line: 0,
-            card: index,
-            message: `Card ${index + 1} repeats the key "${key}" of card ${first + 1}.`,
-          });
+          issues.push({ line: 0, card: index, message: `Card ${index + 1} repeats the key "${key}" of card ${first + 1}.` });
         } else {
           firstCardWithKey.set(key, index);
         }
@@ -1702,7 +2011,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   }
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
 - [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
@@ -1710,13 +2019,13 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
   feat(format): 🤖 add the deck model, its settings and its checks
 
-  The Deck model from docs/architecture.md, with Issue gaining an optional
-  card index and setting name so a parser can point at the right line. The
-  settings helpers both formats share (directions written as Prompt>A,B, the
-  default direction, Anki's separator names), and validateDeck: missing,
-  repeated or badly named sides, a key or tags side that isn't a side, a
-  direction naming a missing side, two directions sharing a prompt (S57),
-  and empty or repeated keys (S05).
+  The Deck model from docs/architecture.md: a key of one or more sides,
+  joined with " · " (council G1). Issue gains a card index and a setting
+  name so a parser can point at the right line, and ParseResult a list of
+  flagged cards. validateDeck applies one side-name rule (Y3), checks the
+  key and tags sides, and tells directions apart by prompt and first
+  revealed side (G9, S57); an empty or repeated key is a card-level issue
+  (S05).
 
   The new test failed first: Error: Failed to resolve import "./validate" from "src/format/errors.test.ts". Does the file exist?
 
@@ -1729,7 +2038,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 5: Read the table format, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S05, S57 set to "Phase 1, Task 4" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 5: Read the table format, the one table reader, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S05, S57, S64 set to "Phase 1, Task 4" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 4: The deck model, its settings and its checks
@@ -1758,35 +2067,36 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 ***
 
-### Task 5: Read the table format
+### Task 5: Read the table format, the one table reader
 
-**Tier:** 2 · **Scenarios:** S01, S04, S58 (table)
+**Tier:** 2 · **Scenarios:** S01, S04, S58 (table), S64
 
-**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./table" from "src/format/table.test.ts". Does the file exist?`), then `make test` (32 tests), `make test-utc`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
+**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./table" from "src/format/table.test.ts". Does the file exist?`), then `make test` (44 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
 **Files:**
-- Create: `src/format/table.ts` (`readTable`; Task 8 adds the writer)
+- Create: `src/format/table.ts` (`readTable`, `readRows`, `deckFromRows`; Task 8 adds the writer)
 - Test: `src/format/table.test.ts`
 
 **Interfaces:**
-- Consumes: Task 4: the types, `defaultDirections`, `extensionOf`, `nameFromFile`, `parseDirections`, `separatorFromHeader`.
+- Consumes: Task 4: the types, `defaultDirections`, `extensionOf`, `nameFromFile`, `parseDirections`, `parseKey`, `separatorFromHeader`.
 - Produces: `readTable(input: string, fileName: string): ReadResult`: the deck before `validateDeck`, with each card's first line and the line of each setting. A leading U+FEFF and CRLF are accepted; `table.separator` is the separator character itself; values are trimmed; the tags column fills `card.tags` and never `card.values`.
+  The one table reader (council Y1), for Phase 3's spreadsheets and Anki text too: `readRows(text: string, separator: string): { cells: string[][]; lines: number[] }` (quoted cells across lines, cells trimmed, blank and all-empty rows skipped, `lines[i]` the 1-based line row i starts on; `#` has no special meaning) and `deckFromRows(headerLines: Record<string, string>, rows: string[][], fileName: string): ReadResult` (header names lower-case without `#`; with no `columns`, the first non-empty row names the sides whatever other headers there are; lines are 1-based indexes into `rows`). readTable alone adds the spreadsheet tolerances: a `.csv` whose first row holds `;` and no `,` uses `;`, and `#` lines lose trailing `,`, `;` and tabs.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** S01's quoted cell (a pipe, a doubled quote and a line break), S04's plain CSV (with the byte-order mark and CRLF a spreadsheet writes: Review Focus 1), S58's tags column.
+- [ ] **Step 1: Write the failing test.** S01's quoted cell (a pipe, a doubled quote and a line break), S04's plain CSV (with the byte-order mark and CRLF a spreadsheet writes: Review Focus 1), a semicolon CSV with padded `#` lines and an empty row (Y1), S58's tags column, a key of two sides, and the shared reader's two halves.
 
   Create `src/format/table.test.ts`:
 
   ```ts
   import { describe, expect, it } from 'vitest';
-  import { readTable } from './table';
+  import { deckFromRows, readRows, readTable } from './table';
 
   const HSK = [
     '#separator:Pipe',
     '#html:false',
     '#deck:HSK 1 · first words',
-    '#key:Hanzi',
+    '#key:Hanzi,Pinyin',
     '#tts:zh-CN',
     '#directions:Hanzi>English,Pinyin,Audio; English>Hanzi,Pinyin,Audio',
     '#columns:English|Hanzi|Pinyin|Audio|Example',
@@ -1809,7 +2119,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       expect(deck.settings).toEqual({
         deck: 'HSK 1 · first words',
         sides: ['English', 'Hanzi', 'Pinyin', 'Audio', 'Example'],
-        key: 'Hanzi',
+        key: ['Hanzi', 'Pinyin'],
         tts: 'zh-CN',
         directions: [
           { prompt: 'Hanzi', reveal: ['English', 'Pinyin', 'Audio'] },
@@ -1836,7 +2146,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       expect(deck.settings).toEqual({
         deck: 'week-1',
         sides: ['Term', 'Meaning'],
-        key: 'Term',
+        key: ['Term'],
         directions: [{ prompt: 'Term', reveal: ['Meaning'] }],
       });
       expect(deck.table).toEqual({ separator: ',', html: false, headerLines: false });
@@ -1859,6 +2169,15 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       expect(deck.cards[0]).toEqual({ values: { Front: 'cat', Back: 'māo' }, tags: ['animals', 'hsk1'] });
     });
 
+    it("Y1: reads a spreadsheet's CSV: semicolons where commas are decimals, padded # lines, empty rows", () => {
+      const { deck } = read('#deck:Week 1;;;\r\n#columns:Term;Meaning;;\r\nmean;"sum; divided"\r\n;;\r\nmode;most common\r\n', 'stats.csv');
+      expect(deck.settings.deck).toBe('Week 1');
+      expect(deck.settings.sides).toEqual(['Term', 'Meaning']);
+      expect(deck.table?.separator).toBe(';');
+      expect(deck.cards.map((card) => card.values.Term)).toEqual(['mean', 'mode']);
+      expect(deck.cards[0].values.Meaning).toBe('sum; divided');
+    });
+
     it('reports a row with more cells than sides, with its line', () => {
       expect(readTable('#columns:A|B\none|two|three\n', 'x.txt')).toEqual({
         ok: false,
@@ -1877,32 +2196,69 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       ]);
     });
   });
+
+  describe('readRows and deckFromRows: the one table reader for spreadsheets and Anki text', () => {
+    it('readRows splits quoted cells over lines, trims them, and skips blank and all-empty rows', () => {
+      expect(readRows('a|"b\nc"\n\n | \n# not special|x\n', '|')).toEqual({
+        cells: [
+          ['a', 'b\nc'],
+          ['# not special', 'x'],
+        ],
+        lines: [1, 5],
+      });
+    });
+
+    it('deckFromRows builds a deck from header values and cells, with rows as lines', () => {
+      const result = deckFromRows({ deck: 'Animals', key: 'Hanzi,Pinyin', columns: 'English|Hanzi|Pinyin' }, [['cat', '猫', 'māo'], ['', '', ''], ['dog ', ' 狗', 'gǒu']], 'animals.xlsx');
+      expect(result).toMatchObject({ ok: true, lines: { cards: [1, 3] } });
+      if (result.ok) {
+        expect(result.deck.settings).toMatchObject({ deck: 'Animals', sides: ['English', 'Hanzi', 'Pinyin'], key: ['Hanzi', 'Pinyin'] });
+        expect(result.deck.cards[1].values).toEqual({ English: 'dog', Hanzi: '狗', Pinyin: 'gǒu' });
+      }
+    });
+
+    it('deckFromRows reads the first row as the side names when no columns are given, other settings or not', () => {
+      const result = deckFromRows({}, [['Front', 'Back'], ['cat', 'māo']], 'sheet.xlsx');
+      expect(result).toMatchObject({ ok: true, deck: { settings: { deck: 'sheet', sides: ['Front', 'Back'], key: ['Front'] } } });
+      const named = deckFromRows({ deck: 'X' }, [['Hanzi', 'English'], [], ['你好', 'hello']], 'x.xlsx');
+      expect(named).toMatchObject({ ok: true, deck: { settings: { deck: 'X', sides: ['Hanzi', 'English'] } }, lines: { cards: [3] } });
+    });
+  });
   ```
 
 - [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/format/table.test.ts`. Expected: FAIL, `Failed to resolve import "./table"`. The kickoff run printed: `Error: Failed to resolve import "./table" from "src/format/table.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** A character scanner for the rows (a quoted cell may span lines), after the header lines.
+- [ ] **Step 3: Write the code.** A character scanner for the rows (a quoted cell may span lines), after the header lines; `buildDeck` turns header values and cells into a deck, for readTable and deckFromRows alike.
 
   Create `src/format/table.ts`:
 
   ```ts
   // The table format: one card per line, Anki's text-import headers plus the app's own
-  // (docs/deck-format.md, "The table format").
-  import { defaultDirections, extensionOf, nameFromFile, parseDirections, separatorFromHeader } from './settings';
+  // (docs/deck-format.md, "The table format"). One reader for every table: deck files, CSV and TSV
+  // from spreadsheets, and (through readRows and deckFromRows) the rows of .xlsx and Anki text.
+  import { defaultDirections, extensionOf, nameFromFile, parseDirections, parseKey, separatorFromHeader } from './settings';
   import type { Card, Deck, Issue, ReadResult, SettingName } from './types';
 
   /** The headers this app reads; any other #name: line is reported and left out on save. */
   const KNOWN_HEADERS = new Set(['separator', 'html', 'deck', 'columns', 'tags column', 'key', 'tts', 'directions']);
   const HEADER = /^#([^:]+):(.*)$/;
+  /** Excel pads a saved sheet's short rows with separators, so `#deck:HSK,,,` means `HSK`. */
+  const PADDING = /[,;\t]+$/;
 
-  interface Row {
-    line: number;
-    cells: string[];
+  /**
+   * Splits text into rows of cells, honouring double-quoted cells ("" for a quote, line breaks
+   * allowed). Cells are trimmed; blank lines and rows whose cells are all empty are skipped. `lines`
+   * gives each row's first line, 1-based, in `text`. Lines starting with # get no special meaning.
+   */
+  export function readRows(text: string, separator: string): { cells: string[][]; lines: number[] } {
+    const result = scanRows(text, 1, separator);
+    if ('error' in result) throw new Error(result.error.message);
+    return result;
   }
 
-  /** Splits the body into rows of cells, honouring double-quoted cells (with "" for a quote). */
-  function readRows(text: string, startLine: number, separator: string): { rows: Row[] } | { error: Issue } {
-    const rows: Row[] = [];
+  function scanRows(text: string, startLine: number, separator: string): { cells: string[][]; lines: number[] } | { error: Issue } {
+    const cells: string[][] = [];
+    const lines: number[] = [];
     let line = startLine;
     let i = 0;
     while (i < text.length) {
@@ -1914,7 +2270,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
         continue;
       }
       const rowLine = line;
-      const cells: string[] = [];
+      const row: string[] = [];
       let atRowEnd = false;
       while (!atRowEnd) {
         // Leading spaces before a quote don't count.
@@ -1945,12 +2301,12 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
           if (j < text.length && text[j] !== separator && text[j] !== '\n') {
             return { error: { line, message: `Line ${line} has text after a quoted cell's closing quote.` } };
           }
-          cells.push(value.trim());
+          row.push(value.trim());
           i = j;
         } else {
           let end = i;
           while (end < text.length && text[end] !== separator && text[end] !== '\n') end += 1;
-          cells.push(text.slice(i, end).trim());
+          row.push(text.slice(i, end).trim());
           i = end;
         }
         if (i >= text.length || text[i] === '\n') {
@@ -1963,134 +2319,118 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
           i += 1; // past the separator
         }
       }
-      rows.push({ line: rowLine, cells });
+      if (row.some((cell) => cell)) {
+        cells.push(row);
+        lines.push(rowLine);
+      }
     }
-    return { rows };
+    return { cells, lines };
   }
 
-  /** Guesses a separator from a line: the first of tab, pipe, comma and semicolon it holds. */
-  function guessSeparator(line: string, fileName: string): string {
-    const ext = extensionOf(fileName);
-    if (ext === '.csv') return ',';
-    if (ext === '.tsv') return '\t';
+  /** The first of tab, pipe, comma and semicolon a line holds; tab when it holds none. */
+  function guessSeparator(line: string): string {
     return ['\t', '|', ',', ';'].find((char) => line.includes(char)) ?? '\t';
   }
 
-  /** Reads a table deck (.txt, .tsv, .csv) into a Deck, before validateDeck. */
-  export function readTable(input: string, fileName: string): ReadResult {
-    const text = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
-    const lines = text.split('\n');
-    const headers = new Map<string, { value: string; line: number }>();
-    const warnings: Issue[] = [];
+  /** A spreadsheet's CSV uses commas, or semicolons where the comma is the decimal mark. */
+  function csvSeparator(line: string): string {
+    return line.includes(';') && !line.includes(',') ? ';' : ',';
+  }
 
-    // Header lines: #name:value lines at the top, blank lines allowed among them.
-    let bodyStart = 0;
-    for (; bodyStart < lines.length; bodyStart += 1) {
-      const raw = lines[bodyStart];
-      if (!raw.trim()) continue;
-      const match = HEADER.exec(raw);
-      if (!match) break;
-      const name = match[1].trim().toLowerCase();
-      const lineNumber = bodyStart + 1;
-      if (!KNOWN_HEADERS.has(name)) {
-        warnings.push({ line: lineNumber, message: `Line ${lineNumber}: #${match[1].trim()} isn't a header this app reads; it is left out when the deck is saved.` });
-        continue;
-      }
-      headers.set(name, { value: match[2], line: lineNumber });
-    }
-    const hasHeaders = headers.size > 0 || warnings.length > 0;
-    const columnsHeader = headers.get('columns');
-    const separatorHeader = headers.get('separator');
+  interface Headers {
+    values: Record<string, string>;
+    lines: Record<string, number>;
+    /** False for a plain spreadsheet: no header lines at all. */
+    present: boolean;
+    /** With no `columns`, whether the first row names the sides (a plain spreadsheet, deckFromRows). */
+    firstRowNamesSides: boolean;
+  }
 
-    let separator: string;
-    if (separatorHeader) {
-      const parsed = separatorFromHeader(separatorHeader.value);
+  /** Builds a deck from header values and rows of cells; the shared half of every table reader. */
+  function buildDeck(headers: Headers, rows: string[][], rowLines: number[], fileName: string, fallbackSeparator: string, warnings: Issue[]): ReadResult {
+    const header = (name: string) => headers.values[name];
+    const lineOf = (name: string) => headers.lines[name] ?? 0;
+    const hasHeaders = headers.present;
+
+    let separator = fallbackSeparator;
+    if (header('separator') !== undefined) {
+      const parsed = separatorFromHeader(header('separator') ?? '');
       if (!parsed) {
-        return { ok: false, errors: [{ line: separatorHeader.line, message: `Line ${separatorHeader.line}: "${separatorHeader.value.trim()}" isn't a separator; use Pipe, Tab, Comma, Semicolon, Colon, Space or one character.` }] };
+        const line = lineOf('separator');
+        return { ok: false, errors: [{ line, message: `Line ${line}: "${header('separator')}" isn't a separator; use Pipe, Tab, Comma, Semicolon, Colon, Space or one character.` }] };
       }
       separator = parsed;
-    } else {
-      const firstLine = columnsHeader?.value ?? lines.slice(bodyStart).find((line) => line.trim()) ?? '';
-      separator = guessSeparator(firstLine, fileName);
     }
-
-    const body = lines.slice(bodyStart).join('\n');
-    const read = readRows(body, bodyStart + 1, separator);
-    if ('error' in read) return { ok: false, errors: [read.error] };
-    let rows = read.rows;
 
     let sides: string[];
     let sidesLine: number;
-    if (columnsHeader) {
-      sides = columnsHeader.value.split(separator).map((side) => side.trim());
-      sidesLine = columnsHeader.line;
-    } else if (!hasHeaders && rows.length > 0) {
-      sides = rows[0].cells;
-      sidesLine = rows[0].line;
-      rows = rows.slice(1);
+    let cardRows = rows;
+    let cardLines = rowLines;
+    if (header('columns') !== undefined) {
+      sides = (header('columns') ?? '').split(separator).map((side) => side.trim());
+      sidesLine = lineOf('columns');
+    } else if (headers.firstRowNamesSides && rows.length > 0) {
+      sides = rows[0];
+      sidesLine = rowLines[0];
+      cardRows = rows.slice(1);
+      cardLines = rowLines.slice(1);
     } else {
-      return {
-        ok: false,
-        errors: [{ line: 1, message: 'No side names: add a #columns: line naming the sides, or make the first row name them.' }],
-      };
+      return { ok: false, errors: [{ line: 1, message: 'No side names: add a #columns: line naming the sides, or make the first row name them.' }] };
     }
-    if (sides.every((side) => !side)) {
-      return { ok: false, errors: [{ line: sidesLine, message: `Line ${sidesLine} names no sides.` }] };
-    }
+    if (sides.every((side) => !side)) return { ok: false, errors: [{ line: sidesLine, message: `Line ${sidesLine} names no sides.` }] };
 
     const settingLines: Partial<Record<SettingName, number>> = { sides: sidesLine };
     let tags: string | undefined;
-    const tagsHeader = headers.get('tags column');
-    if (tagsHeader) {
-      const column = Number(tagsHeader.value.trim());
+    if (header('tags column') !== undefined) {
+      const column = Number(header('tags column'));
+      const line = lineOf('tags column');
       if (!Number.isInteger(column) || column < 1 || column > sides.length) {
-        return { ok: false, errors: [{ line: tagsHeader.line, message: `Line ${tagsHeader.line}: #tags column:${tagsHeader.value.trim()} isn't one of the ${sides.length} columns.` }] };
+        return { ok: false, errors: [{ line, message: `Line ${line}: #tags column:${header('tags column')} isn't one of the ${sides.length} columns.` }] };
       }
       tags = sides[column - 1];
-      settingLines.tags = tagsHeader.line;
+      settingLines.tags = line;
     }
 
     const studied = sides.filter((side) => side !== tags);
-    const keyHeader = headers.get('key');
-    if (keyHeader) settingLines.key = keyHeader.line;
-    const key = keyHeader?.value.trim() || studied[0] || '';
-
-    const directionsHeader = headers.get('directions');
-    let directions = defaultDirections({ sides, tags });
-    if (directionsHeader) {
-      const parsed = parseDirections(directionsHeader.value);
-      if ('bad' in parsed) {
-        return { ok: false, errors: [{ line: directionsHeader.line, message: `Line ${directionsHeader.line}: "${parsed.bad}" isn't a direction; write Prompt>Side,Side.` }] };
-      }
-      directions = parsed.directions;
-      settingLines.directions = directionsHeader.line;
+    let key = studied.length > 0 ? [studied[0]] : [];
+    if (header('key') !== undefined) {
+      const parsed = parseKey(header('key') ?? '');
+      if (parsed.length > 0) key = parsed;
+      settingLines.key = lineOf('key');
     }
 
+    let directions = defaultDirections({ sides, tags });
+    if (header('directions') !== undefined) {
+      const line = lineOf('directions');
+      const parsed = parseDirections(header('directions') ?? '');
+      if ('bad' in parsed) return { ok: false, errors: [{ line, message: `Line ${line}: "${parsed.bad}" isn't a direction; write Prompt>Side,Side.` }] };
+      directions = parsed.directions;
+      settingLines.directions = line;
+    }
+    if (header('deck') !== undefined) settingLines.deck = lineOf('deck');
+
     const cards: Card[] = [];
-    const cardLines: number[] = [];
-    for (const row of rows) {
-      if (row.cells.length > sides.length) {
-        return { ok: false, errors: [{ line: row.line, message: `Line ${row.line} has ${row.cells.length} cells, but there are ${sides.length} sides.` }] };
+    for (const [index, row] of cardRows.entries()) {
+      if (row.length > sides.length) {
+        const line = cardLines[index];
+        return { ok: false, errors: [{ line, message: `Line ${line} has ${row.length} cells, but there are ${sides.length} sides.` }] };
       }
       const values: Record<string, string> = {};
       let cardTags: string[] = [];
-      sides.forEach((side, index) => {
-        const cell = row.cells[index] ?? '';
+      sides.forEach((side, column) => {
+        const cell = (row[column] ?? '').trim();
         if (side === tags) cardTags = cell.split(/\s+/).filter(Boolean);
         else values[side] = cell;
       });
       cards.push({ values, tags: cardTags });
-      cardLines.push(row.line);
     }
-    if (cards.length === 0) {
-      warnings.push({ line: sidesLine, message: 'The deck has no cards yet.' });
-    }
+    if (cards.length === 0) warnings.push({ line: sidesLine, message: 'The deck has no cards yet.' });
 
-    const tts = headers.get('tts')?.value.trim();
+    const tts = header('tts');
     const deck: Deck = {
       format: 'table',
       settings: {
-        deck: headers.get('deck')?.value.trim() || nameFromFile(fileName),
+        deck: header('deck') || nameFromFile(fileName),
         sides,
         key,
         ...(tts ? { tts } : {}),
@@ -2098,31 +2438,94 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
         ...(tags !== undefined ? { tags } : {}),
       },
       cards,
-      table: {
-        separator,
-        html: headers.get('html')?.value.trim().toLowerCase() === 'true',
-        headerLines: hasHeaders,
-      },
+      table: { separator, html: header('html')?.toLowerCase() === 'true', headerLines: hasHeaders },
     };
     return { ok: true, deck, warnings, lines: { cards: cardLines, settings: settingLines } };
   }
+
+  /**
+   * Builds a deck from header values (names without #, lower-case: `separator`, `html`, `deck`,
+   * `columns`, `tags column`, `key`, `tts`, `directions`) and rows of cells, as an .xlsx sheet or
+   * Anki text gives them. With no `columns`, the first non-empty row names the sides, whatever other
+   * headers there are. Lines in the result are 1-based indexes into `rows` (empty rows are skipped
+   * but still counted).
+   */
+  export function deckFromRows(headerLines: Record<string, string>, rows: string[][], fileName: string): ReadResult {
+    const warnings: Issue[] = [];
+    const values: Record<string, string> = {};
+    for (const [name, value] of Object.entries(headerLines)) {
+      const key = name.trim().toLowerCase();
+      if (KNOWN_HEADERS.has(key)) values[key] = value.trim();
+      else warnings.push({ line: 0, message: `${name} isn't a setting this app reads; it is left out when the deck is saved.` });
+    }
+    const trimmed = rows.map((row) => row.map((cell) => cell.trim()));
+    const keptIndexes = trimmed.flatMap((row, index) => (row.some((cell) => cell) ? [index] : []));
+    const present = Object.keys(headerLines).length > 0;
+    const fallback = values.columns !== undefined ? guessSeparator(values.columns) : '|';
+    return buildDeck(
+      { values, lines: {}, present, firstRowNamesSides: true },
+      keptIndexes.map((index) => trimmed[index]),
+      keptIndexes.map((index) => index + 1),
+      fileName,
+      fallback,
+      warnings,
+    );
+  }
+
+  /** Reads a table deck (.txt, .tsv, .csv) into a Deck, before validateDeck. */
+  export function readTable(input: string, fileName: string): ReadResult {
+    const text = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+    const lines = text.split('\n');
+    const values: Record<string, string> = {};
+    const headerLineNumbers: Record<string, number> = {};
+    const warnings: Issue[] = [];
+
+    // Header lines: #name:value lines at the top, blank lines allowed among them.
+    let bodyStart = 0;
+    let sawHeader = false;
+    for (; bodyStart < lines.length; bodyStart += 1) {
+      const raw = lines[bodyStart];
+      if (!raw.trim()) continue;
+      const match = HEADER.exec(raw.replace(PADDING, ''));
+      if (!match) break;
+      sawHeader = true;
+      const name = match[1].trim().toLowerCase();
+      const lineNumber = bodyStart + 1;
+      if (!KNOWN_HEADERS.has(name)) {
+        warnings.push({ line: lineNumber, message: `Line ${lineNumber}: #${match[1].trim()} isn't a header this app reads; it is left out when the deck is saved.` });
+        continue;
+      }
+      values[name] = match[2].trim();
+      headerLineNumbers[name] = lineNumber;
+    }
+
+    const firstLine = values.columns ?? lines.slice(bodyStart).find((line) => line.trim()) ?? '';
+    const ext = extensionOf(fileName);
+    const fallback = ext === '.csv' ? csvSeparator(firstLine) : ext === '.tsv' ? '\t' : guessSeparator(firstLine);
+    const separator = values.separator !== undefined ? (separatorFromHeader(values.separator) ?? fallback) : fallback;
+
+    const read = scanRows(lines.slice(bodyStart).join('\n'), bodyStart + 1, separator);
+    if ('error' in read) return { ok: false, errors: [read.error] };
+    return buildDeck({ values, lines: headerLineNumbers, present: sawHeader, firstRowNamesSides: !sawHeader }, read.cells, read.lines, fileName, separator, warnings);
+  }
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
 - [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
-  feat(format): 🤖 read the table deck format
+  feat(format): 🤖 read the table deck format, with one reader for every table
 
   readTable reads Anki's header lines (#separator, #html, #deck, #columns,
-  #tags column) and the app's (#key, #tts, #directions), quoted cells that
-  hold the separator, "" or a line break (S01), a plain CSV or TSV whose
-  first row names the sides, named after the file (S04), and the tags
-  column into each card's tags (S58). Unknown headers are warnings; a row
-  with more cells than sides, or an unclosed quote, is an error with its
-  line.
+  #tags column) and the app's (#key, one or more sides; #tts; #directions),
+  quoted cells that hold the separator, "" or a line break (S01), a plain
+  CSV or TSV whose first row names the sides, named after the file (S04),
+  and the tags column into each card's tags (S58). A spreadsheet's CSV may
+  use semicolons, pad its # lines and hold empty rows. readRows and
+  deckFromRows are exported so spreadsheets and Anki text use this same
+  reader (council Y1).
 
   The new test failed first: Error: Failed to resolve import "./table" from "src/format/table.test.ts". Does the file exist?
 
@@ -2135,10 +2538,10 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 6: Read the block format, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S01, S04, S58 set to "Phase 1, Task 5" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 6: Read the block format, with its backslash escapes, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S01, S04, S58, S64 set to "Phase 1, Task 5" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
-  docs(plan): 🤖 close Task 5: Read the table format
+  docs(plan): 🤖 close Task 5: Read the table format, the one table reader
 
   Drift: <how the build departed from this listing, and why; or "none">
   Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
@@ -2164,11 +2567,11 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 ***
 
-### Task 6: Read the block format
+### Task 6: Read the block format, with its backslash escapes
 
 **Tier:** 2 · **Scenarios:** S02, S58 (blocks)
 
-**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./blocks" from "src/format/blocks.test.ts". Does the file exist?`), then `make test` (40 tests), `make test-utc`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
+**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./blocks" from "src/format/blocks.test.ts". Does the file exist?`), then `make test` (54 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
 **Files:**
 - Create: `src/format/blocks.ts` (`readBlocks`; Task 8 adds the writer)
@@ -2176,12 +2579,12 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 - Test: `src/format/blocks.test.ts`
 
 **Interfaces:**
-- Consumes: Task 4: the types, `defaultDirections`, `nameFromFile`, `parseDirections`.
-- Produces: `readBlocks(input: string, fileName: string): ReadResult`. A side starts only at a declared side name and a colon, outside a fenced code block; a line of `---` outside a fence ends the card.
+- Consumes: Task 4: the types, `defaultDirections`, `nameFromFile`, `parseDirections`, `parseKey`.
+- Produces: `readBlocks(input: string, fileName: string): ReadResult`. A side starts only at a declared side name and a colon, outside a fenced code block; a line of `---` outside a fence ends the card. A value line (outside a fence) that, with its leading backslashes taken away, would start a side or end the card loses exactly one backslash (council R6, Y2): `\---` reads as `---`, `\\---` as `\---`. `key` reads as one side, a comma-joined string, or a YAML list.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** S02's split at declared side names only, a fenced code block holding `Name:` and `---` (Review Focus 2), CRLF and a byte-order mark (Review Focus 1), and S58's tags side.
+- [ ] **Step 1: Write the failing test.** S02's split at declared side names only, a fenced code block holding `Name:` and `---` (Review Focus 2), the escapes, CRLF and a byte-order mark (Review Focus 1), a key of two sides, and S58's tags side.
 
   Create `src/format/blocks.test.ts`:
 
@@ -2231,7 +2634,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       expect(deck.settings).toEqual({
         deck: 'Named reactions',
         sides: ['Name', 'Conditions', 'Steps', 'Reaction'],
-        key: 'Name',
+        key: ['Name'],
         directions: [{ prompt: 'Name', reveal: ['Conditions', 'Steps', 'Reaction'] }],
       });
     });
@@ -2262,6 +2665,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       const { deck } = read(['---', 'sides: [Term, Formula, Tags]', 'tags: Tags', '---', 'Term: sigmoid', '', 'Formula: $\\sigma(z) = 1/(1+e^{-z})$', '', 'Tags: ml activation', '', '---', ''].join('\n'), 'ml.md');
       expect(deck.settings.deck).toBe('ml');
       expect(deck.settings.tags).toBe('Tags');
+      expect(deck.settings.key).toEqual(['Term']);
       expect(deck.settings.directions).toEqual([{ prompt: 'Term', reveal: ['Formula'] }]);
       expect(deck.cards).toEqual([{ values: { Term: 'sigmoid', Formula: '$\\sigma(z) = 1/(1+e^{-z})$' }, tags: ['ml', 'activation'] }]);
     });
@@ -2269,6 +2673,18 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     it('reads a file saved with Windows line endings and a byte-order mark the same way', () => {
       const windows = read('\uFEFF' + REACTIONS.replace(/\n/g, '\r\n'));
       expect(windows.deck).toEqual(read(REACTIONS).deck);
+    });
+
+    it('R6: a value line written with a leading backslash reads as the text after it', () => {
+      const { deck } = read(['---', 'sides: [Name, Steps]', '---', 'Name: Escapes', '', 'Steps:', 'First line', '\\Name: not a side', '\\---', '\\\\Steps: one backslash kept', '\\plain', '', '---', ''].join('\n'));
+      expect(deck.cards[0].values.Steps).toBe('First line\nName: not a side\n---\n\\Steps: one backslash kept\n\\plain');
+    });
+
+    it('G1: reads a key of several sides, as a list or a comma-joined string', () => {
+      const list = read(['---', 'sides: [English, Hanzi, Pinyin]', 'key: [Hanzi, Pinyin]', '---', 'English: OK', '', 'Hanzi: 行', '', 'Pinyin: xíng', ''].join('\n'));
+      const joined = read(['---', 'sides: [English, Hanzi, Pinyin]', 'key: Hanzi,Pinyin', '---', 'English: OK', ''].join('\n'));
+      expect(list.deck.settings.key).toEqual(['Hanzi', 'Pinyin']);
+      expect(joined.deck.settings.key).toEqual(['Hanzi', 'Pinyin']);
     });
 
     it('reads directions as a YAML list or one ;-joined string', () => {
@@ -2308,12 +2724,12 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 - [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/format/blocks.test.ts`. Expected: FAIL, `Failed to resolve import "./blocks"`. The kickoff run printed: `Error: Failed to resolve import "./blocks" from "src/format/blocks.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** The YAML front matter through `yaml`, then a line scanner that tracks fences.
+- [ ] **Step 3: Write the code.** The YAML front matter through `yaml`, then a line scanner that tracks fences and takes one backslash off an escaped line.
 
   Run:
 
   ```bash
-  npm install --save-exact yaml@2.9.1
+  npm install --ignore-scripts --save-exact yaml@2.9.1
   ```
 
   Create `src/format/blocks.ts`:
@@ -2322,7 +2738,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   // The block format: YAML front matter, then cards of "Side: value" lines, each card ended by a
   // line of --- (docs/deck-format.md, "The block format").
   import { parse as parseYaml, YAMLParseError } from 'yaml';
-  import { defaultDirections, nameFromFile, parseDirections } from './settings';
+  import { defaultDirections, nameFromFile, parseDirections, parseKey } from './settings';
   import type { Card, Deck, Issue, ReadResult, SettingName } from './types';
 
   const KNOWN_SETTINGS = new Set(['deck', 'sides', 'key', 'tts', 'directions', 'tags']);
@@ -2331,6 +2747,28 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
   function escapeRegExp(text: string): string {
     return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  /** The line that starts a side: a declared side name, a colon, then a space, a tab or the line's end. */
+  function sideStartPattern(sides: string[]): RegExp {
+    return new RegExp(`^(${sides.filter(Boolean).map(escapeRegExp).join('|')}):(?:[ \\t]|$)`);
+  }
+
+  /**
+   * A value line that would read as a side's start or a card's end, possibly already escaped: the
+   * writer puts one more backslash in front, the reader takes one away (council R6, Y2).
+   */
+  function escapable(line: string, sideStart: RegExp): boolean {
+    const bare = line.replace(/^\\+/, '');
+    return sideStart.test(bare) || CARD_END.test(bare);
+  }
+
+  /** Tracks fenced code blocks line by line, as the reader does: nothing inside one is escaped. */
+  function fenceAfter(line: string, fence: string | null): string | null {
+    const match = FENCE.exec(line);
+    if (!match) return fence;
+    if (fence === null) return match[1];
+    return match[1][0] === fence[0] && match[1].length >= fence.length ? null : fence;
   }
 
   /** Reads a block deck (.md) into a Deck, before validateDeck. */
@@ -2382,8 +2820,11 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     const tags = asText(front.tags);
     if (tags !== undefined) settingLines.tags = lineOf('tags');
     const studied = sides.filter((side) => side !== tags);
-    const key = asText(front.key) || studied[0] || '';
+    const keyInput = Array.isArray(front.key) ? front.key.map((side) => asText(side) ?? '') : asText(front.key);
+    const parsedKey = keyInput === undefined ? [] : parseKey(keyInput);
+    const key = parsedKey.length > 0 ? parsedKey : studied.length > 0 ? [studied[0]] : [];
     if (front.key !== undefined) settingLines.key = lineOf('key');
+    if (front.deck !== undefined) settingLines.deck = lineOf('deck');
 
     let directions = defaultDirections({ sides, tags });
     if (front.directions !== undefined) {
@@ -2397,7 +2838,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     }
 
     // The cards: a side starts at "Name:" for a declared side name, outside a fenced code block.
-    const sideStart = new RegExp(`^(${sides.filter(Boolean).map(escapeRegExp).join('|')}):(?:[ \\t]|$)`);
+    const sideStart = sideStartPattern(sides);
     const cards: Card[] = [];
     const cardLines: number[] = [];
     let current: { line: number; values: Map<string, string[]> } | null = null;
@@ -2428,7 +2869,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
         finishCard();
         continue;
       }
-      const fenceMatch = FENCE.exec(line);
+      const wasInFence = fence !== null;
       if (fence === null) {
         const match = sideStart.exec(line);
         if (match) {
@@ -2441,17 +2882,15 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
           continue;
         }
       }
-      if (fenceMatch) {
-        if (fence === null) fence = fenceMatch[1];
-        else if (fenceMatch[1][0] === fence[0] && fenceMatch[1].length >= fence.length) fence = null;
-      }
+      fence = fenceAfter(line, fence);
       if (side === null || current === null) {
         if (line.trim()) {
           return fail(lineNumber, `Line ${lineNumber} is outside any side; start a side with one of: ${sides.join(', ')}.`);
         }
         continue;
       }
-      current.values.get(side)?.push(line);
+      // An escaped line (\Steps: or \---) loses one backslash.
+      current.values.get(side)?.push(!wasInFence && escapable(line, sideStart) ? line.slice(1) : line);
     }
     finishCard();
     if (cards.length === 0) warnings.push({ line: settingLines.sides ?? 1, message: 'The deck has no cards yet.' });
@@ -2474,21 +2913,21 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   }
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
 - [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
-  feat(format): 🤖 read the block deck format
+  feat(format): 🤖 read the block deck format, with backslash escapes
 
-  readBlocks reads YAML front matter (deck, sides, key, tts, tags,
-  directions as a list or one ;-joined string), then cards of "Side: value"
-  lines ended by ---. A side starts only at a declared side name and a
-  colon, so "Note: …" stays in its value (S02), and nothing inside a fenced
-  code block starts a side or ends a card. The tags side becomes each card's
-  tags (S58). A file with no front matter, text outside a side, or a side
-  given twice in a card is an error with its line.
+  readBlocks reads YAML front matter (deck, sides, key as one side or
+  several, tts, tags, directions as a list or one ;-joined string), then
+  cards of "Side: value" lines ended by ---. A side starts only at a
+  declared side name and a colon, so "Note: …" stays in its value (S02), and
+  nothing inside a fenced code block starts a side or ends a card. A value
+  line written with a backslash before a side name or --- loses that one
+  backslash (council R6, Y2). The tags side becomes each card's tags (S58).
 
   The new test failed first: Error: Failed to resolve import "./blocks" from "src/format/blocks.test.ts". Does the file exist?
 
@@ -2504,7 +2943,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 - [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 7: parseDeck: either format, checked, with lines, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S02, S58 set to "Phase 1, Task 6" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
-  docs(plan): 🤖 close Task 6: Read the block format
+  docs(plan): 🤖 close Task 6: Read the block format, with its backslash escapes
 
   Drift: <how the build departed from this listing, and why; or "none">
   Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
@@ -2534,19 +2973,19 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 **Tier:** 2 · **Scenarios:** S05, S15, S57
 
-**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./deck" from "src/format/errors.test.ts". Does the file exist?`), then `make test` (54 tests), `make test-utc`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
+**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./deck" from "src/format/errors.test.ts". Does the file exist?`), then `make test` (70 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
 **Files:**
-- Create: `src/format/deck.ts` (`parseDeck`, `formatOf`, `DECK_EXTENSIONS`; Task 8 adds `writeDeck`), `src/format/index.ts`
+- Create: `src/format/deck.ts` (`readDeck`, `checkRead`, `parseDeck`, `formatOf`, `DECK_EXTENSIONS`; Task 8 adds `writeDeck` and `readsBack`), `src/format/index.ts`
 - Modify: `src/format/errors.test.ts`, `src/format/spec-examples.test.ts`
 
 **Interfaces:**
 - Consumes: Tasks 4–6: `readTable`, `readBlocks`, `validateDeck`, `extensionOf`.
-- Produces: `parseDeck(text: string, fileName: string): ParseResult` (the extension picks the format; a deck that fails a check is `ok: false`, each error's message prefixed `Line N: `, sorted by line); `formatOf(fileName: string): DeckFormat | null`; `DECK_EXTENSIONS: Record<string, DeckFormat>`; the `src/format` barrel (`src/format/index.ts`), which later modules import from.
+- Produces: `readDeck(text: string, fileName: string): ReadResult` (by extension, no checks); `checkRead(read: ReadResult): ParseResult` (a deck-level problem makes it ok: false, with errors sorted by line; an empty or repeated key goes into `flagged`, and the deck is still read; both prefixed `Line N: `, N from the card's first line or the setting's line, or 1); `parseDeck(text: string, fileName: string): ParseResult` = `checkRead(readDeck(…))`; `formatOf(fileName: string): DeckFormat | null`; `DECK_EXTENSIONS: Record<string, DeckFormat>`; the `src/format` barrel (`src/format/index.ts`), which later modules import from.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** S05 (no side names in either format; an empty and a duplicate key, each with its card's line), S57 at the directions line, and S15: every example in `docs/deck-format.md` parses as the doc says.
+- [ ] **Step 1: Write the failing test.** S05 (no side names in either format; an empty and a duplicate key flagged on their cards' lines while the deck still reads, council G1), S57 at the directions line, and S15: every example in `docs/deck-format.md` parses as the doc says, its cards, key, sides and flags included (G11).
 
   In `src/format/errors.test.ts`, replace:
 
@@ -2557,7 +2996,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   with:
 
   ```ts
-  import { parseDeck } from './deck';
+  import { checkRead, parseDeck, readDeck } from './deck';
   import type { Deck } from './types';
   ```
 
@@ -2576,26 +3015,28 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       });
     });
 
-    it('S05: an empty or duplicate key gives the line of the card', () => {
+    it('S05, G1: an empty or duplicate key flags the card on its line, and the deck is still read', () => {
       const text = '#columns:English|Hanzi\n#key:Hanzi\nhello|你好\ntea|\nthank you|谢谢\nhi|你好\n';
-      expect(parseDeck(text, 'hsk.txt')).toEqual({
-        ok: false,
-        errors: [
+      const result = parseDeck(text, 'hsk.txt');
+      expect(result).toMatchObject({ ok: true, warnings: [] });
+      if (result.ok) {
+        expect(result.deck.cards).toHaveLength(4);
+        expect(result.flagged).toEqual([
           { line: 4, card: 1, message: 'Line 4: Card 2 has an empty key (Hanzi).' },
           { line: 6, card: 3, message: 'Line 6: Card 4 repeats the key "你好" of card 1.' },
-        ],
-      });
+        ]);
+      }
     });
 
-    it('S57: two directions sharing a prompt side are flagged at the directions line, not studied', () => {
-      const text = '---\nsides: [Hanzi, English, Pinyin]\ndirections:\n  - Hanzi>English\n  - Hanzi>Pinyin\n---\nHanzi: 茶\n\nEnglish: tea\n\nPinyin: chá\n';
+    it('S57: two directions with the same start are an error at the directions line', () => {
+      const text = '---\nsides: [Hanzi, English, Pinyin]\ndirections:\n  - Hanzi>English\n  - Hanzi>English,Pinyin\n---\nHanzi: 茶\n\nEnglish: tea\n\nPinyin: chá\n';
       expect(parseDeck(text, 'hsk.md')).toEqual({
         ok: false,
         errors: [
           {
             line: 3,
             setting: 'directions',
-            message: 'Line 3: Two directions start from Hanzi; each prompt side may lead only one direction.',
+            message: 'Line 3: Two directions start Hanzi>English; a prompt side and the first side it reveals may lead only one direction.',
           },
         ],
       });
@@ -2608,13 +3049,15 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       });
     });
 
-    it('passes a good deck through with its warnings', () => {
-      const result = parseDeck('#notetype:Basic\n#columns:Front|Back\ncat|māo\n', 'animals.txt');
-      expect(result.ok).toBe(true);
+    it('passes a good deck through with its warnings, and readDeck plus checkRead is parseDeck', () => {
+      const text = '#notetype:Basic\n#columns:Front|Back\ncat|māo\n';
+      const result = parseDeck(text, 'animals.txt');
+      expect(result).toMatchObject({ ok: true, flagged: [] });
       if (result.ok) {
         expect(result.deck.cards).toHaveLength(1);
         expect(result.warnings).toHaveLength(1);
       }
+      expect(checkRead(readDeck(text, 'animals.txt'))).toEqual(result);
     });
   });
   ```
@@ -2647,13 +3090,23 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
     it.each(all.map((example) => [example.file, example] as const))('%s parses as the doc says', (_file, example) => {
       const result = parseDeck(example.text, example.file);
-      if (example.cards !== undefined) {
-        expect(result).toMatchObject({ ok: true });
-        if (result.ok) expect(result.deck.cards).toHaveLength(example.cards);
-      } else {
+      if (example.errorLine !== undefined) {
         expect(result).toMatchObject({ ok: false });
         if (!result.ok) expect(result.errors[0].line).toBe(example.errorLine);
+        return;
       }
+      expect(result).toMatchObject({ ok: true });
+      if (!result.ok) return;
+      expect(result.deck.cards).toHaveLength(example.cards ?? -1);
+      expect(result.deck.settings.key).toEqual(example.key);
+      expect(result.deck.settings.sides).toEqual(example.sides);
+      expect(result.flagged.map((issue) => issue.line)).toEqual(example.flaggedLine === undefined ? [] : [example.flaggedLine]);
+    });
+
+    it('escapes.md reads back as the doc says, each escape losing one backslash', () => {
+      const escapes = all.find((example) => example.file === 'escapes.md');
+      const result = parseDeck(escapes?.text ?? '', 'escapes.md');
+      expect(result.ok && result.deck.cards[0].values.Steps).toBe('1. Mix.\n---\nName: this line belongs to Steps\n\\---');
     });
   ```
 
@@ -2664,8 +3117,8 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   Create `src/format/deck.ts`:
 
   ```ts
-  // The two entry points every other module uses: parseDeck reads either format and checks the
-  // deck; writeDeck writes one in the standard layout.
+  // The entry points every other module uses: readDeck and parseDeck read either format, and
+  // parseDeck also checks it (Task 8 adds the writer).
   import { readBlocks } from './blocks';
   import { extensionOf } from './settings';
   import { readTable } from './table';
@@ -2685,26 +3138,34 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     return DECK_EXTENSIONS[extensionOf(fileName)] ?? null;
   }
 
-  /**
-   * Reads a deck file of either format (chosen by the file's extension), then checks it. A deck
-   * that fails a check is not studied: the result is ok: false, with each problem's line.
-   */
-  export function parseDeck(text: string, fileName: string): ParseResult {
+  /** Reads a deck file of either format, chosen by the extension, without the checks. */
+  export function readDeck(text: string, fileName: string): ReadResult {
     const format = formatOf(fileName);
     if (!format) {
       return { ok: false, errors: [{ line: 0, message: `${fileName} isn't a deck file: decks end in .txt, .tsv, .csv or .md.` }] };
     }
-    const read: ReadResult = format === 'table' ? readTable(text, fileName) : readBlocks(text, fileName);
+    return format === 'table' ? readTable(text, fileName) : readBlocks(text, fileName);
+  }
+
+  /**
+   * Runs validateDeck on a read deck and puts each problem on its line: a deck-level problem makes
+   * the result ok: false; an empty or repeated key flags its card, and the deck is still read.
+   */
+  export function checkRead(read: ReadResult): ParseResult {
     if (!read.ok) return read;
-    const errors: Issue[] = validateDeck(read.deck).map((issue) => {
+    const placed: Issue[] = validateDeck(read.deck).map((issue) => {
       const line =
-        issue.card !== undefined
-          ? read.lines.cards[issue.card]
-          : (issue.setting && read.lines.settings[issue.setting]) || 1;
-      return { ...issue, line, message: `Line ${line}: ${issue.message}` };
+        issue.card !== undefined ? (read.lines.cards[issue.card] ?? 0) : (issue.setting && read.lines.settings[issue.setting]) || 1;
+      return { ...issue, line, message: line > 0 ? `Line ${line}: ${issue.message}` : issue.message };
     });
-    if (errors.length > 0) return { ok: false, errors: errors.sort((a, b) => a.line - b.line) };
-    return { ok: true, deck: read.deck, warnings: read.warnings };
+    const errors = placed.filter((issue) => issue.card === undefined).sort((a, b) => a.line - b.line);
+    if (errors.length > 0) return { ok: false, errors };
+    return { ok: true, deck: read.deck, warnings: read.warnings, flagged: placed.filter((issue) => issue.card !== undefined) };
+  }
+
+  /** Reads a deck file of either format, then checks it (checkRead). */
+  export function parseDeck(text: string, fileName: string): ParseResult {
+    return checkRead(readDeck(text, fileName));
   }
   ```
 
@@ -2713,14 +3174,14 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   ```ts
   // src/format: both deck formats. Pure: no DOM, no network.
   export type { Card, Deck, DeckFormat, DeckSettings, Direction, Issue, ParseResult, ReadResult, SettingName, SourceLines, TableLayout } from './types';
-  export { DECK_EXTENSIONS, formatOf, parseDeck } from './deck';
+  export { checkRead, DECK_EXTENSIONS, formatOf, parseDeck, readDeck } from './deck';
   export { readBlocks } from './blocks';
-  export { readTable } from './table';
+  export { deckFromRows, readRows, readTable } from './table';
   export { cardKey, studySides, validateDeck } from './validate';
-  export { defaultDirections, formatDirection, nameFromFile, parseDirections } from './settings';
+  export { defaultDirections, formatDirection, KEY_JOINER, nameFromFile, normalValue, parseDirections, parseKey } from './settings';
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
 - [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
@@ -2728,12 +3189,13 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
   feat(format): 🤖 parse either deck format and check it, with lines
 
-  parseDeck picks the format by extension, reads, then runs validateDeck and
-  puts each problem on its line: an empty or duplicate key on its card's
-  line (S05), two directions sharing a prompt on the directions line (S57).
-  A deck that fails a check is ok: false, so the Library skips it with the
-  reason. Every example in docs/deck-format.md now parses as the doc says
-  (S15). The src/format barrel exports what other modules use.
+  readDeck picks the format by extension; checkRead runs validateDeck and
+  puts each problem on its line. A deck-level problem, such as two
+  directions starting from the same pair (S57), stops the deck; an empty or
+  duplicate key only flags its card (S05, council G1), so Practice can still
+  study the deck. parseDeck is the two together. Every example in
+  docs/deck-format.md now parses as the doc says, cards, key and sides
+  included (S15). The src/format barrel exports what other modules use.
 
   The new test failed first: Error: Failed to resolve import "./deck" from "src/format/errors.test.ts". Does the file exist?
 
@@ -2746,7 +3208,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 8: Write both formats, in one standard layout, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S05, S15, S57 set to "Phase 1, Task 7" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 8: Write both formats, in one standard layout, and prove it reads back, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S05, S15, S57 set to "Phase 1, Task 7" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 7: parseDeck: either format, checked, with lines
@@ -2775,30 +3237,30 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 ***
 
-### Task 8: Write both formats, in one standard layout
+### Task 8: Write both formats, in one standard layout, and prove it reads back
 
 **Tier:** 2 · **Scenarios:** S03, S58 (writing)
 
-**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`TypeError: writeDeck is not a function`), then `make test` (61 tests), `make test-utc`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
+**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`TypeError: writeDeck is not a function`), then `make test` (81 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
 **Files:**
-- Modify: `src/format/table.ts` (`writeTable`), `src/format/blocks.ts` (`writeBlocks`), `src/format/deck.ts` (`writeDeck`), `src/format/index.ts`
+- Modify: `src/format/table.ts` (`writeTable`, `newTableLayout`), `src/format/blocks.ts` (`writeBlocks`, with escapes), `src/format/deck.ts` (`writeDeck`, `readsBack`), `src/format/index.ts`, `src/format/table.test.ts`
 - Modify: `docs/architecture.md` (src/format built)
 - Test: `src/format/roundtrip.test.ts`
 
 **Interfaces:**
-- Consumes: Tasks 4–7: `parseDeck`, `formatDirection`, `hasDefaultDirections`, `separatorName`.
-- Produces: `writeDeck(deck: Deck, format?: DeckFormat): string` (stable: `writeDeck(parse(writeDeck(d))) === writeDeck(d)`), `writeTable(deck: Deck): string`, `writeBlocks(deck: Deck): string`. A table cell is quoted when it holds the separator, a double quote or a line break, or is a first cell starting with `#`; values are trimmed on read, so outer spaces are not kept. A new table deck's layout is `{ separator: '|', html: false, headerLines: true }`. A deck read without header lines is written without them unless a setting other than the name needs one.
+- Consumes: Tasks 4–7: `readDeck`, `parseDeck`, `formatDirection`, `hasDefaultDirections`, `normalValue`, `separatorName`, `cardKey`.
+- Produces: `writeDeck(deck: Deck, format?: DeckFormat): string` (stable: `writeDeck(parse(writeDeck(d))) === writeDeck(d)`; values written trimmed); `writeTable(deck: Deck): string`; `writeBlocks(deck: Deck): string` (a value line that would read as a side's start or the card's end, after any leading backslashes, gains one backslash; `key` written as one name or a flow list); `readsBack(deck: Deck, format?: DeckFormat): Issue[]` (writes, reads back, and names the first card and side that differ, `[]` when the same: the check every writer path in Phases 3 and 5 runs before saving, council R6); `newTableLayout(fileName: string): TableLayout` (tab for .tsv, comma for .csv, else pipe; header lines on). A table cell is quoted when it holds the separator, a double quote or a line break, or is a first cell starting with `#`.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** S03's property on decks of both formats, tricky values, a plain CSV, a deck written in the other format, and a hand-written deck tidied once; S58's `#tags column:N`.
+- [ ] **Step 1: Write the failing test.** S03's property on decks of both formats, tricky values, a plain CSV, a deck written in the other format, a hand-written deck tidied once; a block value holding `---`, a side-like line and an already-escaped line (council R6, Y2); a key of two sides; S58's `#tags column:N`; and readsBack catching a value that can't read back (a fence left open).
 
   Create `src/format/roundtrip.test.ts`:
 
   ````ts
   import { describe, expect, it } from 'vitest';
-  import { parseDeck, writeDeck } from './deck';
+  import { parseDeck, readsBack, writeDeck } from './deck';
   import type { Deck } from './types';
 
   function parse(text: string, fileName: string): Deck {
@@ -2854,6 +3316,15 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     '```',
     '',
     '---',
+    'Name: Lines that look like structure',
+    '',
+    'Steps:',
+    'A horizontal rule:',
+    '\\---',
+    '\\Conditions: a line that looks like a side',
+    '\\\\Name: already escaped once',
+    '',
+    '---',
   ].join('\n');
 
   describe('S03: any deck written, then read back', () => {
@@ -2881,6 +3352,14 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       expect(written.startsWith('---\ndeck: Named reactions\nsides: [Name, Conditions, Steps, Reaction, Tags]\nkey: Name\ntags: Tags\n---\nName: Fischer esterification\n\nSteps:\n1. Protonate')).toBe(true);
     });
 
+    it('R6: a block value holding --- or a side-like line is escaped on write and comes back the same', () => {
+      const deck = parse(REACTIONS, 'reactions.md');
+      expect(deck.cards[2].values.Steps).toBe('A horizontal rule:\n---\nConditions: a line that looks like a side\n\\Name: already escaped once');
+      const written = expectRoundTrip(deck, 'reactions.md');
+      expect(written).toContain('A horizontal rule:\n\\---\n\\Conditions: a line that looks like a side\n\\\\Name: already escaped once\n');
+      expect(readsBack(deck)).toEqual([]);
+    });
+
     it('S58: a table deck with a tags side writes #tags column:N and reads the tags back', () => {
       const deck = parse('#columns:Front|Tags|Back\n#tags column:2\ncat|animals hsk1|māo\n', 'animals.txt');
       const written = expectRoundTrip(deck, 'animals.txt');
@@ -2903,12 +3382,31 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       const tricky = ['a|b', 'say "hi"', 'one\ntwo', '#tag', '""', 'tab\there', 'plain'];
       const deck: Deck = {
         format: 'table',
-        settings: { deck: 'Tricky', sides: ['A', 'B'], key: 'A', directions: [{ prompt: 'A', reveal: ['B'] }] },
+        settings: { deck: 'Tricky', sides: ['A', 'B'], key: ['A'], directions: [{ prompt: 'A', reveal: ['B'] }] },
         cards: tricky.map((value, index) => ({ values: { A: `${value} ${index}`.trim(), B: value }, tags: [] })),
         table: { separator: '|', html: false, headerLines: true },
       };
       expectRoundTrip(deck, 'tricky.txt');
       expectRoundTrip({ ...deck, table: { separator: '\t', html: false, headerLines: true } }, 'tricky.tsv');
+    });
+
+    it('G1: a key of several sides is written as #key:Hanzi,Pinyin and as a YAML list', () => {
+      const table = parse('#columns:English|Hanzi|Pinyin\n#key:Hanzi,Pinyin\nOK|行|xíng\nrow|行|háng\n', 'hsk.txt');
+      expect(expectRoundTrip(table, 'hsk.txt')).toContain('#key:Hanzi,Pinyin\n');
+      const blocks = parse(writeDeck(table, 'blocks'), 'hsk.md');
+      expect(writeDeck(blocks)).toContain('key: [Hanzi, Pinyin]\n');
+      expectRoundTrip(blocks, 'hsk.md');
+    });
+
+    it('readsBack names a card and side that would not read back, and passes a good deck', () => {
+      const deck = parse(HSK, 'hsk1.txt');
+      expect(readsBack(deck)).toEqual([]);
+      expect(readsBack(deck, 'blocks')).toEqual([]);
+      const unclosed = parse(REACTIONS, 'reactions.md');
+      unclosed.cards[0].values.Steps = '```python\nprint(1)';
+      expect(readsBack(unclosed)).toEqual([
+        { line: 0, card: 0, message: 'Card 1 (Fischer esterification): its Steps side doesn\'t read back the same.' },
+      ]);
     });
 
     it("a hand-written deck may be tidied once; the writer's own output never changes", () => {
@@ -2922,12 +3420,12 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 - [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/format/roundtrip.test.ts`. Expected: FAIL, `TypeError: writeDeck is not a function` (one per test). The kickoff run printed: `TypeError: writeDeck is not a function`
 
-- [ ] **Step 3: Write the code.** The writers, appended to each reader's file, and `writeDeck` choosing between them.
+- [ ] **Step 3: Write the code.** The writers, appended to each reader's file, and `writeDeck` and `readsBack` beside `parseDeck`.
 
   In `src/format/table.ts`, replace:
 
   ```ts
-  import { defaultDirections, extensionOf, nameFromFile, parseDirections, separatorFromHeader } from './settings';
+  import { defaultDirections, extensionOf, nameFromFile, parseDirections, parseKey, separatorFromHeader } from './settings';
   import type { Card, Deck, Issue, ReadResult, SettingName } from './types';
   ```
 
@@ -2940,7 +3438,9 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     formatDirection,
     hasDefaultDirections,
     nameFromFile,
+    normalValue,
     parseDirections,
+    parseKey,
     separatorFromHeader,
     separatorName,
   } from './settings';
@@ -2950,6 +3450,12 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   Append to `src/format/table.ts`:
 
   ```ts
+  /** The layout a new table deck gets from its file name: tabs for .tsv, commas for .csv, else pipes. */
+  export function newTableLayout(fileName: string): TableLayout {
+    const ext = extensionOf(fileName);
+    return { separator: ext === '.tsv' ? '\t' : ext === '.csv' ? ',' : '|', html: false, headerLines: true };
+  }
+
   const DEFAULT_LAYOUT: TableLayout = { separator: '|', html: false, headerLines: true };
 
   /** One cell, double-quoted when it holds the separator, a quote or a line break. */
@@ -2976,7 +3482,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     const needsHeaders =
       layout.headerLines ||
       layout.html ||
-      settings.key !== studied[0] ||
+      settings.key.join(',') !== (studied[0] ?? '') ||
       settings.tts !== undefined ||
       settings.tags !== undefined ||
       !hasDefaultDirections(deck);
@@ -2988,14 +3494,14 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       out.push(`#deck:${settings.deck}`);
       out.push(`#columns:${settings.sides.join(separator)}`);
       if (settings.tags !== undefined) out.push(`#tags column:${settings.sides.indexOf(settings.tags) + 1}`);
-      out.push(`#key:${settings.key}`);
+      out.push(`#key:${settings.key.join(',')}`);
       if (settings.tts !== undefined) out.push(`#tts:${settings.tts}`);
       if (!hasDefaultDirections(deck)) out.push(`#directions:${settings.directions.map(formatDirection).join('; ')}`);
     } else {
       out.push(writeRow(settings.sides, separator));
     }
     for (const card of deck.cards) {
-      const cells = settings.sides.map((side) => (side === settings.tags ? card.tags.join(' ') : (card.values[side] ?? '')));
+      const cells = settings.sides.map((side) => normalValue(side === settings.tags ? card.tags.join(' ') : (card.values[side] ?? '')));
       out.push(writeRow(cells, separator));
     }
     return out.join('\n') + '\n';
@@ -3006,41 +3512,62 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
   ```ts
   import { parse as parseYaml, YAMLParseError } from 'yaml';
-  import { defaultDirections, nameFromFile, parseDirections } from './settings';
+  import { defaultDirections, nameFromFile, parseDirections, parseKey } from './settings';
   ```
 
   with:
 
   ```ts
   import { Document, parse as parseYaml, YAMLParseError } from 'yaml';
-  import { defaultDirections, formatDirection, hasDefaultDirections, nameFromFile, parseDirections } from './settings';
+  import { defaultDirections, formatDirection, hasDefaultDirections, nameFromFile, normalValue, parseDirections, parseKey } from './settings';
   ```
 
   Append to `src/format/blocks.ts`:
 
   ```ts
+  /** A multi-line value as written: each line that would start a side or end the card gains a backslash. */
+  function escapeValue(value: string, sideStart: RegExp): string {
+    let fence: string | null = null;
+    return value
+      .split('\n')
+      .map((line) => {
+        const written = fence === null && escapable(line, sideStart) ? `\\${line}` : line;
+        fence = fenceAfter(line, fence);
+        return written;
+      })
+      .join('\n');
+  }
+
   /**
    * Writes a deck in the block format, in the one standard layout: front matter (deck, sides, key,
    * then tts, tags and directions when set), then each card's non-empty sides in side order, a
-   * blank line between sides, and a blank line and --- after each card.
+   * blank line between sides, and a blank line and --- after each card. A value line that would read
+   * as a side's start or a card's end is written with a leading backslash.
    */
   export function writeBlocks(deck: Deck): string {
     const { settings } = deck;
-    const front: Record<string, unknown> = { deck: settings.deck, sides: settings.sides, key: settings.key };
+    const front: Record<string, unknown> = {
+      deck: settings.deck,
+      sides: settings.sides,
+      key: settings.key.length === 1 ? settings.key[0] : settings.key,
+    };
     if (settings.tts !== undefined) front.tts = settings.tts;
     if (settings.tags !== undefined) front.tags = settings.tags;
     if (!hasDefaultDirections(deck)) front.directions = settings.directions.map(formatDirection);
     const doc = new Document(front);
-    const sidesNode = doc.get('sides', true) as { flow?: boolean } | undefined;
-    if (sidesNode) sidesNode.flow = true;
+    for (const name of ['sides', 'key']) {
+      const node = doc.get(name, true) as { flow?: boolean } | undefined;
+      if (node && typeof node === 'object' && 'items' in node) node.flow = true;
+    }
 
+    const sideStart = sideStartPattern(settings.sides);
     const out: string[] = ['---', doc.toString({ lineWidth: 0, flowCollectionPadding: false }).trimEnd(), '---'];
     for (const card of deck.cards) {
       const parts: string[] = [];
       for (const name of settings.sides) {
-        const value = name === settings.tags ? card.tags.join(' ') : (card.values[name] ?? '');
+        const value = normalValue(name === settings.tags ? card.tags.join(' ') : (card.values[name] ?? ''));
         if (!value) continue;
-        parts.push(value.includes('\n') ? `${name}:\n${value}` : `${name}: ${value}`);
+        parts.push(value.includes('\n') ? `${name}:\n${escapeValue(value, sideStart)}` : `${name}: ${value}`);
       }
       out.push(parts.join('\n\n'), '', '---');
     }
@@ -3051,19 +3578,36 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   In `src/format/deck.ts`, replace:
 
   ```ts
+  // The entry points every other module uses: readDeck and parseDeck read either format, and
+  // parseDeck also checks it (Task 8 adds the writer).
+  ```
+
+  with:
+
+  ```ts
+  // The entry points every other module uses: readDeck and parseDeck read either format (parseDeck
+  // also checks it), writeDeck writes one in the standard layout, and readsBack proves a deck
+  // survives being written.
+  ```
+
+  In `src/format/deck.ts`, replace:
+
+  ```ts
   import { readBlocks } from './blocks';
   import { extensionOf } from './settings';
   import { readTable } from './table';
   import type { DeckFormat, Issue, ParseResult, ReadResult } from './types';
+  import { validateDeck } from './validate';
   ```
 
   with:
 
   ```ts
   import { readBlocks, writeBlocks } from './blocks';
-  import { extensionOf } from './settings';
+  import { extensionOf, normalValue } from './settings';
   import { readTable, writeTable } from './table';
   import type { Deck, DeckFormat, Issue, ParseResult, ReadResult } from './types';
+  import { cardKey, validateDeck } from './validate';
   ```
 
   Append to `src/format/deck.ts`:
@@ -3071,10 +3615,48 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   ```ts
   /**
    * Writes a deck in its own format, or in `format` when given. Stable: writing a deck read from the
-   * writer's own output gives the same text again.
+   * writer's own output gives the same text again; values are written trimmed.
    */
   export function writeDeck(deck: Deck, format: DeckFormat = deck.format): string {
     return format === 'table' ? writeTable(deck) : writeBlocks(deck);
+  }
+
+  /**
+   * Writes the deck, reads it back, and names what came back different: [] when it reads back as
+   * the same deck (values compared trimmed). Every path that saves a deck calls this first.
+   */
+  export function readsBack(deck: Deck, format: DeckFormat = deck.format): Issue[] {
+    const fileName = `${deck.settings.deck || 'deck'}${format === 'table' ? '.txt' : '.md'}`;
+    const read = readDeck(writeDeck(deck, format), fileName);
+    if (!read.ok) return read.errors.map((error) => ({ line: 0, message: `The deck doesn't read back: ${error.message}` }));
+    const back = read.deck;
+    const { settings } = deck;
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    if (
+      back.settings.deck !== settings.deck.trim() ||
+      !same(back.settings.sides, settings.sides) ||
+      !same(back.settings.key, settings.key) ||
+      back.settings.tts !== settings.tts ||
+      back.settings.tags !== settings.tags ||
+      !same(back.settings.directions, settings.directions)
+    ) {
+      return [{ line: 0, setting: 'sides', message: "The deck's settings don't read back the same." }];
+    }
+    for (const [index, card] of deck.cards.entries()) {
+      const other = back.cards[index] ?? { values: {}, tags: [] };
+      for (const side of settings.sides) {
+        const want = side === settings.tags ? card.tags.join(' ') : normalValue(card.values[side] ?? '');
+        const got = side === settings.tags ? other.tags.join(' ') : (other.values[side] ?? '');
+        if (want !== got) {
+          const key = cardKey(deck, card);
+          return [{ line: 0, card: index, message: `Card ${index + 1}${key ? ` (${key})` : ''}: its ${side} side doesn't read back the same.` }];
+        }
+      }
+    }
+    if (back.cards.length !== deck.cards.length) {
+      return [{ line: 0, message: `The deck reads back with ${back.cards.length} cards, not ${deck.cards.length}.` }];
+    }
+    return [];
   }
   ```
 
@@ -3083,11 +3665,157 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   ```ts
   // src/format: both deck formats. Pure: no DOM, no network.
   export type { Card, Deck, DeckFormat, DeckSettings, Direction, Issue, ParseResult, ReadResult, SettingName, SourceLines, TableLayout } from './types';
-  export { DECK_EXTENSIONS, formatOf, parseDeck, writeDeck } from './deck';
+  export { checkRead, DECK_EXTENSIONS, formatOf, parseDeck, readDeck, readsBack, writeDeck } from './deck';
   export { readBlocks, writeBlocks } from './blocks';
-  export { readTable, writeTable } from './table';
+  export { deckFromRows, newTableLayout, readRows, readTable, writeTable } from './table';
   export { cardKey, studySides, validateDeck } from './validate';
-  export { defaultDirections, formatDirection, nameFromFile, parseDirections } from './settings';
+  export { defaultDirections, formatDirection, KEY_JOINER, nameFromFile, normalValue, parseDirections, parseKey } from './settings';
+  ```
+
+  Replace `src/format/table.test.ts` with:
+
+  ```ts
+  import { describe, expect, it } from 'vitest';
+  import { deckFromRows, newTableLayout, readRows, readTable } from './table';
+
+  const HSK = [
+    '#separator:Pipe',
+    '#html:false',
+    '#deck:HSK 1 · first words',
+    '#key:Hanzi,Pinyin',
+    '#tts:zh-CN',
+    '#directions:Hanzi>English,Pinyin,Audio; English>Hanzi,Pinyin,Audio',
+    '#columns:English|Hanzi|Pinyin|Audio|Example',
+    'hello|你好|nǐ hǎo|tts:你好|你好！我叫小明。',
+    '"to say ""hi"" | greet"|"打招呼"|dǎ zhāohu|tts:打招呼|"第一行',
+    '第二行"',
+    'tea|茶|chá|tts:茶|',
+  ].join('\n');
+
+  function read(text: string, fileName: string) {
+    const result = readTable(text, fileName);
+    if (!result.ok) throw new Error(result.errors.map((error) => error.message).join('\n'));
+    return result;
+  }
+
+  describe('readTable', () => {
+    it('S01: reads Anki headers, the app headers and every side of every card', () => {
+      const { deck, lines } = read(HSK, 'hsk1.txt');
+      expect(deck.format).toBe('table');
+      expect(deck.settings).toEqual({
+        deck: 'HSK 1 · first words',
+        sides: ['English', 'Hanzi', 'Pinyin', 'Audio', 'Example'],
+        key: ['Hanzi', 'Pinyin'],
+        tts: 'zh-CN',
+        directions: [
+          { prompt: 'Hanzi', reveal: ['English', 'Pinyin', 'Audio'] },
+          { prompt: 'English', reveal: ['Hanzi', 'Pinyin', 'Audio'] },
+        ],
+      });
+      expect(deck.table).toEqual({ separator: '|', html: false, headerLines: true });
+      expect(deck.cards).toHaveLength(3);
+      for (const card of deck.cards) {
+        expect(Object.keys(card.values)).toEqual(['English', 'Hanzi', 'Pinyin', 'Audio', 'Example']);
+      }
+      expect(lines.cards).toEqual([8, 9, 11]);
+    });
+
+    it('S01: a quoted cell keeps the separator, a doubled quote and a line break', () => {
+      const { deck } = read(HSK, 'hsk1.txt');
+      expect(deck.cards[1].values.English).toBe('to say "hi" | greet');
+      expect(deck.cards[1].values.Example).toBe('第一行\n第二行');
+      expect(deck.cards[2].values.Example).toBe('');
+    });
+
+    it('S04: a CSV whose first row names the sides is a deck named after the file, keyed on the first side', () => {
+      const { deck, lines } = read('\uFEFFTerm,Meaning\r\nmean,"the sum, divided by the count"\r\nmedian,the middle value\r\n', 'stats/week-1.csv');
+      expect(deck.settings).toEqual({
+        deck: 'week-1',
+        sides: ['Term', 'Meaning'],
+        key: ['Term'],
+        directions: [{ prompt: 'Term', reveal: ['Meaning'] }],
+      });
+      expect(deck.table).toEqual({ separator: ',', html: false, headerLines: false });
+      expect(deck.cards.map((card) => card.values)).toEqual([
+        { Term: 'mean', Meaning: 'the sum, divided by the count' },
+        { Term: 'median', Meaning: 'the middle value' },
+      ]);
+      expect(lines.cards).toEqual([2, 3]);
+    });
+
+    it('S04: a TSV uses tabs, and a .txt without #separator finds its separator in the first row', () => {
+      expect(read('Front\tBack\ncat\tmāo\n', 'animals.tsv').deck.table?.separator).toBe('\t');
+      expect(read('#columns:Front;Back\ncat;māo\n', 'animals.txt').deck.table?.separator).toBe(';');
+    });
+
+    it('S58: the tags column becomes each card\'s tags and is never a studied value', () => {
+      const { deck } = read('#separator:Tab\n#columns:Front\tBack\tTags\n#tags column:3\ncat\tmāo\tanimals hsk1\n', 'animals.txt');
+      expect(deck.settings.tags).toBe('Tags');
+      expect(deck.settings.directions).toEqual([{ prompt: 'Front', reveal: ['Back'] }]);
+      expect(deck.cards[0]).toEqual({ values: { Front: 'cat', Back: 'māo' }, tags: ['animals', 'hsk1'] });
+    });
+
+    it("Y1: reads a spreadsheet's CSV: semicolons where commas are decimals, padded # lines, empty rows", () => {
+      const { deck } = read('#deck:Week 1;;;\r\n#columns:Term;Meaning;;\r\nmean;"sum; divided"\r\n;;\r\nmode;most common\r\n', 'stats.csv');
+      expect(deck.settings.deck).toBe('Week 1');
+      expect(deck.settings.sides).toEqual(['Term', 'Meaning']);
+      expect(deck.table?.separator).toBe(';');
+      expect(deck.cards.map((card) => card.values.Term)).toEqual(['mean', 'mode']);
+      expect(deck.cards[0].values.Meaning).toBe('sum; divided');
+    });
+
+    it('reports a row with more cells than sides, with its line', () => {
+      expect(readTable('#columns:A|B\none|two|three\n', 'x.txt')).toEqual({
+        ok: false,
+        errors: [{ line: 2, message: 'Line 2 has 3 cells, but there are 2 sides.' }],
+      });
+    });
+
+    it('reports a quoted cell that never closes, and an unknown header as a warning', () => {
+      expect(readTable('#columns:A|B\n"one|two\n', 'x.txt')).toEqual({
+        ok: false,
+        errors: [{ line: 2, message: 'Line 2 opens a quoted cell that never closes.' }],
+      });
+      const result = read('#notetype:Basic\n#columns:A|B\none|two\n', 'x.txt');
+      expect(result.warnings).toEqual([
+        { line: 1, message: "Line 1: #notetype isn't a header this app reads; it is left out when the deck is saved." },
+      ]);
+    });
+  });
+
+  describe('readRows and deckFromRows: the one table reader for spreadsheets and Anki text', () => {
+    it('readRows splits quoted cells over lines, trims them, and skips blank and all-empty rows', () => {
+      expect(readRows('a|"b\nc"\n\n | \n# not special|x\n', '|')).toEqual({
+        cells: [
+          ['a', 'b\nc'],
+          ['# not special', 'x'],
+        ],
+        lines: [1, 5],
+      });
+    });
+
+    it('deckFromRows builds a deck from header values and cells, with rows as lines', () => {
+      const result = deckFromRows({ deck: 'Animals', key: 'Hanzi,Pinyin', columns: 'English|Hanzi|Pinyin' }, [['cat', '猫', 'māo'], ['', '', ''], ['dog ', ' 狗', 'gǒu']], 'animals.xlsx');
+      expect(result).toMatchObject({ ok: true, lines: { cards: [1, 3] } });
+      if (result.ok) {
+        expect(result.deck.settings).toMatchObject({ deck: 'Animals', sides: ['English', 'Hanzi', 'Pinyin'], key: ['Hanzi', 'Pinyin'] });
+        expect(result.deck.cards[1].values).toEqual({ English: 'dog', Hanzi: '狗', Pinyin: 'gǒu' });
+      }
+    });
+
+    it('deckFromRows reads the first row as the side names when no columns are given, other settings or not', () => {
+      const result = deckFromRows({}, [['Front', 'Back'], ['cat', 'māo']], 'sheet.xlsx');
+      expect(result).toMatchObject({ ok: true, deck: { settings: { deck: 'sheet', sides: ['Front', 'Back'], key: ['Front'] } } });
+      const named = deckFromRows({ deck: 'X' }, [['Hanzi', 'English'], [], ['你好', 'hello']], 'x.xlsx');
+      expect(named).toMatchObject({ ok: true, deck: { settings: { deck: 'X', sides: ['Hanzi', 'English'] } }, lines: { cards: [3] } });
+    });
+
+    it('newTableLayout picks the separator from the file name', () => {
+      expect(newTableLayout('a.tsv').separator).toBe('\t');
+      expect(newTableLayout('a.csv').separator).toBe(',');
+      expect(newTableLayout('a.txt')).toEqual({ separator: '|', html: false, headerLines: true });
+    });
+  });
   ```
 
   In `docs/architecture.md`, replace:
@@ -3116,7 +3844,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       FMT["src/format: read and write decks<br/>(Phase 1, built)"]
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
 - [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
@@ -3126,17 +3854,19 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
   writeTable writes Anki's headers then the app's, in a fixed order, and
   quotes only the cells that need it; writeBlocks writes the front matter
-  with sides as a flow list, then each card's non-empty sides with a blank
-  line between and --- after. writeDeck picks the deck's own format or the
-  one asked for. Writing is stable (S03), a tags side becomes #tags
-  column:N (S58), and src/format is now drawn as built.
+  with sides (and a key of several sides) as flow lists, then each card's
+  non-empty sides, escaping any value line that would read as a side or as
+  --- with a backslash (council R6, Y2). writeDeck picks the deck's own
+  format or the one asked for; readsBack writes, reads back and names the
+  first card and side that differ. Writing is stable (S03), a tags side
+  becomes #tags column:N (S58), and src/format is now drawn as built.
 
   The new test failed first: TypeError: writeDeck is not a function
 
   Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-1.md Task 8
   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
   EOF
-  git add -- src/format/table.ts src/format/blocks.ts src/format/deck.ts src/format/index.ts src/format/roundtrip.test.ts docs/architecture.md
+  git add -- src/format/table.ts src/format/blocks.ts src/format/deck.ts src/format/index.ts src/format/table.test.ts src/format/roundtrip.test.ts docs/architecture.md
   git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
   git log -1 --format='%(trailers)'   # shows Plan:
   git push   # the standing push OK covers phase-1
@@ -3145,7 +3875,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 - [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 9: Classify values and resolve their URLs, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S03, S58 set to "Phase 1, Task 8" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
-  docs(plan): 🤖 close Task 8: Write both formats, in one standard layout
+  docs(plan): 🤖 close Task 8: Write both formats, in one standard layout, and prove it reads back
 
   Drift: <how the build departed from this listing, and why; or "none">
   Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
@@ -3173,9 +3903,9 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 ### Task 9: Classify values and resolve their URLs
 
-**Tier:** 2 · **Scenarios:** S06 (kinds and relative URLs)
+**Tier:** 1 · **Scenarios:** S06 (kinds and relative URLs), S07 (URLs)
 
-**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./classify" from "src/render/classify.test.ts". Does the file exist?`), then `make test` (77 tests), `make test-utc`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
+**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./classify" from "src/render/classify.test.ts". Does the file exist?`), then `make test` (99 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
 **Files:**
 - Create: `src/render/classify.ts`
@@ -3183,11 +3913,11 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 **Interfaces:**
 - Consumes: nothing from earlier tasks.
-- Produces: `type ValueKind = 'tts' | 'sound' | 'smiles' | 'hanzi' | 'markdown'`; `classifyValue(value: string): ValueKind`; `valueBody(value: string): string` (the text after `tts:` or `smiles:`, the URL inside `[sound:…]`); `resolveUrl(url: string, deckUrl: string): string` (a full https address as it is, a relative path against the deck file's URL, anything else `''`); `mediaRefs(value: string): string[]` (image and audio URLs a value names, unresolved, each once). The module imports nothing from the DOM, React or DOMPurify, so `src/convert` may import it directly.
+- Produces: `type ValueKind = 'tts' | 'sound' | 'smiles' | 'hanzi' | 'markdown'`; `classifyValue(value: string): ValueKind`; `valueBody(value: string): string` (the text after `tts:` or `smiles:`, the URL inside `[sound:…]`); `resolveUrl(url: string, deckUrl: string): string` (resolves first, then keeps only an `https:` result, or one on the app's own origin when the deck's URL is too, for bundled decks; anything else `''`, council S4); `mediaRefs(value: string): string[]` (image and audio URLs a value names, unresolved, each once). The module imports nothing from the DOM, React or DOMPurify, so `src/convert` may import it directly.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** Each kind, the six-character Hanzi limit, relative URLs against a GitHub deck and a bundled one, and every scheme that must be dropped.
+- [ ] **Step 1: Write the failing test.** Each kind, the six-character Hanzi limit, relative URLs against a GitHub deck and a bundled one, and every way a scheme could hide: tabs, newlines and control characters inside it, and a backslash or `//` start (council S4).
 
   Create `src/render/classify.test.ts`:
 
@@ -3233,14 +3963,27 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       expect(resolveUrl('javascript:alert(1)', deck)).toBe('');
       expect(resolveUrl('JavaScript:alert(1)', deck)).toBe('');
       expect(resolveUrl('data:image/png;base64,AAAA', deck)).toBe('');
-      expect(resolveUrl('//evil.example/x.png', deck)).toBe('');
       expect(resolveUrl('', deck)).toBe('');
     });
 
+    it('S4: resolves first, so control characters and backslashes hide nothing', () => {
+      expect(resolveUrl('java\tscript:alert(1)', deck)).toBe('');
+      expect(resolveUrl('java\nscript:alert(1)', deck)).toBe('');
+      expect(resolveUrl('\u0001javascript:alert(1)', deck)).toBe('');
+      expect(resolveUrl(' \u0000data:text/html,x', deck)).toBe('');
+      expect(resolveUrl('htt\tp://example.org/x.png', deck)).toBe('');
+      // A backslash or // start is another https host: allowed as a picture, never as the deck's own file.
+      expect(resolveUrl('\\\\evil.example/x.png', deck)).toBe('https://evil.example/x.png');
+      expect(resolveUrl('//evil.example/x.png', deck)).toBe('https://evil.example/x.png');
+    });
+
+    it("drops a relative path when the deck isn't https and isn't on the app's site", () => {
+      expect(resolveUrl('media/x.png', 'http://example.org/deck.txt')).toBe('');
+    });
+
     it("resolves a built-in deck's relative path against the site", () => {
-      expect(resolveUrl('media/sigmoid.svg', 'http://localhost:4173/flashcards/decks/ml/ml-concepts.md')).toBe(
-        'http://localhost:4173/flashcards/decks/ml/media/sigmoid.svg',
-      );
+      const site = `${window.location.origin}/flashcards/decks/ml/ml-concepts.md`;
+      expect(resolveUrl('media/sigmoid.svg', site)).toBe(`${window.location.origin}/flashcards/decks/ml/media/sigmoid.svg`);
     });
   });
 
@@ -3259,7 +4002,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 - [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/render/classify.test.ts`. Expected: FAIL, `Failed to resolve import "./classify"`. The kickoff run printed: `Error: Failed to resolve import "./classify" from "src/render/classify.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** Regular expressions only; `\p{Script=Han}` for the Hanzi grid.
+- [ ] **Step 3: Write the code.** Regular expressions for the kinds (`\p{Script=Han}` for the Hanzi grid); `resolveUrl` lets the URL parser resolve first, then judges only the result, so nothing the parser strips can smuggle a scheme past it.
 
   Create `src/render/classify.ts`:
 
@@ -3295,18 +4038,24 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   }
 
   /**
-   * A URL a deck names, made absolute: a full https address as it is, a relative path against the
-   * deck file's URL. Anything else (http:, javascript:, data:, a protocol-relative //host) gives "".
+   * A URL a deck names, made absolute: resolved against the deck file's URL first, then kept only if
+   * it is https, or on the app's own site for a bundled deck (whose site is http on a test server).
+   * Anything else (http:, javascript:, data:, whatever control characters hid) gives "".
    */
   export function resolveUrl(url: string, deckUrl: string): string {
     const text = url.trim();
-    if (!text || text.startsWith('//')) return '';
-    if (/^[a-z][a-z\d+.-]*:/i.test(text)) return /^https:\/\//i.test(text) ? text : '';
+    if (!text) return '';
+    let resolved: URL;
+    let base: URL;
     try {
-      return new URL(text, deckUrl).href;
+      base = new URL(deckUrl);
+      resolved = new URL(text, base);
     } catch {
       return '';
     }
+    if (resolved.protocol === 'https:') return resolved.href;
+    const app = globalThis.location?.origin;
+    return app && base.origin === app && resolved.origin === app ? resolved.href : '';
   }
 
   const MARKDOWN_IMAGE = /!\[[^\]]*\]\(\s*(?:<([^>]+)>|([^)\s]+))(?:\s+"[^"]*")?\s*\)/g;
@@ -3323,20 +4072,20 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   }
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
 - [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
-  feat(render): 🤖 classify side values and resolve their URLs
+  feat(render): 🤖 classify side values and resolve their URLs, https only
 
   classifyValue names a value's kind: tts:, [sound:], smiles:, one to six
-  Hanzi and nothing else, or Markdown. resolveUrl keeps a full https address
-  and resolves a relative path against the deck file's URL; http:,
-  javascript:, data: and protocol-relative addresses give "". mediaRefs
-  lists the images and sounds a value names, for the Library to keep
-  offline. Pure, so src/convert can use it too.
+  Hanzi and nothing else, or Markdown. resolveUrl resolves a URL against the
+  deck file's URL first, then keeps it only if it is https (or, for a
+  bundled deck, on the app's own site), so a tab, newline or control
+  character can't hide a javascript: or data: scheme (council S4). mediaRefs
+  lists the images and sounds a value names. Pure, so src/convert can use it.
 
   The new test failed first: Error: Failed to resolve import "./classify" from "src/render/classify.test.ts". Does the file exist?
 
@@ -3349,7 +4098,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 10: Render Markdown, formulas and code, then clean it, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S06 set to "Phase 1, Task 9" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [ ] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist on `resolveUrl`, a sanitising boundary (council S9): failing closed (an unparseable URL gives ""), injection (each hiding trick in the test), network exposure (only https leaves the page; bundled decks stay on the site), the rest not applicable, with why. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 10: Render Markdown and code, clean it, then put the formulas in, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S06, S07 set to "Phase 1, Task 9" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 9: Classify values and resolve their URLs
@@ -3358,7 +4107,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
   Phase-end: <findings deferred to the phase-end list, each with its severity and file; or "none">
   Forward: <later tasks or phases the forward review changed, and how; or "none">
-  Tier: 2
+  Tier: 1
   Rounds: <the reviews and re-reviews run>
   Findings: <Critical n, Important n, Minor n, and what became of each>
 
@@ -3378,11 +4127,11 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 ***
 
-### Task 10: Render Markdown, formulas and code, then clean it
+### Task 10: Render Markdown and code, clean it, then put the formulas in
 
 **Tier:** 1 · **Scenarios:** S06 (formulas, code, images), S07
 
-**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./markdown" from "src/render/markdown.test.ts". Does the file exist?`), then `make test` (88 tests), `make test-utc`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
+**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./markdown" from "src/render/markdown.test.ts". Does the file exist?`), then `make test` (115 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
 **Files:**
 - Create: `src/render/markdown.ts`
@@ -3391,11 +4140,11 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 **Interfaces:**
 - Consumes: Task 9: `resolveUrl`.
-- Produces: `renderMarkdown(md: string, deckUrl: string): string`: marked (GFM, line breaks), `$…$` and `$$…$$` through KaTeX with `trust: false`, fenced code through highlight.js (bash, javascript, json, plaintext, python, r, sql, typescript, yaml), then DOMPurify; a DOMPurify hook resolves every `src` and `a` `href` with `resolveUrl`, drops what isn't https or relative, adds `referrerpolicy="no-referrer"` to media and `target="_blank" rel="noopener noreferrer"` to links. Importing the module calls `DOMPurify(window)`, so it needs a DOM (Phase 3 found that importing the `src/render` barrel fails in node-environment tests; import `src/render/classify` there instead).
+- Produces: `renderMarkdown(md: string, deckUrl: string, holdMedia?: (url: string) => { key: string; path: string } | null): string`: marked (GFM, line breaks) with fenced code through highlight.js (bash, javascript, json, plaintext, python, r, sql, typescript, yaml), then DOMPurify with no `style` attribute, `SANITIZE_NAMED_PROPS` (ids and names prefixed `user-content-`), and forms, frames, embeds, styles, dialogs, image maps and SVG references removed; a hook passes every URL attribute through `resolveUrl`, adds `referrerpolicy="no-referrer"` to media and `target="_blank" rel="noopener noreferrer"` to links, and holds back the media `holdMedia` names (no `src`; `data-media-key` and `data-media-path` instead, for Task 15). Then each `$…$` and `$$…$$` goes in as KaTeX output (trust off, `maxSize: 10`) in place of a placeholder word carrying a random nonce. Importing the module calls `DOMPurify(window)`, so it needs a DOM (import `src/render/classify` from node-environment code instead).
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** S07's hostile deck (a script, an `onerror`, `javascript:` links in any case, KaTeX's `\href` and `\url`, iframes, forms, styles, SVG scripts and handlers); then what must still render: formulas, prices that aren't formulas (Review Focus 5), highlighted code, a relative image.
+- [ ] **Step 1: Write the failing test.** S07's hostile deck (a script, an `onerror`, `javascript:` links in any case, KaTeX's `\href` and `\url`, iframes, forms, styles, SVG scripts and handlers), and the council's cases: style attributes, SVG and image-map links, dialogs, filter images and other URL attributes (S2), ids and names (S24), a formula too large (S12), and a forged formula placeholder. Then what must still render: formulas with their own styles, prices that aren't formulas (Review Focus 5), highlighted code, a relative image.
 
   Create `src/render/sanitize.test.ts`:
 
@@ -3461,6 +4210,48 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
       expect(box.querySelector('img')?.getAttribute('src')).toBeNull();
     });
+
+    it('S2: drops style attributes, so a deck cannot lay a fake prompt over the app', () => {
+      const box = render('<div style="position:fixed;inset:0;z-index:9;background:url(https://evil.example/x.png)">Session expired</div>');
+      expect(box.innerHTML).not.toMatch(/style=/i);
+      expect(box.textContent).toBe('Session expired');
+    });
+
+    it('S2: SVG links, image maps, dialogs and filter images go; other URL attributes are resolved or dropped', () => {
+      const box = render(
+        '<svg><a href="javascript:alert(1)"><text>one</text></a><a xlink:href="http://evil.example"><text>two</text></a>' +
+          '<filter><feImage href="https://evil.example/x.png"/></filter></svg>' +
+          '<map name="m"><area href="https://evil.example" shape="rect"></map><dialog open>fake</dialog>' +
+          '<video poster="javascript:alert(2)"></video><table background="poster.png"><tr><td>x</td></tr></table>',
+      );
+      const html = box.innerHTML.toLowerCase();
+      expect(html).not.toContain('javascript:');
+      expect(html).not.toContain('http://evil.example');
+      expect(html).not.toMatch(/<(feimage|area|map|dialog)/);
+      for (const link of box.querySelectorAll('a')) expect(link.getAttribute('href')).toBeNull();
+      expect(box.querySelector('video')?.getAttribute('poster')).toBeNull();
+      expect(box.querySelector('table')?.getAttribute('background')).toBe('https://raw.githubusercontent.com/someone/decks/main/poster.png');
+    });
+
+    it("S24: prefixes ids and names, so a deck's elements can't stand in for the app's", () => {
+      const box = render('<div id="root">a</div><img name="root" src="x.png">');
+      expect(box.querySelector('div')?.id).toBe('user-content-root');
+      expect(box.querySelector('img')?.getAttribute('name')).toBe('user-content-root');
+    });
+
+    it('S12: caps the size of what a formula can draw', () => {
+      const html = renderMarkdown('$\\rule{1000em}{1000em}$', DECK);
+      const sizes = [...html.matchAll(/(?:width|height|border-right-width|border-top-width):\s*([\d.]+)em/g)].map((match) => Number(match[1]));
+      expect(sizes.length).toBeGreaterThan(0);
+      expect(Math.max(...sizes)).toBeLessThanOrEqual(10);
+    });
+
+    it('puts formulas in after the cleaning, and a deck cannot name a formula slot', () => {
+      const box = render('$x^2$ and MATHSLOT00N0X');
+      expect(box.querySelector('.katex')).toBeTruthy();
+      expect(box.querySelector('.katex [style]')).toBeTruthy();
+      expect(box.textContent).toContain('MATHSLOT00N0X');
+    });
   });
   ```
 
@@ -3511,19 +4302,20 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 - [ ] **Step 2: Run it; watch it fail.** `make test ARGS="src/render/sanitize.test.ts src/render/markdown.test.ts"`. Expected: FAIL, `Failed to resolve import "./markdown"`. The kickoff run printed: `Error: Failed to resolve import "./markdown" from "src/render/markdown.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** A small marked extension for `$`/`$$` maths (marked-katex-extension 5.1.13 caps KaTeX below 0.19), marked-highlight for code, and one DOMPurify instance with a hook for URLs. The hook reads the deck URL from a module variable set around the synchronous `sanitize` call.
+- [ ] **Step 3: Write the code.** Deck HTML can't carry a style attribute (a deck could otherwise lay a fake sign-in prompt over the app, council S2), but KaTeX's output needs them: so the maths is rendered aside while marked runs, each formula's place kept by a placeholder word the cleaning leaves alone, and KaTeX's output goes in after DOMPurify. The placeholder carries a random nonce per render, so deck text can't name one. A small marked extension handles `$`/`$$` (marked-katex-extension 5.1.13 caps KaTeX below 0.19).
 
   Run:
 
   ```bash
-  npm install --save-exact marked@18.2.1 marked-highlight@2.2.4 dompurify@3.4.18 katex@0.19.1 highlight.js@11.12.0
+  npm install --ignore-scripts --save-exact marked@18.2.1 marked-highlight@2.2.4 dompurify@3.4.18 katex@0.19.1 highlight.js@11.12.0
   ```
 
   Create `src/render/markdown.ts`:
 
   ```ts
-  // Deck text to cleaned HTML: Markdown (marked), formulas (KaTeX, trust off), code (highlight.js),
-  // then DOMPurify. Nothing a deck writes reaches the page except through this cleaning (Tier 1).
+  // Deck text to cleaned HTML: Markdown (marked) with code (highlight.js), then DOMPurify, then the
+  // formulas (KaTeX, trust off), which go in after the cleaning so deck HTML can't carry the style
+  // attributes KaTeX needs. Nothing a deck writes reaches the page any other way (Tier 1).
   import DOMPurify from 'dompurify';
   import hljs from 'highlight.js/lib/core';
   import bash from 'highlight.js/lib/languages/bash';
@@ -3543,9 +4335,24 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   const LANGUAGES = { bash, javascript, json, plaintext, python, r, sql, typescript, yaml };
   for (const [name, language] of Object.entries(LANGUAGES)) hljs.registerLanguage(name, language);
 
-  /** KaTeX with trust off: \href, \url, \includegraphics and \html… commands render as plain text. */
+  /**
+   * KaTeX with trust off (\href, \url, \includegraphics and \html… render as plain text) and its
+   * sizes capped at 10em, so a formula can't cover the page.
+   */
   function renderMath(tex: string, displayMode: boolean): string {
-    return katex.renderToString(tex, { displayMode, throwOnError: false, trust: false, strict: 'ignore', output: 'htmlAndMathml' });
+    return katex.renderToString(tex, { displayMode, throwOnError: false, trust: false, strict: 'ignore', maxSize: 10, output: 'htmlAndMathml' });
+  }
+
+  /**
+   * The formulas of the render in progress. Each becomes a placeholder word the cleaning leaves
+   * alone; the word carries a random nonce, so deck text can't name a slot.
+   */
+  let slots: { nonce: string; html: string[] } | null = null;
+
+  function slot(tex: string, displayMode: boolean): string {
+    if (!slots) return '';
+    slots.html.push(renderMath(tex, displayMode));
+    return `MATHSLOT${slots.nonce}N${slots.html.length - 1}X`;
   }
 
   const blockMath: TokenizerAndRendererExtension = {
@@ -3556,7 +4363,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       const match = /^\$\$([\s\S]+?)\$\$[^\S\n]*(?:\n|$)/.exec(src);
       return match ? { type: 'blockMath', raw: match[0], text: match[1].trim() } : undefined;
     },
-    renderer: (token) => `<div class="math-display">${renderMath(token.text as string, true)}</div>\n`,
+    renderer: (token) => `<div class="math-display">${slot(token.text as string, true)}</div>\n`,
   };
 
   const inlineMath: TokenizerAndRendererExtension = {
@@ -3573,7 +4380,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       const inline = /^\$(?!\s)((?:\\.|[^\\$\n])+?)(?<!\s)\$(?!\d)/.exec(src);
       return inline ? { type: 'inlineMath', raw: inline[0], text: inline[1], display: false } : undefined;
     },
-    renderer: (token) => renderMath(token.text as string, token.display as boolean),
+    renderer: (token) => slot(token.text as string, token.display as boolean),
   };
 
   const marked = new Marked(
@@ -3588,63 +4395,90 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     { gfm: true, breaks: true, extensions: [blockMath, inlineMath] },
   );
 
-  /** Tags removed outright, with their content: forms, frames, embeds, styles and SVG references. */
-  const FORBID_TAGS = ['style', 'form', 'input', 'button', 'textarea', 'select', 'option', 'iframe', 'frame', 'object', 'embed', 'link', 'meta', 'base', 'use', 'image', 'foreignObject'];
+  /** Tags removed outright, with their content: forms, frames, embeds, styles, dialogs, image maps and SVG references. */
+  const FORBID_TAGS = [
+    'style', 'form', 'input', 'button', 'textarea', 'select', 'option', 'iframe', 'frame', 'object', 'embed', 'link',
+    'meta', 'base', 'use', 'image', 'feImage', 'foreignObject', 'dialog', 'map', 'area',
+  ];
+  /** Attributes that hold a URL: each one goes through resolveUrl, and is dropped when that refuses it. */
+  const URL_ATTRIBUTES = new Set(['src', 'href', 'xlink:href', 'poster', 'background', 'cite', 'action', 'formaction', 'data', 'longdesc', 'ping']);
 
   const purify = DOMPurify(window);
   let deckUrlForHook = '';
+  /** For the render in progress: which resolved URLs are the deck's own media (held back, not loaded). */
+  let holdForHook: ((url: string) => { key: string; path: string } | null) | null = null;
+  const MEDIA_ELEMENTS = new Set(['img', 'audio', 'source', 'video']);
 
-  // After DOMPurify has removed every dangerous attribute: resolve each media src against the deck
-  // file (dropping it when it isn't https or relative), and open links in a new tab without a referrer.
+  // After DOMPurify has removed every dangerous attribute: resolve each URL attribute against the
+  // deck file (dropping it when it isn't https), and open links in a new tab without a referrer.
   purify.addHook('afterSanitizeAttributes', (node) => {
     if (!(node instanceof Element)) return;
     node.removeAttribute('srcset');
-    const src = node.getAttribute('src');
-    if (src !== null) {
-      const resolved = resolveUrl(src, deckUrlForHook);
-      if (resolved) node.setAttribute('src', resolved);
-      else node.removeAttribute('src');
-      node.setAttribute('referrerpolicy', 'no-referrer');
+    for (const name of node.getAttributeNames()) {
+      if (!URL_ATTRIBUTES.has(name.toLowerCase())) continue;
+      const resolved = resolveUrl(node.getAttribute(name) ?? '', deckUrlForHook);
+      if (resolved) node.setAttribute(name, resolved);
+      else node.removeAttribute(name);
     }
-    if (node.tagName === 'A') {
-      const href = node.getAttribute('href');
-      const resolved = href ? resolveUrl(href, deckUrlForHook) : '';
-      if (resolved) {
-        node.setAttribute('href', resolved);
-        node.setAttribute('target', '_blank');
-        node.setAttribute('rel', 'noopener noreferrer');
-      } else {
-        node.removeAttribute('href');
-      }
+    if (node.hasAttribute('src')) node.setAttribute('referrerpolicy', 'no-referrer');
+    // The deck's own media never loads from its URL: SideValue puts the device's copy in its place.
+    const src = node.getAttribute('src');
+    const held = src && holdForHook && MEDIA_ELEMENTS.has(node.localName) ? holdForHook(src) : null;
+    if (held) {
+      node.removeAttribute('src');
+      node.setAttribute('data-media-key', held.key);
+      node.setAttribute('data-media-path', held.path);
+    }
+    if (node.localName === 'a' && (node.hasAttribute('href') || node.hasAttribute('xlink:href'))) {
+      node.setAttribute('target', '_blank');
+      node.setAttribute('rel', 'noopener noreferrer');
     }
   });
 
-  /** A side's Markdown as HTML that is safe to insert: rendered, then cleaned, URLs resolved. */
-  export function renderMarkdown(md: string, deckUrl: string): string {
-    const html = marked.parse(md, { async: false });
-    deckUrlForHook = deckUrl;
+  function nonce(): string {
+    const bytes = new Uint8Array(8);
+    crypto.getRandomValues(bytes);
+    return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  }
+
+  /**
+   * A side's Markdown as HTML that is safe to insert: rendered, cleaned (no style attribute, no
+   * script, every URL resolved, ids and names prefixed so they can't clash with the app's), and then
+   * the formulas put back in their placeholders. `holdMedia` names the deck's own media: those
+   * elements lose their src and carry data-media-key and data-media-path instead.
+   */
+  export function renderMarkdown(md: string, deckUrl: string, holdMedia?: (url: string) => { key: string; path: string } | null): string {
+    slots = { nonce: nonce(), html: [] };
+    holdForHook = holdMedia ?? null;
+    const current = slots;
     try {
-      return purify.sanitize(html, { FORBID_TAGS, ALLOW_DATA_ATTR: false });
+      const html = marked.parse(md, { async: false });
+      deckUrlForHook = deckUrl;
+      const clean = purify.sanitize(html, { FORBID_TAGS, FORBID_ATTR: ['style'], ALLOW_DATA_ATTR: false, SANITIZE_NAMED_PROPS: true });
+      return clean.replace(new RegExp(`MATHSLOT${current.nonce}N(\\d+)X`, 'g'), (_, index: string) => current.html[Number(index)] ?? '');
     } finally {
+      slots = null;
       deckUrlForHook = '';
+      holdForHook = null;
     }
   }
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
 - [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
-  feat(render): 🤖 render Markdown, formulas and code, then clean it
+  feat(render): 🤖 render Markdown and code, clean it, then add the formulas
 
-  renderMarkdown turns a side's Markdown into HTML with marked, draws $…$
-  and $$…$$ with KaTeX (trust off, so \href stays text), highlights fenced
-  code with highlight.js, and cleans the result with DOMPurify: no script,
-  event attribute, form, frame or style survives, and a hook resolves media
-  URLs against the deck file and drops anything but https or a relative
-  path (S07). Prices like "$5 and $6" stay text.
+  renderMarkdown turns a side's Markdown into HTML with marked and
+  highlight.js, and cleans it with DOMPurify: no script, event attribute,
+  style attribute, form, frame, dialog or image map survives, every URL
+  attribute is resolved against the deck file or dropped, and ids and names
+  are prefixed (S07; council S2, S24). The formulas, drawn by KaTeX with
+  trust off and sizes capped (S12), go in after the cleaning, so they keep
+  their own styles. Prices like "$5 and $6" stay text.
 
   The new test failed first: Error: Failed to resolve import "./markdown" from "src/render/markdown.test.ts". Does the file exist?
 
@@ -3657,10 +4491,10 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist on the sanitising: injection (every path from deck text to HTML goes through `purify.sanitize`; `FORBID_TAGS`; KaTeX `trust: false`; `ALLOW_DATA_ATTR: false`), failing closed (an unresolvable URL is removed, not kept), network exposure (`referrerpolicy="no-referrer"` on media, `noopener noreferrer` on links), secrets and logging (not applicable: no token or log here, and why). Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 11: Speech: on-device voices unless online ones are allowed, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S06, S07 set to "Phase 1, Task 10" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [ ] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist on the sanitising: injection (every path from deck text to HTML goes through `purify.sanitize`; KaTeX's output is the only HTML inserted after it, from `trust: false` with `maxSize`; the placeholder can't be forged without the nonce), failing closed (an unresolvable URL is removed, not kept), network exposure (`referrerpolicy` on media, `noopener noreferrer` on links), secrets and logging (not applicable: no token or log here, and why). Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 11: Speech: on-device voices unless online ones are allowed, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S06, S07 set to "Phase 1, Task 10" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
-  docs(plan): 🤖 close Task 10: Render Markdown, formulas and code, then clean it
+  docs(plan): 🤖 close Task 10: Render Markdown and code, clean it, then put the formulas in
 
   Drift: <how the build departed from this listing, and why; or "none">
   Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
@@ -3690,7 +4524,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 **Tier:** 2 · **Scenarios:** S59
 
-**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./speech" from "src/render/speech.test.ts". Does the file exist?`), then `make test` (94 tests), `make test-utc`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
+**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./speech" from "src/render/speech.test.ts". Does the file exist?`), then `make test` (121 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
 **Files:**
 - Create: `src/render/speech.ts`
@@ -3858,7 +4692,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   }
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
 - [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
@@ -3916,7 +4750,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 **Tier:** 1 · **Scenarios:** S06 (SMILES)
 
-**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./smiles" from "src/render/smiles.test.ts". Does the file exist?`), then `make test` (97 tests), `make test-utc`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
+**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./smiles" from "src/render/smiles.test.ts". Does the file exist?`), then `make test` (124 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
 **Files:**
 - Create: `src/render/smiles.ts`
@@ -3925,11 +4759,11 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 **Interfaces:**
 - Consumes: Task 10: the module's DOMPurify instance and `FORBID_TAGS` in `src/render/markdown.ts`.
-- Produces: `drawSmiles(code: string, theme: 'light' | 'dark'): Promise<string>`: cleaned SVG markup that scales with its box (the drawn width becomes `max-width`); it rejects text that isn't SMILES. smiles-drawer loads on first use, as its own chunk. `cleanSvg(svg: Element): string` in `src/render/markdown.ts`.
+- Produces: `drawSmiles(code: string, theme: 'light' | 'dark'): Promise<string>`: cleaned SVG markup that scales with its box (the drawn width becomes `max-width`), with no `<style>` element (smiles-drawer's fonts move to the app's CSS in Task 18, as the policy's `style-src-elem` requires); it rejects text that isn't SMILES. smiles-drawer loads on first use, as its own chunk. `cleanSvg(svg: Element): string` in `src/render/markdown.ts`.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** A reaction drawn as one scalable SVG; settings smuggled after a space never reach smiles-drawer; text that isn't SMILES is refused. jsdom has no canvas: smiles-drawer measures text with one and copes without it, so the test stubs `getContext`.
+- [ ] **Step 1: Write the failing test.** A reaction drawn as one scalable SVG with no `<style>`; settings smuggled after a space never reach smiles-drawer; text that isn't SMILES is refused. jsdom has no canvas: smiles-drawer measures text with one and copes without it, so the test stubs `getContext`.
 
   Create `src/render/smiles.test.ts`:
 
@@ -3956,6 +4790,8 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       expect(svg.getAttribute('width')).toBeNull();
       expect(svg.getAttribute('style')).toMatch(/^max-width:\d+px$/);
       expect(svg.querySelectorAll('svg').length).toBeGreaterThan(1);
+      // The Content Security Policy allows no <style> element from deck text: the fonts are in the app's CSS.
+      expect(svg.querySelector('style')).toBeNull();
     });
 
     it('draws only the first word, so text after a space is never read as settings', async () => {
@@ -3973,27 +4809,23 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 - [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/render/smiles.test.ts`. Expected: FAIL, `Failed to resolve import "./smiles"`. The kickoff run printed: `Error: Failed to resolve import "./smiles" from "src/render/smiles.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** smiles-drawer's `SmiDrawer.draw(smiles, 'svg', theme, onDrawn, onError)`; only the first word of the value is passed, because smiles-drawer reads JSON settings (text above the arrow, say) from anything after a space. Its SVG keeps the `<style>` elements smiles-drawer writes from its own fixed template.
+- [ ] **Step 3: Write the code.** smiles-drawer's `SmiDrawer.draw(smiles, 'svg', theme, onDrawn, onError)`; only the first word of the value is passed, because smiles-drawer reads JSON settings (text above the arrow, say) from anything after a space. The `<style>` elements it writes go with the cleaning.
 
   Run:
 
   ```bash
-  npm install --save-exact smiles-drawer@2.4.1
+  npm install --ignore-scripts --save-exact smiles-drawer@2.4.1
   ```
 
   Append to `src/render/markdown.ts`:
 
   ```ts
   /**
-   * Cleans an SVG the app drew from deck text (a SMILES drawing): SVG only, no scripts or event
-   * attributes. Its <style> elements stay: smiles-drawer writes them from its own fixed template.
+   * Cleans an SVG the app drew from deck text (a SMILES drawing): SVG only, no scripts, event
+   * attributes or <style> elements (the drawing's fonts are in the app's own CSS).
    */
   export function cleanSvg(svg: Element): string {
-    return purify.sanitize(svg.outerHTML, {
-      USE_PROFILES: { svg: true },
-      ADD_TAGS: ['style'],
-      FORBID_TAGS: FORBID_TAGS.filter((tag) => tag !== 'style'),
-    });
+    return purify.sanitize(svg.outerHTML, { USE_PROFILES: { svg: true }, FORBID_TAGS });
   }
   ```
 
@@ -4039,7 +4871,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   }
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
 - [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
@@ -4049,8 +4881,9 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
   drawSmiles draws a smiles: value with smiles-drawer, loaded on first use,
   and passes the SVG through DOMPurify's SVG profile before it reaches the
-  page. Only the first word is drawn, so settings after a space can't reach
-  the library. The drawing scales with the card.
+  page, style elements removed (the policy allows only the app's CSS). Only
+  the first word is drawn, so settings after a space can't reach the
+  library. The drawing scales with the card.
 
   The new test failed first: Error: Failed to resolve import "./smiles" from "src/render/smiles.test.ts". Does the file exist?
 
@@ -4063,7 +4896,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist on `drawSmiles` and `cleanSvg`: injection (the SVG is built by the library from parsed SMILES, then cleaned; the JSON-settings path is closed by taking the first word), failing closed (a parse error rejects; the caller shows text), the rest not applicable, each with its reason. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 13: Read public repos from GitHub, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S06 set to "Phase 1, Task 12" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [ ] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist on `drawSmiles` and `cleanSvg`: injection (the SVG is built by the library from parsed SMILES, then cleaned; the JSON-settings path is closed by taking the first word), failing closed (a parse error rejects; the caller shows text), the rest not applicable, each with its reason. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 13: Read public repos from GitHub, with one fake GitHub for every test, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S06 set to "Phase 1, Task 12" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 12: Draw SMILES, and clean the drawing
@@ -4092,160 +4925,201 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 ***
 
-### Task 13: Read public repos from GitHub
+### Task 13: Read public repos from GitHub, with one fake GitHub for every test
 
 **Tier:** 1 · **Scenarios:** S11 (reading)
 
-**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./client" from "src/github/read.test.ts". Does the file exist?`), then `make test` (108 tests), `make test-utc`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
+**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "../test/fake-github" from "src/github/read.test.ts". Does the file exist?`), then `make test` (139 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
 **Files:**
-- Create: `src/github/types.ts`, `src/github/errors.ts`, `src/github/client.ts`, `src/github/repo.ts`, `src/github/index.ts`
+- Create: `src/github/types.ts`, `src/github/errors.ts`, `src/github/client.ts`, `src/github/raw.ts`, `src/github/repo.ts`, `src/github/index.ts`, `src/test/fake-github.ts`
 - Test: `src/github/read.test.ts`
 
 **Interfaces:**
 - Consumes: nothing from earlier tasks.
-- Produces: `interface RepoRef { owner: string; repo: string; branch?: string; folder?: string }`; `interface RepoFile { path: string; sha: string; size: number }`; `class RateLimitError extends Error { readonly resetAt: Date; constructor(resetAt: Date) }` (message `GitHub's hourly request limit is used up; it resets at ${resetAt.toISOString()}.`); `class NotFoundError extends Error { constructor(message: string) }`.
-  `API_ORIGIN = 'https://api.github.com'`; `request(path: string, init?: RequestInit): Promise<Response>`, which every request goes through: it builds the URL from `API_ORIGIN`, refuses before sending anything that lands elsewhere, sends `Accept: application/vnd.github+json` (unless given), `credentials: 'omit'` and `referrerPolicy: 'no-referrer'`, and maps 404 to `NotFoundError`, a rate-limit 403 or 429 to `RateLimitError`, anything else to `Error('GitHub answered <status> for <path>.')`; `requestJson<T>(path: string, init?: RequestInit): Promise<T>`.
-  `APP_REPO: RepoRef` (`{ owner: 'chendaniely', repo: 'flashcards', branch: 'main', folder: 'decks' }`); `defaultBranch(ref: RepoRef): Promise<string>` (asked once per repo per session); `listFiles(ref: RepoRef): Promise<RepoFile[]>` (the git trees API, `?recursive=1`, blobs inside the folder); `readBytes(ref: RepoRef, path: string): Promise<{ bytes: Uint8Array; sha: string }>` (the contents API, base64; over 1 MB, the blobs API); `readText(ref: RepoRef, path: string): Promise<{ text: string; sha: string }>`.
+- Produces: `interface RepoRef { owner: string; repo: string; branch?: string; folder?: string }`; `interface RepoFile { path: string; sha: string; size: number }`; errors: `RateLimitError` (`readonly resetAt: Date`; `constructor(resetAt: Date)`), `NotFoundError(message)`, `StatusError` (`readonly status: number`; `constructor(status: number, path: string)`, message `GitHub answered ${status} for ${path}.`), `RequestTimeoutError()` (message `GitHub didn't answer within 30 seconds. Check the connection, then try again.`), `FileTooLargeError(path: string, bytes: number)`.
+  `API_ORIGIN`, `REQUEST_TIMEOUT_MS = 30_000`; `request(path: string, init?: RequestInit): Promise<Response>`, which every request goes through: it refuses, before sending, a path that could leave the API (another host, a `//` start, a backslash, a `.` or `..` segment, council S17), sends `Accept: application/vnd.github+json` (unless given), `credentials: 'omit'` and `referrerPolicy: 'no-referrer'`, gives up after REQUEST_TIMEOUT_MS (council R10), and maps 404 to `NotFoundError`, a rate-limit 403 or 429 to `RateLimitError`, anything else to `StatusError`; `requestJson<T>(path, init?): Promise<T>`.
+  `APP_REPO`; `MAX_FILE_BYTES = 10_000_000`; `defaultBranch(ref: RepoRef): Promise<string>`; `listTree(ref: RepoRef): Promise<{ files: RepoFile[]; truncated: boolean }>` (one trees request; an empty repo, GitHub's 409, has no files; `truncated` is GitHub's word that the list is partial, council R19); `listFiles(ref)` (its files); `readBytes(ref, path): Promise<{ bytes: Uint8Array; sha: string }>` (the contents API; over 1 MB the blobs API; over MAX_FILE_BYTES `FileTooLargeError`, council S16); `readText(ref, path): Promise<{ text: string; sha: string }>`. In `raw.ts`: `rawPrefix(ref & { branch })`, `rawUrl(ref & { branch }, path)`, `repoPathFromRawUrl(url, ref & { branch }): string | null` (null outside the branch, for a climbing path, or a malformed `%`).
+  `src/test/fake-github.ts` (council Y5; test-only, Phase 2 extends it): `FakeFile`, `FakeRepo`, `FakeResponse { status; body; headers? }`, `blobSha(bytes)`, `fakeToken()`, `class FakeGitHub` with `constructor({ repos })`, `requests`, `fetch`, `handle(method, url, headers, body): FakeResponse`, `file(owner, repo, path)`, `sha(owner, repo, path)`, `setFile(owner, repo, path, text | null)` and `answer(path, response)` (the next request for that path gets that answer, once). It answers GET for the repo, `git/trees/{branch|treeSha}?recursive=1`, `contents/{path}?ref=`, `git/blobs/{sha}`, `git/ref/heads/{b}` and `git/commits/{sha}`; 404 otherwise.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** A fake `fetch` answering from a table of paths. The rate-limit cases are Review Focus 3's other half: GitHub's 60 an hour runs out, and the message says when it resets.
+- [ ] **Step 1: Write the failing test.** The reads against the shared fake GitHub, which the unit tests and (Task 23) the browser tests both use. The rate-limit cases are Review Focus 3's other half: GitHub's 60 an hour runs out, and the message says when it resets. Then the council's: a 30-second timeout (R10), an empty repo and a truncated tree (R19), a file over the size cap (S16), dot segments and backslashes refused (S17).
 
   Create `src/github/read.test.ts`:
 
   ```ts
-  import { describe, expect, it, vi } from 'vitest';
-  import { request } from './client';
-  import { NotFoundError, RateLimitError } from './errors';
-  import { defaultBranch, listFiles, readBytes, readText } from './repo';
+  import { afterEach, describe, expect, it, vi } from 'vitest';
+  import { FakeGitHub } from '../test/fake-github';
+  import { request, REQUEST_TIMEOUT_MS } from './client';
+  import { FileTooLargeError, NotFoundError, RateLimitError, RequestTimeoutError, StatusError } from './errors';
+  import { rawPrefix, rawUrl, repoPathFromRawUrl } from './raw';
+  import { defaultBranch, listFiles, listTree, readBytes, readText } from './repo';
 
-  const base64 = (text: string) => Buffer.from(text, 'utf8').toString('base64');
-
-  /** A fake fetch answering from a table of "path?query" → [status, body, headers]. */
-  function fakeFetch(routes: Record<string, [number, unknown, Record<string, string>?]>) {
-    const fetch = vi.fn(async (input: URL | RequestInfo, init?: RequestInit) => {
-      const url = new URL(String(input));
-      const route = routes[url.pathname + url.search];
-      if (!route) return new Response('{"message":"Not Found"}', { status: 404 });
-      const [status, body, headers] = route;
-      void init;
-      return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
-    });
-    vi.stubGlobal('fetch', fetch);
-    return fetch;
+  /** A fake api.github.com with these repos, in place of the global fetch. */
+  function github(...repos: ConstructorParameters<typeof FakeGitHub>[0]['repos']): FakeGitHub {
+    const fake = new FakeGitHub({ repos });
+    vi.stubGlobal('fetch', vi.fn(fake.fetch));
+    return fake;
   }
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   describe('listFiles', () => {
     it('S11: lists the files in a folder of the default branch, from one tree request', async () => {
-      const fetch = fakeFetch({
-        '/repos/learner/chinese-decks': [200, { default_branch: 'main' }],
-        '/repos/learner/chinese-decks/git/trees/main?recursive=1': [
-          200,
-          {
-            tree: [
-              { path: 'README.md', type: 'blob', sha: 'a1', size: 10 },
-              { path: 'hsk1', type: 'tree', sha: 't1' },
-              { path: 'hsk1/chapter-1.txt', type: 'blob', sha: 'b1', size: 300 },
-              { path: 'hsk1/audio/nihao.mp3', type: 'blob', sha: 'c1', size: 9000 },
-              { path: 'hsk10/x.txt', type: 'blob', sha: 'd1', size: 1 },
-            ],
-          },
+      const fake = github({
+        owner: 'learner',
+        repo: 'chinese-decks',
+        branch: 'main',
+        files: [
+          { path: 'README.md', text: '# Decks\n' },
+          { path: 'hsk1/chapter-1.txt', text: '#columns:A|B\n' },
+          { path: 'hsk1/audio/nihao.mp3', text: 'ID3' },
+          { path: 'hsk10/x.txt', text: 'x' },
         ],
       });
-      expect(await listFiles({ owner: 'learner', repo: 'chinese-decks', folder: 'hsk1/' })).toEqual([
-        { path: 'hsk1/chapter-1.txt', sha: 'b1', size: 300 },
-        { path: 'hsk1/audio/nihao.mp3', sha: 'c1', size: 9000 },
+      expect((await listFiles({ owner: 'learner', repo: 'chinese-decks', folder: 'hsk1/' })).map((file) => file.path)).toEqual([
+        'hsk1/audio/nihao.mp3',
+        'hsk1/chapter-1.txt',
       ]);
-      expect(fetch.mock.calls.map(([input]) => String(input))).toEqual([
-        'https://api.github.com/repos/learner/chinese-decks',
-        'https://api.github.com/repos/learner/chinese-decks/git/trees/main?recursive=1',
-      ]);
+      expect(fake.requests).toEqual(['/repos/learner/chinese-decks', '/repos/learner/chinese-decks/git/trees/main?recursive=1']);
     });
 
     it('asks for the default branch once per repo', async () => {
-      const fetch = fakeFetch({ '/repos/learner/once': [200, { default_branch: 'trunk' }] });
+      const fake = github({ owner: 'learner', repo: 'once', branch: 'trunk', files: [] });
       expect(await defaultBranch({ owner: 'learner', repo: 'once' })).toBe('trunk');
       expect(await defaultBranch({ owner: 'Learner', repo: 'Once' })).toBe('trunk');
-      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fake.requests).toHaveLength(1);
+    });
+
+    it('R19: an empty repo has no files, and a truncated tree says so', async () => {
+      const fake = github({ owner: 'learner', repo: 'new', branch: 'main', files: [] });
+      fake.answer('/repos/learner/new/git/trees/main', { status: 409, body: { message: 'Git Repository is empty.' } });
+      expect(await listFiles({ owner: 'learner', repo: 'new', branch: 'main' })).toEqual([]);
+      fake.answer('/repos/learner/new/git/trees/main', { status: 200, body: { truncated: true, tree: [{ path: 'a.txt', type: 'blob', sha: 's1', size: 3 }] } });
+      expect(await listTree({ owner: 'learner', repo: 'new', branch: 'main' })).toEqual({ files: [{ path: 'a.txt', sha: 's1', size: 3 }], truncated: true });
     });
   });
 
   describe('readText and readBytes', () => {
     it('decode a UTF-8 file from the contents API, with its sha', async () => {
-      fakeFetch({
-        '/repos/learner/decks/contents/hsk1/chapter%201.txt?ref=main': [200, { type: 'file', sha: 'b1', encoding: 'base64', content: base64('#columns:English|Hanzi\nhello|你好\n') }],
-      });
+      const fake = github({ owner: 'learner', repo: 'decks', branch: 'main', files: [{ path: 'hsk1/chapter 1.txt', text: '#columns:English|Hanzi\nhello|你好\n' }] });
       expect(await readText({ owner: 'learner', repo: 'decks', branch: 'main' }, 'hsk1/chapter 1.txt')).toEqual({
         text: '#columns:English|Hanzi\nhello|你好\n',
-        sha: 'b1',
+        sha: fake.sha('learner', 'decks', 'hsk1/chapter 1.txt'),
       });
+      expect(fake.requests).toEqual(['/repos/learner/decks/contents/hsk1/chapter%201.txt?ref=main']);
     });
 
     it('fall back to the blobs API for a file over 1 MB', async () => {
-      fakeFetch({
-        '/repos/learner/decks/contents/media/big.png?ref=main': [200, { type: 'file', sha: 'big1', encoding: 'none', content: '' }],
-        '/repos/learner/decks/git/blobs/big1': [200, { content: Buffer.from([137, 80, 78, 71]).toString('base64'), encoding: 'base64' }],
-      });
+      const big = Buffer.alloc(1_100_000, 7);
+      const fake = github({ owner: 'learner', repo: 'decks', branch: 'main', files: [{ path: 'media/big.png', bytes: big }] });
       const { bytes, sha } = await readBytes({ owner: 'learner', repo: 'decks', branch: 'main' }, 'media/big.png');
-      expect([...bytes]).toEqual([137, 80, 78, 71]);
-      expect(sha).toBe('big1');
+      expect(bytes.length).toBe(big.length);
+      expect(sha).toBe(fake.sha('learner', 'decks', 'media/big.png'));
+      expect(fake.requests[1]).toBe(`/repos/learner/decks/git/blobs/${sha}`);
+    });
+
+    it('S16: refuse a file over 10 MB before asking for its bytes', async () => {
+      const fake = github({ owner: 'learner', repo: 'decks', branch: 'main', files: [] });
+      fake.answer('/repos/learner/decks/contents/media/huge.mp3', { status: 200, body: { type: 'file', sha: 'h1', size: 12_000_000, encoding: 'none', content: '' } });
+      await expect(readBytes({ owner: 'learner', repo: 'decks', branch: 'main' }, 'media/huge.mp3')).rejects.toBeInstanceOf(FileTooLargeError);
+      expect(fake.requests).toHaveLength(1);
     });
 
     it('refuse a folder', async () => {
-      fakeFetch({ '/repos/learner/decks/contents/hsk1?ref=main': [200, [{ type: 'file' }]] });
+      const fake = github({ owner: 'learner', repo: 'decks', branch: 'main', files: [] });
+      fake.answer('/repos/learner/decks/contents/hsk1', { status: 200, body: [{ type: 'file' }] });
       await expect(readText({ owner: 'learner', repo: 'decks', branch: 'main' }, 'hsk1')).rejects.toBeInstanceOf(NotFoundError);
     });
   });
 
   describe('request', () => {
     it('sends to api.github.com only, with no cookies and no referrer', async () => {
-      const fetch = fakeFetch({ '/rate_limit': [200, {}] });
+      const fetch = vi.fn(async () => new Response('{}'));
+      vi.stubGlobal('fetch', fetch);
       await request('/rate_limit');
-      const [input, init] = fetch.mock.calls[0];
+      const [input, init] = fetch.mock.calls[0] as unknown as [URL, RequestInit];
       expect(String(input)).toBe('https://api.github.com/rate_limit');
-      expect(init?.credentials).toBe('omit');
-      expect(init?.referrerPolicy).toBe('no-referrer');
-      expect(new Headers(init?.headers).get('Accept')).toBe('application/vnd.github+json');
+      expect(init.credentials).toBe('omit');
+      expect(init.referrerPolicy).toBe('no-referrer');
+      expect(new Headers(init.headers).get('Accept')).toBe('application/vnd.github+json');
     });
 
-    it('refuses, before sending, a path that would leave api.github.com', async () => {
-      const fetch = fakeFetch({});
-      await expect(request('//evil.example/x')).rejects.toThrow('Refused a request outside https://api.github.com.');
-      await expect(request('https://evil.example/x')).rejects.toThrow('Refused a request outside https://api.github.com.');
+    it('S17: refuses, before sending, a path that could leave the API: another host, a backslash, . or ..', async () => {
+      const fetch = vi.fn();
+      vi.stubGlobal('fetch', fetch);
+      for (const path of ['//evil.example/x', 'https://evil.example/x', '/repos/a/../../user', '/repos/a/%2e%2e/b', '/repos/./b', '/repos\\a']) {
+        await expect(request(path)).rejects.toThrow('Refused a request outside https://api.github.com.');
+      }
       expect(fetch).not.toHaveBeenCalled();
     });
 
     it('maps a 404 to NotFoundError', async () => {
-      fakeFetch({});
+      github();
       await expect(listFiles({ owner: 'learner', repo: 'missing', branch: 'main' })).rejects.toBeInstanceOf(NotFoundError);
     });
 
     it('maps the hourly limit to RateLimitError with the reset time', async () => {
-      fakeFetch({ '/repos/learner/busy': [403, { message: 'API rate limit exceeded' }, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1764547200' }] });
+      const fake = github();
+      fake.answer('/repos/learner/busy', { status: 403, body: { message: 'API rate limit exceeded' }, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1764547200' } });
       const error = await defaultBranch({ owner: 'learner', repo: 'busy' }).catch((e: unknown) => e);
       expect(error).toBeInstanceOf(RateLimitError);
       expect((error as RateLimitError).resetAt.toISOString()).toBe('2025-12-01T00:00:00.000Z');
     });
 
     it('maps a 429 with retry-after to RateLimitError', async () => {
-      vi.useFakeTimers({ now: new Date('2026-11-30T12:00:00Z') });
-      fakeFetch({ '/repos/learner/slow': [429, {}, { 'retry-after': '60' }] });
+      vi.useFakeTimers({ now: new Date('2026-11-30T12:00:00Z'), toFake: ['Date'] });
+      const fake = github();
+      fake.answer('/repos/learner/slow', { status: 429, body: {}, headers: { 'retry-after': '60' } });
       const error = await defaultBranch({ owner: 'learner', repo: 'slow' }).catch((e: unknown) => e);
-      vi.useRealTimers();
       expect((error as RateLimitError).resetAt.toISOString()).toBe('2026-11-30T12:01:00.000Z');
     });
 
-    it('names the status and path of any other failure', async () => {
-      fakeFetch({ '/repos/learner/broken': [500, { message: 'oops' }] });
-      await expect(defaultBranch({ owner: 'learner', repo: 'broken' })).rejects.toThrow('GitHub answered 500 for /repos/learner/broken.');
+    it('names the status and path of any other failure, as StatusError', async () => {
+      const fake = github();
+      fake.answer('/repos/learner/broken', { status: 500, body: {} });
+      const error = await defaultBranch({ owner: 'learner', repo: 'broken' }).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(StatusError);
+      expect((error as StatusError).status).toBe(500);
+      expect((error as Error).message).toBe('GitHub answered 500 for /repos/learner/broken.');
+    });
+
+    it('R10: gives up after 30 seconds with RequestTimeoutError', async () => {
+      vi.useFakeTimers();
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(
+          (_input: URL, init: RequestInit) =>
+            new Promise((_resolve, reject) => init.signal?.addEventListener('abort', () => reject(init.signal?.reason))),
+        ),
+      );
+      const pending = request('/repos/learner/stalled').catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+      const error = await pending;
+      expect(error).toBeInstanceOf(RequestTimeoutError);
+      expect((error as Error).message).toBe("GitHub didn't answer within 30 seconds. Check the connection, then try again.");
+    });
+  });
+
+  describe('raw URLs', () => {
+    const ref = { owner: 'learner', repo: 'decks', branch: 'feature/x' };
+
+    it('name a branch\'s files, and map a URL back to its repo path only inside that branch', () => {
+      expect(rawPrefix(ref)).toBe('https://raw.githubusercontent.com/learner/decks/feature/x/');
+      expect(rawUrl(ref, 'hsk 1/a.txt')).toBe('https://raw.githubusercontent.com/learner/decks/feature/x/hsk%201/a.txt');
+      expect(repoPathFromRawUrl('https://raw.githubusercontent.com/learner/decks/feature/x/media/cat%201.png', ref)).toBe('media/cat 1.png');
+      expect(repoPathFromRawUrl('https://raw.githubusercontent.com/someone/else/main/cat.png', ref)).toBeNull();
+      expect(repoPathFromRawUrl('https://raw.githubusercontent.com/learner/decks/feature/x/bad%E0%A4%A.png', ref)).toBeNull();
     });
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/github/read.test.ts`. Expected: FAIL, `Failed to resolve import "./client"`. The kickoff run printed: `Error: Failed to resolve import "./client" from "src/github/read.test.ts". Does the file exist?`
+- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/github/read.test.ts`. Expected: FAIL, `Failed to resolve import "../test/fake-github"`. The kickoff run printed: `Error: Failed to resolve import "../test/fake-github" from "src/github/read.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** The only module that calls `fetch`. No `X-GitHub-Api-Version` header: it would make every public read a CORS preflight, and the API defaults to the same version.
+- [ ] **Step 3: Write the code.** The only module that calls `fetch`. No `X-GitHub-Api-Version` header: it would make every public read a CORS preflight, and the API defaults to the same version. The timeout is an AbortController and a timer, joined to any signal the caller passes, so fake timers can test it. The fake is Phase 2's design minus sign-in and writes, so Phase 2 only adds members.
 
   Create `src/github/types.ts`:
 
@@ -4293,6 +5167,36 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       this.name = 'NotFoundError';
     }
   }
+
+  /** Any other answer GitHub refused with: its status and the path, never a header or the body. */
+  export class StatusError extends Error {
+    readonly status: number;
+
+    constructor(status: number, path: string) {
+      super(`GitHub answered ${status} for ${path}.`);
+      this.name = 'StatusError';
+      this.status = status;
+    }
+  }
+
+  /** GitHub didn't answer in time (REQUEST_TIMEOUT_MS); the request was abandoned. */
+  export class RequestTimeoutError extends Error {
+    constructor() {
+      super("GitHub didn't answer within 30 seconds. Check the connection, then try again.");
+      this.name = 'RequestTimeoutError';
+    }
+  }
+
+  /** A file over MAX_FILE_BYTES, which the app won't read. */
+  export class FileTooLargeError extends Error {
+    readonly bytes: number;
+
+    constructor(path: string, bytes: number) {
+      super(`${path} is ${(bytes / 1_000_000).toFixed(1)} MB; the app reads files up to 10 MB.`);
+      this.name = 'FileTooLargeError';
+      this.bytes = bytes;
+    }
+  }
   ```
 
   Create `src/github/client.ts`:
@@ -4300,23 +5204,57 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   ```ts
   // The only code in the app that makes network requests. Every request goes through request(),
   // which can reach api.github.com and nowhere else (Tier 1).
-  import { NotFoundError, RateLimitError } from './errors';
+  import { NotFoundError, RateLimitError, RequestTimeoutError, StatusError } from './errors';
 
   export const API_ORIGIN = 'https://api.github.com';
+  /** How long a request may wait for GitHub's answer before it is abandoned. */
+  export const REQUEST_TIMEOUT_MS = 30_000;
+
+  const REFUSED = `Refused a request outside ${API_ORIGIN}.`;
+
+  /** True when a path would leave the API's own paths: a // start, a backslash, or a . or .. segment. */
+  function unsafePath(path: string): boolean {
+    if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) return true;
+    const segments = path.split(/[?#]/)[0].split('/');
+    return segments.some((segment) => {
+      try {
+        const decoded = decodeURIComponent(segment);
+        return decoded === '.' || decoded === '..';
+      } catch {
+        return true;
+      }
+    });
+  }
 
   /**
-   * Sends one request to GitHub's API. `path` starts with "/" and may carry a query. Errors: a 404
-   * is NotFoundError; a 403 or 429 for the rate limit is RateLimitError; any other failure is an
-   * Error naming the status and the path, never a header or the response body.
+   * Sends one request to GitHub's API. `path` starts with "/" and may carry a query; anything that
+   * could leave the API's paths is refused before it is sent. No cookies, no referrer, and at most
+   * REQUEST_TIMEOUT_MS for the answer. Errors: a 404 is NotFoundError; a 403 or 429 for the rate
+   * limit is RateLimitError; a timeout is RequestTimeoutError; any other failure is StatusError,
+   * naming the status and the path, never a header or the response body.
    */
   export async function request(path: string, init: RequestInit = {}): Promise<Response> {
     const url = new URL(path, API_ORIGIN);
-    if (!path.startsWith('/') || path.startsWith('//') || url.origin !== API_ORIGIN) {
-      throw new Error(`Refused a request outside ${API_ORIGIN}.`);
-    }
+    if (unsafePath(path) || url.origin !== API_ORIGIN) throw new Error(REFUSED);
     const headers = new Headers(init.headers);
     if (!headers.has('Accept')) headers.set('Accept', 'application/vnd.github+json');
-    const response = await fetch(url, { ...init, headers, credentials: 'omit', referrerPolicy: 'no-referrer' });
+
+    const timeout = new AbortController();
+    const timer = setTimeout(() => timeout.abort(new RequestTimeoutError()), REQUEST_TIMEOUT_MS);
+    const outer = init.signal;
+    if (outer) {
+      if (outer.aborted) timeout.abort(outer.reason);
+      else outer.addEventListener('abort', () => timeout.abort(outer.reason), { once: true });
+    }
+    let response: Response;
+    try {
+      response = await fetch(url, { ...init, headers, credentials: 'omit', referrerPolicy: 'no-referrer', signal: timeout.signal });
+    } catch (error) {
+      if (timeout.signal.reason instanceof RequestTimeoutError) throw timeout.signal.reason;
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
     if (response.ok) return response;
 
     if (response.status === 404) throw new NotFoundError(`GitHub has nothing at ${url.pathname}.`);
@@ -4327,7 +5265,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       if (remaining === '0' && reset > 0) throw new RateLimitError(new Date(reset * 1000));
       if (retryAfter > 0) throw new RateLimitError(new Date(Date.now() + retryAfter * 1000));
     }
-    throw new Error(`GitHub answered ${response.status} for ${url.pathname}.`);
+    throw new StatusError(response.status, url.pathname);
   }
 
   /** request(), then the body as JSON. */
@@ -4336,16 +5274,56 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   }
   ```
 
+  Create `src/github/raw.ts`:
+
+  ```ts
+  // Where a repo's files live on raw.githubusercontent.com. Only names are built here: the app never
+  // fetches these URLs (relative media goes through the API, readBytes); they are the URLs a deck's
+  // relative links resolve against, and the keys media is stored under come from them.
+  import type { RepoRef } from './types';
+
+  const encodeSegments = (path: string): string => path.split('/').map(encodeURIComponent).join('/');
+
+  /** "https://raw.githubusercontent.com/{owner}/{repo}/{branch}/": the root of a branch's files. */
+  export function rawPrefix(ref: RepoRef & { branch: string }): string {
+    return `https://raw.githubusercontent.com/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}/${encodeSegments(ref.branch)}/`;
+  }
+
+  /** The raw URL of a file in a branch. */
+  export function rawUrl(ref: RepoRef & { branch: string }, path: string): string {
+    return `${rawPrefix(ref)}${encodeSegments(path)}`;
+  }
+
+  /**
+   * The repo path an absolute URL names, when it lies inside this branch's files; null for anything
+   * else (another repo, another branch, a path that climbs out, or a malformed % escape).
+   */
+  export function repoPathFromRawUrl(url: string, ref: RepoRef & { branch: string }): string | null {
+    const prefix = rawPrefix(ref);
+    if (!url.startsWith(prefix)) return null;
+    const rest = url.slice(prefix.length).split(/[?#]/)[0];
+    try {
+      const path = rest.split('/').map(decodeURIComponent).join('/');
+      return path && !path.split('/').some((segment) => segment === '..' || segment === '.' || segment === '') ? path : null;
+    } catch {
+      return null;
+    }
+  }
+  ```
+
   Create `src/github/repo.ts`:
 
   ```ts
   // Reading public deck repos: the default branch, the file list, and file contents.
   import { requestJson } from './client';
-  import { NotFoundError } from './errors';
+  import { FileTooLargeError, NotFoundError, StatusError } from './errors';
   import type { RepoFile, RepoRef } from './types';
 
   /** This app's own repo, whose decks/ folder the Library always lists (bundled with the app). */
   export const APP_REPO: RepoRef = { owner: 'chendaniely', repo: 'flashcards', branch: 'main', folder: 'decks' };
+
+  /** The largest file the app reads, deck or media. */
+  export const MAX_FILE_BYTES = 10_000_000;
 
   const repoPath = (ref: RepoRef): string => `/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}`;
   const encodePath = (path: string): string => path.split('/').map(encodeURIComponent).join('/');
@@ -4364,17 +5342,32 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     return branch;
   }
 
-  /** Every file in the repo's branch (the default one when the ref names none), inside its folder. */
-  export async function listFiles(ref: RepoRef): Promise<RepoFile[]> {
+  /**
+   * Every file in the repo's branch (the default one when the ref names none), inside its folder,
+   * from one trees request. `truncated` is GitHub's word that the list is incomplete (a very large
+   * repo), so a caller must not treat a missing file as deleted. An empty repo has no files.
+   */
+  export async function listTree(ref: RepoRef): Promise<{ files: RepoFile[]; truncated: boolean }> {
     const branch = ref.branch ?? (await defaultBranch(ref));
-    const tree = await requestJson<{ tree: { path: string; type: string; sha: string; size?: number }[] }>(
-      `${repoPath(ref)}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
-    );
+    let tree: { tree: { path: string; type: string; sha: string; size?: number }[]; truncated?: boolean };
+    try {
+      tree = await requestJson(`${repoPath(ref)}/git/trees/${encodeURIComponent(branch)}?recursive=1`);
+    } catch (error) {
+      // GitHub answers 409 for a repo with no commits yet.
+      if (error instanceof StatusError && error.status === 409) return { files: [], truncated: false };
+      throw error;
+    }
     const folder = ref.folder?.replace(/^\/+|\/+$/g, '');
     const prefix = folder ? `${folder}/` : '';
-    return tree.tree
+    const files = tree.tree
       .filter((entry) => entry.type === 'blob' && entry.path.startsWith(prefix))
       .map((entry) => ({ path: entry.path, sha: entry.sha, size: entry.size ?? 0 }));
+    return { files, truncated: tree.truncated === true };
+  }
+
+  /** listTree's files only. */
+  export async function listFiles(ref: RepoRef): Promise<RepoFile[]> {
+    return (await listTree(ref)).files;
   }
 
   function fromBase64(base64: string): Uint8Array {
@@ -4384,13 +5377,17 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     return bytes;
   }
 
-  /** A file's bytes and blob SHA, through the contents API; files over 1 MB through the blobs API. */
+  /**
+   * A file's bytes and blob SHA, through the contents API; files over 1 MB through the blobs API.
+   * A file over MAX_FILE_BYTES is refused with FileTooLargeError before its bytes are asked for.
+   */
   export async function readBytes(ref: RepoRef, path: string): Promise<{ bytes: Uint8Array; sha: string }> {
     const query = ref.branch ? `?ref=${encodeURIComponent(ref.branch)}` : '';
-    const file = await requestJson<{ type?: string; sha: string; encoding?: string; content?: string }>(
+    const file = await requestJson<{ type?: string; sha: string; size?: number; encoding?: string; content?: string }>(
       `${repoPath(ref)}/contents/${encodePath(path)}${query}`,
     );
     if (Array.isArray(file) || file.type !== 'file') throw new NotFoundError(`${path} isn't a file.`);
+    if ((file.size ?? 0) > MAX_FILE_BYTES) throw new FileTooLargeError(path, file.size ?? 0);
     if (file.encoding === 'base64' && file.content !== undefined) return { bytes: fromBase64(file.content), sha: file.sha };
     const blob = await requestJson<{ content: string }>(`${repoPath(ref)}/git/blobs/${file.sha}`);
     return { bytes: fromBase64(blob.content), sha: file.sha };
@@ -4408,12 +5405,221 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   ```ts
   // src/github: the only network code. Phase 1 reads public repos; Phase 2 adds the token and commits.
   export type { RepoFile, RepoRef } from './types';
-  export { NotFoundError, RateLimitError } from './errors';
-  export { API_ORIGIN, request, requestJson } from './client';
-  export { APP_REPO, defaultBranch, listFiles, readBytes, readText } from './repo';
+  export { FileTooLargeError, NotFoundError, RateLimitError, RequestTimeoutError, StatusError } from './errors';
+  export { API_ORIGIN, request, REQUEST_TIMEOUT_MS, requestJson } from './client';
+  export { APP_REPO, defaultBranch, listFiles, listTree, MAX_FILE_BYTES, readBytes, readText } from './repo';
+  export { rawPrefix, rawUrl, repoPathFromRawUrl } from './raw';
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+  Create `src/test/fake-github.ts`:
+
+  ```ts
+  // A stateful stand-in for api.github.com, shared by the unit tests (`vi.stubGlobal('fetch',
+  // github.fetch)`) and the browser tests (e2e/fake-github.ts routes the page through `handle`). It
+  // answers the reads src/github makes: the repo, trees, contents, blobs, the branch ref and commits.
+  // Phase 2 adds sign-in, private repos and the Git Data API writes to this same class. Test-only:
+  // nothing in the app imports it.
+  import { createHash, randomUUID } from 'node:crypto';
+
+  export interface FakeFile { path: string; text?: string; bytes?: Buffer }
+  export interface FakeRepo { owner: string; repo: string; branch: string; files: FakeFile[] }
+  export interface FakeResponse { status: number; body: unknown; headers?: Record<string, string> }
+
+  /** A token made fresh for each test, so a search of the page's storage can't match anything else. */
+  export function fakeToken(): string {
+    return `fake-token-${randomUUID()}`;
+  }
+
+  /** Git's blob id: SHA-1 of "blob <size>\0" and the bytes. */
+  export function blobSha(bytes: Uint8Array): string {
+    return createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
+  }
+
+  const ONE_MB = 1024 * 1024;
+  type Tree = Map<string, string>; // path → blob sha
+  interface CommitObject { tree: string; parents: string[]; message: string }
+  interface RepoState { def: FakeRepo; head: string }
+
+  export class FakeGitHub {
+    readonly requests: string[] = [];
+    private readonly repos = new Map<string, RepoState>();
+    private readonly blobs = new Map<string, Buffer>();
+    private readonly trees = new Map<string, Tree>();
+    private readonly commitObjects = new Map<string, CommitObject>();
+    private readonly answers = new Map<string, FakeResponse>();
+
+    constructor(opts: { repos: FakeRepo[] }) {
+      for (const def of opts.repos) {
+        const tree: Tree = new Map();
+        for (const f of def.files) tree.set(f.path, this.putBlob(f.bytes ?? Buffer.from(f.text ?? '', 'utf8')));
+        const head = this.putCommit({ tree: this.putTree(tree), parents: [], message: 'initial' });
+        this.repos.set(this.repoKey(def.owner, def.repo), { def, head });
+      }
+    }
+
+    /** The same handler as `handle`, as a drop-in for the global fetch. */
+    readonly fetch: typeof fetch = async (input, init) => {
+      const request = new Request(input, init);
+      const headers: Record<string, string> = {};
+      request.headers.forEach((value, name) => {
+        headers[name] = value;
+      });
+      const body = request.method === 'GET' ? null : await request.text();
+      const res = this.handle(request.method, request.url, headers, body);
+      return new Response(res.status === 204 ? null : JSON.stringify(res.body), {
+        status: res.status,
+        headers: { 'content-type': 'application/json', ...res.headers },
+      });
+    };
+
+    /** The text of a file at the branch head, or undefined. */
+    file(owner: string, repo: string, path: string): string | undefined {
+      const sha = this.sha(owner, repo, path);
+      return sha === undefined ? undefined : this.blobs.get(sha)?.toString('utf8');
+    }
+
+    /** The blob sha of a file at the branch head, or undefined. */
+    sha(owner: string, repo: string, path: string): string | undefined {
+      const state = this.repos.get(this.repoKey(owner, repo));
+      return state ? this.headTree(state).get(path) : undefined;
+    }
+
+    /** Another device's commit: sets (or, with null, deletes) one file and moves the head. */
+    setFile(owner: string, repo: string, path: string, text: string | null): void {
+      const state = this.mustRepo(owner, repo);
+      const tree = new Map(this.headTree(state));
+      if (text === null) tree.delete(path);
+      else tree.set(path, this.putBlob(Buffer.from(text, 'utf8')));
+      state.head = this.putCommit({ tree: this.putTree(tree), parents: [state.head], message: `edit ${path}` });
+    }
+
+    /** The next request for exactly this path (no query) gets this answer, once: a 403, a 409, a truncated tree. */
+    answer(path: string, response: FakeResponse): void {
+      this.answers.set(path, response);
+    }
+
+    handle(method: string, url: string, headers: Record<string, string>, body: string | null): FakeResponse {
+      void headers;
+      void body;
+      const u = new URL(url);
+      if (u.origin !== 'https://api.github.com') throw new TypeError(`fake GitHub: no route to ${u.origin}`);
+      this.requests.push(`${u.pathname}${u.search}`);
+      const canned = this.answers.get(u.pathname);
+      if (canned) {
+        this.answers.delete(u.pathname);
+        return canned;
+      }
+      const path = decodeURIComponent(u.pathname);
+      const m = /^\/repos\/([^/]+)\/([^/]+)(\/.*)?$/.exec(path);
+      if (!m || method !== 'GET') return notFound();
+      const [, owner = '', repoName = '', rest = ''] = m;
+      const state = this.repos.get(this.repoKey(owner, repoName));
+      if (!state) return notFound();
+
+      if (rest === '') {
+        return { status: 200, body: { name: state.def.repo, full_name: `${state.def.owner}/${state.def.repo}`, private: false, default_branch: state.def.branch } };
+      }
+      let g = /^\/git\/trees\/(.+)$/.exec(rest);
+      if (g) {
+        const ref = g[1] ?? '';
+        const tree = ref === state.def.branch ? this.headTree(state) : this.trees.get(ref);
+        if (!tree) return notFound();
+        const sha = ref === state.def.branch ? this.commit(state.head).tree : ref;
+        return { status: 200, body: { sha, truncated: false, tree: treeEntries(tree, this.blobs, u.searchParams.has('recursive')) } };
+      }
+      g = /^\/git\/ref\/heads\/(.+)$/.exec(rest);
+      if (g) {
+        if (g[1] !== state.def.branch) return notFound();
+        return { status: 200, body: { ref: `refs/heads/${state.def.branch}`, object: { type: 'commit', sha: state.head } } };
+      }
+      g = /^\/git\/commits\/([0-9a-f]{40})$/.exec(rest);
+      if (g) {
+        const c = this.commitObjects.get(g[1] ?? '');
+        return c ? { status: 200, body: { sha: g[1], tree: { sha: c.tree }, parents: c.parents.map((sha) => ({ sha })), message: c.message } } : notFound();
+      }
+      g = /^\/git\/blobs\/([0-9a-f]{40})$/.exec(rest);
+      if (g) {
+        const b = this.blobs.get(g[1] ?? '');
+        return b ? { status: 200, body: { sha: g[1], size: b.length, encoding: 'base64', content: b.toString('base64') } } : notFound();
+      }
+      g = /^\/contents\/(.+)$/.exec(rest);
+      if (g) {
+        const filePath = g[1] ?? '';
+        const ref = u.searchParams.get('ref') ?? state.def.branch;
+        if (ref !== state.def.branch) return notFound();
+        const sha = this.headTree(state).get(filePath);
+        const b = sha === undefined ? undefined : this.blobs.get(sha);
+        if (sha === undefined || !b) return notFound();
+        const big = b.length > ONE_MB;
+        return {
+          status: 200,
+          body: { type: 'file', name: filePath.split('/').pop(), path: filePath, sha, size: b.length, encoding: big ? 'none' : 'base64', content: big ? '' : b.toString('base64') },
+        };
+      }
+      return notFound();
+    }
+
+    private repoKey(owner: string, repo: string): string {
+      return `${owner}/${repo}`.toLowerCase();
+    }
+
+    private mustRepo(owner: string, repo: string): RepoState {
+      const state = this.repos.get(this.repoKey(owner, repo));
+      if (!state) throw new Error(`fake GitHub: no repo ${owner}/${repo}`);
+      return state;
+    }
+
+    private commit(sha: string): CommitObject {
+      const c = this.commitObjects.get(sha);
+      if (!c) throw new Error(`fake GitHub: no commit ${sha}`);
+      return c;
+    }
+
+    private headTree(state: RepoState): Tree {
+      return this.trees.get(this.commit(state.head).tree) ?? new Map();
+    }
+
+    private putBlob(bytes: Buffer): string {
+      const sha = blobSha(bytes);
+      this.blobs.set(sha, bytes);
+      return sha;
+    }
+
+    private putTree(tree: Tree): string {
+      const sha = createHash('sha1').update(JSON.stringify([...tree].sort())).digest('hex');
+      this.trees.set(sha, new Map(tree));
+      return sha;
+    }
+
+    private putCommit(c: CommitObject): string {
+      const sha = createHash('sha1').update(JSON.stringify(c)).update(randomUUID()).digest('hex');
+      this.commitObjects.set(sha, c);
+      return sha;
+    }
+  }
+
+  function notFound(): FakeResponse {
+    return { status: 404, body: { message: 'Not Found' } };
+  }
+
+  function treeEntries(tree: Tree, blobs: Map<string, Buffer>, recursive: boolean): object[] {
+    const entries: object[] = [];
+    const dirs = new Set<string>();
+    for (const [path, sha] of [...tree].sort(([a], [b]) => (a < b ? -1 : 1))) {
+      const parts = path.split('/');
+      if (!recursive && parts.length > 1) {
+        dirs.add(parts[0] ?? '');
+        continue;
+      }
+      for (let i = 1; i < parts.length; i++) dirs.add(parts.slice(0, i).join('/'));
+      entries.push({ path, mode: '100644', type: 'blob', sha, size: blobs.get(sha)?.length ?? 0 });
+    }
+    for (const dir of [...dirs].sort()) entries.push({ path: dir, mode: '040000', type: 'tree', sha: createHash('sha1').update(dir).digest('hex') });
+    return entries;
+  }
+  ```
+
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
 - [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
@@ -4423,27 +5629,29 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
   src/github is the app's only network code: request() builds every URL
   from https://api.github.com and refuses, before sending, anything that
-  would land elsewhere; it sends no cookies and no referrer. listFiles reads
-  a folder's files from one git trees request, readText and readBytes read
-  a file through the contents API (the blobs API over 1 MB), and the default
-  branch is asked once per repo. A 404 is NotFoundError and the hourly limit
-  is RateLimitError with its reset time.
+  could leave it (another host, a backslash, a . or .. segment); it sends no
+  cookies and no referrer, and gives up after 30 seconds. listTree reads a
+  folder's files from one trees request, saying when GitHub's list is
+  partial; readText and readBytes read a file through the contents API (the
+  blobs API over 1 MB), refusing files over 10 MB. A 404 is NotFoundError,
+  the hourly limit RateLimitError with its reset time, anything else
+  StatusError. One fake GitHub serves every test.
 
-  The new test failed first: Error: Failed to resolve import "./client" from "src/github/read.test.ts". Does the file exist?
+  The new test failed first: Error: Failed to resolve import "../test/fake-github" from "src/github/read.test.ts". Does the file exist?
 
   Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-1.md Task 13
   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
   EOF
-  git add -- src/github/types.ts src/github/errors.ts src/github/client.ts src/github/repo.ts src/github/index.ts src/github/read.test.ts
+  git add -- src/github/types.ts src/github/errors.ts src/github/client.ts src/github/raw.ts src/github/repo.ts src/github/index.ts src/test/fake-github.ts src/github/read.test.ts
   git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
   git log -1 --format='%(trailers)'   # shows Plan:
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist on `src/github`: network exposure (one origin; `request('//evil.example/x')` and absolute URLs refused before `fetch`, as the test shows), secrets (none in Phase 1; Phase 2 adds the token inside `request`), failing closed (any non-OK answer throws), logging (errors name the status and path only, never a header or body), permissions (not applicable: public reads, no token). Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 14: Keep decks, media and settings on the device, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S11 set to "Phase 1, Task 13" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [ ] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist on `src/github`: network exposure (one origin; other hosts, `//`, backslashes and dot segments refused before `fetch`, as the test shows), secrets (none in Phase 1; Phase 2 adds the token inside `request`), failing closed (any non-OK answer throws; a stalled request is abandoned), logging (errors name the status and path only, never a header or body), permissions (not applicable: public reads, no token). `raw.ts` only builds names: nothing fetches a raw URL. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 14: Keep decks, media and settings on the device, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S11 set to "Phase 1, Task 13" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
-  docs(plan): 🤖 close Task 13: Read public repos from GitHub
+  docs(plan): 🤖 close Task 13: Read public repos from GitHub, with one fake GitHub for every test
 
   Drift: <how the build departed from this listing, and why; or "none">
   Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
@@ -4473,33 +5681,56 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 **Tier:** 2 · **Scenarios:** S12 (storage)
 
-**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "." from "src/store/store.test.ts". Does the file exist?`), then `make test` (113 tests), `make test-utc`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
+**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "." from "src/store/store.test.ts". Does the file exist?`), then `make test` (150 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
 **Files:**
-- Create: `src/store/types.ts`, `src/store/db.ts`, `src/store/decks.ts`, `src/store/media.ts`, `src/store/settings.ts`, `src/store/index.ts`
+- Create: `src/store/types.ts`, `src/store/db.ts`, `src/store/decks.ts`, `src/store/media.ts`, `src/store/settings.ts`, `src/store/persist.ts`, `src/store/index.ts`
 - Modify: `src/test/setup.ts` (fake-indexeddb), `package.json`, `package-lock.json` (idb 8.0.4; fake-indexeddb 6.2.8, dev)
 - Test: `src/store/store.test.ts`
 
 **Interfaces:**
 - Consumes: Task 4: `Deck`; Task 13: `RepoRef`.
-- Produces: `interface LoadedDeck` as `docs/architecture.md` gives it (in `src/store/types.ts`); `interface Settings` and `DEFAULT_SETTINGS = { newPerDay: 20, retention: 0.9, autoplay: true, allowOnlineVoices: false, theme: 'system', autoSave: true }` in `src/store/settings.ts`, with `getSettings(): Promise<Settings>` (saved values over the defaults), `saveSettings(s: Settings): Promise<void>`, `listRepos(): Promise<RepoRef[]>`, `saveRepos(repos: RepoRef[]): Promise<void>`; `putDeck`, `getDeck`, `listDecks`, `removeDeck`; `putMedia(url: string, blob: Blob): Promise<void>`, `getMedia(url: string): Promise<Blob | undefined>`, `hasMedia(url: string): Promise<boolean>`.
-  In `src/store/db.ts`: `DB_NAME = 'flashcards'`, `DB_VERSION = 1`, `interface FlashcardsDB extends DBSchema` (stores `decks` keyed by `id`, `media` keyed by `url` holding `{ url, type, bytes: Uint8Array }`, `meta` with the keys `'settings'` and `'repos'`), `openDb(): Promise<IDBPDatabase<FlashcardsDB>>` whose upgrade creates each version's stores under `if (oldVersion < N)` (Phase 2 appends `if (oldVersion < 2)`), and `resetDb(): Promise<void>` for tests.
+- Produces: `interface LoadedDeck` as `docs/architecture.md` gives it, plus `media?: Record<string, string>` (the relative media the deck names that its repo holds: repo path → blob SHA, from the last refresh); `interface Settings` and `DEFAULT_SETTINGS = { newPerDay: 20, retention: 0.9, autoplay: true, allowOnlineVoices: false, theme: 'system', autoSave: true }` in `src/store/settings.ts`, with `getSettings`, `saveSettings`, `listRepos`, `saveRepos`; `putDeck`, `getDeck`, `listDecks`, `removeDeck`.
+  Media (council S3, S5): `mediaKey(repo: RepoRef | null, path: string, sha: string | null, deckId?: string): string` (`${owner}/${repo}@${branch}:${path}#${sha}`, no `#…` when the SHA isn't known; `local:${deckId}:${path}`); `MEDIA_TYPES` (`['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/svg+xml', 'audio/mpeg', 'audio/mp4', 'audio/ogg', 'audio/wav'] as const`); `sniffMediaType(bytes: Uint8Array): string | null` (by content only); `class MediaTypeError extends Error`; `putMedia(key: string, blob: Blob): Promise<void>` (stores the sniffed type; throws MediaTypeError for anything off the list); `getMedia(key)`, `hasMedia(key)`.
+  In `src/store/db.ts`: `DB_NAME = 'flashcards'`, `DB_VERSION = 1`, `interface FlashcardsDB extends DBSchema` (stores `decks` keyed by `id`, `media` keyed by `url`, the key path holding the media key, `meta` with the keys `'settings'` and `'repos'`), `openDb()` whose upgrade creates each version's stores under `if (oldVersion < N)` (Phase 2 appends `if (oldVersion < 2)`), `type DbTrouble = 'blocking' | 'blocked' | 'failed'` and `onDbTrouble(listener): () => void` (on `blocking`, a newer version in another tab, this tab closes its connection so the upgrade goes through; council R4), `resetDb()` for tests. `askPersistentStorage(): Promise<boolean>` in `src/store/persist.ts` (council R22).
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** fake-indexeddb behind every test (in `src/test/setup.ts`); each store test starts from `resetDb()`.
+- [ ] **Step 1: Write the failing test.** fake-indexeddb behind every test (in `src/test/setup.ts`); each store test starts from `resetDb()`. The media key and allowlist (council S3, S5); a newer version opened elsewhere (`DB_VERSION + 1`, so the test holds in later phases) and a refused open (R4); the request for persistent storage (R22).
 
   Create `src/store/store.test.ts`:
 
   ```ts
-  import { beforeEach, describe, expect, it } from 'vitest';
+  import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
   import type { Deck } from '../format';
-  import { DEFAULT_SETTINGS, getDeck, getMedia, getSettings, hasMedia, listDecks, listRepos, putDeck, putMedia, removeDeck, resetDb, saveRepos, saveSettings } from '.';
+  import {
+    askPersistentStorage,
+    DB_NAME,
+    DB_VERSION,
+    DEFAULT_SETTINGS,
+    getDeck,
+    getMedia,
+    getSettings,
+    hasMedia,
+    listDecks,
+    listRepos,
+    mediaKey,
+    MediaTypeError,
+    onDbTrouble,
+    openDb,
+    putDeck,
+    putMedia,
+    removeDeck,
+    resetDb,
+    saveRepos,
+    saveSettings,
+    sniffMediaType,
+  } from '.';
   import type { LoadedDeck } from '.';
 
   const deck: Deck = {
     format: 'table',
-    settings: { deck: 'HSK 1', sides: ['English', 'Hanzi'], key: 'Hanzi', directions: [{ prompt: 'English', reveal: ['Hanzi'] }] },
+    settings: { deck: 'HSK 1', sides: ['English', 'Hanzi'], key: ['Hanzi'], directions: [{ prompt: 'English', reveal: ['Hanzi'] }] },
     cards: [{ values: { English: 'tea', Hanzi: '茶' }, tags: [] }],
     table: { separator: '|', html: false, headerLines: true },
   };
@@ -4539,14 +5770,89 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   });
 
   describe('media', () => {
-    it('keeps a file by its URL and gives back a Blob of the same type and bytes', async () => {
-      const url = 'https://raw.githubusercontent.com/learner/decks/main/audio/nihao.mp3';
-      expect(await hasMedia(url)).toBe(false);
-      await putMedia(url, new Blob([new Uint8Array([73, 68, 51])], { type: 'audio/mpeg' }));
-      const blob = await getMedia(url);
+    const MP3 = new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0]);
+
+    it('S3: keys a file by repo, branch, path and blob sha, or by local deck', () => {
+      expect(mediaKey({ owner: 'learner', repo: 'decks', branch: 'main' }, 'hsk1/audio/nihao.mp3', 'abc123')).toBe('learner/decks@main:hsk1/audio/nihao.mp3#abc123');
+      expect(mediaKey({ owner: 'learner', repo: 'decks', branch: 'main' }, 'hsk1/audio/nihao.mp3', null)).toBe('learner/decks@main:hsk1/audio/nihao.mp3');
+      expect(mediaKey(null, 'media/cat.png', null, 'local:pasted.txt')).toBe('local:local:pasted.txt:media/cat.png');
+    });
+
+    it('keeps a file by its key and gives back a Blob typed by its bytes', async () => {
+      const key = mediaKey({ owner: 'learner', repo: 'decks', branch: 'main' }, 'audio/nihao.mp3', 'abc123');
+      expect(await hasMedia(key)).toBe(false);
+      await putMedia(key, new Blob([MP3], { type: 'text/html' }));
+      const blob = await getMedia(key);
       expect(blob?.type).toBe('audio/mpeg');
-      expect([...new Uint8Array(await blob!.arrayBuffer())]).toEqual([73, 68, 51]);
-      expect(await hasMedia(url)).toBe(true);
+      expect([...new Uint8Array(await blob!.arrayBuffer())]).toEqual([...MP3]);
+      expect(await hasMedia(key)).toBe(true);
+    });
+
+    it('S5: refuses anything that is not a picture or sound on the list, whatever it claims', async () => {
+      await expect(putMedia('k', new Blob(['<html><script>alert(1)</script>'], { type: 'image/png' }))).rejects.toBeInstanceOf(MediaTypeError);
+      expect(await hasMedia('k')).toBe(false);
+    });
+
+    it('S5: knows each allowed type by its bytes', () => {
+      const bytes = (...values: (number | string)[]) => new Uint8Array(values.flatMap((v) => (typeof v === 'string' ? [...v].map((c) => c.charCodeAt(0)) : [v])));
+      expect(sniffMediaType(bytes(0x89, 'PNG', 0x0d, 0x0a, 0x1a, 0x0a))).toBe('image/png');
+      expect(sniffMediaType(bytes(0xff, 0xd8, 0xff, 0xe0))).toBe('image/jpeg');
+      expect(sniffMediaType(bytes('GIF89a'))).toBe('image/gif');
+      expect(sniffMediaType(bytes('RIFF', 0, 0, 0, 0, 'WEBP'))).toBe('image/webp');
+      expect(sniffMediaType(bytes('RIFF', 0, 0, 0, 0, 'WAVE'))).toBe('audio/wav');
+      expect(sniffMediaType(bytes('OggS'))).toBe('audio/ogg');
+      expect(sniffMediaType(bytes(0, 0, 0, 0x20, 'ftypM4A '))).toBe('audio/mp4');
+      expect(sniffMediaType(bytes('ID3'))).toBe('audio/mpeg');
+      expect(sniffMediaType(bytes('<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"/>'))).toBe('image/svg+xml');
+      expect(sniffMediaType(bytes('<html><svg>'))).toBeNull();
+      expect(sniffMediaType(bytes('%PDF-1.7'))).toBeNull();
+    });
+  });
+
+  describe('trouble opening the database', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('R4: a newer version opened in another tab is let in, and the app is told to reload', async () => {
+      const troubles: string[] = [];
+      const stop = onDbTrouble((trouble) => troubles.push(trouble));
+      await putDeck(loaded('a.txt'));
+      const newer = await new Promise<IDBDatabase>((resolve, reject) => {
+        const open = indexedDB.open(DB_NAME, DB_VERSION + 1);
+        open.onsuccess = () => resolve(open.result);
+        open.onerror = () => reject(open.error);
+      });
+      expect(troubles).toEqual(['blocking']);
+      newer.close();
+      stop();
+    });
+
+    it('R4: a refused open is reported, and the next call tries again', async () => {
+      const troubles: string[] = [];
+      const stop = onDbTrouble((trouble) => troubles.push(trouble));
+      const real = indexedDB;
+      vi.stubGlobal('indexedDB', {
+        open: () => {
+          throw new DOMException('refused', 'InvalidStateError');
+        },
+      });
+      await expect(openDb()).rejects.toThrow();
+      await Promise.resolve();
+      expect(troubles).toEqual(['failed']);
+      vi.stubGlobal('indexedDB', real);
+      await expect(openDb()).resolves.toBeTruthy();
+      stop();
+    });
+  });
+
+  describe('persistent storage', () => {
+    it('R22: asks the browser to keep the storage, once it is not kept already', async () => {
+      const persist = vi.fn(async () => true);
+      vi.stubGlobal('navigator', { storage: { persisted: async () => false, persist } });
+      expect(await askPersistentStorage()).toBe(true);
+      expect(persist).toHaveBeenCalledTimes(1);
+      vi.unstubAllGlobals();
     });
   });
 
@@ -4568,13 +5874,13 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 - [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/store/store.test.ts`. Expected: FAIL, `Failed to resolve import "."` (no `src/store/index.ts` yet). The kickoff run printed: `Error: Failed to resolve import "." from "src/store/store.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** idb over IndexedDB. Media are stored as bytes and a type, not a Blob, which some browsers' IndexedDB handled badly.
+- [ ] **Step 3: Write the code.** idb over IndexedDB. Media are stored as bytes and their sniffed type, not as a Blob or the type a file claims. `indexedDB.open` throwing (storage switched off) counts as a failed open, and a failed open isn't cached, so the next call tries again.
 
   Run:
 
   ```bash
-  npm install --save-exact idb@8.0.4
-  npm install --save-exact --save-dev fake-indexeddb@6.2.8
+  npm install --ignore-scripts --save-exact idb@8.0.4
+  npm install --ignore-scripts --save-exact --save-dev fake-indexeddb@6.2.8
   ```
 
   Replace `src/test/setup.ts` with:
@@ -4609,6 +5915,8 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     url: string;
     /** The file's git blob SHA when read from GitHub; null otherwise. */
     sha: string | null;
+    /** The relative media the deck names that its repo holds: repo path → blob SHA, from the last refresh. */
+    media?: Record<string, string>;
     deck: Deck;
     /** When it was read, ISO 8601. */
     fetchedAt: string;
@@ -4619,7 +5927,9 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
   ```ts
   // The IndexedDB database every store function opens. Each version's stores are created under
-  // `if (oldVersion < N)`, so a later phase adds its version below without touching this one.
+  // `if (oldVersion < N)`, so a later phase adds its version below without touching this one. A
+  // newer version opened in another tab, a blocked open and a failed one are reported to listeners
+  // (the app shows a banner), and this tab lets the newer version through (council R4).
   import { deleteDB, openDB, type DBSchema, type IDBPDatabase } from 'idb';
   import type { RepoRef } from '../github';
   import type { Settings } from './settings';
@@ -4629,6 +5939,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   export const DB_VERSION = 1;
 
   export interface MediaRecord {
+    /** The media key (mediaKey); the store's key path keeps its first name. */
     url: string;
     type: string;
     bytes: Uint8Array;
@@ -4640,25 +5951,71 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     meta: { key: 'settings' | 'repos'; value: Settings | RepoRef[] };
   }
 
+  /**
+   * What can go wrong opening the database: `blocking`, a newer version of the app wants it (this
+   * tab closes its connection and should reload); `blocked`, an older tab holds it open; `failed`,
+   * the browser refused (private browsing, storage full, a newer database after a rollback).
+   */
+  export type DbTrouble = 'blocking' | 'blocked' | 'failed';
+
+  const listeners = new Set<(trouble: DbTrouble) => void>();
+
+  /** Calls the listener on each DbTrouble; returns the unsubscribe. */
+  export function onDbTrouble(listener: (trouble: DbTrouble) => void): () => void {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  }
+
+  function report(trouble: DbTrouble) {
+    for (const listener of listeners) listener(trouble);
+  }
+
   let opening: Promise<IDBPDatabase<FlashcardsDB>> | null = null;
 
   export function openDb(): Promise<IDBPDatabase<FlashcardsDB>> {
-    opening ??= openDB<FlashcardsDB>(DB_NAME, DB_VERSION, {
-      upgrade(db, oldVersion) {
-        if (oldVersion < 1) {
-          db.createObjectStore('decks', { keyPath: 'id' });
-          db.createObjectStore('media', { keyPath: 'url' });
-          db.createObjectStore('meta');
-        }
-      },
-    });
+    if (!opening) {
+      // indexedDB.open itself may throw (a browser with storage turned off): that's a failed open too.
+      const open = () => openDB<FlashcardsDB>(DB_NAME, DB_VERSION, {
+        upgrade(db, oldVersion) {
+          if (oldVersion < 1) {
+            db.createObjectStore('decks', { keyPath: 'id' });
+            db.createObjectStore('media', { keyPath: 'url' });
+            db.createObjectStore('meta');
+          }
+        },
+        blocked() {
+          report('blocked');
+        },
+        blocking() {
+          // A newer version is waiting: let it in, and open again (at this version) on the next call.
+          void attempt.then((db) => db.close());
+          opening = null;
+          report('blocking');
+        },
+        terminated() {
+          opening = null;
+        },
+      });
+      let attempt: Promise<IDBPDatabase<FlashcardsDB>>;
+      try {
+        attempt = open();
+      } catch (error) {
+        attempt = Promise.reject(error);
+      }
+      opening = attempt;
+      attempt.catch(() => {
+        if (opening === attempt) opening = null;
+        report('failed');
+      });
+    }
     return opening;
   }
 
   /** Closes and deletes the database: for tests, so each starts empty. */
   export async function resetDb(): Promise<void> {
-    if (opening) (await opening).close();
+    const current = opening;
     opening = null;
+    if (current) (await current.catch(() => null))?.close();
     await deleteDB(DB_NAME);
   }
   ```
@@ -4690,23 +6047,67 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   Create `src/store/media.ts`:
 
   ```ts
-  // Media files kept for offline study, keyed by their absolute URL (resolveUrl's result). Stored as
-  // bytes and a type rather than a Blob, which some browsers' IndexedDB handled badly.
+  // Media files kept for offline study. Only pictures and sounds on one allowlist are kept, checked
+  // by their bytes, never by name or by the type a file claims (council S5); each is stored under a
+  // key naming where it came from (repo, branch, path and blob SHA; council S3).
+  import type { RepoRef } from '../github';
   import { openDb } from './db';
 
-  export async function putMedia(url: string, blob: Blob): Promise<void> {
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    await (await openDb()).put('media', { url, type: blob.type, bytes });
+  /** The media types the app keeps, everywhere media is stored. */
+  export const MEDIA_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/svg+xml', 'audio/mpeg', 'audio/mp4', 'audio/ogg', 'audio/wav'] as const;
+
+  /** A file whose bytes aren't one of MEDIA_TYPES. */
+  export class MediaTypeError extends Error {
+    constructor(key: string) {
+      super(`${key} isn't a picture or sound the app keeps (PNG, JPEG, GIF, WebP, SVG, MP3, M4A, Ogg or WAV).`);
+      this.name = 'MediaTypeError';
+    }
   }
 
-  export async function getMedia(url: string): Promise<Blob | undefined> {
-    const record = await (await openDb()).get('media', url);
+  const startsWith = (bytes: Uint8Array, signature: number[], offset = 0) => signature.every((byte, i) => bytes[offset + i] === byte);
+  const ascii = (text: string) => [...text].map((char) => char.charCodeAt(0));
+
+  /** The media type a file's bytes show, or null when it isn't one the app keeps. */
+  export function sniffMediaType(bytes: Uint8Array): string | null {
+    if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png';
+    if (startsWith(bytes, [0xff, 0xd8, 0xff])) return 'image/jpeg';
+    if (startsWith(bytes, ascii('GIF87a')) || startsWith(bytes, ascii('GIF89a'))) return 'image/gif';
+    if (startsWith(bytes, ascii('RIFF')) && startsWith(bytes, ascii('WEBP'), 8)) return 'image/webp';
+    if (startsWith(bytes, ascii('RIFF')) && startsWith(bytes, ascii('WAVE'), 8)) return 'audio/wav';
+    if (startsWith(bytes, ascii('OggS'))) return 'audio/ogg';
+    if (startsWith(bytes, ascii('ftyp'), 4)) return 'audio/mp4';
+    if (startsWith(bytes, ascii('ID3')) || (bytes[0] === 0xff && ((bytes[1] ?? 0) & 0xe0) === 0xe0)) return 'audio/mpeg';
+    const head = new TextDecoder('utf-8', { fatal: false }).decode(bytes.subarray(0, 1024)).replace(/^\uFEFF/, '').trimStart();
+    if (/^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE svg[^>]*>\s*)?<svg[\s>]/i.test(head)) return 'image/svg+xml';
+    return null;
+  }
+
+  /**
+   * Where a media file came from: `${owner}/${repo}@${branch}:${path}#${sha}` for a repo's file
+   * (no `#…` when the SHA isn't known yet), `local:${deckId}:${path}` for a deck on this device only.
+   * `path` is the file's path from the repo's (or the local deck's) root.
+   */
+  export function mediaKey(repo: RepoRef | null, path: string, sha: string | null, deckId?: string): string {
+    if (!repo) return `local:${deckId ?? ''}:${path}`;
+    return `${repo.owner}/${repo.repo}@${repo.branch ?? ''}:${path}${sha ? `#${sha}` : ''}`;
+  }
+
+  /** Keeps a media file under its key, typed by its bytes; MediaTypeError for anything else. */
+  export async function putMedia(key: string, blob: Blob): Promise<void> {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const type = sniffMediaType(bytes);
+    if (!type) throw new MediaTypeError(key);
+    await (await openDb()).put('media', { url: key, type, bytes });
+  }
+
+  export async function getMedia(key: string): Promise<Blob | undefined> {
+    const record = await (await openDb()).get('media', key);
     return record ? new Blob([record.bytes as Uint8Array<ArrayBuffer>], { type: record.type }) : undefined;
   }
 
   /** True when the media file is kept already, without reading its bytes into a Blob. */
-  export async function hasMedia(url: string): Promise<boolean> {
-    return (await (await openDb()).getKey('media', url)) !== undefined;
+  export async function hasMedia(key: string): Promise<boolean> {
+    return (await (await openDb()).getKey('media', key)) !== undefined;
   }
   ```
 
@@ -4760,19 +6161,37 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   }
   ```
 
+  Create `src/store/persist.ts`:
+
+  ```ts
+  // Asks the browser to keep this site's storage (decks, media, unsaved reviews) rather than clear
+  // it when space runs low or the site goes unused (council R22). Phones may say no; the app works
+  // either way.
+  export async function askPersistentStorage(): Promise<boolean> {
+    const storage = globalThis.navigator?.storage;
+    if (!storage?.persist) return false;
+    try {
+      return (await storage.persisted?.()) || (await storage.persist());
+    } catch {
+      return false;
+    }
+  }
+  ```
+
   Create `src/store/index.ts`:
 
   ```ts
   // src/store: what the device keeps, in IndexedDB (idb).
   export type { LoadedDeck } from './types';
   export type { Settings } from './settings';
-  export { DB_NAME, DB_VERSION, openDb, resetDb } from './db';
+  export { DB_NAME, DB_VERSION, onDbTrouble, openDb, resetDb, type DbTrouble } from './db';
   export { getDeck, listDecks, putDeck, removeDeck } from './decks';
-  export { getMedia, hasMedia, putMedia } from './media';
+  export { getMedia, hasMedia, MEDIA_TYPES, mediaKey, MediaTypeError, putMedia, sniffMediaType } from './media';
+  export { askPersistentStorage } from './persist';
   export { DEFAULT_SETTINGS, getSettings, listRepos, saveRepos, saveSettings } from './settings';
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
 - [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
@@ -4780,24 +6199,27 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
   feat(store): 🤖 keep decks, media and settings in IndexedDB
 
-  src/store keeps what the device needs offline: decks as loaded (keyed by
-  id), media files by their absolute URL, the settings with their defaults,
-  and the Library's repo list. Version 1 of the database creates its stores
-  under "if (oldVersion < 1)", so Phase 2 adds its own version below. Tests
-  run on fake-indexeddb.
+  src/store keeps what the device needs offline: decks as loaded, the
+  settings with their defaults, the Library's repo list, and media under a
+  key naming its repo, branch, path and blob SHA, stored only when its bytes
+  show a picture or sound on one allowlist (council S3, S5). Version 1 of
+  the database creates its stores under "if (oldVersion < 1)"; a newer
+  version in another tab is let in and reported, and a failed open is
+  reported too (R4). The app can ask the browser to keep the storage (R22).
+  Tests run on fake-indexeddb.
 
   The new test failed first: Error: Failed to resolve import "." from "src/store/store.test.ts". Does the file exist?
 
   Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-1.md Task 14
   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
   EOF
-  git add -- src/store/types.ts src/store/db.ts src/store/decks.ts src/store/media.ts src/store/settings.ts src/store/index.ts src/store/store.test.ts src/test/setup.ts package.json package-lock.json
+  git add -- src/store/types.ts src/store/db.ts src/store/decks.ts src/store/media.ts src/store/settings.ts src/store/persist.ts src/store/index.ts src/store/store.test.ts src/test/setup.ts package.json package-lock.json
   git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
   git log -1 --format='%(trailers)'   # shows Plan:
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 15: SideValue: draw any side by its kind, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S12 set to "Phase 1, Task 14" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 15: SideValue: draw any side by its kind, with the deck's media from the device, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S12 set to "Phase 1, Task 14" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 14: Keep decks, media and settings on the device
@@ -4826,24 +6248,24 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 ***
 
-### Task 15: SideValue: draw any side by its kind
+### Task 15: SideValue: draw any side by its kind, with the deck's media from the device
 
-**Tier:** 1 · **Scenarios:** S06
+**Tier:** 1 · **Scenarios:** S06, S12 (media), S61 (media on first show)
 
-**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./SideValue" from "src/render/render.test.tsx". Does the file exist?`), then `make test` (120 tests), `make test-utc`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
+**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./SideValue" from "src/render/render.test.tsx". Does the file exist?`), then `make test` (160 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
 **Files:**
-- Create: `src/render/SideValue.tsx`, `src/render/index.ts`
+- Create: `src/render/deckMedia.ts`, `src/render/SideValue.tsx`, `src/render/index.ts`
 - Modify: `docs/architecture.md` (src/render built)
 - Test: `src/render/render.test.tsx`
 
 **Interfaces:**
-- Consumes: Tasks 9–12: `classifyValue`, `valueBody`, `resolveUrl`, `renderMarkdown`, `drawSmiles`, `speak`; Task 14: `getMedia`, `LoadedDeck`.
-- Produces: `interface SideValueProps { value: string; deck: LoadedDeck; autoplay?: boolean; allowOnlineVoices?: boolean }` and `SideValue(props: SideValueProps): JSX.Element`: a Play button for `tts:` (in the deck's `tts` language, saying why when it can't), an audio player for `[sound:]`, a drawing for `smiles:` (a wrapper with `role="img"` named `Structure drawn from the SMILES <code>`), a 田字格 cell per Hanzi, cleaned Markdown otherwise. Any `img`, `audio` or `source` whose URL `getMedia` keeps is shown from the device through an object URL. The `src/render` barrel.
+- Consumes: Tasks 9–12: `classifyValue`, `valueBody`, `resolveUrl`, `renderMarkdown`, `drawSmiles`, `speak`; Task 13: `readBytes`, `repoPathFromRawUrl`, `FakeGitHub`; Task 14: `getMedia`, `putMedia`, `mediaKey`, `LoadedDeck`.
+- Produces: `LOCAL_MEDIA_ROOT = 'https://local.invalid/'` and `localDeckUrl(deckId: string, path: string): string` (the URL a device-only deck's links resolve against); `interface DeckMediaRef { key: string; path: string }`; `deckMediaRef(deck: LoadedDeck, url: string): DeckMediaRef | null` (the key for a URL that is one of the deck's own files, inside its repo branch or local root; null otherwise, a path climbing into another repo included, council S3); `getDeckMedia(deck: LoadedDeck, ref: string): Promise<Blob | undefined>` (a stored file, from a link as the side writes it); `fetchDeckMedia(deck, ref): Promise<Blob | undefined>` (stored, or, for a repo deck online, fetched through the API on first show, checked and kept, council G8); `displayUrl(blob): Promise<{ url: string; revoke: boolean }>` (SVG as a `data:` URL, never a `blob:` document; anything else an object URL, council S5). `interface SideValueProps { value: string; deck: LoadedDeck; autoplay?: boolean; allowOnlineVoices?: boolean }` and `SideValue(props): JSX.Element`: a Play button for `tts:`, an audio player for `[sound:]`, a drawing for `smiles:` (a wrapper with `role="img"` named `Structure drawn from the SMILES <code>`), a 田字格 cell per Hanzi, cleaned Markdown otherwise. The `src/render` barrel.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** S06 with every kind, a relative URL against the deck file, and media kept on the device, which must survive a re-render (the card revealing another side).
+- [ ] **Step 1: Write the failing test.** S06 with every kind; the deck's own media held back, never loading from its URL; S12's media from the device, kept across a re-render; G8's first showing, fetched through the API and kept, an SVG shown as `data:`; G5's offline card whose picture was never shown, marked; and S3's climbing path, not the deck's media.
 
   Create `src/render/render.test.tsx`:
 
@@ -4854,7 +6276,8 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   import userEvent from '@testing-library/user-event';
   import { beforeEach, describe, expect, it, vi } from 'vitest';
   import type { Deck } from '../format';
-  import { putMedia, resetDb, type LoadedDeck } from '../store';
+  import { FakeGitHub } from '../test/fake-github';
+  import { getMedia, mediaKey, putMedia, resetDb, type LoadedDeck } from '../store';
   import { SideValue } from './SideValue';
 
   vi.mock('./smiles', () => ({
@@ -4867,10 +6290,21 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   const deckFile = 'https://raw.githubusercontent.com/learner/decks/main/hsk1/chapter-1.txt';
   const deck: Deck = {
     format: 'table',
-    settings: { deck: 'HSK', sides: ['English', 'Hanzi'], key: 'Hanzi', tts: 'zh-CN', directions: [{ prompt: 'English', reveal: ['Hanzi'] }] },
+    settings: { deck: 'HSK', sides: ['English', 'Hanzi'], key: ['Hanzi'], tts: 'zh-CN', directions: [{ prompt: 'English', reveal: ['Hanzi'] }] },
     cards: [],
   };
-  const loaded: LoadedDeck = { id: 'learner/decks@main:hsk1/chapter-1.txt', repo: { owner: 'learner', repo: 'decks', branch: 'main' }, path: 'hsk1/chapter-1.txt', url: deckFile, sha: 'b1', deck, fetchedAt: '2026-11-30T00:00:00Z' };
+  const repo = { owner: 'learner', repo: 'decks', branch: 'main' };
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+  const loaded: LoadedDeck = {
+    id: 'learner/decks@main:hsk1/chapter-1.txt',
+    repo,
+    path: 'hsk1/chapter-1.txt',
+    url: deckFile,
+    sha: 'b1',
+    media: { 'hsk1/media/cat.png': 'catsha', 'hsk1/audio/nihao.mp3': 'mp3sha' },
+    deck,
+    fetchedAt: '2026-11-30T00:00:00Z',
+  };
 
   beforeEach(async () => {
     await resetDb();
@@ -4891,14 +6325,18 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       expect(synth.speak).toHaveBeenCalledTimes(1);
     });
 
-    it('[sound:]: an audio player whose relative URL resolves against the deck file', () => {
+    it("[sound:]: the deck's own sound waits for the device's copy, never loading from its URL", () => {
       const { container } = render(<SideValue value="[sound:audio/nihao.mp3]" deck={loaded} />);
-      expect(container.querySelector('audio')?.getAttribute('src')).toBe('https://raw.githubusercontent.com/learner/decks/main/hsk1/audio/nihao.mp3');
+      const audio = container.querySelector('audio');
+      expect(audio?.getAttribute('src')).toBeNull();
+      expect(audio?.dataset.mediaPath).toBe('hsk1/audio/nihao.mp3');
     });
 
-    it('an image: drawn from a relative URL resolved against the deck file', () => {
-      render(<SideValue value="![a cat](media/cat.png)" deck={loaded} />);
-      expect(screen.getByRole('img', { name: 'a cat' }).getAttribute('src')).toBe('https://raw.githubusercontent.com/learner/decks/main/hsk1/media/cat.png');
+    it("an image at a full address loads from it; the deck's own image is held back", () => {
+      render(<SideValue value="![a cat](https://example.org/cat.png) ![a dog](media/cat.png)" deck={loaded} />);
+      expect(screen.getByRole('img', { name: 'a cat' }).getAttribute('src')).toBe('https://example.org/cat.png');
+      expect(screen.getByRole('img', { name: 'a dog' }).getAttribute('src')).toBeNull();
+      expect(screen.getByRole('img', { name: 'a dog' }).dataset.mediaKey).toBe('learner/decks@main:hsk1/media/cat.png#catsha');
     });
 
     it('smiles: a drawn structure, or a message when it is not SMILES', async () => {
@@ -4919,31 +6357,148 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       expect(container.querySelector('code.hljs.language-sql')).toBeTruthy();
     });
 
-    it('relative media the store keeps is shown from the device, offline', async () => {
-      const url = 'https://raw.githubusercontent.com/learner/decks/main/hsk1/media/cat.png';
-      await putMedia(url, new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }));
+    it('S12: media the device keeps is shown from it, and a re-render keeps it', async () => {
+      await putMedia(mediaKey(repo, 'hsk1/media/cat.png', 'catsha'), new Blob([PNG]));
       const { rerender } = render(<SideValue value="![a cat](media/cat.png)" deck={loaded} />);
       await waitFor(() => expect(screen.getByRole('img', { name: 'a cat' }).getAttribute('src')).toBe('blob:https://app/1'));
       // A re-render (the card revealing another side) keeps the device copy.
       rerender(<SideValue value="![a cat](media/cat.png)" deck={loaded} autoplay />);
       expect(screen.getByRole('img', { name: 'a cat' }).getAttribute('src')).toBe('blob:https://app/1');
     });
+
+    it('G8: fetches a deck file through the API the first time it shows, keeps it, and shows an SVG as data:', async () => {
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"/>';
+      const fake = new FakeGitHub({ repos: [{ owner: 'learner', repo: 'decks', branch: 'main', files: [{ path: 'hsk1/media/dot.svg', text: svg }] }] });
+      vi.stubGlobal('fetch', fake.fetch);
+      const sha = fake.sha('learner', 'decks', 'hsk1/media/dot.svg') ?? '';
+      const withSvg = { ...loaded, media: { 'hsk1/media/dot.svg': sha } };
+      render(<SideValue value="![a dot](media/dot.svg)" deck={withSvg} />);
+      await waitFor(() => expect(screen.getByRole('img', { name: 'a dot' }).getAttribute('src')).toMatch(/^data:image\/svg\+xml;base64,/));
+      expect(fake.requests).toEqual(['/repos/learner/decks/contents/hsk1/media/dot.svg?ref=main']);
+      expect((await getMedia(mediaKey(repo, 'hsk1/media/dot.svg', sha)))?.type).toBe('image/svg+xml');
+    });
+
+    it("G5: offline, a deck file never shown isn't there, and says so", async () => {
+      vi.stubGlobal('navigator', { ...navigator, onLine: false });
+      render(<SideValue value="![a cat](media/cat.png)" deck={loaded} />);
+      const img = screen.getByRole('img', { name: 'a cat' });
+      await waitFor(() => expect(img.classList.contains('media-missing')).toBe(true));
+      expect(img.getAttribute('src')).toBeNull();
+    });
+
+    it("S3: a link climbing out of the repo is not the deck's media, and keeps its own URL", () => {
+      render(<SideValue value="![elsewhere](../../../../other/repo/main/cat.png)" deck={loaded} />);
+      const img = screen.getByRole('img', { name: 'elsewhere' });
+      expect(img.dataset.mediaKey).toBeUndefined();
+      expect(img.getAttribute('src')).toBe('https://raw.githubusercontent.com/other/repo/main/cat.png');
+    });
   });
   ````
 
 - [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/render/render.test.tsx`. Expected: FAIL, `Failed to resolve import "./SideValue"`. The kickoff run printed: `Error: Failed to resolve import "./SideValue" from "src/render/render.test.tsx". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** Deck text reaches the DOM only as `renderMarkdown`'s or `cleanSvg`'s output, or as React text. Each `dangerouslySetInnerHTML` object is memoised: React re-sets `innerHTML` whenever that prop is a new object, which would undo the object URLs on every re-render (a bug the listing run caught in the browser).
+- [ ] **Step 3: Write the code.** Deck text reaches the DOM only as `renderMarkdown`'s or `cleanSvg`'s output, or as React text. The deck's own media never loads from its URL: `renderMarkdown` holds the `src` back, and an effect puts in a URL to the device's copy, fetching it through the API the first time. Each `dangerouslySetInnerHTML` object is memoised: React re-sets `innerHTML` whenever that prop is a new object, which would undo the media URLs on every re-render (a bug the listing run caught in the browser).
+
+  Create `src/render/deckMedia.ts`:
+
+  ```ts
+  // A deck's own media: the files its relative links name, beside the deck. They are fetched through
+  // GitHub's API the first time a card shows them, kept on the device under their media key, and
+  // shown from there, online or not (council G8, S3). Media at a full address is left to the browser.
+  import { readBytes, repoPathFromRawUrl } from '../github';
+  import { getMedia, mediaKey, putMedia, type LoadedDeck } from '../store';
+  import { resolveUrl } from './classify';
+
+  /** The URL root of decks kept on this device only. `.invalid` never resolves, and SideValue never lets it load. */
+  export const LOCAL_MEDIA_ROOT = 'https://local.invalid/';
+
+  /** The URL a device-only deck's relative links resolve against. */
+  export function localDeckUrl(deckId: string, path: string): string {
+    return `${LOCAL_MEDIA_ROOT}${encodeURIComponent(deckId)}/${path.split('/').map(encodeURIComponent).join('/')}`;
+  }
+
+  export interface DeckMediaRef {
+    key: string;
+    path: string;
+  }
+
+  function decodePath(rest: string): string | null {
+    try {
+      const path = rest.split(/[?#]/)[0].split('/').map(decodeURIComponent).join('/');
+      return path && !path.split('/').some((segment) => segment === '..' || segment === '.' || segment === '') ? path : null;
+    } catch {
+      return null; // a malformed % escape skips this one reference (council S3)
+    }
+  }
+
+  /**
+   * The media key and path for an absolute URL a deck names, when the URL is one of the deck's own
+   * files: inside its repo branch (for a repo deck) or under its local root (for a device-only deck).
+   * Null for anything else, a URL climbing into another repo included.
+   */
+  export function deckMediaRef(deck: LoadedDeck, url: string): DeckMediaRef | null {
+    if (deck.repo) {
+      const branch = deck.repo.branch;
+      if (!branch) return null;
+      const path = repoPathFromRawUrl(url, { ...deck.repo, branch });
+      return path ? { path, key: mediaKey(deck.repo, path, deck.media?.[path] ?? null) } : null;
+    }
+    const prefix = `${LOCAL_MEDIA_ROOT}${encodeURIComponent(deck.id)}/`;
+    if (!url.startsWith(prefix)) return null;
+    const path = decodePath(url.slice(prefix.length));
+    return path ? { path, key: mediaKey(null, path, null, deck.id) } : null;
+  }
+
+  /** A stored media file, from a link as the side writes it ("media/cat.png"). */
+  export async function getDeckMedia(deck: LoadedDeck, ref: string): Promise<Blob | undefined> {
+    const url = resolveUrl(ref, deck.url);
+    const found = url ? deckMediaRef(deck, url) : null;
+    return found ? getMedia(found.key) : undefined;
+  }
+
+  /**
+   * The deck's media file: from the device if it's kept, otherwise (a repo deck, online, a file the
+   * last refresh saw) fetched through the API, checked by its bytes, kept, and returned. Undefined
+   * when it can't be had now.
+   */
+  export async function fetchDeckMedia(deck: LoadedDeck, ref: DeckMediaRef): Promise<Blob | undefined> {
+    const kept = await getMedia(ref.key);
+    if (kept) return kept;
+    const branch = deck.repo?.branch;
+    if (!deck.repo || !branch || deck.media?.[ref.path] === undefined) return undefined;
+    if (globalThis.navigator?.onLine === false) return undefined;
+    try {
+      const { bytes, sha } = await readBytes({ ...deck.repo, branch }, ref.path);
+      const key = mediaKey(deck.repo, ref.path, sha);
+      await putMedia(key, new Blob([bytes as Uint8Array<ArrayBuffer>]));
+      return await getMedia(key);
+    } catch {
+      return undefined; // over the size cap, not an allowed type, or GitHub unreachable
+    }
+  }
+
+  /** A URL to show a kept file from: a data: URL for SVG (never a blob: document), an object URL otherwise. */
+  export async function displayUrl(blob: Blob): Promise<{ url: string; revoke: boolean }> {
+    if (blob.type !== 'image/svg+xml') return { url: URL.createObjectURL(blob), revoke: true };
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return { url: `data:image/svg+xml;base64,${btoa(binary)}`, revoke: false };
+  }
+  ```
 
   Create `src/render/SideValue.tsx`:
 
   ```tsx
   // Draws one side's value by its kind (docs/deck-format.md, "Side values"). Deck text reaches the
-  // DOM only as cleaned HTML from renderMarkdown or cleanSvg, or as React text.
+  // DOM only as cleaned HTML from renderMarkdown or cleanSvg, or as React text. The deck's own media
+  // never loads from its URL: renderMarkdown holds its src back, and SideValue puts in a URL to the
+  // copy on the device, fetching it first if this is its first showing.
   import 'katex/dist/katex.min.css';
   import { useEffect, useMemo, useRef, useState } from 'react';
-  import { getMedia, type LoadedDeck } from '../store';
+  import type { LoadedDeck } from '../store';
   import { classifyValue, resolveUrl, valueBody } from './classify';
+  import { deckMediaRef, displayUrl, fetchDeckMedia } from './deckMedia';
   import { renderMarkdown } from './markdown';
   import { drawSmiles } from './smiles';
   import { speak, type SpeakResult } from './speech';
@@ -4968,27 +6523,32 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   }
 
-  /** Swaps each img, audio or source src that the store keeps (relative media) for an object URL. */
-  function useStoredMedia(box: React.RefObject<HTMLElement | null>, key: string) {
+  /** Puts a URL to the device's copy into every held media element; marks the ones it can't have yet. */
+  function useDeckMedia(box: React.RefObject<HTMLElement | null>, deck: LoadedDeck, key: string) {
     useEffect(() => {
       const root = box.current;
       if (!root) return;
       const made: string[] = [];
       let cancelled = false;
-      for (const element of root.querySelectorAll<HTMLImageElement | HTMLAudioElement | HTMLSourceElement>('img[src], audio[src], source[src]')) {
-        const src = element.getAttribute('src') ?? '';
-        void getMedia(src).then((blob) => {
-          if (!blob || cancelled) return;
-          const objectUrl = URL.createObjectURL(blob);
-          made.push(objectUrl);
-          element.setAttribute('src', objectUrl);
+      for (const element of root.querySelectorAll<HTMLElement>('[data-media-key]')) {
+        const ref = { key: element.dataset.mediaKey ?? '', path: element.dataset.mediaPath ?? '' };
+        void fetchDeckMedia(deck, ref).then(async (blob) => {
+          if (cancelled) return;
+          if (!blob) {
+            element.classList.add('media-missing');
+            element.title = 'Not on this device yet: it is kept the first time it shows while online.';
+            return;
+          }
+          const shown = await displayUrl(blob);
+          if (shown.revoke) made.push(shown.url);
+          if (!cancelled) element.setAttribute('src', shown.url);
         });
       }
       return () => {
         cancelled = true;
-        for (const objectUrl of made) URL.revokeObjectURL(objectUrl);
+        for (const url of made) URL.revokeObjectURL(url);
       };
-    }, [box, key]);
+    }, [box, deck, key]);
   }
 
   function Speech({ text, lang, autoplay, allowOnlineVoices }: { text: string; lang: string; autoplay: boolean; allowOnlineVoices: boolean }) {
@@ -5003,11 +6563,17 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     }, [autoplay, text, lang, allowOnlineVoices]);
     return (
       <>
-        <button type="button" className="play" onClick={(event) => {
-          event.stopPropagation();
-          say();
-        }}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" /></svg>
+        <button
+          type="button"
+          className="play"
+          onClick={(event) => {
+            event.stopPropagation();
+            say();
+          }}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" />
+          </svg>
           <span>Play</span>
         </button>
         {note && <p className="note" role="status">{note}</p>}
@@ -5038,12 +6604,13 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     const box = useRef<HTMLDivElement>(null);
     const kind = classifyValue(value);
     const body = valueBody(value);
-    const html = useMemo(() => (kind === 'markdown' ? renderMarkdown(value, deck.url) : ''), [kind, value, deck.url]);
+    const html = useMemo(() => (kind === 'markdown' ? renderMarkdown(value, deck.url, (url) => deckMediaRef(deck, url)) : ''), [kind, value, deck]);
     // One object per html: React re-sets innerHTML whenever this prop is a new object, which would
-    // undo useStoredMedia's object URLs on every re-render.
+    // undo the media URLs on every re-render.
     const markup = useMemo(() => ({ __html: html }), [html]);
     const soundUrl = kind === 'sound' ? resolveUrl(body, deck.url) : '';
-    useStoredMedia(box, `${kind}:${html}:${soundUrl}`);
+    const soundRef = soundUrl ? deckMediaRef(deck, soundUrl) : null;
+    useDeckMedia(box, deck, `${kind}:${html}:${soundUrl}`);
 
     useEffect(() => {
       if (!autoplay || kind !== 'sound') return;
@@ -5053,7 +6620,14 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     return (
       <div className={`value v-${kind}`} ref={box}>
         {kind === 'tts' && <Speech text={body} lang={deck.deck.settings.tts ?? 'en'} autoplay={autoplay} allowOnlineVoices={allowOnlineVoices} />}
-        {kind === 'sound' && (soundUrl ? <audio controls preload="none" src={soundUrl} /> : <p className="note">{`Can't play ${body}: use an https address or a path beside the deck.`}</p>)}
+        {kind === 'sound' &&
+          (soundRef ? (
+            <audio controls preload="none" data-media-key={soundRef.key} data-media-path={soundRef.path} />
+          ) : soundUrl ? (
+            <audio controls preload="none" src={soundUrl} />
+          ) : (
+            <p className="note">{`Can't play ${body}: use an https address or a path beside the deck.`}</p>
+          ))}
         {kind === 'smiles' && <Smiles code={body} />}
         {kind === 'hanzi' && (
           <span className="hanzi-grid" lang="zh">
@@ -5073,9 +6647,11 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   Create `src/render/index.ts`:
 
   ```ts
-  // src/render: deck values to what the page shows.
+  // src/render: deck values to what the page shows. Importing this barrel loads DOMPurify, which
+  // needs a DOM: pure code (src/convert) imports src/render/classify directly.
   export type { ValueKind } from './classify';
   export { classifyValue, mediaRefs, resolveUrl, valueBody } from './classify';
+  export { deckMediaRef, displayUrl, fetchDeckMedia, getDeckMedia, LOCAL_MEDIA_ROOT, localDeckUrl, type DeckMediaRef } from './deckMedia';
   export { renderMarkdown } from './markdown';
   export { loadVoices, pickVoice, speak, type SpeakResult } from './speech';
   export { drawSmiles } from './smiles';
@@ -5094,36 +6670,38 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       REN["src/render: cleaned Markdown, KaTeX,<br/>code, SMILES, Hanzi grid, speech<br/>(Phase 1, built)"]
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
 - [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
-  feat(render): 🤖 draw any side by its kind, media from the device
+  feat(render): 🤖 draw any side by its kind, the deck's media from the device
 
   SideValue draws one side: a Play button for tts: (saying why when no
   allowed voice speaks the language), an audio player for [sound:], a
   SMILES drawing, a practice-grid cell per Hanzi, or cleaned Markdown with
-  formulas and code (S06). Media the store keeps is shown from the device
-  through object URLs, so studying offline shows it; the HTML prop is
-  memoised so a re-render keeps them. src/render is now drawn as built.
+  formulas and code (S06). A deck's own picture or sound never loads from
+  its URL: the first time a card shows it, it is fetched through the API,
+  checked by its bytes and kept (council G8, S5), then shown from the
+  device, an SVG as a data: URL. Offline, one never shown is marked as not
+  here yet (G5). src/render is now drawn as built.
 
   The new test failed first: Error: Failed to resolve import "./SideValue" from "src/render/render.test.tsx". Does the file exist?
 
   Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-1.md Task 15
   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
   EOF
-  git add -- src/render/SideValue.tsx src/render/index.ts src/render/render.test.tsx docs/architecture.md
+  git add -- src/render/deckMedia.ts src/render/SideValue.tsx src/render/index.ts src/render/render.test.tsx docs/architecture.md
   git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
   git log -1 --format='%(trailers)'   # shows Plan:
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist on the insertion points: the two `dangerouslySetInnerHTML` take only `renderMarkdown` and `cleanSvg` output; `[sound:]` URLs go through `resolveUrl`; object URLs are revoked on unmount; secrets, permissions and logging not applicable, with why. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 16: Typed answers and pinyin tone numbers, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S06 set to "Phase 1, Task 15" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [ ] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist on the insertion points: the two `dangerouslySetInnerHTML` take only `renderMarkdown` and `cleanSvg` output; media keys come from `deckMediaRef`, which accepts only the deck's own branch or local root (a climbing path can't plant a file under another repo's key); stored media are typed by their bytes, and SVG is shown only through `data:` in an `<img>`; object URLs are revoked on unmount; secrets, permissions and logging not applicable, with why. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 16: Typed answers and pinyin tone numbers, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S06, S12, S61 set to "Phase 1, Task 15" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
-  docs(plan): 🤖 close Task 15: SideValue: draw any side by its kind
+  docs(plan): 🤖 close Task 15: SideValue: draw any side by its kind, with the deck's media from the device
 
   Drift: <how the build departed from this listing, and why; or "none">
   Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
@@ -5153,7 +6731,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 **Tier:** 2 · **Scenarios:** S10
 
-**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./pinyin" from "src/study/typing.test.ts". Does the file exist?`), then `make test` (156 tests), `make test-utc`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
+**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./pinyin" from "src/study/typing.test.ts". Does the file exist?`), then `make test` (196 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
 **Files:**
 - Create: `src/study/types.ts`, `src/study/pinyin.ts`, `src/study/typing.ts`
@@ -5161,7 +6739,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 **Interfaces:**
 - Consumes: Task 9: `classifyValue`.
-- Produces: In `src/study/types.ts`: `StudyItem`, `StartSide`, `PracticeOptions`, `Suggestion` as `docs/architecture.md` gives them, and `type Grade = 'again' | 'hard' | 'good' | 'easy'` already in Phase 1 (Practice grades with all four; Phase 2 uses it, not a second copy). `pinyinFromNumbers(input: string): string`; `checkTyped(typed: string, expected: string): { suggestion: Suggestion; shown: string }`; `typeable(value: string): boolean` (one line, Markdown or Hanzi, no media, code or formula, at most 60 characters).
+- Produces: In `src/study/types.ts`: `StudyItem` as `docs/architecture.md` gives it plus `cardIndex: number` (the card's index in its deck: a flagged deck may repeat a key), `StartSide`, `PracticeOptions`, `Suggestion`, and `type Grade = 'again' | 'hard' | 'good' | 'easy'` already in Phase 1 (Phase 2 uses it, not a second copy). `pinyinFromNumbers(input: string): string`; `checkTyped(typed: string, expected: string): { suggestion: Suggestion; shown: string }`; `typeable(value: string): boolean` (one line, Markdown or Hanzi, no media, code or formula, at most 60 characters).
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
@@ -5265,9 +6843,13 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   ```ts
   // The shapes Practice (Phase 1) and Review (Phase 2) share.
 
-  /** One card to study: which deck, which card (by key), the side shown first, and the rest in order. */
+  /**
+   * One card to study: which deck, which card (its index in the deck, since a flagged deck can
+   * repeat a key, and its key), the side shown first, and the rest in order.
+   */
   export interface StudyItem {
     deckId: string;
+    cardIndex: number;
     key: string;
     prompt: string;
     reveal: string[];
@@ -5285,7 +6867,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   /** The grade a typed answer suggests. */
   export type Suggestion = 'again' | 'hard' | 'good';
 
-  /** The four grades, on keys 1 to 4. Practice uses them too: only Again changes anything. */
+  /** The four grades, on keys 1 to 4 in Review. Practice shows Again and Got it (Good). */
   export type Grade = 'again' | 'hard' | 'good' | 'easy';
   ```
 
@@ -5389,7 +6971,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   }
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
 - [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
@@ -5448,7 +7030,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 **Tier:** 2 · **Scenarios:** S08, S09
 
-**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./practice" from "src/study/practice.test.ts". Does the file exist?`), then `make test` (163 tests), `make test-utc`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
+**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./practice" from "src/study/practice.test.ts". Does the file exist?`), then `make test` (204 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
 **Files:**
 - Create: `src/study/practice.ts`, `src/study/index.ts`
@@ -5456,11 +7038,11 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 **Interfaces:**
 - Consumes: Task 7: `studySides`, `cardKey` (the `src/format` barrel); Task 14: `LoadedDeck`; Task 16: the study types.
-- Produces: `buildPractice(decks: LoadedDeck[], opts: PracticeOptions, rand: () => number): StudyItem[]`; `requeueAgain(queue: StudyItem[], index: number): StudyItem[]` (a copy of `queue[index]` at `index + 4`, or at the end); `decksMissingSide(decks: LoadedDeck[], side: string): LoadedDeck[]`; the `src/study` barrel. Pure: nothing here reads or writes the store.
+- Produces: `buildPractice(decks: LoadedDeck[], opts: PracticeOptions, rand: () => number): StudyItem[]` (flagged decks included: Practice needs no keys, council G1); `requeueAgain(queue: StudyItem[], index: number): StudyItem[]` (a copy of `queue[index]` at `index + 4`, or at the end); `decksMissingSide(decks: LoadedDeck[], side: string): LoadedDeck[]`; the `src/study` barrel. Pure: nothing here reads or writes the store.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** S08 and S09 with a seeded random source, so starts and shuffles repeat exactly.
+- [ ] **Step 1: Write the failing test.** S08 and S09 with a seeded random source, so starts and shuffles repeat exactly; a flagged deck whose cards share a key, told apart by index.
 
   Create `src/study/practice.test.ts`:
 
@@ -5474,7 +7056,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   function loaded(id: string, sides: string[], rows: string[][], tags?: string): LoadedDeck {
     const deck: Deck = {
       format: 'table',
-      settings: { deck: id, sides, key: sides[0], directions: [{ prompt: sides[0], reveal: sides.slice(1) }], ...(tags ? { tags } : {}) },
+      settings: { deck: id, sides, key: [sides[0]], directions: [{ prompt: sides[0], reveal: sides.slice(1) }], ...(tags ? { tags } : {}) },
       cards: rows.map((row) => ({ values: Object.fromEntries(sides.filter((side) => side !== tags).map((side, i) => [side, row[i] ?? ''])), tags: [] })),
     };
     return { id, repo: null, path: `${id}.txt`, url: `https://example.org/${id}.txt`, sha: null, deck, fetchedAt: '2026-11-30T00:00:00Z' };
@@ -5509,7 +7091,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
         ['reactions', 'Name'],
         ['reactions', 'Name'],
       ]);
-      expect(items[0]).toEqual({ deckId: 'hsk', key: 'hello', prompt: 'Hanzi', reveal: ['English', 'Pinyin', 'Audio'] });
+      expect(items[0]).toEqual({ deckId: 'hsk', cardIndex: 0, key: 'hello', prompt: 'Hanzi', reveal: ['English', 'Pinyin', 'Audio'] });
     });
 
     it('names the decks without that side, for the settings to say so', () => {
@@ -5537,21 +7119,29 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     });
 
     it('brings an Again card back three cards later', () => {
-      const queue: StudyItem[] = ['a', 'b', 'c', 'd', 'e', 'f'].map((key) => ({ deckId: 'x', key, prompt: 'A', reveal: [] }));
+      const queue: StudyItem[] = ['a', 'b', 'c', 'd', 'e', 'f'].map((key, cardIndex) => ({ deckId: 'x', cardIndex, key, prompt: 'A', reveal: [] }));
       expect(requeueAgain(queue, 1).map((item) => item.key)).toEqual(['a', 'b', 'c', 'd', 'e', 'b', 'f']);
     });
 
     it('puts an Again card at the end when fewer than three cards are left', () => {
-      const queue: StudyItem[] = ['a', 'b', 'c'].map((key) => ({ deckId: 'x', key, prompt: 'A', reveal: [] }));
+      const queue: StudyItem[] = ['a', 'b', 'c'].map((key, cardIndex) => ({ deckId: 'x', cardIndex, key, prompt: 'A', reveal: [] }));
       expect(requeueAgain(queue, 1).map((item) => item.key)).toEqual(['a', 'b', 'c', 'b']);
     });
   });
 
   describe('buildPractice', () => {
+    it('G1: studies a flagged deck whose cards repeat a key, telling the cards apart by index', () => {
+      const repeated = loaded('repeated', ['Hanzi', 'English'], [['行', 'OK'], ['行', 'row']]);
+      expect(buildPractice([repeated], { start: { kind: 'first' }, hidden: [], order: 'deck' }, seeded(1)).map((item) => [item.cardIndex, item.key])).toEqual([
+        [0, '行'],
+        [1, '行'],
+      ]);
+    });
+
     it('keeps deck order, never studies the tags side, and drops cards with no side in play', () => {
       const tagged = loaded('tagged', ['Front', 'Back', 'Tags'], [['cat', 'māo'], ['', '']], 'Tags');
       expect(buildPractice([tagged], { start: { kind: 'first' }, hidden: [], order: 'deck' }, seeded(1))).toEqual([
-        { deckId: 'tagged', key: 'cat', prompt: 'Front', reveal: ['Back'] },
+        { deckId: 'tagged', cardIndex: 0, key: 'cat', prompt: 'Front', reveal: ['Back'] },
       ]);
     });
   });
@@ -5578,7 +7168,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   }
 
   /**
-   * One study item per card of the ticked decks. Each card starts from the side the options name
+   * One study item per card of the ticked decks, flagged decks included (Practice needs no keys). Each card starts from the side the options name
    * (a random one, the first, or a named side; a card without the named side starts from its first),
    * among the sides in play that have a value, and reveals the others in deck order.
    */
@@ -5586,13 +7176,13 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     const items: StudyItem[] = [];
     for (const loaded of decks) {
       const inPlay = studySides(loaded.deck).filter((side) => !opts.hidden.includes(side));
-      for (const card of loaded.deck.cards) {
+      for (const [cardIndex, card] of loaded.deck.cards.entries()) {
         const sides = inPlay.filter((side) => card.values[side]?.trim());
         if (sides.length === 0) continue;
         let prompt = sides[0];
         if (opts.start.kind === 'random') prompt = sides[Math.floor(rand() * sides.length)];
         else if (opts.start.kind === 'side' && sides.includes(opts.start.side)) prompt = opts.start.side;
-        items.push({ deckId: loaded.id, key: cardKey(loaded.deck, card), prompt, reveal: sides.filter((side) => side !== prompt) });
+        items.push({ deckId: loaded.id, cardIndex, key: cardKey(loaded.deck, card), prompt, reveal: sides.filter((side) => side !== prompt) });
       }
     }
     return opts.order === 'shuffle' ? shuffle(items, rand) : items;
@@ -5621,7 +7211,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   export { checkTyped, typeable } from './typing';
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
 - [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
@@ -5629,9 +7219,10 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
   feat(study): 🤖 build Practice sessions across decks
 
-  buildPractice makes one study item per card of the ticked decks: it
-  starts from a random, first or named side among the sides in play that
-  have a value (a deck without the named side starts from its first, and
+  buildPractice makes one study item per card of the ticked decks, flagged
+  decks included (council G1), each carrying its card's index: it starts
+  from a random, first or named side among the sides in play that have a
+  value (a deck without the named side starts from its first, and
   decksMissingSide names those decks for the settings; S08), reveals the
   rest in deck order, and shuffles or keeps deck order. requeueAgain brings
   an Again card back three cards later (S09). Nothing here writes anywhere.
@@ -5647,7 +7238,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 18: The app shell: routes, header, shared data, Settings and About, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S08, S09 set to "Phase 1, Task 17" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 18: The app shell: routes, header, notices, shared data, Settings and About, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S08, S09 set to "Phase 1, Task 17" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 17: Practice sessions
@@ -5676,24 +7267,24 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 ***
 
-### Task 18: The app shell: routes, header, shared data, Settings and About
+### Task 18: The app shell: routes, header, notices, shared data, Settings and About
 
 **Tier:** 2 · **Scenarios:** S59 (the setting)
 
-**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./router" from "src/ui/App.test.tsx". Does the file exist?`), then `make test` (167 tests), `make test-utc`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
+**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./notices" from "src/ui/App.test.tsx". Does the file exist?`), then `make test` (210 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
 **Files:**
-- Create: `src/ui/router.ts`, `src/ui/AppData.tsx`, `src/ui/Header.tsx`, `src/ui/pages.tsx`, `src/ui/styles.css`, `src/ui/settings/SettingsPage.tsx`, `src/ui/about/AboutPage.tsx`
+- Create: `src/ui/router.ts`, `src/ui/AppData.tsx`, `src/ui/Header.tsx`, `src/ui/notices.ts`, `src/ui/pages.tsx`, `src/ui/styles.css`, `src/ui/settings/SettingsPage.tsx`, `src/ui/about/AboutPage.tsx`
 - Modify: `src/ui/App.tsx`
 - Test: `src/ui/App.test.tsx` (replaces Task 1's)
 
 **Interfaces:**
-- Consumes: Task 14: `getSettings`, `saveSettings`, `listDecks`, `DEFAULT_SETTINGS`, `LoadedDeck`, `Settings`.
-- Produces: `interface Route { path: string; params: URLSearchParams }`, `parseRoute(hash: string): Route` (default `/study`), `useRoute(): Route`, `href(path: string): string`, `navigate(path: string): void` in `src/ui/router.ts`; `interface Page { path: string; label: string; nav: boolean; Component: () => JSX.Element }` and `PAGES: Page[]` in `src/ui/pages.tsx` (a later page is one entry; an unknown route shows the first); `Header({ current }: { current: string })` with an empty `<div className="header-end" />` for Phase 2's sign-in; `AppDataProvider` and `useAppData(): { decks: LoadedDeck[]; settings: Settings; ready: boolean; reloadDecks(): Promise<void>; setSettings(s: Settings): Promise<void> }`; `SettingsPage` (autoplay, Allow online voices, theme; Phase 2 adds its own fields) and `AboutPage`. The theme setting sets `data-theme` on `<html>` (none for "system").
+- Consumes: Task 14: `getSettings`, `saveSettings`, `listDecks`, `DEFAULT_SETTINGS`, `onDbTrouble`, `LoadedDeck`, `Settings`.
+- Produces: `interface Route { path: string; params: URLSearchParams }`, `parseRoute(hash: string): Route` (default `/study`), `useRoute(): Route`, `href(path: string): string`, `navigate(path: string): void` in `src/ui/router.ts`; `interface Page { path: string; label: string; nav: boolean; Component: ComponentType }` and `PAGES: Page[]` in `src/ui/pages.tsx` (a later page is one entry, and may be `lazy(() => import(…))`: App renders it inside Suspense; an unknown route shows the first page); `Header({ current }: { current: string })` with an empty `<div className="header-end" />` for Phase 2's sign-in; `type Notice = 'update-ready' | 'close-other-tabs' | 'storage-failed' | 'stale-app'`, `NOTICE_TEXT`, `notify(notice | null)`, `useNotice()` and `watchForTrouble(): () => void` in `src/ui/notices.ts` (a banner with Reload for a newer version in another tab, an older one holding the database, storage refused, council R4, and a lazily loaded part of the app gone after an update, `vite:preloadError`, R18; nothing reloads on its own); `AppDataProvider` and `useAppData(): { decks: LoadedDeck[]; settings: Settings; ready: boolean; reloadDecks(): Promise<void>; setSettings(s: Settings): Promise<void> }` (storage refused: ready, with the defaults); `SettingsPage` (autoplay, Allow online voices, theme; Phase 2 adds its own fields) and `AboutPage` (what leaves the device, and the offline limits of media at a full address, council G5). The theme setting sets `data-theme` on `<html>` (none for "system").
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** Routing by hash, the nav, S59's setting (off at first, saved when turned on), and the theme.
+- [ ] **Step 1: Write the failing test.** Routing by hash, the nav, S59's setting (off at first, saved when turned on), the theme, and the two kinds of reload notice (council R4, R18).
 
   Replace `src/ui/App.test.tsx` with:
 
@@ -5701,11 +7292,13 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   import { act, render, screen, waitFor } from '@testing-library/react';
   import userEvent from '@testing-library/user-event';
   import { beforeEach, describe, expect, it } from 'vitest';
-  import { getSettings, resetDb } from '../store';
+  import { DB_NAME, DB_VERSION, getSettings, openDb, resetDb } from '../store';
   import { App } from './App';
+  import { notify } from './notices';
   import { parseRoute } from './router';
 
   beforeEach(async () => {
+    notify(null);
     await resetDb();
     window.location.hash = '';
     delete document.documentElement.dataset.theme;
@@ -5752,6 +7345,31 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     });
   });
 
+  describe('notices that need a reload', () => {
+    it('R18: a part of the app gone after an update offers a reload, and nothing reloads on its own', async () => {
+      render(<App />);
+      const event = new Event('vite:preloadError', { cancelable: true });
+      await act(async () => {
+        window.dispatchEvent(event);
+      });
+      expect(event.defaultPrevented).toBe(true);
+      expect(screen.getByRole('alert').textContent).toContain('The app was updated while this page was open. Reload to finish loading it.');
+      expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
+    });
+
+    it('R4: a newer version in another tab gets the database, and this tab is told to reload', async () => {
+      render(<App />);
+      await openDb();
+      const newer = await new Promise<IDBDatabase>((resolve, reject) => {
+        const open = indexedDB.open(DB_NAME, DB_VERSION + 1);
+        open.onsuccess = () => resolve(open.result);
+        open.onerror = () => reject(open.error);
+      });
+      await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('A newer version of the app is open in another tab.'));
+      newer.close();
+    });
+  });
+
   describe('parseRoute', () => {
     it('reads the path and query after the #, defaulting to /study', () => {
       expect(parseRoute('')).toEqual({ path: '/study', params: new URLSearchParams() });
@@ -5762,9 +7380,9 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/ui/App.test.tsx`. Expected: FAIL, `Failed to resolve import "./router"`. The kickoff run printed: `Error: Failed to resolve import "./router" from "src/ui/App.test.tsx". Does the file exist?`
+- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/ui/App.test.tsx`. Expected: FAIL, `Failed to resolve import "./router"`. The kickoff run printed: `Error: Failed to resolve import "./notices" from "src/ui/App.test.tsx". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** The spike's look, with system fonts only (nothing loads from another site). Settings waits for the saved settings before it shows, so a change can't be overwritten by the first read (a race the listing run found).
+- [ ] **Step 3: Write the code.** The spike's look, with system fonts only (nothing loads from another site), and smiles-drawer's fonts (Task 12 removed its `<style>` elements). Settings waits for the saved settings before it shows, so a change can't be overwritten by the first read (a race the listing run found).
 
   Create `src/ui/router.ts`:
 
@@ -5835,7 +7453,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     const [ready, setReady] = useState(false);
 
     const reloadDecks = useCallback(async () => {
-      setDecks(await listDecks());
+      setDecks(await listDecks().catch(() => []));
     }, []);
 
     const setSettings = useCallback(async (next: Settings) => {
@@ -5845,12 +7463,16 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
     useEffect(() => {
       let cancelled = false;
-      void Promise.all([getSettings(), listDecks()]).then(([savedSettings, savedDecks]) => {
-        if (cancelled) return;
-        setSettingsState(savedSettings);
-        setDecks(savedDecks);
-        setReady(true);
-      });
+      Promise.all([getSettings(), listDecks()]).then(
+        ([savedSettings, savedDecks]) => {
+          if (cancelled) return;
+          setSettingsState(savedSettings);
+          setDecks(savedDecks);
+          setReady(true);
+        },
+        // Storage refused: the notice says so (watchForTrouble), and the app runs with the defaults.
+        () => !cancelled && setReady(true),
+      );
       return () => {
         cancelled = true;
       };
@@ -5894,6 +7516,60 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
         <div className="header-end" />
       </header>
     );
+  }
+  ```
+
+  Create `src/ui/notices.ts`:
+
+  ```ts
+  // App-wide notices that need a reload: a newer version in another tab, an older one holding the
+  // database, storage refused, or a part of the app that went missing after an update (council R4,
+  // R18). The banner offers the reload; nothing reloads on its own, so no draft is lost.
+  import { useSyncExternalStore } from 'react';
+  import { onDbTrouble } from '../store';
+
+  export type Notice = 'update-ready' | 'close-other-tabs' | 'storage-failed' | 'stale-app';
+
+  export const NOTICE_TEXT: Record<Notice, string> = {
+    'update-ready': 'A newer version of the app is open in another tab. Reload this one to keep going.',
+    'close-other-tabs': 'An older copy of the app is open in another tab. Close it, then reload.',
+    'storage-failed': "This browser won't let the app keep decks on the device (private browsing can do this). Decks you open won't be kept.",
+    'stale-app': 'The app was updated while this page was open. Reload to finish loading it.',
+  };
+
+  let current: Notice | null = null;
+  const listeners = new Set<() => void>();
+
+  export function notify(notice: Notice | null): void {
+    current = notice;
+    for (const listener of listeners) listener();
+  }
+
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  };
+
+  /** The notice showing now, if any. */
+  export function useNotice(): Notice | null {
+    return useSyncExternalStore(subscribe, () => current, () => null);
+  }
+
+  /** Starts turning database trouble and failed lazy loads into notices; returns the stop. */
+  export function watchForTrouble(): () => void {
+    const stopDb = onDbTrouble((trouble) =>
+      notify(trouble === 'blocking' ? 'update-ready' : trouble === 'blocked' ? 'close-other-tabs' : 'storage-failed'),
+    );
+    // Vite fires this when a lazily loaded part of the app is gone (an older build's file).
+    const onPreloadError = (event: Event) => {
+      event.preventDefault();
+      notify('stale-app');
+    };
+    window.addEventListener('vite:preloadError', onPreloadError);
+    return () => {
+      stopDb();
+      window.removeEventListener('vite:preloadError', onPreloadError);
+    };
   }
   ```
 
@@ -5970,8 +7646,10 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
         </ul>
         <h3>What stays on this device</h3>
         <p>
-          Decks you have loaded, the media beside them, and your settings are kept in this browser, so studying works offline.
-          Images by full address are kept once they have been shown.
+          Decks you have loaded, your settings, and each picture or sound beside a deck (once its card has shown it) are kept
+          in this browser, so studying works offline. An image a deck names by a full address works offline once it has been
+          shown; a sound named by a full address needs the network. The app asks the browser to keep this storage; a phone may
+          still clear it after weeks without use.
         </p>
         <h3>Source and format</h3>
         <p>
@@ -5990,7 +7668,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   ```tsx
   // Every page and its hash route. The header's nav lists the pages with nav: true, in this order;
   // an unknown route shows the first page.
-  import type { JSX } from 'react';
+  import type { ComponentType } from 'react';
   import { AboutPage } from './about/AboutPage';
   import { SettingsPage } from './settings/SettingsPage';
 
@@ -5998,7 +7676,8 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     path: string;
     label: string;
     nav: boolean;
-    Component: () => JSX.Element;
+    /** A component, or a lazy one (`lazy(() => import(…))`): App renders it inside Suspense. */
+    Component: ComponentType;
   }
 
   export const PAGES: Page[] = [
@@ -6010,22 +7689,42 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   Replace `src/ui/App.tsx` with:
 
   ```tsx
-  // The app's root: the shared data, the header, and the page the hash route names.
+  // The app's root: the shared data, the header, any notice that needs a reload, and the page the
+  // hash route names (a page may load lazily, behind Suspense).
+  import { Suspense, useEffect } from 'react';
   import { AppDataProvider } from './AppData';
   import { Header } from './Header';
+  import { NOTICE_TEXT, useNotice, watchForTrouble } from './notices';
   import { PAGES } from './pages';
   import { useRoute } from './router';
   import './styles.css';
 
+  function NoticeBanner() {
+    const notice = useNotice();
+    if (!notice) return null;
+    return (
+      <div className="notice" role="alert">
+        <span>{NOTICE_TEXT[notice]}</span>
+        <button type="button" className="btn small" onClick={() => window.location.reload()}>
+          Reload
+        </button>
+      </div>
+    );
+  }
+
   export function App() {
     const route = useRoute();
     const page = PAGES.find((candidate) => candidate.path === route.path) ?? PAGES[0];
+    useEffect(() => watchForTrouble(), []);
     return (
       <AppDataProvider>
         <div className="wrap">
           <Header current={page.path} />
+          <NoticeBanner />
           <main>
-            <page.Component />
+            <Suspense fallback={<p className="note">Loading…</p>}>
+              <page.Component />
+            </Suspense>
           </main>
         </div>
       </AppDataProvider>
@@ -6212,38 +7911,51 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   .addrepo label { display: grid; gap: 4px; font-size: 0.9rem; }
   .recipe pre { max-height: 320px; }
   .prompt-text { white-space: pre-wrap; font: 0.88rem/1.5 var(--f-mono); }
+
+  /* smiles-drawer's own fonts, moved here from the <style> elements it writes into each drawing
+     (the Content Security Policy allows style elements from the app's CSS only). */
+  .smiles-drawing .element { font: 11pt Arial, Helvetica, sans-serif; }
+  .smiles-drawing .sub { font: 3pt Arial, Helvetica, sans-serif; }
+  .smiles-drawing .text { font: 8.8pt Arial, Helvetica, sans-serif; dominant-baseline: alphabetic; }
+
+  /* A notice that needs a reload */
+  .notice { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; background: var(--card); border: 1.5px solid var(--again); border-radius: 10px; padding: 10px 14px; }
+  .media-missing { outline: 1px dashed var(--line); min-width: 2em; min-height: 1em; }
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
 - [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
-  feat(ui): 🤖 add the app shell, Settings and About
+  feat(ui): 🤖 add the app shell, its notices, Settings and About
 
   Hash routes (#/settings, #/about…), because Pages can't redirect paths;
-  a header whose nav lists the pages, with a slot for Phase 2's sign-in; the
-  decks and settings shared through AppDataProvider; the theme applied to
-  the page. Settings saves each change on the device, "Allow online voices"
-  off at first (S59); About says that only requests to GitHub leave the
-  device, unless online voices are allowed. The spike's index-card look.
+  a header whose nav lists the pages, with a slot for Phase 2's sign-in;
+  pages that may load lazily; the decks and settings shared through
+  AppDataProvider; the theme applied to the page. A banner offers a reload
+  when another tab holds a newer or older database, when storage is
+  refused (council R4), or when part of the app went missing after an
+  update (R18). Settings saves each change on the device, "Allow online
+  voices" off at first (S59); About says what leaves the device and what
+  works offline. The spike's index-card look.
 
-  The new test failed first: Error: Failed to resolve import "./router" from "src/ui/App.test.tsx". Does the file exist?
+  The new test failed first: Error: Failed to resolve import "./notices" from "src/ui/App.test.tsx". Does the file exist?
 
   Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-1.md Task 18
   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
   EOF
-  git add -- src/ui/router.ts src/ui/AppData.tsx src/ui/Header.tsx src/ui/pages.tsx src/ui/App.tsx src/ui/App.test.tsx src/ui/styles.css src/ui/settings/SettingsPage.tsx src/ui/about/AboutPage.tsx
+  git add -- src/ui/router.ts src/ui/AppData.tsx src/ui/Header.tsx src/ui/notices.ts src/ui/pages.tsx src/ui/App.tsx src/ui/App.test.tsx src/ui/styles.css src/ui/settings/SettingsPage.tsx src/ui/about/AboutPage.tsx
   git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
   git log -1 --format='%(trailers)'   # shows Plan:
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 19: Study: Practice with reveal, grades and typing, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S59 set to "Phase 1, Task 18" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 19: Study: Practice with reveal, Again or Got it, and typing, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S59 set to "Phase 1, Task 18" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
-  docs(plan): 🤖 close Task 18: The app shell: routes, header, shared data, Settings and About
+  docs(plan): 🤖 close Task 18: The app shell: routes, header, notices, shared data, Settings and About
 
   Drift: <how the build departed from this listing, and why; or "none">
   Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
@@ -6269,11 +7981,11 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 ***
 
-### Task 19: Study: Practice with reveal, grades and typing
+### Task 19: Study: Practice with reveal, Again or Got it, and typing
 
 **Tier:** 2 · **Scenarios:** S08, S09, S10
 
-**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./usePractice" from "src/ui/study/usePractice.test.ts". Does the file exist?`), then `make test` (175 tests), `make test-utc`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
+**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./usePractice" from "src/ui/study/usePractice.test.ts". Does the file exist?`), then `make test` (221 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
 **Files:**
 - Create: `src/ui/study/usePractice.ts`, `src/ui/study/CardView.tsx`, `src/ui/study/PracticeSettings.tsx`, `src/ui/study/StudyPage.tsx`
@@ -6282,11 +7994,11 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 **Interfaces:**
 - Consumes: Task 15: `SideValue`; Tasks 16–17: `buildPractice`, `requeueAgain`, `decksMissingSide`, `checkTyped`, `typeable`, `Grade`; Task 18: `useAppData`, `useRoute`, `href`.
-- Produces: `interface PracticeState { queue; index; revealed; cards; firstTry; agains; againIds }`, `startPractice(decks, opts, rand): PracticeState`, `revealSides(state, all: boolean): PracticeState`, `answerItem(state, grade: Grade): PracticeState`, `usePractice(decks, opts, rand?)` in `src/ui/study/usePractice.ts` (memory only: Phase 2's S26 tests that Practice writes nothing here); `CardView(props: CardViewProps)` with `{ item, deck, card, revealed, typedSides, autoplay, allowOnlineVoices, again, onReveal(all: boolean), onGrade(grade: Grade, typed?: Record<string, string>) }`; `interface StudyChoices extends PracticeOptions { deckIds: string[]; reveal: 'one' | 'all'; typed: string[] }`, `unionSides(decks): string[]`, `PracticeSettings`; `StudyPage` at `#/study` (`#/study?deck=<id>` ticks only that deck). Labels other phases' tests use: deck checkboxes named by the deck name first; "Start each card from"; "Show next", "Show all"; "Again", "Hard", "Good", "Easy" on keys 1–4; "Type <Side>" checkboxes, a "Type the <Side>" field and "Check".
+- Produces: `interface PracticeState { queue; index; revealed; cards; firstTry; agains; againIds }`, `startPractice(decks, opts, rand): PracticeState`, `revealSides(state, all: boolean): PracticeState`, `answerItem(state, grade: Grade): PracticeState`, `usePractice(decks, opts, rand?)` in `src/ui/study/usePractice.ts` (memory only: Phase 2's S26 tests that Practice writes nothing here); `interface GradeButton { grade: Grade; label: string }`, `PRACTICE_GRADES` (Again, Got it; council G15) and `REVIEW_GRADES` (Again, Hard, Good, Easy) in `CardView.tsx`; `CardView(props: CardViewProps)` with `{ item, deck, card, revealed, typedSides, autoplay, allowOnlineVoices, again, grades, onReveal(all: boolean), onGrade(grade: Grade, typed?: Record<string, string>) }` (keys 1..n follow `grades`; a typed answer's suggestion marks its own button, or Got it for Hard when there's no Hard); `interface StudyChoices extends PracticeOptions { deckIds: string[]; reveal: 'one' | 'all'; typed: string[] }`, `unionSides(decks): string[]`, `PracticeSettings`; `StudyPage` at `#/study` (`#/study?deck=<id>` starts afresh with only that deck ticked). Labels other phases' tests use: deck checkboxes named by the deck name first; "Start each card from"; "Show next", "Show all"; "Again" and "Got it" on keys 1 and 2; "Type <Side>" checkboxes, a "Type the <Side>" field and "Check".
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** The session logic without React, then the page through `App`: S08 with its note, S09's one-side reveal and an Again on key 1, S10 typed through the page with the suggestion marked and another grade chosen.
+- [ ] **Step 1: Write the failing test.** The session logic without React, then the page through `App`: S08 with its note, S09's one-side reveal and an Again on key 1, S10 typed through the page with Got it suggested and Again chosen, Practice's two answers (council G15), a flagged deck whose cards share a key (G1), and a new address after the settings changed.
 
   Create `src/ui/study/usePractice.test.ts`:
 
@@ -6295,7 +8007,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   import type { StudyItem } from '../../study';
   import { answerItem, revealSides, type PracticeState } from './usePractice';
 
-  const item = (key: string): StudyItem => ({ deckId: 'hsk', key, prompt: 'Hanzi', reveal: ['English', 'Pinyin'] });
+  const item = (key: string): StudyItem => ({ deckId: 'hsk', cardIndex: key.charCodeAt(0) - 97, key, prompt: 'Hanzi', reveal: ['English', 'Pinyin'] });
   const start = (keys: string[]): PracticeState => ({ queue: keys.map(item), index: 0, revealed: 0, cards: keys.length, firstTry: 0, agains: 0, againIds: [] });
 
   describe('a Practice session', () => {
@@ -6309,8 +8021,8 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     it('S09: an Again brings the card back three cards later, and it no longer counts as first try', () => {
       let state = answerItem(start(['a', 'b', 'c', 'd', 'e']), 'again');
       expect(state.queue.map((x) => x.key)).toEqual(['a', 'b', 'c', 'd', 'a', 'e']);
-      expect(state).toMatchObject({ index: 1, revealed: 0, agains: 1, againIds: ['hsk␟a'] });
-      for (const grade of ['good', 'hard', 'easy'] as const) state = answerItem(state, grade);
+      expect(state).toMatchObject({ index: 1, revealed: 0, agains: 1, againIds: ['hsk␟0'] });
+      for (let i = 0; i < 3; i += 1) state = answerItem(state, 'good');
       expect(state.queue[state.index].key).toBe('a');
       state = answerItem(state, 'good');
       expect(state.firstTry).toBe(3);
@@ -6342,6 +8054,8 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   }
 
   const HSK = loaded('hsk', 'hsk.txt', '#deck:HSK 1\n#columns:English|Hanzi|Pinyin\n#key:Hanzi\ntea|茶|chá\nhello|你好|nǐ hǎo\n');
+  // A flagged deck (two cards share the key 行): Practice still studies it.
+  const FLAGGED = loaded('flagged', 'flagged.txt', '#deck:Homographs\n#columns:Hanzi|English\n#key:Hanzi\n行|OK\n行|row\n');
   const REACTIONS = loaded('rx', 'rx.md', '---\ndeck: Named reactions\nsides: [Name, Steps]\n---\nName: SN2\n\nSteps: 1. Backside attack.\n\n---\n');
 
   beforeEach(async () => {
@@ -6383,15 +8097,37 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       expect(screen.getByText('0 first try · 1 again')).toBeTruthy();
     });
 
-    it('S10: typing cha2 for the Pinyin shows chá and suggests Good; any grade still counts', async () => {
+    it('S10: typing cha2 for the Pinyin shows chá and suggests Got it; Again still counts', async () => {
       await openStudy();
       await userEvent.click(screen.getByRole('checkbox', { name: 'Type Pinyin' }));
       await userEvent.type(screen.getByLabelText('Type the Pinyin'), 'cha2');
       await userEvent.click(screen.getByRole('button', { name: 'Check' }));
       expect(screen.getByText('Right: you typed chá')).toBeTruthy();
-      expect(screen.getByRole('button', { name: /Good/ }).className).toContain('suggested');
+      expect(screen.getByRole('button', { name: /Got it/ }).className).toContain('suggested');
       await userEvent.click(screen.getByRole('button', { name: /Again/ }));
       expect(screen.getByText('0 first try · 1 again')).toBeTruthy();
+    });
+
+    it('G15: Practice answers with Again and Got it only', async () => {
+      await openStudy();
+      const grades = screen.getByRole('group', { name: 'Grade this card' });
+      expect([...grades.querySelectorAll('button')].map((button) => button.firstChild?.textContent)).toEqual(['Again', 'Got it']);
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: '2' }));
+      });
+      expect(screen.getByText('1 first try · 0 again')).toBeTruthy();
+    });
+
+    it('G1: studies a flagged deck, telling apart cards that share a key', async () => {
+      await putDeck(FLAGGED);
+      window.location.hash = '#/study?deck=flagged';
+      render(<App />);
+      await screen.findByText('Study settings');
+      await userEvent.click(screen.getByRole('radio', { name: 'Deck order' }));
+      await userEvent.selectOptions(screen.getByLabelText('Start each card from'), 'English');
+      expect(within(card()).getByText('OK')).toBeTruthy();
+      await userEvent.click(screen.getByRole('button', { name: /Got it/ }));
+      expect(within(card()).getByText('row')).toBeTruthy();
     });
 
     it("opens with only the deck the address names, as the Guide's Study this does", async () => {
@@ -6400,6 +8136,16 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       await screen.findByText('Study settings');
       await waitFor(() => expect((screen.getByRole('checkbox', { name: /HSK 1/ }) as HTMLInputElement).checked).toBe(false));
       expect((screen.getByRole('checkbox', { name: /Named reactions/ }) as HTMLInputElement).checked).toBe(true);
+    });
+
+    it('a new address starts afresh with only the deck it names, after settings were changed', async () => {
+      await openStudy();
+      await act(async () => {
+        window.location.hash = '#/study?deck=rx';
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+      });
+      await waitFor(() => expect((screen.getByRole('checkbox', { name: /Named reactions/ }) as HTMLInputElement).checked).toBe(true));
+      expect((screen.getByRole('checkbox', { name: /HSK 1/ }) as HTMLInputElement).checked).toBe(false);
     });
 
     it('says there is nothing to study when no deck is ticked', async () => {
@@ -6413,7 +8159,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 - [ ] **Step 2: Run it; watch it fail.** `make test ARGS="src/ui/study/usePractice.test.ts src/ui/study/StudyPage.test.tsx"`. Expected: FAIL, `Failed to resolve import "./usePractice"`, and StudyPage.test.tsx can't find "Study settings". The kickoff run printed: `Error: Failed to resolve import "./usePractice" from "src/ui/study/usePractice.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** A change to any study setting starts a new session: the session is keyed by the settings, so React remounts it (no effect resets state). Autoplay waits for the first tap or key, as browsers require.
+- [ ] **Step 3: Write the code.** A change to any study setting starts a new session: the session is keyed by the settings, so React remounts it (no effect resets state), and the deck ticks stay the address's until a deck is ticked or unticked. A new address remounts the whole page state (it once kept the old deck ticked, a bug the listing run found). Cards are found by index, since a flagged deck can repeat a key. Autoplay waits for the first tap or key, as browsers require.
 
   Create `src/ui/study/usePractice.ts`:
 
@@ -6435,11 +8181,11 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     /** Cards answered without an Again. */
     firstTry: number;
     agains: number;
-    /** `${deckId}␟${key}` of every card that got an Again. */
+    /** `${deckId}␟${cardIndex}` of every card that got an Again. */
     againIds: string[];
   }
 
-  const itemId = (item: StudyItem) => `${item.deckId}␟${item.key}`;
+  const itemId = (item: StudyItem) => `${item.deckId}␟${item.cardIndex}`;
 
   export function startPractice(decks: LoadedDeck[], opts: PracticeOptions, rand: () => number): PracticeState {
     const queue = buildPractice(decks, opts, rand);
@@ -6507,11 +8253,25 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     allowOnlineVoices: boolean;
     /** Shown in the corner when the card is back after an Again. */
     again: boolean;
+    /** The grade buttons, in key order (1, 2, …): PRACTICE_GRADES or REVIEW_GRADES. */
+    grades: GradeButton[];
     onReveal(all: boolean): void;
     onGrade(grade: Grade, typed?: Record<string, string>): void;
   }
 
-  const GRADES: { grade: Grade; label: string }[] = [
+  export interface GradeButton {
+    grade: Grade;
+    label: string;
+  }
+
+  /** Practice's two answers, as in the spike (council G15): Again brings the card back; Got it moves on. */
+  export const PRACTICE_GRADES: GradeButton[] = [
+    { grade: 'again', label: 'Again' },
+    { grade: 'good', label: 'Got it' },
+  ];
+
+  /** Review's four grades, on keys 1 to 4. */
+  export const REVIEW_GRADES: GradeButton[] = [
     { grade: 'again', label: 'Again' },
     { grade: 'hard', label: 'Hard' },
     { grade: 'good', label: 'Good' },
@@ -6530,7 +8290,14 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     );
   }
 
-  export function CardView({ item, deck, card, revealed, typedSides, autoplay, allowOnlineVoices, again, onReveal, onGrade }: CardViewProps) {
+  /** The button a typed answer's suggestion marks: its own grade, or Got it for Hard when there's no Hard. */
+  function suggestedGrade(suggestion: Suggestion | null, grades: GradeButton[]): Grade | null {
+    if (!suggestion) return null;
+    if (grades.some((button) => button.grade === suggestion)) return suggestion;
+    return suggestion === 'again' ? 'again' : 'good';
+  }
+
+  export function CardView({ item, deck, card, revealed, typedSides, autoplay, allowOnlineVoices, again, grades, onReveal, onGrade }: CardViewProps) {
     const [typed, setTyped] = useState<Record<string, string>>({});
     const [checked, setChecked] = useState<Record<string, { suggestion: Suggestion; shown: string }> | null>(null);
     const waitingForTyping = typedSides.length > 0 && checked === null;
@@ -6539,6 +8306,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     const suggestion = checked
       ? Object.values(checked).reduce<Suggestion>((lowest, result) => (RANK[result.suggestion] < RANK[lowest] ? result.suggestion : lowest), 'good')
       : null;
+    const suggested = suggestedGrade(suggestion, grades);
 
     const check = () => {
       const results = Object.fromEntries(typedSides.map((side) => [side, checkTyped(typed[side] ?? '', card.values[side] ?? '')]));
@@ -6600,13 +8368,13 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
             Show all
           </button>
         </div>
-        <div className="grades" role="group" aria-label="Grade this card">
-          {GRADES.map(({ grade, label }, index) => (
+        <div className="grades" role="group" aria-label="Grade this card" style={{ gridTemplateColumns: `repeat(${grades.length}, 1fr)` }}>
+          {grades.map(({ grade, label }, index) => (
             <button
               key={grade}
               type="button"
-              className={`btn ${grade}${suggestion === grade ? ' suggested' : ''}`}
-              aria-describedby={suggestion === grade ? 'suggested-grade' : undefined}
+              className={`btn ${grade}${suggested === grade ? ' suggested' : ''}`}
+              aria-describedby={suggested === grade ? 'suggested-grade' : undefined}
               onClick={() => onGrade(grade, checked ? Object.fromEntries(Object.entries(checked).map(([side, result]) => [side, result.shown])) : undefined)}
             >
               {label}
@@ -6614,8 +8382,8 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
             </button>
           ))}
         </div>
-        {suggestion && (
-          <p className="note" id="suggested-grade">{`Suggested: ${GRADES.find((g) => g.grade === suggestion)?.label}. Any grade is yours to choose.`}</p>
+        {suggested && (
+          <p className="note" id="suggested-grade">{`Suggested: ${grades.find((button) => button.grade === suggested)?.label}. Any answer is yours to choose.`}</p>
         )}
       </>
     );
@@ -6755,17 +8523,16 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   import { href, useRoute } from '../router';
   import type { LoadedDeck } from '../../store';
   import { typeable, type Grade } from '../../study';
-  import { CardView } from './CardView';
+  import { CardView, PRACTICE_GRADES } from './CardView';
   import { PracticeSettings, type StudyChoices } from './PracticeSettings';
   import { usePractice } from './usePractice';
 
-  const KEYS: Record<string, Grade> = { '1': 'again', '2': 'hard', '3': 'good', '4': 'easy' };
 
   function PracticeSession({ decks, choices, autoplay, allowOnlineVoices }: { decks: LoadedDeck[]; choices: StudyChoices; autoplay: boolean; allowOnlineVoices: boolean }) {
     const { state, item, reveal, answer, restart } = usePractice(decks, choices);
     const [interacted, setInteracted] = useState(false);
     const deck = item && decks.find((loaded) => loaded.id === item.deckId);
-    const card = deck?.deck.cards.find((candidate) => candidate.values[deck.deck.settings.key] === item?.key);
+    const card = item ? deck?.deck.cards[item.cardIndex] : undefined;
     const typedSides = item && card ? item.reveal.filter((side) => choices.typed.includes(side) && typeable(card.values[side] ?? '')) : [];
 
     const doReveal = (all: boolean) => {
@@ -6777,7 +8544,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       answer(grade);
     };
 
-    // Keys: Space or Enter shows the next side; 1 to 4 grade. Not while typing in a field.
+    // Keys: Space or Enter shows the next side; 1 is Again, 2 is Got it. Not while typing in a field.
     useEffect(() => {
       const onKey = (event: KeyboardEvent) => {
         const target = event.target instanceof Element ? event.target : null;
@@ -6786,8 +8553,8 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
           if (target?.closest('button, a')) return;
           event.preventDefault();
           if (typedSides.length === 0) doReveal(false);
-        } else if (KEYS[event.key]) {
-          doAnswer(KEYS[event.key]);
+        } else if (PRACTICE_GRADES[Number(event.key) - 1]) {
+          doAnswer(PRACTICE_GRADES[Number(event.key) - 1].grade);
         }
       };
       window.addEventListener('keydown', onKey);
@@ -6825,7 +8592,8 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
             typedSides={typedSides}
             autoplay={autoplay && interacted}
             allowOnlineVoices={allowOnlineVoices}
-            again={state.againIds.includes(`${item.deckId}␟${item.key}`)}
+            again={state.againIds.includes(`${item.deckId}␟${item.cardIndex}`)}
+            grades={PRACTICE_GRADES}
             onReveal={doReveal}
             onGrade={doAnswer}
           />
@@ -6842,10 +8610,9 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     );
   }
 
-  export function StudyPage() {
+  /** Practice with its study settings; a new address (Guide's "Study this") starts it afresh. */
+  function Practice({ only }: { only: string | null }) {
     const { decks, settings, ready } = useAppData();
-    const { params } = useRoute();
-    const only = params.get('deck');
     const [choices, setChoices] = useState<Omit<StudyChoices, 'deckIds'> & { deckIds: string[] | null }>({
       deckIds: null,
       start: { kind: 'random' },
@@ -6855,20 +8622,29 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       typed: [],
     });
     const [round, setRound] = useState(0);
-    // Until a deck is ticked or unticked: the deck the address names (Guide's "Study this"), or all.
+    // Until a deck is ticked or unticked: the deck the address names, or all.
     const deckIds = choices.deckIds ?? (only ? [only] : decks.map((loaded) => loaded.id));
     const full: StudyChoices = { ...choices, deckIds };
     const ticked = decks.filter((loaded) => deckIds.includes(loaded.id));
+    const change = (next: StudyChoices) => {
+      const sameDecks = next.deckIds.length === deckIds.length && next.deckIds.every((id) => deckIds.includes(id));
+      setChoices({ ...next, deckIds: sameDecks ? choices.deckIds : next.deckIds });
+    };
 
     if (!ready) return <p className="note">Loading decks…</p>;
     const sessionKey = JSON.stringify([full, round, ticked.map((loaded) => `${loaded.id}@${loaded.sha ?? loaded.fetchedAt}`)]);
     return (
       <section className="study">
         <h2 className="visually-hidden">Practice</h2>
-        <PracticeSettings decks={decks} choices={full} onChange={(next) => setChoices(next)} onRestart={() => setRound(round + 1)} />
+        <PracticeSettings decks={decks} choices={full} onChange={change} onRestart={() => setRound(round + 1)} />
         <PracticeSession key={sessionKey} decks={ticked} choices={full} autoplay={settings.autoplay} allowOnlineVoices={settings.allowOnlineVoices} />
       </section>
     );
+  }
+
+  export function StudyPage() {
+    const only = useRoute().params.get('deck');
+    return <Practice key={only ?? ''} only={only} />;
   }
   ```
 
@@ -6898,21 +8674,22 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     { path: '/study', label: 'Study', nav: true, Component: StudyPage },
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
 - [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
-  feat(ui): 🤖 study in Practice: reveal, grade and type
+  feat(ui): 🤖 study in Practice: reveal, Again or Got it, and type
 
   The Study page is the spike's free mode: tick decks, start each card from
   a random, first or named side (with a note naming the decks that lack it;
   S08), leave sides out, shuffle or keep deck order, reveal one side or all
-  per tap, and grade Again, Hard, Good or Easy on keys 1 to 4; an Again
-  comes back three cards later (S09). Short text sides can be typed, with
-  tone numbers converted and a suggested grade the learner can overrule
-  (S10). Practice keeps everything in memory.
+  per tap, and answer Again or Got it on keys 1 and 2, as the spike did
+  (council G15); an Again comes back three cards later (S09). Short text
+  sides can be typed, with tone numbers converted and a suggested answer
+  the learner can overrule (S10). A flagged deck is studied too (G1).
+  Practice keeps everything in memory.
 
   The new test failed first: Error: Failed to resolve import "./usePractice" from "src/ui/study/usePractice.test.ts". Does the file exist?
 
@@ -6925,10 +8702,10 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 20: Recipe decks: HSK 1 words and named reactions, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S08, S09, S10 set to "Phase 1, Task 19" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 20: Recipe decks: HSK 1 words and named reactions, CC BY 4.0, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S08, S09, S10 set to "Phase 1, Task 19" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
-  docs(plan): 🤖 close Task 19: Study: Practice with reveal, grades and typing
+  docs(plan): 🤖 close Task 19: Study: Practice with reveal, Again or Got it, and typing
 
   Drift: <how the build departed from this listing, and why; or "none">
   Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
@@ -6954,23 +8731,24 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 ***
 
-### Task 20: Recipe decks: HSK 1 words and named reactions
+### Task 20: Recipe decks: HSK 1 words and named reactions, CC BY 4.0
 
-**Tier:** 2 · **Scenarios:** S14 (decks), S06 (in real decks)
+**Tier:** 2 · **Scenarios:** S14 (decks), S06 (in real decks), S64 (the HSK deck)
 
-**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: ENOENT: no such file or directory, open 'decks/chinese/hsk1-first-words.txt'`), then `make test` (180 tests), `make test-utc`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer. The facts were checked apart from the tests: RDKit (`uv run --with rdkit`) parsed every SMILES and balanced the atoms of the six reactions that show all their products.
+**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: ENOENT: no such file or directory, open 'decks/chinese/hsk1-first-words.txt'`), then `make test` (228 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer. The facts were checked apart from the tests: RDKit (`uv run --with rdkit`) parsed every SMILES and balanced the atoms of the six reactions that show all their products.
 
 **Files:**
-- Create: `decks/chinese/hsk1-first-words.txt`, `decks/chemistry/named-reactions.md`, `decks/README.md`
+- Create: `decks/chinese/hsk1-first-words.txt`, `decks/chemistry/named-reactions.md`, `decks/README.md`, `decks/LICENSE.md`
+- Modify: `README.md` (its License section links `decks/LICENSE.md`)
 - Test: `src/recipes.test.ts`
 
 **Interfaces:**
-- Consumes: Task 7: `parseDeck`, `studySides`; Task 9: `classifyValue`, `valueBody`; Task 12: `drawSmiles`.
-- Produces: two of the four recipe decks the Guide offers (Task 24) and the Library bundles (Task 22): **HSK 1 · first words**, 28 words keyed on Hanzi, spoken in `zh-CN`, three directions (Hanzi, English, Audio prompts); **Named reactions**, 8 reactions with conditions, numbered steps, a `smiles:` reaction and tags, two directions (Name, Reaction prompts). `decks/README.md` describes the folder and is not a deck (the Library shows it skipped).
+- Consumes: Task 7: `parseDeck`, `studySides`, `validateDeck`; Task 9: `classifyValue`, `valueBody`; Task 12: `drawSmiles`.
+- Produces: two of the four recipe decks the Guide offers (Task 24) and the Library bundles (Task 22): **HSK 1 · first words**, 30 cards keyed on Hanzi and Pinyin (council G1), spoken in `zh-CN`, three directions (Hanzi, English, Audio prompts), with the homograph 行 read two ways; **Named reactions**, 8 reactions with conditions, numbered steps, a `smiles:` reaction and tags, two directions (Name, Reaction prompts). `decks/README.md` describes the folder and `decks/LICENSE.md` licenses the decks CC BY 4.0 (Dan's choice; the code is MIT); neither is a deck (the Library shows them skipped).
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** What code can check: each deck parses with no warning; every Hanzi is drawn on the grid and spoken, every pinyin is tone-marked letters only, every example sentence holds its word; every reaction draws.
+- [ ] **Step 1: Write the failing test.** What code can check: each deck parses with no warning and nothing flagged; every Hanzi is drawn on the grid and spoken, every pinyin is tone-marked letters only, every example sentence holds its word; 行 is two cards; every reaction draws; the licence names CC BY 4.0 and the repo.
 
   Create `src/recipes.test.ts`:
 
@@ -6979,7 +8757,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   // as code can check it (pinyin spelling, SMILES that draw, formulas that KaTeX renders).
   import { readFileSync } from 'node:fs';
   import { beforeEach, describe, expect, it, vi } from 'vitest';
-  import { parseDeck, studySides, type Deck } from './format';
+  import { parseDeck, studySides, validateDeck, type Deck } from './format';
   import { classifyValue, valueBody } from './render/classify';
   import { drawSmiles } from './render/smiles';
 
@@ -6993,17 +8771,24 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   describe('HSK 1 · first words', () => {
     const hsk = deck('decks/chinese/hsk1-first-words.txt');
 
-    it('is a table deck of 28 words keyed on Hanzi, spoken in zh-CN, with three directions', () => {
+    it('is a table deck of 30 cards keyed on Hanzi and Pinyin, spoken in zh-CN, with three directions', () => {
       expect(hsk.format).toBe('table');
-      expect(hsk.settings).toMatchObject({ deck: 'HSK 1 · first words', key: 'Hanzi', tts: 'zh-CN' });
+      expect(hsk.settings).toMatchObject({ deck: 'HSK 1 · first words', key: ['Hanzi', 'Pinyin'], tts: 'zh-CN' });
       expect(hsk.settings.directions.map((direction) => direction.prompt)).toEqual(['Hanzi', 'English', 'Audio']);
-      expect(hsk.cards).toHaveLength(28);
+      expect(hsk.cards).toHaveLength(30);
+    });
+
+    it('G1: holds a homograph as two cards, and nothing is flagged', () => {
+      expect(hsk.cards.filter((card) => card.values.Hanzi === '行').map((card) => card.values.Pinyin)).toEqual(['xíng', 'háng']);
+      expect(validateDeck(hsk)).toEqual([]);
     });
 
     it('draws every Hanzi on the grid, speaks it, and spells the pinyin with tone marks only', () => {
       for (const card of hsk.cards) {
         expect(classifyValue(card.values.Hanzi)).toBe('hanzi');
-        expect(card.values.Audio).toBe(`tts:${card.values.Hanzi}`);
+        // tts: speaks the word, or (行 háng) a phrase that gives it the right reading.
+        expect(card.values.Audio).toMatch(/^tts:/);
+        expect(card.values.Audio).toContain(card.values.Hanzi);
         expect(card.values.Pinyin).toMatch(/^[a-zA-ZāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜüĀÁǍÀĒÉĚÈŌÓǑÒ' ]+$/);
         expect(card.values.Pinyin).not.toMatch(/\d/);
         expect(card.values.Example).toContain(card.values.Hanzi);
@@ -7037,16 +8822,23 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     });
   });
 
-  describe('decks/README.md', () => {
-    it('is not a deck, so the Library lists it as skipped', () => {
+  describe('decks/README.md and decks/LICENSE.md', () => {
+    it('are not decks, so the Library lists them as skipped', () => {
       expect(parseDeck(readFileSync('decks/README.md', 'utf8'), 'decks/README.md')).toMatchObject({ ok: false });
+      expect(parseDeck(readFileSync('decks/LICENSE.md', 'utf8'), 'decks/LICENSE.md')).toMatchObject({ ok: false });
+    });
+
+    it('license the decks CC BY 4.0, crediting the repo', () => {
+      const license = readFileSync('decks/LICENSE.md', 'utf8');
+      expect(license).toContain('https://creativecommons.org/licenses/by/4.0/');
+      expect(license).toContain('https://github.com/chendaniely/flashcards');
     });
   });
   ```
 
 - [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/recipes.test.ts`. Expected: FAIL, `ENOENT: no such file or directory, open 'decks/chinese/hsk1-first-words.txt'`. The kickoff run printed: `Error: ENOENT: no such file or directory, open 'decks/chinese/hsk1-first-words.txt'`
 
-- [ ] **Step 3: Write the code.** The facts were checked when the plan was written. **HSK 1:** the HSK 1 list's standard pinyin, tone marks only, neutral tones unmarked (xièxie, xuésheng, péngyou, míngzi, māma), and 不客气 as bú kèqi (不 before a fourth tone); each example sentence uses the word and stays at HSK 1–2. **Reactions:** each SMILES was parsed with RDKit; Fischer, Diels–Alder, SN2, Wittig, aldol and Friedel–Crafts are atom-balanced, Grignard shows the alcohol after workup (Mg salts left out), and hydroboration–oxidation puts its reagents over the arrow (`CC=C>B.OO>CCCO`: BH₃, then H₂O₂). Keep the files exactly as given: the steps are the textbook mechanisms (Fischer's protonate–add–transfer–eliminate–deprotonate; Grignard addition then workup; Diels–Alder concerted [4+2], s-cis, stereochemistry kept; SN2 backside attack with inversion; hydroboration syn, anti-Markovnikov, retention on oxidation; Wittig via the oxaphosphetane; aldol via the enolate; Friedel–Crafts via the acylium ion, one acylation).
+- [ ] **Step 3: Write the code.** The facts were checked when the plan was written. **HSK 1:** the HSK 1 list's standard pinyin, tone marks only, neutral tones unmarked (xièxie, xuésheng, péngyou, míngzi, māma), and 不客气 as bú kèqi (不 before a fourth tone); each example sentence uses the word and stays at HSK 1–2. The two 行 cards show why the key is Hanzi and Pinyin: 行 xíng ("OK; all right", 明天去，行吗？——行！) and 行 háng ("row; line", 这一行字很小。); the háng card speaks `tts:一行字`, since a voice reads 行 alone as xíng. **Reactions:** each SMILES was parsed with RDKit; Fischer, Diels–Alder, SN2, Wittig, aldol and Friedel–Crafts are atom-balanced, Grignard shows the alcohol after workup (Mg salts left out), and hydroboration–oxidation puts its reagents over the arrow (`CC=C>B.OO>CCCO`: BH₃, then H₂O₂). Keep the files exactly as given: the steps are the textbook mechanisms (Fischer's protonate–add–transfer–eliminate–deprotonate; Grignard addition then workup; Diels–Alder concerted [4+2], s-cis, stereochemistry kept; SN2 backside attack with inversion; hydroboration syn, anti-Markovnikov, retention on oxidation; Wittig via the oxaphosphetane; aldol via the enolate; Friedel–Crafts via the acylium ion, one acylation).
 
   Create `decks/chinese/hsk1-first-words.txt`:
 
@@ -7055,7 +8847,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   #html:false
   #deck:HSK 1 · first words
   #columns:English|Hanzi|Pinyin|Audio|Example
-  #key:Hanzi
+  #key:Hanzi,Pinyin
   #tts:zh-CN
   #directions:Hanzi>English,Pinyin,Audio; English>Hanzi,Pinyin,Audio; Audio>Hanzi,English,Pinyin
   hello|你好|nǐ hǎo|tts:你好|你好！我叫小明。
@@ -7086,6 +8878,8 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   Chinese (language)|汉语|Hànyǔ|tts:汉语|我会说汉语。
   mother|妈妈|māma|tts:妈妈|我妈妈是医生。
   father|爸爸|bàba|tts:爸爸|我爸爸是老师。
+  OK; all right|行|xíng|tts:行|明天去，行吗？——行！
+  row; line (of text)|行|háng|tts:一行字|这一行字很小。
   ```
 
   Create `decks/chemistry/named-reactions.md`:
@@ -7224,12 +9018,15 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   # Recipe decks
 
   The four decks the app's Guide offers as recipes. The app bundles this folder, so its decks are
-  always in the Library and study offline from the first visit. This README isn't a deck: the
-  Library lists it as skipped, with the reason.
+  always in the Library and study offline from the first visit. This README and the license aren't
+  decks: the Library lists them as skipped, with the reason.
+
+  The decks are licensed CC BY 4.0 ([`LICENSE.md`](LICENSE.md)): share and adapt them, crediting
+  this repo.
 
   | Deck | Format | Shows |
   |---|---|---|
-  | [`chinese/hsk1-first-words.txt`](chinese/hsk1-first-words.txt) | table | Hanzi on a 田字格 grid, tone-marked pinyin, `tts:` audio, three directions |
+  | [`chinese/hsk1-first-words.txt`](chinese/hsk1-first-words.txt) | table | Hanzi on a 田字格 grid, tone-marked pinyin, `tts:` audio, three directions, a key of two sides (行 xíng and 行 háng are two cards) |
   | [`chemistry/named-reactions.md`](chemistry/named-reactions.md) | blocks | multi-line steps, SMILES reaction diagrams, tags |
   | [`data-science/wrangling-rosetta.md`](data-science/wrangling-rosetta.md) | blocks | the same task in pandas, dplyr and SQL, as highlighted code |
   | [`data-science/ml-concepts.md`](data-science/ml-concepts.md) | blocks | formulas drawn by KaTeX |
@@ -7241,36 +9038,66 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   How to write decks: [`docs/deck-format.md`](../docs/deck-format.md).
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+  Create `decks/LICENSE.md`:
+
+  ```markdown
+  # License for the decks in this folder
+
+  The decks in this folder (`decks/`) are licensed under the Creative Commons Attribution 4.0
+  International license (CC BY 4.0): <https://creativecommons.org/licenses/by/4.0/>.
+
+  You may share and adapt them for any purpose, if you give credit: name the flashcards project and
+  link to <https://github.com/chendaniely/flashcards>, say whether you changed them, and keep this
+  license's link.
+
+  The app's code is licensed separately, under the MIT license in the repo's root `LICENSE` file.
+  ```
+
+  In `README.md`, replace:
+
+  ```markdown
+  The code is MIT-licensed (`LICENSE`). The example decks in `decks/` are CC BY 4.0.
+  ```
+
+  with:
+
+  ```markdown
+  The code is MIT-licensed ([`LICENSE`](LICENSE)). The example decks in [`decks/`](decks/) are
+  CC BY 4.0 ([`decks/LICENSE.md`](decks/LICENSE.md)): share and adapt them, crediting this repo.
+  ```
+
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
 - [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
-  feat(decks): 🤖 add the HSK 1 and named reactions recipe decks
+  feat(decks): 🤖 add the HSK 1 and named reactions recipe decks, CC BY 4.0
 
   Two of the Guide's four recipes. HSK 1 · first words is a table deck of
-  28 words with English, Hanzi, tone-marked pinyin, a tts: side and an
-  example sentence, keyed on Hanzi and studied in three directions. Named
-  reactions is a block deck of eight reactions with conditions, numbered
-  mechanism steps, a SMILES reaction diagram and tags. decks/README.md
-  describes the folder; it isn't a deck, so the Library lists it skipped.
+  30 cards with English, Hanzi, tone-marked pinyin, a tts: side and an
+  example sentence, keyed on Hanzi and Pinyin together so 行 xíng and 行 háng
+  are two cards (council G1), studied in three directions. Named reactions
+  is a block deck of eight reactions with conditions, numbered mechanism
+  steps, a SMILES reaction diagram and tags. decks/README.md describes the
+  folder and decks/LICENSE.md licenses the decks CC BY 4.0, which the
+  README now links; the Library lists both as skipped.
 
   The new test failed first: Error: ENOENT: no such file or directory, open 'decks/chinese/hsk1-first-words.txt'
 
   Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-1.md Task 20
   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
   EOF
-  git add -- decks/chinese/hsk1-first-words.txt decks/chemistry/named-reactions.md decks/README.md src/recipes.test.ts
+  git add -- decks/chinese/hsk1-first-words.txt decks/chemistry/named-reactions.md decks/README.md decks/LICENSE.md README.md src/recipes.test.ts
   git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
   git log -1 --format='%(trailers)'   # shows Plan:
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. The Spec axis checks the facts, not only the format: each pinyin against the HSK 1 list, each SMILES against its named reaction (RDKit: `uv run --with rdkit` can parse and balance them), each mechanism step against a standard organic chemistry text. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 21: Recipe decks: the data wrangling Rosetta and ML concepts, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S14, S06 set to "Phase 1, Task 20" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. The Spec axis checks the facts, not only the format: each pinyin against the HSK 1 list, each SMILES against its named reaction (RDKit: `uv run --with rdkit` can parse and balance them), each mechanism step against a standard organic chemistry text. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 21: Recipe decks: the data wrangling Rosetta and ML concepts, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S14, S06, S64 set to "Phase 1, Task 20" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
-  docs(plan): 🤖 close Task 20: Recipe decks: HSK 1 words and named reactions
+  docs(plan): 🤖 close Task 20: Recipe decks: HSK 1 words and named reactions, CC BY 4.0
 
   Drift: <how the build departed from this listing, and why; or "none">
   Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
@@ -7300,7 +9127,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 **Tier:** 2 · **Scenarios:** S14 (decks), S06 (in real decks)
 
-**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: ENOENT: no such file or directory, open 'decks/data-science/wrangling-rosetta.md'`), then `make test` (182 tests), `make test-utc`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer. The Rosetta was checked apart from the tests: each of the nine tasks ran in pandas, dplyr 1.2.1 and SQLite 3.54 on a ten-row `penguins` sample with missing values, and all three outputs were identical.
+**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: ENOENT: no such file or directory, open 'decks/data-science/wrangling-rosetta.md'`), then `make test` (230 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer. The Rosetta was checked apart from the tests: each of the nine tasks ran in pandas, dplyr 1.2.1 and SQLite 3.54 on a ten-row `penguins` sample with missing values, and all three outputs were identical.
 
 **Files:**
 - Create: `decks/data-science/wrangling-rosetta.md`, `decks/data-science/ml-concepts.md`
@@ -7308,7 +9135,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 **Interfaces:**
 - Consumes: Task 7: `parseDeck`; KaTeX from Task 10.
-- Produces: **Data wrangling Rosetta**: 9 tasks on the palmerpenguins `penguins` table (and `islands` for the join), each in pandas, dplyr and SQL as highlighted code, four directions (any language can be the prompt); **Machine learning concepts**: 14 formulas as `$$…$$` with what each means, two directions.
+- Produces: **Data wrangling Rosetta**: 9 tasks on the palmerpenguins `penguins` table (and `islands` for the join), each in pandas, dplyr and SQL as highlighted code, four directions (any language can be the prompt); **Machine learning concepts**: 14 formulas as `$$…$$` with what each means, two directions. Both CC BY 4.0, under Task 20's `decks/LICENSE.md`.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
@@ -7330,7 +9157,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   In `src/recipes.test.ts`, replace:
 
   ```ts
-  describe('decks/README.md'
+  describe('decks/README.md and decks/LICENSE.md'
   ```
 
   with:
@@ -7366,7 +9193,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     });
   });
 
-  describe('decks/README.md'
+  describe('decks/README.md and decks/LICENSE.md'
   ````
 
 - [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/recipes.test.ts`. Expected: FAIL, `ENOENT: no such file or directory, open 'decks/data-science/wrangling-rosetta.md'`. The kickoff run printed: `Error: ENOENT: no such file or directory, open 'decks/data-science/wrangling-rosetta.md'`
@@ -7770,7 +9597,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   ---
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
 - [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
@@ -7794,7 +9621,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. The Spec axis reruns the Rosetta check if it doubts a card: the three versions of each task must give the same rows and columns on data with missing values. The plan writer's check scripts are described in the task's run line. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 22: Refresh a repo into the device, and bundle this repo's decks, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S14, S06 set to "Phase 1, Task 21" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. The Spec axis reruns the Rosetta check if it doubts a card: the three versions of each task must give the same rows and columns on data with missing values. The plan writer's check scripts are described in the task's run line. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 22: Refresh a repo's decks into the device, and bundle this repo's decks, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S14, S06 set to "Phase 1, Task 21" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 21: Recipe decks: the data wrangling Rosetta and ML concepts
@@ -7823,102 +9650,151 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 ***
 
-### Task 22: Refresh a repo into the device, and bundle this repo's decks
+### Task 22: Refresh a repo's decks into the device, and bundle this repo's decks
 
-**Tier:** 2 · **Scenarios:** S11, S12 (media kept)
+**Tier:** 2 · **Scenarios:** S11, S12, S61
 
-**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./builtin" from "src/ui/library/refresh.test.ts". Does the file exist?`), then `make test` (190 tests), `make test-utc`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
+**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./location" from "src/ui/library/refresh.test.ts". Does the file exist?`), then `make test` (243 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
 **Files:**
 - Create: `src/ui/library/location.ts`, `src/ui/library/refresh.ts`, `src/ui/library/builtin.ts`, `src/ui/library/messages.ts`
 - Test: `src/ui/library/refresh.test.ts`
 
 **Interfaces:**
-- Consumes: Task 7: `parseDeck`, `formatOf`; Task 9: `mediaRefs`, `resolveUrl`; Task 13: `defaultBranch`, `listFiles`, `readText`, `readBytes`, `APP_REPO`, `RateLimitError`, `NotFoundError`; Task 14: the store; Tasks 20–21: the decks.
-- Produces: `deckLocation(ref: RepoRef, path: string): Promise<{ id: string; url: string; branch: string }>` (id `${owner}/${repo}@${branch}:${path}`, url `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${path}`, each segment encoded; Phase 5's editor uses it so its ids match), `repoPrefix(ref, branch): string`, `inFolder(ref, path): boolean`; `interface SkippedFile { path: string; reason: string }`, `interface RefreshReport { decks: LoadedDeck[]; skipped: SkippedFile[]; fetched: number; media: number }`, `isDeckCandidate(path: string): boolean` (a deck extension, not `*.reviews.tsv`), `mediaType(path: string): string`, `repoPathOf(url: string, deckPath: string): string`, `refreshRepo(ref: RepoRef): Promise<RefreshReport>`, `forgetRepo(ref: RepoRef): Promise<void>`; `builtinDecks(): { decks: LoadedDeck[]; skipped: SkippedFile[] }`, `builtinFile(path: string): string | undefined`, `builtinId(path: string): string`, `isBuiltin(deck: LoadedDeck): boolean`, `syncBuiltinDecks(): Promise<void>`; `errorMessage(error: unknown): string` (a sentence for RateLimitError, NotFoundError and a network TypeError, else `error.message`).
+- Consumes: Task 7: `parseDeck`, `formatOf`, `validateDeck`; Task 9: `mediaRefs`, `resolveUrl`; Task 13: `defaultBranch`, `listTree`, `readText`, `rawUrl`, `repoPathFromRawUrl`, `APP_REPO`, the errors, `FakeGitHub`; Task 14: the store; Tasks 20–21: the decks.
+- Produces: `deckLocation(ref: RepoRef, path: string): Promise<{ id: string; url: string; branch: string }>` (id `${owner}/${repo}@${branch}:${path}`, url its raw URL; Phase 5's editor uses it so its ids match), `repoPrefix(ref, branch): string`, `inFolder(ref, path): boolean`; `interface SkippedFile { path: string; reason: string; kept?: boolean }`, `interface RefreshReport { decks: LoadedDeck[]; skipped: SkippedFile[]; fetched: number; limited?: { resetAt: Date; unread: number }; truncated: boolean }`, `MAX_DECK_BYTES = 2_000_000`, `isDeckCandidate(path: string): boolean` (a deck extension, not `*.reviews.tsv`), `mediaShas(deck, deckUrl, ref, shas): Record<string, string>`, `refreshRepo(ref: RepoRef): Promise<RefreshReport>` (decks only, no media, council G8; each deck records its relative media's SHAs; a deck that no longer reads keeps its last copy, flagged as kept, R8; the hourly limit stops it partway, keeping what it read and saying when it can go on, G8; a truncated list deletes nothing, R19; a deck over 2 MB is skipped with the reason, S16), `forgetRepo(ref: RepoRef): Promise<void>`; `builtinDecks(): { decks: LoadedDeck[]; skipped: SkippedFile[] }`, `builtinFile(path: string): string | undefined`, `builtinId(path: string): string`, `isBuiltin(deck: LoadedDeck): boolean`, `syncBuiltinDecks(): Promise<void>`; `errorMessage(error: unknown): string` (a sentence for RateLimitError, NotFoundError and a network TypeError, else `error.message`).
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** S11 against a fake GitHub: decks in the folder read, other files skipped with the reason, review logs and files outside the folder ignored, relative media kept on the device (S12). Then: only what changed is fetched; a deleted deck is dropped; GitHub unreachable mid-refresh leaves the decks on the device and says so in a sentence (Review Focus 3).
+- [ ] **Step 1: Write the failing test.** S11 against the shared fake GitHub: decks in the folder read, other files skipped with the reason, review logs and files outside the folder ignored, and no media fetched, only its SHA recorded (council G8). Then: a deck whose cards repeat a key listed and flagged (G12); only what changed fetched; a deleted deck dropped; a deck that stops reading kept (R8); the hourly limit midway (G8); a truncated tree and an empty repo (R19); a deck too large (S16); and GitHub unreachable mid-refresh, which leaves the decks on the device and says so in a sentence (Review Focus 3).
 
   Create `src/ui/library/refresh.test.ts`:
 
   ```ts
   import { beforeEach, describe, expect, it, vi } from 'vitest';
-  import { RateLimitError } from '../../github';
-  import { getMedia, listDecks, resetDb } from '../../store';
+  import { validateDeck } from '../../format';
+  import { RateLimitError, RequestTimeoutError } from '../../github';
+  import { getDeck, hasMedia, listDecks, resetDb } from '../../store';
+  import { FakeGitHub, type FakeFile } from '../../test/fake-github';
   import { builtinDecks, syncBuiltinDecks } from './builtin';
   import { deckLocation } from './location';
   import { errorMessage } from './messages';
-  import { forgetRepo, isDeckCandidate, refreshRepo, repoPathOf } from './refresh';
+  import { forgetRepo, isDeckCandidate, MAX_DECK_BYTES, refreshRepo } from './refresh';
 
-  const base64 = (text: string) => Buffer.from(text, 'utf8').toString('base64');
-
-  /** A public repo on a fake api.github.com: path → [sha, content]. */
-  function fakeRepo(owner: string, repo: string, files: Record<string, [string, string]>) {
-    const fetch = vi.fn(async (input: URL | RequestInfo) => {
-      const url = new URL(String(input));
-      const root = `/repos/${owner}/${repo}`;
-      const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
-      if (url.pathname === root) return json({ default_branch: 'main' });
-      if (url.pathname === `${root}/git/trees/main`) {
-        return json({ tree: Object.entries(files).map(([path, [sha, text]]) => ({ path, type: 'blob', sha, size: text.length })) });
-      }
-      const path = decodeURIComponent(url.pathname.slice(`${root}/contents/`.length));
-      if (files[path]) return json({ type: 'file', sha: files[path][0], encoding: 'base64', content: base64(files[path][1]) });
-      return new Response('{}', { status: 404 });
-    });
-    vi.stubGlobal('fetch', fetch);
-    return fetch;
+  /** A public repo on a fake api.github.com, in place of the global fetch. */
+  function github(repo: string, files: FakeFile[]): FakeGitHub {
+    const fake = new FakeGitHub({ repos: [{ owner: 'learner', repo, branch: 'main', files }] });
+    vi.stubGlobal('fetch', vi.fn(fake.fetch));
+    return fake;
   }
 
   const CHAPTER = '#deck:Chapter 1\n#columns:English|Hanzi|Picture\n#key:Hanzi\ncat|猫|![a cat](media/cat.svg)\ndog|狗|![a dog](https://example.org/dog.png)\n';
+  const SVG = '<svg xmlns="http://www.w3.org/2000/svg"/>';
 
   beforeEach(async () => {
     await resetDb();
   });
 
   describe('refreshRepo', () => {
-    it('S11: reads the decks in the folder, skips other files with the reason, and keeps relative media', async () => {
-      fakeRepo('learner', 'chinese', {
-        'hsk1/chapter-1.txt': ['s1', CHAPTER],
-        'hsk1/README.md': ['s2', '# HSK 1\n\nNotes.\n'],
-        'hsk1/media/cat.svg': ['s3', '<svg xmlns="http://www.w3.org/2000/svg"/>'],
-        'hsk1/chapter-1.reviews.tsv': ['s4', 'time\tkey\n'],
-        'other/deck.txt': ['s5', '#columns:A|B\nx|y\n'],
-      });
+    it('S11, G8: reads the decks in the folder, skips other files with the reason, and fetches no media', async () => {
+      const fake = github('chinese', [
+        { path: 'hsk1/chapter-1.txt', text: CHAPTER },
+        { path: 'hsk1/README.md', text: '# HSK 1\n\nNotes.\n' },
+        { path: 'hsk1/media/cat.svg', text: SVG },
+        { path: 'hsk1/chapter-1.reviews.tsv', text: 'time\tkey\n' },
+        { path: 'other/deck.txt', text: '#columns:A|B\nx|y\n' },
+      ]);
       const report = await refreshRepo({ owner: 'learner', repo: 'chinese', folder: 'hsk1' });
       expect(report.decks.map((loaded) => [loaded.id, loaded.deck.settings.deck])).toEqual([['learner/chinese@main:hsk1/chapter-1.txt', 'Chapter 1']]);
-      expect(report.skipped).toEqual([{ path: 'hsk1/README.md', reason: 'No front matter: a block deck starts with a line of ---, its settings, then another ---.' }]);
-      expect(report.media).toBe(1);
-      const media = await getMedia('https://raw.githubusercontent.com/learner/chinese/main/hsk1/media/cat.svg');
-      expect(media?.type).toBe('image/svg+xml');
-      expect(await media?.text()).toBe('<svg xmlns="http://www.w3.org/2000/svg"/>');
-      expect((await listDecks()).map((loaded) => loaded.url)).toEqual(['https://raw.githubusercontent.com/learner/chinese/main/hsk1/chapter-1.txt']);
+      expect(report.skipped).toEqual([{ path: 'hsk1/README.md', reason: 'No front matter: a block deck starts with a line of ---, its settings, then another ---.', kept: false }]);
+      expect(fake.requests).toEqual([
+        '/repos/learner/chinese',
+        '/repos/learner/chinese/git/trees/main?recursive=1',
+        '/repos/learner/chinese/contents/hsk1/README.md?ref=main',
+        '/repos/learner/chinese/contents/hsk1/chapter-1.txt?ref=main',
+      ]);
+      // The deck records the SHA of the media file it names, for a card to fetch on first show.
+      const stored = await getDeck('learner/chinese@main:hsk1/chapter-1.txt');
+      expect(stored?.url).toBe('https://raw.githubusercontent.com/learner/chinese/main/hsk1/chapter-1.txt');
+      expect(stored?.media).toEqual({ 'hsk1/media/cat.svg': fake.sha('learner', 'chinese', 'hsk1/media/cat.svg') });
+      expect(await hasMedia(`learner/chinese@main:hsk1/media/cat.svg#${stored?.media?.['hsk1/media/cat.svg']}`)).toBe(false);
+    });
+
+    it('G12: lists a deck whose cards repeat a key, and the repeat is flagged', async () => {
+      github('dupes', [{ path: 'hsk.txt', text: '#columns:English|Hanzi\n#key:Hanzi\nOK|行\nrow|行\n' }]);
+      const report = await refreshRepo({ owner: 'learner', repo: 'dupes' });
+      expect(report.decks).toHaveLength(1);
+      expect(validateDeck(report.decks[0].deck).map((issue) => issue.message)).toEqual(['Card 2 repeats the key "行" of card 1.']);
     });
 
     it('fetches only what changed, and drops a deck deleted from the repo', async () => {
-      const files: Record<string, [string, string]> = { 'a.txt': ['s1', '#columns:A|B\nx|y\n'], 'b.txt': ['s2', '#columns:A|B\nz|w\n'] };
-      const fetch = fakeRepo('learner', 'small', files);
+      const fake = github('small', [
+        { path: 'a.txt', text: '#columns:A|B\nx|y\n' },
+        { path: 'b.txt', text: '#columns:A|B\nz|w\n' },
+      ]);
       expect((await refreshRepo({ owner: 'learner', repo: 'small' })).fetched).toBe(2);
-      const before = fetch.mock.calls.length;
+      const before = fake.requests.length;
       expect((await refreshRepo({ owner: 'learner', repo: 'small' })).fetched).toBe(0);
-      expect(fetch.mock.calls.length - before).toBe(1); // the tree only: the default branch is remembered
-      delete files['b.txt'];
+      expect(fake.requests.length - before).toBe(1); // the tree only: the default branch is remembered
+      fake.setFile('learner', 'small', 'b.txt', null);
       await refreshRepo({ owner: 'learner', repo: 'small' });
       expect((await listDecks()).map((loaded) => loaded.path)).toEqual(['a.txt']);
       await forgetRepo({ owner: 'learner', repo: 'small' });
       expect(await listDecks()).toEqual([]);
     });
+
+    it('R8: a deck that no longer reads keeps its last good copy, flagged as kept', async () => {
+      const fake = github('broken', [{ path: 'a.txt', text: '#columns:A|B\nx|y\n' }]);
+      await refreshRepo({ owner: 'learner', repo: 'broken' });
+      fake.setFile('learner', 'broken', 'a.txt', '#columns:A|B\nx|y|z\n');
+      const report = await refreshRepo({ owner: 'learner', repo: 'broken' });
+      expect(report.skipped).toEqual([{ path: 'a.txt', reason: 'Line 2 has 3 cells, but there are 2 sides.', kept: true }]);
+      expect(report.decks.map((loaded) => loaded.path)).toEqual(['a.txt']);
+      expect((await listDecks()).map((loaded) => loaded.deck.cards[0].values.B)).toEqual(['y']);
+    });
+
+    it("G8: GitHub's hourly limit stops a refresh partway, keeping what it read and saying when it can go on", async () => {
+      const fake = github('busy', [
+        { path: 'a.txt', text: '#columns:A|B\nx|y\n' },
+        { path: 'b.txt', text: '#columns:A|B\nz|w\n' },
+        { path: 'c.txt', text: '#columns:A|B\nu|v\n' },
+      ]);
+      fake.answer('/repos/learner/busy/contents/b.txt', { status: 403, body: {}, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1764547200' } });
+      const report = await refreshRepo({ owner: 'learner', repo: 'busy' });
+      expect(report.limited).toEqual({ resetAt: new Date(1764547200 * 1000), unread: 2 });
+      expect((await listDecks()).map((loaded) => loaded.path)).toEqual(['a.txt']);
+      // The next refresh reads the rest.
+      expect((await refreshRepo({ owner: 'learner', repo: 'busy' })).fetched).toBe(2);
+    });
+
+    it('R19: a tree GitHub truncated removes nothing; an empty repo has no decks', async () => {
+      const fake = github('huge', [{ path: 'a.txt', text: '#columns:A|B\nx|y\n' }]);
+      await refreshRepo({ owner: 'learner', repo: 'huge' });
+      fake.answer('/repos/learner/huge/git/trees/main', { status: 200, body: { truncated: true, tree: [] } });
+      expect((await refreshRepo({ owner: 'learner', repo: 'huge' })).truncated).toBe(true);
+      expect((await listDecks()).map((loaded) => loaded.path)).toEqual(['a.txt']);
+      fake.answer('/repos/learner/huge/git/trees/main', { status: 409, body: { message: 'Git Repository is empty.' } });
+      expect((await refreshRepo({ owner: 'learner', repo: 'huge', folder: 'none' })).decks).toEqual([]);
+    });
+
+    it('S16: skips a deck file too large to read, with the reason', async () => {
+      const fake = github('big', []);
+      fake.answer('/repos/learner/big/git/trees/main', { status: 200, body: { truncated: false, tree: [{ path: 'huge.txt', type: 'blob', sha: 'h1', size: MAX_DECK_BYTES + 1 }] } });
+      const report = await refreshRepo({ owner: 'learner', repo: 'big' });
+      expect(report.skipped).toEqual([{ path: 'huge.txt', reason: 'It is 2.0 MB; decks can be up to 2 MB.', kept: false }]);
+    });
   });
 
   describe('refreshRepo without a network', () => {
     it('fails with the fetch error and leaves the decks already on the device alone', async () => {
-      fakeRepo('learner', 'kept', { 'a.txt': ['s1', '#columns:A|B\nx|y\n'] });
+      github('kept', [{ path: 'a.txt', text: '#columns:A|B\nx|y\n' }]);
       await refreshRepo({ owner: 'learner', repo: 'kept' });
-      vi.stubGlobal('fetch', vi.fn(async () => {
-        throw new TypeError('Failed to fetch');
-      }));
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => {
+          throw new TypeError('Failed to fetch');
+        }),
+      );
       const error = await refreshRepo({ owner: 'learner', repo: 'kept', branch: 'main' }).catch((e: unknown) => e);
       expect(errorMessage(error)).toBe("Couldn't reach GitHub. Decks already on this device still work offline.");
       expect((await listDecks()).map((loaded) => loaded.path)).toEqual(['a.txt']);
@@ -7926,10 +9802,8 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   });
 
   describe('helpers', () => {
-    it('finds deck candidates and the repo path of relative media', () => {
+    it('finds deck candidates', () => {
       expect(['a.txt', 'b.md', 'c.csv', 'd.tsv', 'd.reviews.tsv', 'e.png', 'README'].filter(isDeckCandidate)).toEqual(['a.txt', 'b.md', 'c.csv', 'd.tsv']);
-      expect(repoPathOf('media/cat 1.png', 'hsk1/a b.txt')).toBe('hsk1/media/cat 1.png');
-      expect(repoPathOf('../shared/bell.mp3', 'hsk1/a.txt')).toBe('shared/bell.mp3');
     });
 
     it("gives one id and URL for a repo deck however it's opened", async () => {
@@ -7944,6 +9818,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       const message = errorMessage(new RateLimitError(new Date('2026-11-30T18:30:00Z')));
       expect(message).toMatch(/^GitHub's hourly limit for this device \(60 requests without sign-in\) is used up\. It resets at /);
       expect(errorMessage(new TypeError('Failed to fetch'))).toBe("Couldn't reach GitHub. Decks already on this device still work offline.");
+      expect(errorMessage(new RequestTimeoutError())).toBe("GitHub didn't answer within 30 seconds. Check the connection, then try again.");
       expect(errorMessage(new Error('GitHub answered 500 for /x.'))).toBe('GitHub answered 500 for /x.');
     });
   });
@@ -7952,7 +9827,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     it("are this repo's decks/ folder, keyed to the app's repo and served beside the app", () => {
       const { decks, skipped } = builtinDecks();
       expect(decks.map((loaded) => loaded.deck.settings.deck).sort()).toEqual(['Data wrangling Rosetta', 'HSK 1 · first words', 'Machine learning concepts', 'Named reactions']);
-      expect(skipped.map((file) => file.path)).toEqual(['decks/README.md']);
+      expect(skipped.map((file) => file.path)).toEqual(['decks/LICENSE.md', 'decks/README.md']);
       for (const loaded of decks) {
         expect(loaded.id).toBe(`chendaniely/flashcards@main:${loaded.path}`);
         expect(loaded.url).toBe(new URL(`${import.meta.env.BASE_URL}${loaded.path}`, window.location.origin).href);
@@ -7968,26 +9843,20 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/ui/library/refresh.test.ts`. Expected: FAIL, `Failed to resolve import "./builtin"`. The kickoff run printed: `Error: Failed to resolve import "./builtin" from "src/ui/library/refresh.test.ts". Does the file exist?`
+- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/ui/library/refresh.test.ts`. Expected: FAIL, `Failed to resolve import "./builtin"`. The kickoff run printed: `Error: Failed to resolve import "./location" from "src/ui/library/refresh.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** The bundled decks come from `import.meta.glob('/decks/**/*.{txt,tsv,csv,md}', { query: '?raw', import: 'default', eager: true })`: part of the app's JavaScript, so they study offline from the first visit and cost no GitHub requests. A repo deck's relative media are read through the API (`readBytes`) and kept in IndexedDB under their resolved URL; a full https address is left to the browser (and the service worker's image cache, Task 25).
+- [ ] **Step 3: Write the code.** The bundled decks come from `import.meta.glob('/decks/**/*.{txt,tsv,csv,md}', { query: '?raw', import: 'default', eager: true })`: part of the app's JavaScript, so they study offline from the first visit and cost no GitHub requests. A repo deck's relative media are no longer read here: the refresh records their blob SHAs (from the one tree request it makes anyway), and Task 15's SideValue fetches each file the first time its card shows it. A media path comes from the resolved URL and must lie inside the deck's own branch (council S3).
 
   Create `src/ui/library/location.ts`:
 
   ```ts
   // Where a repo deck lives: its id in the store and the URL its relative media resolve against.
   // The Library and the editor both use this, so a deck has one id however it was opened.
-  import { defaultBranch, type RepoRef } from '../../github';
-
-  const encodeSegments = (path: string): string => path.split('/').map(encodeURIComponent).join('/');
+  import { defaultBranch, rawUrl, type RepoRef } from '../../github';
 
   export async function deckLocation(ref: RepoRef, path: string): Promise<{ id: string; url: string; branch: string }> {
     const branch = ref.branch ?? (await defaultBranch(ref));
-    return {
-      id: `${ref.owner}/${ref.repo}@${branch}:${path}`,
-      url: `https://raw.githubusercontent.com/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}/${encodeSegments(branch)}/${encodeSegments(path)}`,
-      branch,
-    };
+    return { id: `${ref.owner}/${ref.repo}@${branch}:${path}`, url: rawUrl({ ...ref, branch }, path), branch };
   }
 
   /** The store-id prefix of a repo's decks on a branch: "owner/repo@branch:". */
@@ -8005,17 +9874,21 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   Create `src/ui/library/refresh.ts`:
 
   ```ts
-  // Refresh: reads a repo's deck files and the media beside them into the store, fetching only
-  // files whose git SHA changed since last time ("Refresh fetches what changed").
-  import { formatOf, parseDeck } from '../../format';
-  import { defaultBranch, listFiles, readBytes, readText, type RepoRef } from '../../github';
+  // Refresh: reads a repo's deck files into the store, fetching only files whose git SHA changed
+  // since last time ("Refresh fetches what changed"). Media is not fetched here: each deck records
+  // the SHAs of the media files it names, and a card fetches one the first time it shows it
+  // (council G8). The hourly limit stops a refresh partway, keeping what it read.
+  import { formatOf, parseDeck, type Deck } from '../../format';
+  import { listTree, RateLimitError, readText, repoPathFromRawUrl, type RepoRef } from '../../github';
   import { mediaRefs, resolveUrl } from '../../render/classify';
-  import { hasMedia, listDecks, putDeck, putMedia, removeDeck, type LoadedDeck } from '../../store';
+  import { listDecks, putDeck, removeDeck, type LoadedDeck } from '../../store';
   import { deckLocation, inFolder, repoPrefix } from './location';
 
   export interface SkippedFile {
     path: string;
     reason: string;
+    /** True when an earlier, readable copy of this deck stays on the device (council R8). */
+    kept?: boolean;
   }
 
   export interface RefreshReport {
@@ -8023,83 +9896,90 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     skipped: SkippedFile[];
     /** Deck files read again because their SHA changed (or were new). */
     fetched: number;
-    /** Media files read into the store. */
-    media: number;
+    /** Set when GitHub's hourly limit stopped the refresh: when it resets, and how many deck files are left to read. */
+    limited?: { resetAt: Date; unread: number };
+    /** GitHub listed only part of a very large repo: no deck was removed (council R19). */
+    truncated: boolean;
   }
+
+  /** Deck files larger than this are skipped, with the reason (council S16). */
+  export const MAX_DECK_BYTES = 2_000_000;
 
   /** A file the Library tries to read as a deck: a deck extension, and not a review log. */
   export function isDeckCandidate(path: string): boolean {
     return formatOf(path) !== null && !path.endsWith('.reviews.tsv');
   }
 
-  const MEDIA_TYPES: Record<string, string> = {
-    png: 'image/png',
-    jpg: 'image/jpeg',
-    jpeg: 'image/jpeg',
-    gif: 'image/gif',
-    webp: 'image/webp',
-    svg: 'image/svg+xml',
-    mp3: 'audio/mpeg',
-    m4a: 'audio/mp4',
-    ogg: 'audio/ogg',
-    opus: 'audio/ogg',
-    wav: 'audio/wav',
-  };
-
-  export function mediaType(path: string): string {
-    return MEDIA_TYPES[path.split('.').pop()?.toLowerCase() ?? ''] ?? 'application/octet-stream';
-  }
-
-  /** A relative media URL as a path in the repo: "media/cat.png" beside "hsk1/a.txt" → "hsk1/media/cat.png". */
-  export function repoPathOf(url: string, deckPath: string): string {
-    return decodeURIComponent(new URL(url, `https://repo.invalid/${deckPath}`).pathname.slice(1));
-  }
-
   const isAbsolute = (url: string) => /^[a-z][a-z\d+.-]*:/i.test(url) || url.startsWith('//');
 
-  /** Reads the repo's decks (and their relative media) into the store; drops decks that are gone. */
+  /** The blob SHA of each relative media file the deck names that the repo holds, by repo path. */
+  export function mediaShas(deck: Deck, deckUrl: string, ref: RepoRef & { branch: string }, shas: Map<string, string>): Record<string, string> {
+    const found: Record<string, string> = {};
+    for (const raw of new Set(deck.cards.flatMap((card) => Object.values(card.values).flatMap(mediaRefs)))) {
+      if (isAbsolute(raw)) continue; // a full address: the browser loads it (and caches images)
+      const path = repoPathFromRawUrl(resolveUrl(raw, deckUrl), ref);
+      const sha = path ? shas.get(path) : undefined;
+      if (path && sha) found[path] = sha;
+    }
+    return found;
+  }
+
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+  /** Reads the repo's decks into the store; drops decks deleted from the repo (unless the list was partial). */
   export async function refreshRepo(ref: RepoRef): Promise<RefreshReport> {
-    const branch = ref.branch ?? (await defaultBranch(ref));
-    const pinned: RepoRef = { ...ref, branch };
-    const files = await listFiles(pinned);
+    const { branch } = await deckLocation(ref, '');
+    const pinned = { ...ref, branch };
+    const { files, truncated } = await listTree(pinned);
     const shas = new Map(files.map((file) => [file.path, file.sha]));
     const prefix = repoPrefix(ref, branch);
     const stored = new Map(
       (await listDecks()).filter((loaded) => loaded.id.startsWith(prefix) && inFolder(ref, loaded.path)).map((loaded) => [loaded.path, loaded]),
     );
-    const report: RefreshReport = { decks: [], skipped: [], fetched: 0, media: 0 };
+    const report: RefreshReport = { decks: [], skipped: [], fetched: 0, truncated };
+    const candidates = files.filter((candidate) => isDeckCandidate(candidate.path));
 
-    for (const file of files.filter((candidate) => isDeckCandidate(candidate.path))) {
+    for (const [index, file] of candidates.entries()) {
       let loaded = stored.get(file.path);
+      let readNow = false;
       stored.delete(file.path);
+      if (file.size > MAX_DECK_BYTES) {
+        report.skipped.push({ path: file.path, reason: `It is ${(file.size / 1_000_000).toFixed(1)} MB; decks can be up to 2 MB.`, kept: !!loaded });
+        if (loaded) report.decks.push(loaded);
+        continue;
+      }
       if (!loaded || loaded.sha !== file.sha) {
-        const { text, sha } = await readText(pinned, file.path);
+        let read: { text: string; sha: string };
+        try {
+          read = await readText(pinned, file.path);
+        } catch (error) {
+          if (!(error instanceof RateLimitError)) throw error;
+          // Keep everything not yet read as it is, and say when the rest can be read.
+          report.limited = { resetAt: error.resetAt, unread: candidates.length - index };
+          for (const rest of [loaded, ...stored.values()]) if (rest) report.decks.push(rest);
+          return report;
+        }
         report.fetched += 1;
-        const result = parseDeck(text, file.path);
+        readNow = true;
+        const result = parseDeck(read.text, file.path);
         if (!result.ok) {
-          report.skipped.push({ path: file.path, reason: result.errors[0].message });
-          if (loaded) await removeDeck(loaded.id);
+          // A deck that no longer reads keeps its last good copy, flagged (council R8).
+          report.skipped.push({ path: file.path, reason: result.errors[0].message, kept: !!loaded });
+          if (loaded) report.decks.push(loaded);
           continue;
         }
         const { id, url } = await deckLocation(pinned, file.path);
-        loaded = { id, repo: pinned, path: file.path, url, sha, deck: result.deck, fetchedAt: new Date().toISOString() };
+        loaded = { id, repo: pinned, path: file.path, url, sha: read.sha, deck: result.deck, fetchedAt: new Date().toISOString() };
+      }
+      const media = mediaShas(loaded.deck, loaded.url, pinned, shas);
+      if (readNow || !same(media, loaded.media ?? {})) {
+        loaded = { ...loaded, media };
         await putDeck(loaded);
       }
       report.decks.push(loaded);
-
-      const refs = new Set(loaded.deck.cards.flatMap((card) => Object.values(card.values).flatMap(mediaRefs)));
-      for (const raw of refs) {
-        if (isAbsolute(raw)) continue; // a full address: the browser loads it (and caches images)
-        const url = resolveUrl(raw, loaded.url);
-        const path = repoPathOf(raw, file.path);
-        if (!url || !shas.has(path) || (await hasMedia(url))) continue;
-        const { bytes } = await readBytes(pinned, path);
-        await putMedia(url, new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mediaType(path) }));
-        report.media += 1;
-      }
     }
-    // Decks deleted from the repo since the last refresh.
-    for (const gone of stored.values()) await removeDeck(gone.id);
+    // Decks deleted from the repo since the last refresh; with a partial list, none is removed.
+    if (!truncated) for (const gone of stored.values()) await removeDeck(gone.id);
     return report;
   }
 
@@ -8192,12 +10072,13 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       return "GitHub can't find that repo, branch or folder. Check the spelling: a private repo needs sign-in, which comes in a later version.";
     }
     if (error instanceof TypeError) return "Couldn't reach GitHub. Decks already on this device still work offline.";
+    // RequestTimeoutError, FileTooLargeError and the rest already say what happened in a sentence.
     if (error instanceof Error) return error.message;
     return 'Something went wrong reading GitHub.';
   }
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
 - [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
@@ -8205,15 +10086,16 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
   feat(library): 🤖 refresh deck repos into the device, and bundle decks/
 
-  refreshRepo lists a repo folder's files in one request, reads only the
-  deck files whose SHA changed, keeps the decks that parse and skips the rest
-  with the reason (S11), drops decks deleted from the repo, and keeps each
-  deck's relative images and sounds in IndexedDB for offline study (S12).
-  deckLocation gives a repo deck one id and URL wherever it's opened. This
-  repo's decks/ folder is bundled into the app and synced into the store.
+  refreshRepo lists a repo folder's files in one request and reads only the
+  deck files whose SHA changed: decks that parse are kept, others skipped
+  with the reason (S11), and a deck that stops reading keeps its last copy
+  (council R8). It fetches no media, recording each relative file's SHA for
+  the card to fetch on first show (G8). GitHub's hourly limit stops it
+  partway, keeping what it read and saying when it can go on; a partial
+  list deletes nothing (R19). This repo's decks/ is bundled into the app.
   errorMessage turns GitHub's failures into sentences.
 
-  The new test failed first: Error: Failed to resolve import "./builtin" from "src/ui/library/refresh.test.ts". Does the file exist?
+  The new test failed first: Error: Failed to resolve import "./location" from "src/ui/library/refresh.test.ts". Does the file exist?
 
   Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-1.md Task 22
   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -8224,10 +10106,10 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 23: The Library page, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S11, S12 set to "Phase 1, Task 22" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. The security checklist too (council S9), on which repo files are read and under which keys: a media path comes from `repoPathFromRawUrl` on the resolved URL, so a climbing link can't name another repo's file; nothing over the size caps is read; the refresh never deletes on a partial list or a failure. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 23: The Library page, with Paste a deck, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S11, S12, S61 set to "Phase 1, Task 22" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
-  docs(plan): 🤖 close Task 22: Refresh a repo into the device, and bundle this repo's decks
+  docs(plan): 🤖 close Task 22: Refresh a repo's decks into the device, and bundle this repo's decks
 
   Drift: <how the build departed from this listing, and why; or "none">
   Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
@@ -8253,30 +10135,39 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 ***
 
-### Task 23: The Library page
+### Task 23: The Library page, with Paste a deck
 
-**Tier:** 2 · **Scenarios:** S11
+**Tier:** 2 · **Scenarios:** S11, S05 (flags shown), S63
 
-**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./LibraryPage" from "src/ui/library/LibraryPage.test.tsx". Does the file exist?`), then `make test` (192 tests), `make test-utc`, `make lint` and `make e2e` (6 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
+**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./LibraryPage" from "src/ui/library/LibraryPage.test.tsx". Does the file exist?`), then `make test` (246 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (6 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
 **Files:**
 - Create: `src/ui/library/LibraryPage.tsx`, `e2e/fake-github.ts`
-- Modify: `src/ui/pages.tsx` (Library), `src/main.tsx` (sync the bundled decks first)
+- Modify: `src/ui/pages.tsx` (Library), `src/main.tsx` (sync the bundled decks first; ask to keep storage)
 - Test: `src/ui/library/LibraryPage.test.tsx`, `e2e/library.spec.ts`
 
 **Interfaces:**
-- Consumes: Task 22: `refreshRepo`, `forgetRepo`, `builtinDecks`, `isBuiltin`, `syncBuiltinDecks`, `inFolder`, `errorMessage`; Task 14: `listRepos`, `saveRepos`; Task 18: `useAppData`, `href`.
-- Produces: `parseRepoInput(text: string)` (owner/repo, or a github.com address with `/tree/<branch>/<folder>`); `LibraryPage` at `#/library`: an add form ("Repo" with placeholder owner/repo, "Branch", "Folder", "Add"), this repo's decks first, then each repo as an `article` named `<owner>/<repo>[ @ branch][ · folder/] decks` with "Refresh" and "Remove", its decks as links to `#/study?deck=<id>`, its skipped files with reasons, and a refresh error as a `role="alert"` sentence. `e2e/fake-github.ts`: `interface FakeFile { path: string; text?: string; bytes?: Buffer }`, `interface FakeRepo { owner: string; repo: string; branch: string; files: FakeFile[] }`, `blobSha(bytes: Buffer): string`, `fakeGitHub(page: Page, repos: FakeRepo[]): Promise<{ requests: string[] }>` (answers the repo, trees, contents and blobs calls with the CORS headers api.github.com sends, and preflights; Phase 2 extends it).
+- Consumes: Task 22: `refreshRepo`, `forgetRepo`, `builtinDecks`, `isBuiltin`, `syncBuiltinDecks`, `inFolder`, `errorMessage`; Task 15: `localDeckUrl`; Task 14: `listRepos`, `saveRepos`, `putDeck`, `removeDeck`, `askPersistentStorage`; Task 18: `useAppData`, `href`, `navigate`; Task 13: `FakeGitHub`.
+- Produces: `parseRepoInput(text: string)` (owner/repo, or a github.com address with `/tree/<branch>/<folder>`; `.` and `..` refused anywhere, council S17); `LibraryPage` at `#/library`: an add form ("Repo" with placeholder owner/repo, "Branch", "Folder", "Add"); this repo's decks first; a `form` named "Paste a deck" ("File name", default `pasted.txt`; "Deck text"; "Study this deck"), which stores a deck as `local:<file name>` with `url = localDeckUrl(id, name)` and opens it in Practice (council G6); an "On this device" list with Remove; then each repo as an `article` named `<owner>/<repo>[ @ branch][ · folder/] decks` with "Refresh" and "Remove", its decks as links to `#/study?deck=<id>`, each flagged card as `Flagged: <message> Practice still studies the deck; Review leaves the card out.` (G12), its skipped files with reasons (and "The last copy that read is kept on this device."), a refresh report (the hourly limit's reset time, a partial list), and a refresh error as a `role="alert"` sentence. `e2e/fake-github.ts`: `fakeGitHub(page: Page, repos: FakeRepo[]): Promise<FakeGitHub>`, routing through the shared fake with the CORS headers api.github.com sends, re-exporting `blobSha`, `FakeGitHub`, `fakeToken`, `FakeFile`, `FakeRepo` (Phase 2 adds `auth` and `signInAs`).
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** The repo field's parser, then S11 in the browser against the fake GitHub, with the service worker off so routing sees every request: decks listed, a README skipped with the reason, nothing outside the folder, still listed after a reload with no new request, and no host contacted but the site and api.github.com.
+- [ ] **Step 1: Write the failing test.** The repo field's parser, and the paste box through `App` (a mistake named by its line, then a deck studied on this device). Then S11 in the browser against the fake GitHub, with the service worker off so routing sees every request: decks listed, a README skipped with the reason, a deck with a repeated key flagged (G12), nothing outside the folder, still listed after a reload with no new request, and no host contacted but the site and api.github.com.
 
   Create `src/ui/library/LibraryPage.test.tsx`:
 
   ```tsx
-  import { describe, expect, it } from 'vitest';
+  import { render, screen, waitFor } from '@testing-library/react';
+  import userEvent from '@testing-library/user-event';
+  import { beforeEach, describe, expect, it } from 'vitest';
+  import { getDeck, resetDb } from '../../store';
+  import { App } from '../App';
   import { parseRepoInput } from './LibraryPage';
+
+  beforeEach(async () => {
+    await resetDb();
+    window.location.hash = '#/library';
+  });
 
   describe('parseRepoInput', () => {
     it('reads owner/repo, or a github.com address with a branch and folder', () => {
@@ -8290,10 +10181,25 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       });
     });
 
-    it('refuses anything that is not a repo', () => {
-      for (const text of ['', 'chinese-decks', 'learner/', '../etc/passwd', 'https://example.org/a/b', 'a/b/c']) {
+    it('S17: refuses anything that is not a repo, . and .. included', () => {
+      for (const text of ['', 'chinese-decks', 'learner/', '../etc/passwd', 'https://example.org/a/b', 'a/b/c', 'learner/.', 'learner/..', 'learner/decks/tree/main/../../x']) {
         expect(parseRepoInput(text)).toBeNull();
       }
+    });
+  });
+
+  describe('Paste a deck', () => {
+    it('G6: studies a pasted table on this device, and names the line of a mistake', async () => {
+      render(<App />);
+      const box = await screen.findByRole('form', { name: 'Paste a deck' });
+      await userEvent.type(box.querySelector('textarea') as HTMLTextAreaElement, '#columns:English|Hanzi{enter}tea|茶|extra{enter}');
+      await userEvent.click(screen.getByRole('button', { name: 'Study this deck' }));
+      expect(screen.getByRole('alert').textContent).toBe('Line 2 has 3 cells, but there are 2 sides.');
+      await userEvent.clear(box.querySelector('textarea') as HTMLTextAreaElement);
+      await userEvent.type(box.querySelector('textarea') as HTMLTextAreaElement, '#columns:English|Hanzi{enter}tea|茶{enter}');
+      await userEvent.click(screen.getByRole('button', { name: 'Study this deck' }));
+      await waitFor(() => expect(window.location.hash).toBe(`#/study?deck=${encodeURIComponent('local:pasted.txt')}`));
+      expect((await getDeck('local:pasted.txt'))?.deck.cards[0].values).toEqual({ English: 'tea', Hanzi: '茶' });
     });
   });
   ```
@@ -8301,47 +10207,23 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   Create `e2e/fake-github.ts`:
 
   ```ts
-  // A fake api.github.com for the browser tests: public repos answered from memory, through
-  // Playwright's routing, with the CORS headers the real API sends. Read-only in Phase 1.
-  import { createHash } from 'node:crypto';
-  import type { Page, Route } from '@playwright/test';
+  // A fake api.github.com for the browser tests, through Playwright's routing, with the CORS headers
+  // the real API sends. The answers come from the shared fake in src/test/fake-github.ts, so the
+  // browser tests and the unit tests see the same GitHub. Specs that route the API set
+  // `test.use({ serviceWorkers: 'block' })`, except the offline spec, which needs the worker.
+  import type { Page } from '@playwright/test';
+  import { FakeGitHub, type FakeRepo } from '../src/test/fake-github';
 
-  export interface FakeFile {
-    path: string;
-    text?: string;
-    bytes?: Buffer;
-  }
-
-  export interface FakeRepo {
-    owner: string;
-    repo: string;
-    branch: string;
-    files: FakeFile[];
-  }
+  export { blobSha, FakeGitHub, fakeToken, type FakeFile, type FakeRepo } from '../src/test/fake-github';
 
   const CORS = {
     'access-control-allow-origin': '*',
     'access-control-expose-headers': 'ETag, Link, Retry-After, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, X-RateLimit-Used, X-RateLimit-Resource',
   };
 
-  const bytesOf = (file: FakeFile): Buffer => file.bytes ?? Buffer.from(file.text ?? '', 'utf8');
-
-  /** The git blob SHA-1 of a file's bytes, as GitHub reports it. */
-  export function blobSha(bytes: Buffer): string {
-    return createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
-  }
-
-  /** Answers GitHub API requests for these repos; everything else is a 404. Returns the request log. */
-  export async function fakeGitHub(page: Page, repos: FakeRepo[]): Promise<{ requests: string[] }> {
-    const requests: string[] = [];
-    const reply = (route: Route, status: number, body: unknown) =>
-      route.fulfill({
-        status,
-        contentType: 'application/json',
-        headers: { ...CORS, 'x-ratelimit-limit': '60', 'x-ratelimit-remaining': '59' },
-        body: JSON.stringify(body),
-      });
-
+  /** Answers GitHub API requests for these repos; everything else is a 404. The fake logs each request. */
+  export async function fakeGitHub(page: Page, repos: FakeRepo[]): Promise<FakeGitHub> {
+    const fake = new FakeGitHub({ repos });
     await page.route('https://api.github.com/**', async (route) => {
       const request = route.request();
       if (request.method() === 'OPTIONS') {
@@ -8355,32 +10237,15 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
         });
         return;
       }
-      const url = new URL(request.url());
-      requests.push(url.pathname + url.search);
-      for (const repo of repos) {
-        const root = `/repos/${repo.owner}/${repo.repo}`;
-        if (url.pathname === root) return reply(route, 200, { full_name: `${repo.owner}/${repo.repo}`, default_branch: repo.branch, private: false });
-        if (url.pathname === `${root}/git/trees/${repo.branch}`) {
-          const tree = repo.files.map((file) => ({ path: file.path, mode: '100644', type: 'blob', sha: blobSha(bytesOf(file)), size: bytesOf(file).length }));
-          return reply(route, 200, { sha: 'tree', truncated: false, tree });
-        }
-        if (url.pathname.startsWith(`${root}/contents/`)) {
-          const path = decodeURIComponent(url.pathname.slice(`${root}/contents/`.length));
-          const file = repo.files.find((candidate) => candidate.path === path);
-          if (file) {
-            const bytes = bytesOf(file);
-            return reply(route, 200, { type: 'file', path, sha: blobSha(bytes), size: bytes.length, encoding: 'base64', content: bytes.toString('base64') });
-          }
-        }
-        if (url.pathname.startsWith(`${root}/git/blobs/`)) {
-          const sha = url.pathname.slice(`${root}/git/blobs/`.length);
-          const file = repo.files.find((candidate) => blobSha(bytesOf(candidate)) === sha);
-          if (file) return reply(route, 200, { sha, encoding: 'base64', content: bytesOf(file).toString('base64'), size: bytesOf(file).length });
-        }
-      }
-      return reply(route, 404, { message: 'Not Found' });
+      const res = fake.handle(request.method(), request.url(), request.headers(), request.postData());
+      await route.fulfill({
+        status: res.status,
+        contentType: 'application/json',
+        headers: { ...CORS, 'x-ratelimit-limit': '60', 'x-ratelimit-remaining': '59', ...res.headers },
+        body: JSON.stringify(res.body),
+      });
     });
-    return { requests };
+    return fake;
   }
   ```
 
@@ -8396,6 +10261,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   test.use({ serviceWorkers: 'block' });
 
   const CHAPTER = '#deck:HSK 1 · chapter 1\n#columns:English|Hanzi|Pinyin\n#key:Hanzi\nhello|你好|nǐ hǎo\ntea|茶|chá\n';
+  const HOMOGRAPHS = '#deck:Homographs\n#columns:English|Hanzi\n#key:Hanzi\nOK|行\nrow|行\n';
 
   test('S11: a public repo with a folder: its decks listed, other files skipped, decks/ always there', async ({ page }) => {
     const github = await fakeGitHub(page, [
@@ -8405,6 +10271,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
         branch: 'main',
         files: [
           { path: 'hsk1/chapter-1.txt', text: CHAPTER },
+          { path: 'hsk1/homographs.txt', text: HOMOGRAPHS },
           { path: 'hsk1/README.md', text: '# HSK 1\n\nNotes about these decks.\n' },
           { path: 'other/deck.txt', text: '#columns:A|B\nx|y\n' },
         ],
@@ -8426,6 +10293,9 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     await expect(repo.getByText('hsk1/README.md')).toBeVisible();
     await expect(repo.getByText('No front matter: a block deck starts with a line of ---, its settings, then another ---.')).toBeVisible();
     await expect(repo.getByText('other/deck.txt')).toHaveCount(0);
+    // G12: a deck whose cards repeat a key is listed, flagged, and still studied in Practice.
+    await expect(repo.getByRole('link', { name: 'Homographs' })).toBeVisible();
+    await expect(repo.getByText('Flagged: Card 2 repeats the key "行" of card 1. Practice still studies the deck; Review leaves the card out.')).toBeVisible();
 
     // Kept on the device: after a reload the deck is listed with no new request.
     const before = github.requests.length;
@@ -8450,18 +10320,20 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 - [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/ui/library/LibraryPage.test.tsx`. Expected: FAIL, `Failed to resolve import "./LibraryPage"`; `make e2e ARGS=e2e/library.spec.ts` fails too, finding no "chendaniely/flashcards · decks/" heading. The kickoff run printed: `Error: Failed to resolve import "./LibraryPage" from "src/ui/library/LibraryPage.test.tsx". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** `main.tsx` puts the bundled decks into the store before the first render, so every page sees them; the app still starts if the browser refuses storage.
+- [ ] **Step 3: Write the code.** `main.tsx` puts the bundled decks into the store before the first render, so every page sees them, then asks the browser to keep the storage (council R22); the app still starts if the browser refuses storage.
 
   Create `src/ui/library/LibraryPage.tsx`:
 
   ```tsx
-  // The Library: this app's own decks, then each deck repo added here, with its decks and the files
-  // that were skipped (and why).
+  // The Library: this app's own decks, decks pasted on this device, then each deck repo added here,
+  // with its decks, their flagged cards, and the files that were skipped (and why).
   import { useEffect, useState, type FormEvent } from 'react';
+  import { parseDeck, validateDeck } from '../../format';
   import { APP_REPO, type RepoRef } from '../../github';
-  import { listRepos, saveRepos, type LoadedDeck } from '../../store';
+  import { localDeckUrl } from '../../render';
+  import { listRepos, putDeck, removeDeck, saveRepos, type LoadedDeck } from '../../store';
   import { useAppData } from '../AppData';
-  import { href } from '../router';
+  import { href, navigate } from '../router';
   import { builtinDecks, isBuiltin } from './builtin';
   import { inFolder } from './location';
   import { errorMessage } from './messages';
@@ -8469,30 +10341,44 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
   const repoKey = (ref: RepoRef) => `${ref.owner}/${ref.repo}@${ref.branch ?? ''}:${ref.folder ?? ''}`;
   const repoLabel = (ref: RepoRef) => `${ref.owner}/${ref.repo}${ref.branch ? ` @ ${ref.branch}` : ''}${ref.folder ? ` · ${ref.folder}/` : ''}`;
+  const time = (date: Date) => date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-  /** "owner/repo", or a github.com address, possibly with /tree/<branch>/<folder>. */
-  export function parseRepoInput(text: string): Pick<RepoRef, 'owner' | 'repo'> & { branch?: string; folder?: string } | null {
+  /** "owner/repo", or a github.com address, possibly with /tree/<branch>/<folder>. Refuses . and .. anywhere. */
+  export function parseRepoInput(text: string): (Pick<RepoRef, 'owner' | 'repo'> & { branch?: string; folder?: string }) | null {
     const trimmed = text.trim().replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/+$/, '');
     const match = /^([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]+)(?:\/tree\/([^/]+)(?:\/(.+))?)?$/.exec(trimmed);
     if (!match) return null;
-    return { owner: match[1], repo: match[2], ...(match[3] ? { branch: match[3] } : {}), ...(match[4] ? { folder: match[4] } : {}) };
+    const [, owner, repo, branch, folder] = match;
+    const dotted = (part: string | undefined) => part !== undefined && part.split('/').some((segment) => segment === '.' || segment === '..' || segment === '');
+    if (repo === '.' || repo === '..' || dotted(branch) || dotted(folder)) return null;
+    return { owner, repo, ...(branch ? { branch } : {}), ...(folder ? { folder } : {}) };
   }
 
   function DeckList({ decks }: { decks: LoadedDeck[] }) {
     if (decks.length === 0) return <p className="note">No decks yet.</p>;
     return (
       <ul>
-        {decks.map((loaded) => (
-          <li key={loaded.id}>
-            <a href={href(`/study?deck=${encodeURIComponent(loaded.id)}`)}>{loaded.deck.settings.deck}</a>
-            <span className="note">{` · ${loaded.deck.cards.length} cards · ${loaded.path}`}</span>
-          </li>
-        ))}
+        {decks.map((loaded) => {
+          const flagged = validateDeck(loaded.deck).filter((issue) => issue.card !== undefined);
+          return (
+            <li key={loaded.id}>
+              <a href={href(`/study?deck=${encodeURIComponent(loaded.id)}`)}>{loaded.deck.settings.deck}</a>
+              <span className="note">{` · ${loaded.deck.cards.length} cards · ${loaded.path}`}</span>
+              {flagged.length > 0 && (
+                <ul className="flagged">
+                  {flagged.map((issue) => (
+                    <li key={issue.message}>{`Flagged: ${issue.message} Practice still studies the deck; Review leaves the card out.`}</li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
       </ul>
     );
   }
 
-  function Skipped({ files }: { files: { path: string; reason: string }[] }) {
+  function Skipped({ files }: { files: RefreshReport['skipped'] }) {
     if (files.length === 0) return null;
     return (
       <details>
@@ -8501,10 +10387,62 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
           {files.map((file) => (
             <li key={file.path}>
               <code>{file.path}</code>: {file.reason}
+              {file.kept ? ' The last copy that read is kept on this device.' : ''}
             </li>
           ))}
         </ul>
       </details>
+    );
+  }
+
+  /** What a refresh did, in a sentence or two. */
+  function reportText(report: RefreshReport): string {
+    const parts = [`Read ${report.fetched} changed deck ${report.fetched === 1 ? 'file' : 'files'}.`];
+    if (report.limited) {
+      parts.push(`GitHub's hourly limit for this device is used up with ${report.limited.unread} deck ${report.limited.unread === 1 ? 'file' : 'files'} still to read: Refresh again after ${time(report.limited.resetAt)}.`);
+    }
+    if (report.truncated) parts.push('GitHub listed only part of this very large repo, so no deck was removed.');
+    return parts.join(' ');
+  }
+
+  /** "Paste a deck": a deck's text (from the Guide's photo prompt, say) studied on this device only. */
+  function PasteDeck({ onSaved }: { onSaved(deck: LoadedDeck): Promise<void> }) {
+    const [name, setName] = useState('pasted.txt');
+    const [text, setText] = useState('');
+    const [errors, setErrors] = useState<string[]>([]);
+    const submit = async (event: FormEvent) => {
+      event.preventDefault();
+      const fileName = name.trim() || 'pasted.txt';
+      const result = parseDeck(text, fileName);
+      if (!result.ok) {
+        setErrors(result.errors.map((error) => error.message));
+        return;
+      }
+      setErrors([]);
+      const id = `local:${fileName}`;
+      await onSaved({ id, repo: null, path: fileName, url: localDeckUrl(id, fileName), sha: null, deck: result.deck, fetchedAt: new Date().toISOString() });
+    };
+    return (
+      <form className="panel paste" aria-label="Paste a deck" onSubmit={(event) => void submit(event)}>
+        <h3>Paste a deck</h3>
+        <p className="note">Study a deck's text on this device only: the table an AI chat made from a photo, say. Name it .txt, .tsv, .csv or .md for its format.</p>
+        <label>
+          File name
+          <input type="text" value={name} onChange={(event) => setName(event.target.value)} />
+        </label>
+        <label>
+          Deck text
+          <textarea rows={8} spellCheck={false} value={text} onChange={(event) => setText(event.target.value)} />
+        </label>
+        <button type="submit" className="btn primary">Study this deck</button>
+        {errors.length > 0 && (
+          <ul className="note error" role="alert">
+            {errors.map((message) => (
+              <li key={message}>{message}</li>
+            ))}
+          </ul>
+        )}
+      </form>
     );
   }
 
@@ -8517,6 +10455,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     const [input, setInput] = useState({ repo: '', branch: '', folder: '' });
     const [formError, setFormError] = useState('');
     const builtin = builtinDecks();
+    const local = decks.filter((loaded) => loaded.repo === null);
 
     useEffect(() => {
       let cancelled = false;
@@ -8541,15 +10480,12 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     const add = async (event: FormEvent) => {
       event.preventDefault();
       const parsed = parseRepoInput(input.repo);
-      if (!parsed) {
+      const folder = input.folder.trim().replace(/^\/+|\/+$/g, '');
+      if (!parsed || folder.split('/').some((segment) => segment === '.' || segment === '..')) {
         setFormError('Write the repo as owner/repo, or paste its github.com address.');
         return;
       }
-      const ref: RepoRef = {
-        ...parsed,
-        ...(input.branch.trim() ? { branch: input.branch.trim() } : {}),
-        ...(input.folder.trim() ? { folder: input.folder.trim().replace(/^\/+|\/+$/g, '') } : {}),
-      };
+      const ref: RepoRef = { ...parsed, ...(input.branch.trim() ? { branch: input.branch.trim() } : {}), ...(folder ? { folder } : {}) };
       if ((repos ?? []).some((known) => repoKey(known) === repoKey(ref))) {
         setFormError(`${repoLabel(ref)} is in the Library already.`);
         return;
@@ -8578,7 +10514,8 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
         <h2>Library</h2>
         <p className="note">
           Decks come from GitHub repos. Every file that reads as a deck is listed; other files are skipped, with the reason. Decks
-          stay on this device for offline study; Refresh reads what changed.
+          stay on this device for offline study; Refresh reads what changed. A picture or sound beside a deck is kept the first
+          time its card shows.
         </p>
 
         <form className="panel addrepo" onSubmit={(event) => void add(event)}>
@@ -8595,7 +10532,11 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
             <input type="text" placeholder="whole repo" value={input.folder} onChange={(event) => setInput({ ...input, folder: event.target.value })} />
           </label>
           <button type="submit" className="btn primary">Add</button>
-          {formError && <p className="note error" role="alert">{formError}</p>}
+          {formError && (
+            <p className="note error" role="alert">
+              {formError}
+            </p>
+          )}
         </form>
 
         <article className="panel repo" aria-label={`${APP_REPO.owner}/${APP_REPO.repo} decks`}>
@@ -8606,6 +10547,33 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
           <DeckList decks={decks.filter(isBuiltin)} />
           <Skipped files={builtin.skipped} />
         </article>
+
+        <PasteDeck
+          onSaved={async (loaded) => {
+            await putDeck(loaded);
+            await reloadDecks();
+            navigate(`/study?deck=${encodeURIComponent(loaded.id)}`);
+          }}
+        />
+
+        {local.length > 0 && (
+          <article className="panel repo" aria-label="On this device">
+            <header>
+              <h3>On this device</h3>
+            </header>
+            <ul>
+              {local.map((loaded) => (
+                <li key={loaded.id}>
+                  <a href={href(`/study?deck=${encodeURIComponent(loaded.id)}`)}>{loaded.deck.settings.deck}</a>
+                  <span className="note">{` · ${loaded.deck.cards.length} cards · ${loaded.path} `}</span>
+                  <button type="button" className="btn small" onClick={() => void removeDeck(loaded.id).then(reloadDecks)}>
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </article>
+        )}
 
         {(repos ?? []).map((ref) => {
           const key = repoKey(ref);
@@ -8629,7 +10597,9 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
                 </p>
               )}
               {state && !state.busy && state.report && (
-                <p className="note" role="status">{`Read ${state.report.fetched} changed ${state.report.fetched === 1 ? 'file' : 'files'} and ${state.report.media} media ${state.report.media === 1 ? 'file' : 'files'}.`}</p>
+                <p className="note" role="status">
+                  {reportText(state.report)}
+                </p>
               )}
               <DeckList decks={decksOf(ref)} />
               {state && !state.busy && state.report && <Skipped files={state.report.skipped} />}
@@ -8672,6 +10642,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   ```tsx
   import { StrictMode } from 'react';
   import { createRoot } from 'react-dom/client';
+  import { askPersistentStorage } from './store';
   import { App } from './ui/App';
   import { syncBuiltinDecks } from './ui/library/builtin';
 
@@ -8679,33 +10650,36 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   if (!root) throw new Error('index.html has no #root element');
 
   // The bundled recipe decks go into the store first, so every page sees them; the app starts
-  // anyway if the browser refuses storage.
+  // anyway if the browser refuses storage. Then it asks the browser to keep that storage (R22).
   void syncBuiltinDecks()
     .catch(() => undefined)
-    .finally(() =>
+    .finally(() => {
       createRoot(root).render(
         <StrictMode>
           <App />
         </StrictMode>,
-      ),
-    );
+      );
+      void askPersistentStorage();
+    });
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
 - [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
-  feat(library): 🤖 add the Library page
+  feat(library): 🤖 add the Library page, with Paste a deck
 
   The Library lists this app's own decks first, then each repo added by
   owner/repo (or its github.com address) with an optional branch and folder:
-  its decks, linked to Practice, and the files skipped with their reasons
-  (S11). Refresh reads what changed; Remove forgets the repo and its decks.
-  GitHub's failures show as sentences. The bundled decks are synced into
-  the store before the app starts. A fake api.github.com serves the browser
-  tests.
+  its decks, linked to Practice, each flagged card with its reason (council
+  G12), and the files skipped with their reasons (S11). Refresh reads what
+  changed and says when GitHub's hourly limit stopped it; Remove forgets the
+  repo and its decks. "Paste a deck" studies a deck's text on this device
+  only, such as the photo prompt's table (G6). The bundled decks are synced
+  into the store before the app starts, and the app asks to keep its
+  storage (R22). A fake api.github.com serves the browser tests.
 
   The new test failed first: Error: Failed to resolve import "./LibraryPage" from "src/ui/library/LibraryPage.test.tsx". Does the file exist?
 
@@ -8718,10 +10692,10 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 24: The Guide: four recipes and the photo prompt, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S11 set to "Phase 1, Task 23" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 24: The Guide: four recipes and the photo prompt, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S11, S05, S63 set to "Phase 1, Task 23" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
-  docs(plan): 🤖 close Task 23: The Library page
+  docs(plan): 🤖 close Task 23: The Library page, with Paste a deck
 
   Drift: <how the build departed from this listing, and why; or "none">
   Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
@@ -8749,22 +10723,46 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 ### Task 24: The Guide: four recipes and the photo prompt
 
-**Tier:** 3 · **Scenarios:** S14
+**Tier:** 3 · **Scenarios:** S14, S64 (the photo prompt)
 
-**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: expect(locator).toBeVisible() failed`), then `make test` (192 tests), `make test-utc`, `make lint` and `make e2e` (9 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
+**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./photoPrompt" from "src/ui/guide/photoPrompt.test.ts". Does the file exist?`), then `make test` (247 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (9 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
 **Files:**
 - Create: `src/ui/guide/GuidePage.tsx`, `src/ui/guide/photoPrompt.ts`
 - Modify: `src/ui/pages.tsx` (Guide)
-- Test: `e2e/guide.spec.ts`
+- Test: `src/ui/guide/photoPrompt.test.ts`, `e2e/guide.spec.ts`
 
 **Interfaces:**
-- Consumes: Task 22: `builtinFile`, `builtinId`; Task 18: `href`, `navigate`; Tasks 20–21: the decks.
-- Produces: `RECIPES: { path: string; title: string; what: string }[]`, `GuidePage` at `#/guide` (each recipe an `article` named by its title, with "Study this" opening `#/study?deck=<id>` and "See the deck file"); `PHOTO_PROMPT: string` with a "Copy the prompt" button; the link "the deck format spec" to `https://github.com/chendaniely/flashcards/blob/main/docs/deck-format.md`. The four titles: "Chinese vocabulary: HSK 1", "Organic chemistry: named reactions", "Data wrangling Rosetta: pandas, dplyr and SQL", "Machine learning concepts".
+- Consumes: Task 22: `builtinFile`, `builtinId`; Task 18: `href`, `navigate`; Tasks 20–21: the decks; Task 7: `parseDeck`.
+- Produces: `RECIPES: { path: string; title: string; what: string }[]`, `GuidePage` at `#/guide` (each recipe an `article` named by its title, with "Study this" opening `#/study?deck=<id>` and "See the deck file"; the recipes' CC BY 4.0 licence linked; where to put media for offline use, council G5); `PHOTO_PROMPT: string` with a "Copy the prompt" button: the HSK recipe's `#key:Hanzi,Pinyin` and three `#directions`, homographs as two lines (G1, G13), and the answer pasted into the Library's "Paste a deck" box or saved in a repo (G6); the link "the deck format spec" to `https://github.com/chendaniely/flashcards/blob/main/docs/deck-format.md`. The four titles: "Chinese vocabulary: HSK 1", "Organic chemistry: named reactions", "Data wrangling Rosetta: pandas, dplyr and SQL", "Machine learning concepts". The paragraph before the prompt, which Phase 3 may reword word for word: `Take a photo of a vocabulary sheet. Paste this prompt, with the photo, into an AI chat. Paste its answer into the Library's "Paste a deck" box to study it on this device, or save it as a .txt file in your deck repo and refresh the Library. The app itself never sends anything to an AI.`
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** S14 in the browser, with clipboard permission so the copy can be read back; then "Study this" for two recipes, checking the drawn reaction and a KaTeX formula show under the Content Security Policy with no violation.
+- [ ] **Step 1: Write the failing test.** The photo prompt's header, with two homograph rows, parses as a deck keyed on Hanzi and Pinyin with three directions (council G13). Then S14 in the browser, with clipboard permission so the copy can be read back; "Study this" for two recipes, checking the drawn reaction and a KaTeX formula show under the Content Security Policy with no violation.
+
+  Create `src/ui/guide/photoPrompt.test.ts`:
+
+  ```ts
+  // G13: the photo prompt's header, with a row as the AI would write it, is a deck the app reads,
+  // keyed on Hanzi and Pinyin, with the HSK recipe's three directions.
+  import { describe, expect, it } from 'vitest';
+  import { parseDeck } from '../../format';
+  import { PHOTO_PROMPT } from './photoPrompt';
+
+  describe('the photo prompt', () => {
+    it("asks for a deck the app reads, homographs and all", () => {
+      const header = PHOTO_PROMPT.split('\n').filter((line) => line.startsWith('#'));
+      const deck = [...header.map((line) => line.replace('<a short name for the sheet>', 'Sheet 1')), 'OK|行|xíng|tts:行', 'row|行|háng|tts:行', ''].join('\n');
+      const result = parseDeck(deck, 'sheet-1.txt');
+      expect(result).toMatchObject({ ok: true, flagged: [] });
+      if (result.ok) {
+        expect(result.deck.settings.key).toEqual(['Hanzi', 'Pinyin']);
+        expect(result.deck.settings.directions.map((direction) => direction.prompt)).toEqual(['Hanzi', 'English', 'Audio']);
+        expect(result.deck.cards).toHaveLength(2);
+      }
+    });
+  });
+  ```
 
   Create `e2e/guide.spec.ts`:
 
@@ -8821,7 +10819,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make e2e ARGS=e2e/guide.spec.ts`. Expected: FAIL: no heading "Guide" (an unknown route shows the first page). The kickoff run printed: `Error: expect(locator).toBeVisible() failed`
+- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/ui/guide/photoPrompt.test.ts`. Expected: FAIL, `Failed to resolve import "./photoPrompt"`; `make e2e ARGS=e2e/guide.spec.ts` fails too, with no heading "Guide" (an unknown route shows the first page). The kickoff run printed: `Error: Failed to resolve import "./photoPrompt" from "src/ui/guide/photoPrompt.test.ts". Does the file exist?`
 
 - [ ] **Step 3: Write the code.** The photo prompt asks an AI chat for a table deck in this app's format; the app never calls an AI itself (Q&A 2).
 
@@ -8838,8 +10836,9 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   #html:false
   #deck:<a short name for the sheet>
   #columns:English|Hanzi|Pinyin|Audio
-  #key:Hanzi
+  #key:Hanzi,Pinyin
   #tts:zh-CN
+  #directions:Hanzi>English,Pinyin,Audio; English>Hanzi,Pinyin,Audio; Audio>Hanzi,English,Pinyin
 
   Then one line per word on the sheet, in the sheet's order:
   - English: a short English meaning.
@@ -8847,9 +10846,9 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   - Pinyin: the pinyin with tone marks (nǐ hǎo), not tone numbers, with the syllables of one word written together.
   - Audio: tts: followed by the Hanzi, for example tts:你好
 
-  Rules: no | inside a cell; each Hanzi only once; leave out anything that isn't a word to learn (page numbers, headings). If a character is hard to read, give your best guess and add (?) to its English.
+  Rules: no | inside a cell. A word the sheet gives twice with different readings (行 xíng, 行 háng) is two lines; the same word with the same reading is one. Leave out anything that isn't a word to learn (page numbers, headings). If a character is hard to read, give your best guess and add (?) to its English.
 
-  Reply with the deck file only, in one code block, so it can be saved as a .txt file and opened in the app.`;
+  Reply with the deck file only, in one code block, so it can be pasted into the app's "Paste a deck" box or saved as a .txt file.`;
   ```
 
   Create `src/ui/guide/GuidePage.tsx`:
@@ -8873,7 +10872,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     {
       path: 'decks/chinese/hsk1-first-words.txt',
       title: 'Chinese vocabulary: HSK 1',
-      what: 'A table deck: English, Hanzi, Pinyin, a spoken tts: side and an example sentence. Hanzi is the key, and three directions study it from the characters, the English or the sound. Try typing the Pinyin with tone numbers: cha2 becomes chá.',
+      what: 'A table deck: English, Hanzi, Pinyin, a spoken tts: side and an example sentence. Its key is Hanzi and Pinyin together, so 行 xíng and 行 háng are two cards, and three directions study it from the characters, the English or the sound. Try typing the Pinyin with tone numbers: cha2 becomes chá.',
     },
     {
       path: 'decks/chemistry/named-reactions.md',
@@ -8936,6 +10935,11 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
             Values are Markdown, plus <code>tts:</code> for speech, <code>[sound:…]</code> for audio, <code>smiles:</code> for
             chemistry, and one to six Hanzi drawn on a practice grid.
           </li>
+          <li>
+            Put pictures and sounds beside the deck (<code>media/cat.png</code>): each is kept on the device the first time its
+            card shows, then works offline. An image at a full web address works offline once it has been shown; a sound at a
+            full address needs the network.
+          </li>
         </ul>
         <p>
           Put decks in a GitHub repo and add it in the <a href={href('/library')}>Library</a>. Every rule, with examples, is in{' '}
@@ -8943,6 +10947,11 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
         </p>
 
         <h3>Recipes</h3>
+        <p>
+          The recipe decks are licensed{' '}
+          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>: share and
+          adapt them, crediting this project.
+        </p>
         {RECIPES.map((recipe) => (
           <article className="panel recipe" key={recipe.path} aria-label={recipe.title}>
             <h4>{recipe.title}</h4>
@@ -8962,8 +10971,9 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
         <h3>From a photo to a deck</h3>
         <p>
-          Take a photo of a vocabulary sheet. Paste this prompt, with the photo, into an AI chat; save its answer as a{' '}
-          <code>.txt</code> file in your deck repo, and refresh the Library. The app itself never sends anything to an AI.
+          Take a photo of a vocabulary sheet. Paste this prompt, with the photo, into an AI chat. Paste its answer into the
+          Library's "Paste a deck" box to study it on this device, or save it as a .txt file in your deck repo and refresh the
+          Library. The app itself never sends anything to an AI.
         </p>
         <pre className="prompt-text">{PHOTO_PROMPT}</pre>
         <CopyButton text={PHOTO_PROMPT} />
@@ -8998,7 +11008,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     { path: '/guide', label: 'Guide', nav: true, Component: GuidePage },
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
 - [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
@@ -9006,23 +11016,26 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
   feat(guide): 🤖 add the Guide with four recipes and the photo prompt
 
-  The Guide explains how decks work, offers the four recipe decks, each
-  with Study this and its file, and gives a prompt for turning a photo of a
-  vocabulary sheet into a table deck, with a copy button (S14). It links to
-  the deck format spec. The app sends nothing to an AI itself.
+  The Guide explains how decks work and where to put media for offline
+  study, offers the four recipe decks (CC BY 4.0), each with Study this and
+  its file, and gives a prompt for turning a photo of a vocabulary sheet
+  into a table deck keyed on Hanzi and Pinyin with the recipe's three
+  directions, to paste into the Library or save in a repo (S14; council G6,
+  G13). It links to the deck format spec. The app sends nothing to an AI
+  itself.
 
-  The new test failed first: Error: expect(locator).toBeVisible() failed
+  The new test failed first: Error: Failed to resolve import "./photoPrompt" from "src/ui/guide/photoPrompt.test.ts". Does the file exist?
 
   Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-1.md Task 24
   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
   EOF
-  git add -- src/ui/guide/GuidePage.tsx src/ui/guide/photoPrompt.ts src/ui/pages.tsx e2e/guide.spec.ts
+  git add -- src/ui/guide/GuidePage.tsx src/ui/guide/photoPrompt.ts src/ui/guide/photoPrompt.test.ts src/ui/pages.tsx e2e/guide.spec.ts
   git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
   git log -1 --format='%(trailers)'   # shows Plan:
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 3: a self-review under the two headings (Standards: the repo's rules; Spec: the task, its scenario rows and the spec) plus the mechanical checks; Minor findings recorded, never looped; an Important one fixed and counted. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 25: Offline install: the service worker, manifest and icons, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S14 set to "Phase 1, Task 24" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [ ] **Step 6: Review, look forward, close.** Tier 3: a self-review under the two headings (Standards: the repo's rules; Spec: the task, its scenario rows and the spec) plus the mechanical checks; Minor findings recorded, never looped; an Important one fixed and counted. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 25: Offline install: the service worker, manifest and icons, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S14, S64 set to "Phase 1, Task 24" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 24: The Guide: four recipes and the photo prompt
@@ -9053,9 +11066,9 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 ### Task 25: Offline install: the service worker, manifest and icons
 
-**Tier:** 2 · **Scenarios:** S12, S13
+**Tier:** 1 · **Scenarios:** S12, S13, S61 (in the browser)
 
-**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./icons" from "build/icons.test.ts". Does the file exist?`), then `make test` (194 tests), `make test-utc`, `make lint` and `make e2e` (11 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
+**Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./icons" from "build/icons.test.ts". Does the file exist?`), then `make test` (249 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (11 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
 **Files:**
 - Create: `build/icons.ts`
@@ -9063,12 +11076,12 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 - Test: `build/icons.test.ts`, `e2e/offline.spec.ts`
 
 **Interfaces:**
-- Consumes: Tasks 22–23: the Library and the bundled decks; Task 15: media from the device.
+- Consumes: Tasks 22–23: the Library and the bundled decks; Task 15: media from the device; Task 3: the policy plugin in `vite.config.ts`.
 - Produces: `encodePng(width: number, height: number, pixel: (x: number, y: number) => [number, number, number, number]): Buffer`, `iconPixel(size: number)`, `ICONS`, `appIcons(): Plugin` in `build/icons.ts` (PNG icons drawn at build time, so no binary file is committed); the web app manifest (`name` and `short_name` Flashcards, `start_url` and `scope` `/flashcards/`, `display: standalone`, 192 and 512 icons, a maskable 512); a Workbox service worker that precaches the shell (`**/*.{js,css,html,svg,png,woff2}`, KaTeX's fonts and the lazily loaded smiles-drawer chunk included) and keeps cross-site images once shown in a `media` cache (CacheFirst, 300 entries, opaque responses allowed).
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** The icon encoder checked byte by byte, then S12 in a real browser with the service worker on: add a repo whose deck shows a relative image, cut the network, reload, and study it, the image coming from the device; a recipe deck studies offline too. The manifest and its icons are served.
+- [ ] **Step 1: Write the failing test.** The icon encoder checked byte by byte, then S12 in a real browser with the service worker on (council G5, G8): add a repo whose deck shows two pictures; the refresh fetches neither; studying online fetches and keeps the first; offline, after a reload, the first shows from the device and the second, never shown, is marked missing; a recipe deck studies offline too. The manifest and its icons are served.
 
   Vitest's include gains `build/`, so the icon test runs:
 
@@ -9117,23 +11130,33 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   Create `e2e/offline.spec.ts`:
 
   ```ts
-  // S12: the app loaded once, then the network cut: it opens and studies the cached decks, media
-  // included. The service worker stays on here (it is what makes offline work).
-  import { expect, test } from '@playwright/test';
+  // S12, G5, G8: the app loaded once, then the network cut. It opens and studies the cached decks;
+  // a picture beside a deck that was shown while online is there offline, and one never shown isn't.
+  // The service worker stays on here (it is what makes offline work).
+  import { expect, test, type Page } from '@playwright/test';
   import { fakeGitHub } from './fake-github';
 
-  const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30" fill="#cf4a42"/></svg>';
-  const DECK = '#deck:Animals\n#columns:Picture|English\n#key:English\n![a red block](media/block.svg)|block\n';
+  const svg = (fill: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30" fill="${fill}"/></svg>`;
+  const DECK = '#deck:Shapes\n#columns:Picture|English\n#key:English\n![a red block](media/red.svg)|red block\n![a blue block](media/blue.svg)|blue block\n';
+  const DECK_ID = 'learner/pictures@main:shapes.txt';
 
-  test('S12: loaded once, then offline: the app opens and studies cached decks, media included', async ({ page, context }) => {
-    await fakeGitHub(page, [
+  /** Practice in deck order, starting each card from its picture. */
+  async function studyPictures(page: Page) {
+    await page.goto(`#/study?deck=${encodeURIComponent(DECK_ID)}`);
+    await page.getByRole('radio', { name: 'Deck order' }).check();
+    await page.getByLabel('Start each card from').selectOption('side:Picture');
+  }
+
+  test('S12: loaded once, then offline: the app opens and studies cached decks, with the media it has shown', async ({ page, context }) => {
+    const github = await fakeGitHub(page, [
       {
         owner: 'learner',
         repo: 'pictures',
         branch: 'main',
         files: [
-          { path: 'animals.txt', text: DECK },
-          { path: 'media/block.svg', text: PICTURE },
+          { path: 'shapes.txt', text: DECK },
+          { path: 'media/red.svg', text: svg('#cf4a42') },
+          { path: 'media/blue.svg', text: svg('#1e4f8f') },
         ],
       },
     ]);
@@ -9143,21 +11166,27 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     });
     await page.getByLabel('Repo').fill('learner/pictures');
     await page.getByRole('button', { name: 'Add' }).click();
-    await expect(page.getByRole('link', { name: 'Animals' })).toBeVisible();
-    // The first visit installs the service worker; the next load is served by it.
-    await page.reload();
-    await expect(page.getByRole('heading', { name: 'Library' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Shapes' })).toBeVisible();
+    // G8: the refresh read the deck, not its pictures.
+    expect(github.requests.filter((path) => path.includes('/media/'))).toEqual([]);
+
+    // Online, the first card shows the red block: fetched once, kept on the device.
+    await studyPictures(page);
+    await expect(page.getByRole('img', { name: 'a red block' })).toHaveAttribute('src', /^data:image\/svg\+xml;base64,/);
+    expect(github.requests.filter((path) => path.includes('/media/'))).toEqual(['/repos/learner/pictures/contents/media/red.svg?ref=main']);
 
     await context.setOffline(true);
-    await page.goto(`#/study?deck=${encodeURIComponent('learner/pictures@main:animals.txt')}`);
     await page.reload();
-    const card = page.getByRole('article', { name: 'Card from Animals' });
-    await expect(card).toBeVisible();
-    await page.getByRole('button', { name: 'Show all' }).click();
-    const picture = card.getByRole('img', { name: 'a red block' });
-    await expect(picture).toBeVisible();
-    await expect(picture).toHaveAttribute('src', /^blob:/);
-    expect(await picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(40);
+    await studyPictures(page);
+    const red = page.getByRole('img', { name: 'a red block' });
+    await expect(red).toHaveAttribute('src', /^data:image\/svg\+xml;base64,/);
+    expect(await red.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(40);
+
+    // G5: the blue block was never shown online, so offline it isn't there, and the card says so.
+    await page.getByRole('button', { name: /Got it/ }).click();
+    const blue = page.getByRole('img', { name: 'a blue block' });
+    await expect(blue).toHaveClass(/media-missing/);
+    await expect(blue).not.toHaveAttribute('src', /./);
 
     // A recipe deck studies offline too, with its Hanzi grid.
     await page.goto(`#/study?deck=${encodeURIComponent('chendaniely/flashcards@main:decks/chinese/hsk1-first-words.txt')}`);
@@ -9179,12 +11208,12 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
 
 - [ ] **Step 2: Run it; watch it fail.** `make test ARGS=build/icons.test.ts`. Expected: FAIL, `Failed to resolve import "./icons"`. The kickoff run printed: `Error: Failed to resolve import "./icons" from "build/icons.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** Cross-site audio isn't cached for offline: a cached opaque response can't answer the range requests audio players make. Audio beside the deck (a relative path) is kept in IndexedDB like images.
+- [ ] **Step 3: Write the code.** Cross-site audio isn't cached for offline: a cached opaque response can't answer the range requests audio players make. Audio beside the deck is kept in IndexedDB on first show, like images. Tier 1 because the task replaces `vite.config.ts`, which holds the policy plugin, and adds the service worker (council S9).
 
   Run:
 
   ```bash
-  npm install --save-exact --save-dev vite-plugin-pwa@2.0.0 workbox-window@7.4.1
+  npm install --ignore-scripts --save-exact --save-dev vite-plugin-pwa@2.0.0 workbox-window@7.4.1
   ```
 
   `npm audit` then reports four moderate advisories in `glob` and `minimatch` under workbox-build: build-time tools, not shipped to the browser. Recorded on the phase-end list for Dependabot.
@@ -9272,16 +11301,19 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   import { VitePWA } from 'vite-plugin-pwa';
   import { defineConfig } from 'vitest/config';
   import { appIcons } from './build/icons.ts';
-  import { CONTENT_SECURITY_POLICY } from './src/csp.ts';
+  import { contentSecurityPolicy, PAGES_SITE } from './src/csp.ts';
+
+  /** The site the built page's policy names: the Pages URL, or the test server's (make e2e sets APP_SITE). */
+  const site = process.env.APP_SITE ?? PAGES_SITE;
 
   /** Puts the Content Security Policy first in <head>, in the built site only: the dev server's
    * live reload needs an inline script the policy forbids. */
-  function contentSecurityPolicy(): Plugin {
+  function cspMeta(): Plugin {
     return {
       name: 'content-security-policy',
       apply: 'build',
       transformIndexHtml: () => [
-        { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: CONTENT_SECURITY_POLICY }, injectTo: 'head-prepend' },
+        { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: contentSecurityPolicy(site) }, injectTo: 'head-prepend' },
       ],
     };
   }
@@ -9290,7 +11322,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
     base: '/flashcards/',
     plugins: [
       react(),
-      contentSecurityPolicy(),
+      cspMeta(),
       appIcons(),
       // The offline install: a service worker that keeps the app shell (and its fonts and icons), and
       // keeps cross-site images once shown. Decks and their relative media are in IndexedDB.
@@ -9380,7 +11412,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
       SW["service worker: offline shell<br/>(Phase 1, built)"]
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
 - [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
@@ -9389,11 +11421,13 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   feat(app): 🤖 install the app and study offline
 
   A service worker (vite-plugin-pwa, Workbox) precaches the app shell, its
-  fonts and the SMILES drawer, so the app opens with no network; decks and
-  their relative media already live in IndexedDB, so studying works offline,
-  media included (S12). Cross-site images are cached once shown. The web app
-  manifest and PNG icons, drawn at build time so the repo holds no binary,
-  let Android and iOS install it (S13's manual check comes at phase end).
+  fonts and the SMILES drawer, so the app opens with no network; decks live
+  in IndexedDB, and a deck's own pictures and sounds join them the first
+  time a card shows them, so studying works offline with the media already
+  seen (S12; council G5, G8). Cross-site images are cached once shown. The
+  web app manifest and PNG icons, drawn at build time so the repo holds no
+  binary, let Android and iOS install it (S13's manual check comes at phase
+  end).
 
   The new test failed first: Error: Failed to resolve import "./icons" from "build/icons.test.ts". Does the file exist?
 
@@ -9406,7 +11440,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Phase end, step 1: The final whole-branch review.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S12, S13 set to "Phase 1, Task 25" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [ ] **Step 6: Review, look forward, close.** Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes (Standards, Spec) in two subagents, plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), each item a line under `Rounds:`; at most one re-review. The security checklist on the service worker and the config: the worker caches only cross-site images (never an API answer, never a document), the policy plugin is unchanged and still writes the first element of `<head>`, nothing in the manifest widens the scope beyond `/flashcards/`. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Phase end, step 1: The final whole-branch review.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S12, S13, S61 set to "Phase 1, Task 25" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 25: Offline install: the service worker, manifest and icons
@@ -9415,7 +11449,7 @@ Each step gives every file in full, or an exact edit: "replace" blocks are uniqu
   Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
   Phase-end: <findings deferred to the phase-end list, each with its severity and file; or "none">
   Forward: <later tasks or phases the forward review changed, and how; or "none">
-  Tier: 2
+  Tier: 1
   Rounds: <the reviews and re-reviews run>
   Findings: <Critical n, Important n, Minor n, and what became of each>
 
@@ -9441,7 +11475,7 @@ Read `plan-driven-development/references/phase-end.md` before the first box. Eac
 
 - [ ] **1. The final whole-branch review:** Matt Pocock's two-axis review (`mattpocock-skills:code-review`) from `git merge-base main HEAD`; then superpowers' one fix dispatch and one scoped re-review, with a ruling on whatever is left. Each fix is its own commit.
 - [ ] **2. The rest of the ledger copied into the plan:** whatever `.superpowers/sdd/2026-11-30-flashcards-phase-1/progress.md` holds that no closing commit carries, under its task.
-- [ ] **3. The phase-end council:** four read-only reviewers (goal fit and scenarios, reliability, security, simplicity) on the whole branch; their reports committed first in `docs/superpowers/plans/2026-11-30-flashcards-phase-1-end-council.md`; each claim checked against the code, then each finding given a severity and a decision. The security reviewer re-checks every task's tier (Tasks 1, 3, 10, 12, 13 and 15 are Tier 1).
+- [ ] **3. The phase-end council:** four read-only reviewers (goal fit and scenarios, reliability, security, simplicity) on the whole branch; their reports committed first in `docs/superpowers/plans/2026-11-30-flashcards-phase-1-end-council.md`; each claim checked against the code, then each finding given a severity and a decision. The security reviewer re-checks every task's tier (Tasks 1, 3, 9, 10, 12, 13, 15 and 25 are Tier 1).
 - [ ] **4. The phase-end list worked through:** each row fixed in its own commit at its tier, or moved to the spec's Later with a reason. Missing docs written now. In `docs/architecture.md`, parts Phase 1 finished drawn solid (`src/format`, `src/render` and the service worker are already; `PAGES` and its edge once the deploy has run) and the partly built ones (`src/ui`, `src/study`, `src/github`, `src/store`) relabelled with what Phase 1 built.
 - [ ] **5. The forward look:** Phases 2–6's plans rewritten to fit what was built: every name they consume from Phase 1 checked against the code (the run notes in this plan list the files they read).
 - [ ] **6. The retro:** `docs/superpowers/plans/2026-11-30-flashcards-phase-1-retro.md`, in four parts (departures, items carried forward, metrics per tier from the closing commits, starting over), with the retuning rules applied to Phase 2's tiers.
