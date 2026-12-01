@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { deckFromRows, readRows, readTable } from './table';
+import { validateDeck } from './validate';
 
 const HSK = [
   '#separator:Pipe',
@@ -85,6 +86,38 @@ describe('readTable', () => {
     expect(deck.table?.separator).toBe(';');
     expect(deck.cards.map((card) => card.values.Term)).toEqual(['mean', 'mode']);
     expect(deck.cards[0].values.Meaning).toBe('sum; divided');
+  });
+
+  it('Y1: a one-character #separator (comma, semicolon, tab) is the separator, not padding', () => {
+    expect(read('#separator:;\n#columns:A;B\none;two\n', 'x.txt').deck.table?.separator).toBe(';');
+    expect(read('#separator:,\n#columns:A,B\none,two\n', 'x.txt').deck.table?.separator).toBe(',');
+    const tab = read('#separator:\t\n#columns:A\tB\none\ttwo\n', 'x.txt');
+    expect(tab.deck.table?.separator).toBe('\t');
+    expect(tab.deck.cards[0].values).toEqual({ A: 'one', B: 'two' });
+  });
+
+  it('S64: a key of two sides keeps 行 xíng and 行 háng as two cards, with nothing flagged', () => {
+    const { deck } = read('#key:Hanzi,Pinyin\n#columns:Hanzi|Pinyin|English\n行|xíng|to walk\n行|háng|a row\n', 'xing.txt');
+    expect(deck.cards).toHaveLength(2);
+    expect(validateDeck(deck)).toEqual([]);
+  });
+
+  it('a row with fewer cells than sides leaves the rest empty', () => {
+    const { deck } = read('#columns:A|B|C\none|two\n', 'x.txt');
+    expect(deck.cards[0].values).toEqual({ A: 'one', B: 'two', C: '' });
+  });
+
+  it('an explicit #separator wins over the .csv default', () => {
+    const { deck } = read('#separator:Pipe\n#columns:A|B\none|two,three\n', 'x.csv');
+    expect(deck.table?.separator).toBe('|');
+    expect(deck.cards[0].values.B).toBe('two,three');
+  });
+
+  it("refuses a #separator that isn't one, with its line", () => {
+    expect(readTable('#separator:Dash\n#columns:A|B\none|two\n', 'x.txt')).toEqual({
+      ok: false,
+      errors: [{ line: 1, message: 'Line 1: "Dash" isn\'t a separator; use Pipe, Tab, Comma, Semicolon, Colon, Space or one character.' }],
+    });
   });
 
   it('reports a row with more cells than sides, with its line', () => {

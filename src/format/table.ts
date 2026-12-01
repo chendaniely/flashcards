@@ -251,7 +251,9 @@ export function readTable(input: string, fileName: string): ReadResult {
   for (; bodyStart < lines.length; bodyStart += 1) {
     const raw = lines[bodyStart];
     if (!raw.trim()) continue;
-    const match = HEADER.exec(raw.replace(PADDING, ''));
+    // A #separator value may itself be , ; or a tab, so only the other headers lose padding.
+    const plain = HEADER.exec(raw);
+    const match = plain?.[1].trim().toLowerCase() === 'separator' ? plain : HEADER.exec(raw.replace(PADDING, ''));
     if (!match) break;
     sawHeader = true;
     const name = match[1].trim().toLowerCase();
@@ -260,7 +262,8 @@ export function readTable(input: string, fileName: string): ReadResult {
       warnings.push({ line: lineNumber, message: `Line ${lineNumber}: #${match[1].trim()} isn't a header this app reads; it is left out when the deck is saved.` });
       continue;
     }
-    values[name] = match[2].trim();
+    // A separator of one space or a tab is the whole value; keep it when trimming empties it.
+    values[name] = match[2].trim() || (name === 'separator' ? match[2] : '');
     headerLineNumbers[name] = lineNumber;
   }
 
