@@ -226,6 +226,7 @@ export class MediaTypeError extends Error {}            // putMedia throws it fo
 export function putMedia(key: string, blob: Blob): Promise<void>;
 export function getMedia(key: string): Promise<Blob | undefined>;
 export function hasMedia(key: string): Promise<boolean>;
+export function forgetMedia(repo: RepoRef): Promise<void>;              // deletes a repo's media by key range: the ref's branch, or every branch when it names none
 // What a refresh remembers about files that did not read as decks, by blob sha (meta store key `skipped:${owner}/${repo}@${branch}:`; no DB version bump).
 export type SkippedMemos = Record<string, { sha: string; reason: string }>;
 export function getSkipped(prefix: string): Promise<SkippedMemos>;       // prefix: "owner/repo@branch:"
@@ -259,14 +260,15 @@ export function getLog(deckId: string): Promise<{ events: LogEvent[]; sha: strin
 export function deckLocation(ref: RepoRef, path: string): Promise<{ id: string; url: string; branch: string }>;  // id `${owner}/${repo}@${branch}:${path}`, url its raw URL
 export function repoPrefix(ref: RepoRef, branch: string): string;        // "owner/repo@branch:"
 export function inFolder(ref: RepoRef, path: string): boolean;           // inside the ref's folder, or it names none
+export function covers(ref: RepoRef, deck: LoadedDeck): boolean;        // the entry's repo, its branch (any when it names none), inside its folder: the Library's decks of an entry, and what forgetRepo removes
 // refresh.ts
 export interface SkippedFile { path: string; reason: string; kept?: boolean }   // kept: an earlier readable copy stays on the device (council R8)
 export interface RefreshReport { decks: LoadedDeck[]; skipped: SkippedFile[]; fetched: number; limited?: { resetAt: Date; unread: number }; truncated: boolean }
 export const MAX_DECK_BYTES: number;                                     // 2_000_000: a larger deck, or one with no size, is skipped with the reason (S16)
 export function isDeckCandidate(path: string): boolean;                  // a deck extension, not *.reviews.tsv
 export function mediaShas(deck: Deck, deckUrl: string, ref: RepoRef & { branch: string }, shas: Map<string, string>): Record<string, string>; // repo path → sha, for relative and full raw links inside the deck's own repo and branch (S3)
-export function refreshRepo(ref: RepoRef): Promise<RefreshReport>;       // decks only, never media (G8); a deck that stops reading is kept (R8); a truncated list deletes nothing (R19)
-export function forgetRepo(ref: RepoRef): Promise<void>;
+export function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<RefreshReport>;  // decks only, never media (G8); a deck that stops reading is kept (R8); a truncated list deletes nothing (R19); once signal aborts (Remove), it rejects before its next read or write
+export function forgetRepo(ref: RepoRef, remaining?: RepoRef[]): Promise<void>;  // its decks, except those a remaining entry covers; its media (forgetMedia) and skipped memos, unless a remaining entry names the repo
 // builtin.ts: this repo's decks/ folder, bundled into the app's JavaScript by import.meta.glob at build; kept in memory, never in the store
 export function builtinDecks(): { decks: LoadedDeck[]; skipped: SkippedFile[] };   // parsed on the first call, the same objects after
 export function builtinFile(path: string): string | undefined;
@@ -276,7 +278,7 @@ export function withBuiltinDecks(stored: LoadedDeck[]): LoadedDeck[];  // the bu
 // LibraryPage.tsx: #/library, in this order: an add form (Repo, Branch, Folder), this app's own decks/, "Paste a deck", "On this device", then one article per added repo
 export function parseRepoInput(text: string): { owner: string; repo: string; branch?: string; folder?: string } | null;  // owner/repo, or a github.com address with /tree/<branch>/<folder>; refuses ".", "..", empty segments and backslashes anywhere (S17)
 export function unwrapFence(text: string): string;   // the text inside one ``` fence (with or without a language) that wraps all of it, else the text as it is
-export function LibraryPage(): JSX.Element;   // Add refuses this app's own repo (F4) and a typed branch or folder with ".", ".." or a backslash; Paste a deck unwraps a fenced answer (S63; the box then shows the deck), stores `local:<file name>` on this device only (G6) and asks before replacing a deck of that name; a flag shows on its deck, in the repo lists and "On this device", with its line ("Line N: …", from LoadedDeck.flagged): "Review leaves the card out", or "leaves out the clashing directions" when it has no card (G12, S05, S57); skipped files and the refresh report live in page state, not the store
+export function LibraryPage(): JSX.Element;   // Add refuses this app's own repo (F4) and a typed branch or folder with ".", ".." or a backslash; Paste a deck unwraps a fenced answer (S63; the box then shows the deck), stores `local:<file name>` on this device only (G6) and asks before replacing a deck of that name; a flag shows on its deck, in the repo lists and "On this device", with its line ("Line N: …", from LoadedDeck.flagged): "Review leaves the card out", or "leaves out the clashing directions" when it has no card (G12, S05, S57); skipped files and the refresh report live in page state, not the store; Remove stops a refresh of that entry and waits for it, then calls forgetRepo with the entries left (R5)
 // messages.ts
 export function errorMessage(error: unknown): string;                    // a sentence for RateLimitError (local time), NotFoundError, a network TypeError, else error.message
 ```

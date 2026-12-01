@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { validateDeck } from '../../format';
 import { RateLimitError, RequestTimeoutError } from '../../github';
-import { getDeck, hasMedia, listDecks, resetDb } from '../../store';
+import { getDeck, getSkipped, hasMedia, listDecks, mediaKey, putMedia, resetDb } from '../../store';
 import { FakeGitHub, type FakeFile } from '../../test/fake-github';
 import { builtinDecks } from './builtin';
 import { deckLocation } from './location';
@@ -228,6 +228,49 @@ describe('refreshRepo: media SHAs', () => {
     expect(report.decks).toEqual([]);
     expect(report.skipped.map((file) => file.path)).toEqual(['a.txt']);
     expect(fake.requests.some((request) => request.includes('/contents/'))).toBe(false);
+  });
+});
+
+describe('refreshRepo stopped, and forgetRepo (council reliability 5, 6)', () => {
+  it('R5: a refresh aborted partway writes nothing more: no later deck, no memo', async () => {
+    const controller = new AbortController();
+    const fake = new FakeGitHub({
+      repos: [{ owner: 'learner', repo: 'stop', branch: 'main', files: [{ path: 'README.md', text: '# Notes\n' }, { path: 'a.txt', text: '#columns:A|B\nx|y\n' }, { path: 'b.txt', text: '#columns:A|B\nz|w\n' }] }],
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (new Request(input).url.includes('/contents/b.txt')) controller.abort(); // Remove, while b.txt is on the way
+        return fake.fetch(input, init);
+      }),
+    );
+    const error = await refreshRepo({ owner: 'learner', repo: 'stop' }, controller.signal).catch((caught: unknown) => caught);
+    expect((error as Error).name).toBe('AbortError');
+    expect((await listDecks()).map((loaded) => loaded.path)).toEqual(['a.txt']);
+    expect(await getSkipped('learner/stop@main:')).toEqual({});
+  });
+
+  it('R5: forgetting an entry keeps the decks another entry for the repo covers', async () => {
+    github('shared', [
+      { path: 'hsk1/a.txt', text: '#columns:A|B\nx|y\n' },
+      { path: 'hsk2/b.txt', text: '#columns:A|B\nz|w\n' },
+    ]);
+    await refreshRepo({ owner: 'learner', repo: 'shared' });
+    await forgetRepo({ owner: 'learner', repo: 'shared' }, [{ owner: 'learner', repo: 'shared', folder: 'hsk1' }]);
+    expect((await listDecks()).map((loaded) => loaded.path)).toEqual(['hsk1/a.txt']);
+  });
+
+  it("R6: forgetting a repo deletes its media, on the entry's branch or on every branch, unless another entry names the repo", async () => {
+    const key = (repo: string, branch: string, path: string) => mediaKey({ owner: 'learner', repo, branch }, path, 'sha');
+    const keys = [key('gone', 'main', 'm/a.svg'), key('gone', 'dev', 'm/b.svg'), key('gone-too', 'main', 'm/c.svg'), key('kept', 'main', 'm/d.svg'), key('kept', 'dev', 'm/e.svg')];
+    for (const media of keys) await putMedia(media, new Blob([SVG]));
+    const kept = async () => (await Promise.all(keys.map(hasMedia))).map((has, index) => (has ? keys[index] : null)).filter(Boolean);
+    await forgetRepo({ owner: 'learner', repo: 'kept', folder: 'x' }, [{ owner: 'learner', repo: 'kept' }]);
+    expect(await kept()).toEqual(keys);
+    await forgetRepo({ owner: 'learner', repo: 'kept', branch: 'dev' });
+    expect(await kept()).toEqual(keys.slice(0, 4));
+    await forgetRepo({ owner: 'learner', repo: 'gone' });
+    expect(await kept()).toEqual([key('gone-too', 'main', 'm/c.svg'), key('kept', 'main', 'm/d.svg')]);
   });
 });
 

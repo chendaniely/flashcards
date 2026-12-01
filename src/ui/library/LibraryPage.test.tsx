@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseDeck } from '../../format';
-import { getDeck, putDeck, resetDb, saveRepos, type LoadedDeck } from '../../store';
+import { getDeck, listDecks, listRepos, putDeck, resetDb, saveRepos, type LoadedDeck } from '../../store';
+import { FakeGitHub } from '../../test/fake-github';
 import { App } from '../App';
 import { PHOTO_PROMPT } from '../guide/photoPrompt';
 import { parseRepoInput, unwrapFence } from './LibraryPage';
@@ -60,6 +61,36 @@ describe('Add', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Add' }));
       expect(screen.getByRole('alert').textContent).toBe('Write the repo as owner/repo, or paste its github.com address.');
     }
+  });
+});
+
+describe('Remove', () => {
+  it('R5: Remove right after Add, while its refresh is reading, leaves no deck of the repo behind', async () => {
+    const fake = new FakeGitHub({ repos: [{ owner: 'learner', repo: 'race', branch: 'main', files: [{ path: 'a.txt', text: '#columns:A|B\nx|y\n' }, { path: 'b.txt', text: '#columns:A|B\nz|w\n' }] }] });
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (new Request(input).url.includes('/contents/b.txt')) await held;
+        return fake.fetch(input, init);
+      }),
+    );
+    render(<App />);
+    await userEvent.type(await screen.findByLabelText('Repo'), 'learner/race');
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(async () => expect(await getDeck('learner/race@main:a.txt')).toBeTruthy());
+    const repo = screen.getByRole('article', { name: 'learner/race decks' });
+    await userEvent.click(within(repo).getByRole('button', { name: 'Remove' }));
+    release();
+    await waitFor(() => expect(screen.queryByRole('article', { name: 'learner/race decks' })).toBeNull());
+    await waitFor(async () => expect(await listRepos()).toEqual([]));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(await listDecks()).toEqual([]);
   });
 });
 

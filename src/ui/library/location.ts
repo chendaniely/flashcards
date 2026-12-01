@@ -1,6 +1,7 @@
 // Where a repo deck lives: its id in the store and the URL its relative media resolve against.
 // The Library and the editor both use this, so a deck has one id however it was opened.
 import { defaultBranch, rawUrl, type RepoRef } from '../../github';
+import type { LoadedDeck } from '../../store';
 
 export async function deckLocation(ref: RepoRef, path: string): Promise<{ id: string; url: string; branch: string }> {
   const branch = ref.branch ?? (await defaultBranch(ref));
@@ -16,4 +17,9 @@ export function repoPrefix(ref: RepoRef, branch: string): string {
 export function inFolder(ref: RepoRef, path: string): boolean {
   const folder = ref.folder?.replace(/^\/+|\/+$/g, '');
   return !folder || path.startsWith(`${folder}/`);
+}
+
+/** True when a Library entry covers a stored deck: the same repo, its branch (any, when the entry names none), inside its folder. */
+export function covers(ref: RepoRef, loaded: LoadedDeck): boolean {
+  return loaded.repo?.owner === ref.owner && loaded.repo.repo === ref.repo && (!ref.branch || loaded.repo.branch === ref.branch) && inFolder(ref, loaded.path);
 }

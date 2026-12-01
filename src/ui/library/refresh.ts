@@ -5,8 +5,8 @@
 import { formatOf, parseDeck, type Deck } from '../../format';
 import { listTree, RateLimitError, readText, repoPathFromRawUrl, type RepoRef } from '../../github';
 import { mediaRefs, resolveUrl } from '../../render/classify';
-import { forgetSkipped, getSkipped, listDecks, putDeck, removeDeck, saveSkipped, type LoadedDeck } from '../../store';
-import { deckLocation, inFolder, repoPrefix } from './location';
+import { forgetMedia, forgetSkipped, getSkipped, listDecks, putDeck, removeDeck, saveSkipped, type LoadedDeck } from '../../store';
+import { covers, deckLocation, inFolder, repoPrefix } from './location';
 
 export interface SkippedFile {
   path: string;
@@ -47,8 +47,13 @@ export function mediaShas(deck: Deck, deckUrl: string, ref: RepoRef & { branch: 
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Reads the repo's decks into the store; drops decks deleted from the repo (unless the list was partial). */
-export async function refreshRepo(ref: RepoRef): Promise<RefreshReport> {
+/**
+ * Reads the repo's decks into the store; drops decks deleted from the repo (unless the list was
+ * partial). Once `signal` aborts (the Library removed the repo), it rejects before its next read or
+ * write, so nothing it reads comes back after the repo is forgotten (council reliability 5).
+ */
+export async function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<RefreshReport> {
+  const stopIfAborted = () => signal?.throwIfAborted();
   const { branch } = await deckLocation(ref, '');
   const pinned = { ...ref, branch };
   // The whole branch, one request: a deck's media may sit beside its folder ("../shared/x.mp3").
@@ -62,9 +67,13 @@ export async function refreshRepo(ref: RepoRef): Promise<RefreshReport> {
   const candidates = files.filter((candidate) => isDeckCandidate(candidate.path) && inFolder(ref, candidate.path));
   const memos = await getSkipped(prefix);
   const before = JSON.stringify(memos);
-  const remember = () => (JSON.stringify(memos) === before ? Promise.resolve() : saveSkipped(prefix, memos));
+  const remember = () => {
+    stopIfAborted();
+    return JSON.stringify(memos) === before ? Promise.resolve() : saveSkipped(prefix, memos);
+  };
 
   for (const [index, file] of candidates.entries()) {
+    stopIfAborted();
     let loaded = stored.get(file.path);
     let readNow = false;
     stored.delete(file.path);
@@ -110,13 +119,17 @@ export async function refreshRepo(ref: RepoRef): Promise<RefreshReport> {
     const media = mediaShas(loaded.deck, loaded.url, pinned, shas);
     if (readNow || !same(media, loaded.media ?? {})) {
       loaded = { ...loaded, media };
+      stopIfAborted();
       await putDeck(loaded);
     }
     report.decks.push(loaded);
   }
   // Decks deleted from the repo since the last refresh; with a partial list, none is removed.
   if (!truncated) {
-    for (const gone of stored.values()) await removeDeck(gone.id);
+    for (const gone of stored.values()) {
+      stopIfAborted();
+      await removeDeck(gone.id);
+    }
     const listed = new Set(candidates.map((candidate) => candidate.path));
     for (const path of Object.keys(memos)) if (!listed.has(path) && inFolder(ref, path)) delete memos[path];
   }
@@ -124,11 +137,17 @@ export async function refreshRepo(ref: RepoRef): Promise<RefreshReport> {
   return report;
 }
 
-/** Removes a repo's decks from the device, when the Library forgets the repo. */
-export async function forgetRepo(ref: RepoRef): Promise<void> {
+/**
+ * Removes a repo's decks from the device when the Library forgets the entry, except those one of the
+ * `remaining` entries covers (the same repo with another folder, say). The repo's media (by key
+ * range) and skipped-file memos go too, unless a remaining entry names the same repo (council
+ * reliability 5, 6).
+ */
+export async function forgetRepo(ref: RepoRef, remaining: RepoRef[] = []): Promise<void> {
   for (const loaded of await listDecks()) {
-    const sameRepo = loaded.repo?.owner === ref.owner && loaded.repo.repo === ref.repo && (!ref.branch || loaded.repo.branch === ref.branch);
-    if (sameRepo && inFolder(ref, loaded.path)) await removeDeck(loaded.id);
+    if (covers(ref, loaded) && !remaining.some((other) => covers(other, loaded))) await removeDeck(loaded.id);
   }
+  if (remaining.some((other) => other.owner === ref.owner && other.repo === ref.repo)) return;
+  await forgetMedia(ref);
   await forgetSkipped(ref.owner, ref.repo);
 }

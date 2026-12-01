@@ -1,6 +1,6 @@
 // The Library: this app's own decks, decks pasted on this device, then each deck repo added here,
 // with its decks, their flagged cards, and the files that were skipped (and why).
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { parseDeck, validateDeck } from '../../format';
 import { APP_REPO, type RepoRef } from '../../github';
 import { localDeckUrl } from '../../render';
@@ -8,7 +8,7 @@ import { getDeck, listRepos, putDeck, removeDeck, saveRepos, type LoadedDeck } f
 import { useAppData } from '../AppData';
 import { href, navigate } from '../router';
 import { builtinDecks, isBuiltin } from './builtin';
-import { inFolder } from './location';
+import { covers } from './location';
 import { errorMessage } from './messages';
 import { forgetRepo, refreshRepo, type RefreshReport } from './refresh';
 
@@ -161,16 +161,35 @@ export function LibraryPage() {
     };
   }, []);
 
-  const refresh = async (ref: RepoRef) => {
+  /** The refresh under way for each entry, so Remove can stop it and wait for it (council reliability 5). */
+  const refreshing = useRef(new Map<string, { controller: AbortController; done: Promise<void> }>());
+
+  /** Refreshes an entry; `first` (Add's save of the list) runs inside it, so Remove can stop that too. */
+  const refresh = async (ref: RepoRef, first?: () => Promise<void>) => {
     const key = repoKey(ref);
-    setStatus((current) => ({ ...current, [key]: { busy: true } }));
+    const controller = new AbortController();
+    const done = (async () => {
+      setStatus((current) => ({ ...current, [key]: { busy: true } }));
+      try {
+        await first?.();
+        const report = await refreshRepo(ref, controller.signal);
+        setStatus((current) => ({ ...current, [key]: { busy: false, report } }));
+      } catch (error) {
+        if (controller.signal.aborted) {
+          // Removed while refreshing: Remove reloads the decks, and there is nothing to say.
+          setStatus((current) => Object.fromEntries(Object.entries(current).filter(([known]) => known !== key)));
+          return;
+        }
+        setStatus((current) => ({ ...current, [key]: { busy: false, error: errorMessage(error) } }));
+      }
+      await reloadDecks();
+    })();
+    refreshing.current.set(key, { controller, done });
     try {
-      const report = await refreshRepo(ref);
-      setStatus((current) => ({ ...current, [key]: { busy: false, report } }));
-    } catch (error) {
-      setStatus((current) => ({ ...current, [key]: { busy: false, error: errorMessage(error) } }));
+      await done;
+    } finally {
+      if (refreshing.current.get(key)?.done === done) refreshing.current.delete(key);
     }
-    await reloadDecks();
   };
 
   const add = async (event: FormEvent) => {
@@ -198,21 +217,26 @@ export function LibraryPage() {
     setFormError('');
     const next = [...(repos ?? []), ref];
     setRepos(next);
-    await saveRepos(next);
     setInput({ repo: '', branch: '', folder: '' });
-    await refresh(ref);
+    await refresh(ref, () => saveRepos(next));
   };
 
   const remove = async (ref: RepoRef) => {
     const next = (repos ?? []).filter((known) => repoKey(known) !== repoKey(ref));
     setRepos(next);
+    // A refresh of this entry stops before its next write, and Remove waits for it, so no deck it
+    // reads comes back once the entry is forgotten.
+    const running = refreshing.current.get(repoKey(ref));
+    if (running) {
+      running.controller.abort();
+      await running.done.catch(() => undefined);
+    }
     await saveRepos(next);
-    await forgetRepo(ref);
+    await forgetRepo(ref, next);
     await reloadDecks();
   };
 
-  const decksOf = (ref: RepoRef) =>
-    decks.filter((loaded) => !isBuiltin(loaded) && loaded.repo?.owner === ref.owner && loaded.repo.repo === ref.repo && (!ref.branch || loaded.repo.branch === ref.branch) && inFolder(ref, loaded.path));
+  const decksOf = (ref: RepoRef) => decks.filter((loaded) => !isBuiltin(loaded) && covers(ref, loaded));
 
   return (
     <section className="page">

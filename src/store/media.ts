@@ -70,3 +70,14 @@ export async function getMedia(key: string): Promise<Blob | undefined> {
 export async function hasMedia(key: string): Promise<boolean> {
   return (await (await openDb()).getKey('media', key)) !== undefined;
 }
+
+/**
+ * Deletes the media kept for a repo, by key range: on the ref's branch, or on every branch when it
+ * names none. The prefixes come from mediaKey, so they follow its layout.
+ */
+export async function forgetMedia(repo: RepoRef): Promise<void> {
+  const repoOnly = mediaKey({ owner: repo.owner, repo: repo.repo }, '', null); // "owner/repo:"
+  const prefixes = repo.branch === undefined ? [repoOnly, `${repoOnly.slice(0, -1)}@`] : [mediaKey(repo, '', null)];
+  const db = await openDb();
+  for (const prefix of prefixes) await db.delete('media', IDBKeyRange.bound(prefix, `${prefix}\uffff`));
+}
