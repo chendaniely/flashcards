@@ -14,7 +14,7 @@ flowchart LR
   classDef planned stroke-dasharray: 5 5
 
   subgraph Device["Browser on a laptop or phone"]
-    UI["src/ui: React screens<br/>(Phase 1–5)"]:::planned
+    UI["src/ui: React screens<br/>(Phase 1: shell, Settings, About;<br/>pages in Tasks 19–24)"]
     FMT["src/format: read and write decks<br/>(Phase 1, built)"]
     REN["src/render: cleaned Markdown, KaTeX,<br/>code, SMILES, Hanzi grid, speech<br/>(Phase 1, built)"]
     STU["src/study: practice, FSRS review,<br/>typed answers (Phase 1–2)"]:::planned
@@ -242,6 +242,21 @@ export function typeable(value: string): boolean;                              /
 export function checkTyped(typed: string, expected: string): { suggestion: Suggestion; shown: string };
 // Phase 2
 export function buildReview(decks: LoadedDeck[], logs: Map<string, LogEvent[]>, now: Date, s: Settings): StudyItem[];
+```
+
+### `src/ui` (Phase 1: shell, Settings, About; pages in Tasks 19–24)
+
+```ts
+// router.ts: hash routes, #/path?query
+export function parseRoute(hash: string): Route;   // default /study
+export function useRoute(): Route;  export function href(path: string): string;  export function navigate(path: string): void;
+// notices.ts: banners that offer a reload (council R4, R18)
+export type Notice = 'update-ready' | 'close-other-tabs' | 'storage-failed' | 'stale-app';
+export function notify(notice: Notice | null): void;  export function useNotice(): Notice | null;  export function watchForTrouble(): () => void;
+// AppData.tsx: the decks and settings every page shares
+export function useAppData(): { decks: LoadedDeck[]; settings: Settings; ready: boolean; reloadDecks(): Promise<void>; setSettings(s: Settings): Promise<void> };
+// pages.tsx: one entry per page
+export const PAGES: { path: string; label: string; nav: boolean; Component: ComponentType }[];
 ```
 
 ### `src/progress` (Phase 2)

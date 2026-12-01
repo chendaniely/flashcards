@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 18: The app shell: routes, header, notices, shared data, Settings and About, open.
+**Now:** Task 19: Study: Practice with reveal, Again or Got it, and typing, open.
 
 ***
 
@@ -7325,6 +7325,10 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 
 **Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./notices" from "src/ui/App.test.tsx". Does the file exist?`), then `make test` (210 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
+**Built differently:** the containment test (Step 3b) injects a card into the built page with `page.evaluate`, because no page draws cards yet, rather than loading a bundled test deck; Task 19 re-points it at a real Practice card. The code was written before its test, and RED was shown afterwards by moving `notices.ts` aside. A review fix (commit 349441c) made `setSettings` show the storage notice when the save is refused, and tests the `blocking`, `blocked` and `failed` notices (`src/ui/AppData.test.tsx`, `src/ui/notices.test.tsx`). Commits 54823ef, 349441c.
+
+**Ruling:** Co-Authored-By names the committing model.
+
 **Files:**
 - Create: `src/ui/router.ts`, `src/ui/AppData.tsx`, `src/ui/Header.tsx`, `src/ui/notices.ts`, `src/ui/pages.tsx`, `src/ui/styles.css`, `src/ui/settings/SettingsPage.tsx`, `src/ui/about/AboutPage.tsx`
 - Modify: `src/ui/App.tsx`
@@ -7334,9 +7338,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 - Consumes: Task 14: `getSettings`, `saveSettings`, `listDecks`, `DEFAULT_SETTINGS`, `onDbTrouble`, `LoadedDeck`, `Settings`.
 - Produces: `interface Route { path: string; params: URLSearchParams }`, `parseRoute(hash: string): Route` (default `/study`), `useRoute(): Route`, `href(path: string): string`, `navigate(path: string): void` in `src/ui/router.ts`; `interface Page { path: string; label: string; nav: boolean; Component: ComponentType }` and `PAGES: Page[]` in `src/ui/pages.tsx` (a later page is one entry, and may be `lazy(() => import(…))`: App renders it inside Suspense; an unknown route shows the first page); `Header({ current }: { current: string })` with an empty `<div className="header-end" />` for Phase 2's sign-in; `type Notice = 'update-ready' | 'close-other-tabs' | 'storage-failed' | 'stale-app'`, `NOTICE_TEXT`, `notify(notice | null)`, `useNotice()` and `watchForTrouble(): () => void` in `src/ui/notices.ts` (a banner with Reload for a newer version in another tab, an older one holding the database, storage refused, council R4, and a lazily loaded part of the app gone after an update, `vite:preloadError`, R18; nothing reloads on its own); `AppDataProvider` and `useAppData(): { decks: LoadedDeck[]; settings: Settings; ready: boolean; reloadDecks(): Promise<void>; setSettings(s: Settings): Promise<void> }` (storage refused: ready, with the defaults); `SettingsPage` (autoplay, Allow online voices, theme; Phase 2 adds its own fields) and `AboutPage` (what leaves the device, and the offline limits of media at a full address, council G5). The theme setting sets `data-theme` on `<html>` (none for "system").
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** Routing by hash, the nav, S59's setting (off at first, saved when turned on), the theme, and the two kinds of reload notice (council R4, R18).
+- [x] **Step 1: Write the failing test.** Routing by hash, the nav, S59's setting (off at first, saved when turned on), the theme, and the two kinds of reload notice (council R4, R18).
 
   Replace `src/ui/App.test.tsx` with:
 
@@ -7432,9 +7436,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/ui/App.test.tsx`. Expected: FAIL, `Failed to resolve import "./router"`. The kickoff run printed: `Error: Failed to resolve import "./notices" from "src/ui/App.test.tsx". Does the file exist?`
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/ui/App.test.tsx`. Expected: FAIL, `Failed to resolve import "./router"`. The kickoff run printed: `Error: Failed to resolve import "./notices" from "src/ui/App.test.tsx". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** The spike's look, with system fonts only (nothing loads from another site), and smiles-drawer's fonts (Task 12 removed its `<style>` elements). Settings waits for the saved settings before it shows, so a change can't be overwritten by the first read (a race the listing run found).
+- [x] **Step 3: Write the code.** The spike's look, with system fonts only (nothing loads from another site), and smiles-drawer's fonts (Task 12 removed its `<style>` elements). Settings waits for the saved settings before it shows, so a change can't be overwritten by the first read (a race the listing run found).
 
   Create `src/ui/router.ts`:
 
@@ -7977,11 +7981,11 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   .media-missing { outline: 1px dashed var(--line); min-width: 2em; min-height: 1em; }
   ```
 
-- [ ] **Step 3b: A browser test that containment clips deck overlays (carried from Task 10's review).** CSS containment on `.value` and `.math` is the only real defence against deck SVG and MathML painting over the app, and jsdom has no layout, so prove it in Chromium. Create `e2e/containment.spec.ts`: load a bundled test deck whose one card's prompt holds `<svg width="10" height="10">` (an SVG with `overflow="visible"`, a `transform="translate(-2000 -2000)"` rect 4000 wide, and a `<filter>`), an `<math><mpadded voffset="5em">` banner, and `$\kern{-1000em}\rule{9999em}{9999em}$`; then assert, at three points across the header, that `document.elementFromPoint(x, y)` is inside `header` (not the deck's SVG or MathML), and that `getComputedStyle(value).contain` includes `paint`. Fix the listing's CSS, not the test, if it fails.
+- [x] **Step 3b: A browser test that containment clips deck overlays (carried from Task 10's review).** CSS containment on `.value` and `.math` is the only real defence against deck SVG and MathML painting over the app, and jsdom has no layout, so prove it in Chromium. Create `e2e/containment.spec.ts`: load a bundled test deck whose one card's prompt holds `<svg width="10" height="10">` (an SVG with `overflow="visible"`, a `transform="translate(-2000 -2000)"` rect 4000 wide, and a `<filter>`), an `<math><mpadded voffset="5em">` banner, and `$\kern{-1000em}\rule{9999em}{9999em}$`; then assert, at three points across the header, that `document.elementFromPoint(x, y)` is inside `header` (not the deck's SVG or MathML), and that `getComputedStyle(value).contain` includes `paint`. Fix the listing's CSS, not the test, if it fails.
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [x] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
-- [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
+- [x] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -8008,7 +8012,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 19: Study: Practice with reveal, Again or Got it, and typing, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S59 set to "Phase 1, Task 18" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [x] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 19: Study: Practice with reveal, Again or Got it, and typing, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S59 set to "Phase 1, Task 18" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 18: The app shell: routes, header, notices, shared data, Settings and About
@@ -8047,6 +8051,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 - Create: `src/ui/study/usePractice.ts`, `src/ui/study/CardView.tsx`, `src/ui/study/PracticeSettings.tsx`, `src/ui/study/StudyPage.tsx`
 - Modify: `src/ui/pages.tsx` (Study first)
 - Test: `src/ui/study/usePractice.test.ts`, `src/ui/study/StudyPage.test.tsx`
+- Modify: `e2e/containment.spec.ts` (Step 3c)
 
 **Interfaces:**
 - Consumes: Task 15: `SideValue`; Tasks 16–17: `buildPractice`, `requeueAgain`, `decksMissingSide`, `checkTyped`, `typeable`, `Grade`; Task 18: `useAppData`, `useRoute`, `href`.
@@ -8729,6 +8734,8 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   export const PAGES: Page[] = [
     { path: '/study', label: 'Study', nav: true, Component: StudyPage },
   ```
+
+- [ ] **Step 3c: Point the containment test at a real card (forward from Task 18).** `e2e/containment.spec.ts` injects a hand-made `.card` into the built page, because no page drew cards in Task 18, and the page then had no KaTeX CSS (only `SideValue` imports `katex/dist/katex.min.css`). Now Study draws cards through `SideValue`, so the CSS is bundled. Rewrite the test to open `#/study` with a deck seeded in IndexedDB (a card whose prompt holds the SVG with `overflow`, `transform` and `filter`, the MathML `mpadded` banner and `$\kern{-1000em}\rule{9999em}{9999em}$`) and start Practice, so the card on screen is the real one and the deck text goes through the real sanitiser and KaTeX. Keep the assertions: three points across the header hit the header, and `getComputedStyle(.value)` and `.math` include `paint`. Re-run it with the containment rule removed from `src/ui/styles.css` and see it fail, then restore the rule. Since the sanitiser now removes the SVG and `mpadded`, also keep the old raw-injection cases in the same file as a second test, so the stylesheet is still proved against content the sanitiser missed.
 
 - [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
@@ -11555,3 +11562,6 @@ Read `plan-driven-development/references/phase-end.md` before the first box. Eac
 | Task 13 | Minor | src/github/client.ts | open: the outer abort listener is never removed; a dropped body reads "wasn't valid JSON" |
 | Task 13 | Minor | Phase 2 client.ts | open: pin redirects (`redirect: 'manual'`) before a token is attached (already in Phase 2's listing; check at its start) |
 | Task 13 standards M6–M14 | Minor | src/github, src/test/fake-github.ts, eslint.config.js | open: as in task-13-review-standards.md |
+| Task 18 | Minor | src/ui/pages.tsx | open: #/study, #/library and the brand link show Settings until Tasks 19–23 |
+| Task 18 | Minor | src/ui/about/AboutPage.tsx | open: About names #/library and the four recipe decks before they exist (true by Task 24) |
+| Task 18 | Minor | src/ui/settings/SettingsPage.tsx | open: check a consumer reads allowOnlineVoices (Task 19) |
