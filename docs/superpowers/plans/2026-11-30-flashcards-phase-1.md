@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 22: Refresh a repo's decks into the device, and bundle this repo's decks, open.
+**Now:** Task 23: The Library page, with Paste a deck, open.
 
 ***
 
@@ -9741,9 +9741,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 - Consumes: Task 7: `parseDeck`, `formatOf`, `validateDeck`; Task 9: `mediaRefs`, `resolveUrl`; Task 13: `defaultBranch`, `listTree`, `readText`, `rawUrl`, `repoPathFromRawUrl`, `APP_REPO`, the errors, `FakeGitHub`; Task 14: the store; Tasks 20–21: the decks.
 - Produces: `deckLocation(ref: RepoRef, path: string): Promise<{ id: string; url: string; branch: string }>` (id `${owner}/${repo}@${branch}:${path}`, url its raw URL; Phase 5's editor uses it so its ids match), `repoPrefix(ref, branch): string`, `inFolder(ref, path): boolean`; `interface SkippedFile { path: string; reason: string; kept?: boolean }`, `interface RefreshReport { decks: LoadedDeck[]; skipped: SkippedFile[]; fetched: number; limited?: { resetAt: Date; unread: number }; truncated: boolean }`, `MAX_DECK_BYTES = 2_000_000`, `isDeckCandidate(path: string): boolean` (a deck extension, not `*.reviews.tsv`), `mediaShas(deck, deckUrl, ref, shas): Record<string, string>`, `refreshRepo(ref: RepoRef): Promise<RefreshReport>` (decks only, no media, council G8; each deck records its relative media's SHAs; a deck that no longer reads keeps its last copy, flagged as kept, R8; the hourly limit stops it partway, keeping what it read and saying when it can go on, G8; a truncated list deletes nothing, R19; a deck over 2 MB is skipped with the reason, S16), `forgetRepo(ref: RepoRef): Promise<void>`; `builtinDecks(): { decks: LoadedDeck[]; skipped: SkippedFile[] }`, `builtinFile(path: string): string | undefined`, `builtinId(path: string): string`, `isBuiltin(deck: LoadedDeck): boolean`, `syncBuiltinDecks(): Promise<void>`; `errorMessage(error: unknown): string` (a sentence for RateLimitError, NotFoundError and a network TypeError, else `error.message`).
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** S11 against the shared fake GitHub: decks in the folder read, other files skipped with the reason, review logs and files outside the folder ignored, and no media fetched, only its SHA recorded (council G8). Then: a deck whose cards repeat a key listed and flagged (G12); only what changed fetched; a deleted deck dropped; a deck that stops reading kept (R8); the hourly limit midway (G8); a truncated tree and an empty repo (R19); a deck too large (S16); and GitHub unreachable mid-refresh, which leaves the decks on the device and says so in a sentence (Review Focus 3).
+- [x] **Step 1: Write the failing test.** S11 against the shared fake GitHub: decks in the folder read, other files skipped with the reason, review logs and files outside the folder ignored, and no media fetched, only its SHA recorded (council G8). Then: a deck whose cards repeat a key listed and flagged (G12); only what changed fetched; a deleted deck dropped; a deck that stops reading kept (R8); the hourly limit midway (G8); a truncated tree and an empty repo (R19); a deck too large (S16); and GitHub unreachable mid-refresh, which leaves the decks on the device and says so in a sentence (Review Focus 3).
 
   Create `src/ui/library/refresh.test.ts`:
 
@@ -9920,9 +9920,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/ui/library/refresh.test.ts`. Expected: FAIL, `Failed to resolve import "./builtin"`. The kickoff run printed: `Error: Failed to resolve import "./location" from "src/ui/library/refresh.test.ts". Does the file exist?`
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/ui/library/refresh.test.ts`. Expected: FAIL, `Failed to resolve import "./builtin"`. The kickoff run printed: `Error: Failed to resolve import "./location" from "src/ui/library/refresh.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** The bundled decks come from `import.meta.glob('/decks/**/*.{txt,tsv,csv,md}', { query: '?raw', import: 'default', eager: true })`: part of the app's JavaScript, so they study offline from the first visit and cost no GitHub requests. A repo deck's relative media are no longer read here: the refresh records their blob SHAs (from the one tree request it makes anyway), and Task 15's SideValue fetches each file the first time its card shows it. A media path comes from the resolved URL and must lie inside the deck's own branch (council S3).
+- [x] **Step 3: Write the code.** The bundled decks come from `import.meta.glob('/decks/**/*.{txt,tsv,csv,md}', { query: '?raw', import: 'default', eager: true })`: part of the app's JavaScript, so they study offline from the first visit and cost no GitHub requests. A repo deck's relative media are no longer read here: the refresh records their blob SHAs (from the one tree request it makes anyway), and Task 15's SideValue fetches each file the first time its card shows it. A media path comes from the resolved URL and must lie inside the deck's own branch (council S3).
 
   Create `src/ui/library/location.ts`:
 
@@ -10155,9 +10155,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   }
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [x] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
-- [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
+- [x] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -10183,7 +10183,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. The security checklist too (council S9), on which repo files are read and under which keys: a media path comes from `repoPathFromRawUrl` on the resolved URL, so a climbing link can't name another repo's file; nothing over the size caps is read; the refresh never deletes on a partial list or a failure. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 23: The Library page, with Paste a deck, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S11, S12, S61 set to "Phase 1, Task 22" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [x] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. The security checklist too (council S9), on which repo files are read and under which keys: a media path comes from `repoPathFromRawUrl` on the resolved URL, so a climbing link can't name another repo's file; nothing over the size caps is read; the refresh never deletes on a partial list or a failure. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 23: The Library page, with Paste a deck, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S11, S12, S61 set to "Phase 1, Task 22" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 22: Refresh a repo's decks into the device, and bundle this repo's decks
@@ -10209,6 +10209,12 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   ```
 
   Then the ledger line, `Task 22: complete (commits <base7>..<close7>, review clean)` (or `, <K> parked`), and the push. The task is closed once CI is green on the closing commit or a later one; a red run reopens it (`docs(plan): 🤖 reopen Task 22: CI red`).
+
+**Built differently:** after a security review, refresh remembers the shas of skipped and flagged files in the meta store (key `skipped:<owner>/<repo>@<branch>:`, new `src/store/skipped.ts`: `getSkipped`, `saveSkipped`, `forgetSkipped`), so an unchanged README or flagged deck is not fetched again, and the memo stores the sha of the bytes read (8d995aa); `mediaShas` keys a full raw link into the deck's own repo and branch as well as a relative one (S3 still refuses anything else); the sha map comes from the whole branch's tree, and only decks are filtered by folder, so `../shared/x.mp3` is keyed; a tree entry with no size is refused as a deck, and `listTree` gives it `Infinity` (e792436, 8d995aa). `src/github/repo.ts` and `src/store/{db,index}.ts` changed beyond the listing's files; the `meta` line in `db.ts` is now `'settings' | 'repos' | `skipped:${string}``, which Phase 2 Task 8 and Phase 5 Task 8 quote and were rewritten to match.
+
+**Ruling:** Co-Authored-By names the committing model.
+
+**Ruling:** the fix touched `src/github/`, so it had a Tier 1 security re-review.
 
 ***
 
@@ -11583,3 +11589,7 @@ Read `plan-driven-development/references/phase-end.md` before the first box. Eac
 | Task 20 | Minor | decks/chinese/hsk1-first-words.txt | open: both 行 cards show the same Hanzi prompt (by design; reconsider with Review in Phase 2) |
 | Task 20 | Minor | decks/chinese/hsk1-first-words.txt | open: check by ear that a voice reads 一行字 as háng |
 | Task 20 | Minor | task-20-review-spec.md, task-20-review-standards.md | open: the remaining Minors in those reviews |
+| Task 22 | Minor | src/store/skipped.ts | open: skipped-file memos carry no parser version, so a file a later parser accepts stays hidden until it changes |
+| Task 22 | Minor | src/ui/library/builtin.ts | open: a bundled deck's relative media points at nothing served (no bundled deck has media yet) |
+| Task 22 | Minor | src/ui/library/refresh.ts | open: non-deck-extension files aren't listed as skipped; a truncated refresh's report omits stored decks not in the partial list |
+| Task 22 standards M2–M11 | Minor | src/ui/library, src/github | open: as in task-22-review-standards.md |

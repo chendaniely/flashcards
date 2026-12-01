@@ -4005,13 +4005,13 @@ export async function dropDraft(deckId: string): Promise<void> {
   `src/store/db.ts`: add `import type { KeptDraft } from './drafts';` beside its other type imports, and replace
 
 ```ts
-    meta: { key: 'settings' | 'repos'; value: Settings | RepoRef[] };
+    meta: { key: 'settings' | 'repos' | `skipped:${string}`; value: Settings | RepoRef[] | Record<string, { sha: string; reason: string }> };
 ```
 
   with
 
 ```ts
-    meta: { key: 'settings' | 'repos' | `draft:${string}`; value: Settings | RepoRef[] | KeptDraft };
+    meta: { key: 'settings' | 'repos' | `skipped:${string}` | `draft:${string}`; value: Settings | RepoRef[] | Record<string, { sha: string; reason: string }> | KeptDraft };
 ```
 
   `src/store/index.ts`: add the line

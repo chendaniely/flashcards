@@ -3767,7 +3767,7 @@ are the user's own (Tasks 9 and 10), so a cached log on the device is the record
   export interface FlashcardsDB extends DBSchema {
     decks: { key: string; value: LoadedDeck };
     media: { key: string; value: MediaRecord };
-    meta: { key: 'settings' | 'repos'; value: Settings | RepoRef[] };
+    meta: { key: 'settings' | 'repos' | `skipped:${string}`; value: Settings | RepoRef[] | Record<string, { sha: string; reason: string }> };
   }
   ```
 
@@ -3791,7 +3791,7 @@ are the user's own (Tasks 9 and 10), so a cached log on the device is the record
   export interface FlashcardsDB extends DBSchema {
     decks: { key: string; value: LoadedDeck };
     media: { key: string; value: MediaRecord };
-    meta: { key: 'settings' | 'repos'; value: Settings | RepoRef[] };
+    meta: { key: 'settings' | 'repos' | `skipped:${string}`; value: Settings | RepoRef[] | Record<string, { sha: string; reason: string }> };
     unsaved: { key: number; value: UnsavedRecord; indexes: { deckId: string } };
     logs: { key: string; value: LogRecord };
   }
@@ -3800,13 +3800,13 @@ are the user's own (Tasks 9 and 10), so a cached log on the device is the record
   then
 
   ```ts
-    meta: { key: 'settings' | 'repos'; value: Settings | RepoRef[] };
+    meta: { key: 'settings' | 'repos' | `skipped:${string}`; value: Settings | RepoRef[] | Record<string, { sha: string; reason: string }> };
   ```
 
   with
 
   ```ts
-    meta: { key: 'settings' | 'repos' | 'publicLogs'; value: Settings | RepoRef[] | Record<string, 'commit' | 'device'> };
+    meta: { key: 'settings' | 'repos' | `skipped:${string}` | 'publicLogs'; value: Settings | RepoRef[] | Record<string, { sha: string; reason: string }> | Record<string, 'commit' | 'device'> };
   ```
 
   and, in `upgrade`,

@@ -14,7 +14,7 @@ flowchart LR
   classDef planned stroke-dasharray: 5 5
 
   subgraph Device["Browser on a laptop or phone"]
-    UI["src/ui: React screens<br/>(Phase 1: shell, Settings, About, Study;<br/>pages in Tasks 23–24)"]
+    UI["src/ui: React screens<br/>(Phase 1: shell, Settings, About, Study,<br/>Library refresh; pages in Tasks 23–24)"]
     FMT["src/format: read and write decks<br/>(Phase 1, built)"]
     REN["src/render: cleaned Markdown, KaTeX,<br/>code, SMILES, Hanzi grid, speech<br/>(Phase 1, built)"]
     STU["src/study: practice, FSRS review,<br/>typed answers (Phase 1–2)"]:::planned
@@ -32,8 +32,9 @@ flowchart LR
   PAGES -. "app files" .-> SW
   UI -.-> FMT & REN & STU & CON
   STU -.-> PRO
-  UI -.-> ST
-  UI -.-> GH
+  UI --> ST
+  UI --> GH
+  APPJS["decks/ folder, bundled into<br/>the app's JavaScript at build"] -- "syncBuiltinDecks: no network" --> UI
   GH -- "list, read (Phase 1); commit<br/>(Phase 2, token only here)" --> API
   REN -- "img and audio tags" --> MEDIA
   REN -- "a deck's own media, first show (readBytes)" --> GH
@@ -50,10 +51,12 @@ sequenceDiagram
   participant S as src/store
   participant R as Review (src/study)
   participant P as src/progress
-  Note over L,P: all dashed: planned, Phase 1 (Library) and Phase 2 (Review, saving)
-  L->>G: listTree(repo), readText(path)
-  G-->>L: deck text, sha
-  L->>S: putDeck(parsed deck)
+  Note over L,G: built, Phase 1 (refreshRepo). Review and saving below are planned, Phase 2.
+  L->>G: listTree(repo): the whole branch, one request
+  G-->>L: files and shas (truncated: nothing is deleted)
+  L->>G: readText(path), only for deck files whose sha changed
+  G-->>L: deck text, sha (the hourly limit stops here: what was read is kept, and when it resets is shown)
+  L->>S: putDeck(parsed deck, media shas); a file that does not read is remembered by sha (getSkipped, saveSkipped)
   Note over L,S: media is not fetched at refresh: SideValue (src/render) reads it through src/github on its first show and keeps it with putMedia
   R->>S: getDeck(id), unsaved events
   R->>P: replay(log + unsaved) → due items
@@ -136,7 +139,7 @@ export function speak(text: string, lang: string, allowOnline: boolean): 'spoken
 
 ```ts
 export interface RepoRef { owner: string; repo: string; branch?: string; folder?: string }
-export interface RepoFile { path: string; sha: string; size: number }
+export interface RepoFile { path: string; sha: string; size: number }  // size is Infinity when the tree does not say
 export class RateLimitError extends Error { resetAt: Date }
 export class NotFoundError extends Error {}
 export class StatusError extends Error { status: number }             // any other refusal: its status and path, never a header or body
@@ -156,7 +159,7 @@ export const APP_REPO: RepoRef;                                        // chenda
 export function request(path: string, init?: RequestInit): Promise<Response>;
 export function requestJson<T>(path: string, init?: RequestInit): Promise<T>;   // a body that isn't JSON: a fixed sentence, never a quote
 export function defaultBranch(ref: RepoRef): Promise<string>;          // asked once per repo per session
-export function listTree(ref: RepoRef): Promise<{ files: RepoFile[]; truncated: boolean }>;  // one trees request; truncated = GitHub's list is partial; an empty repo has no files
+export function listTree(ref: RepoRef): Promise<{ files: RepoFile[]; truncated: boolean }>;  // one trees request; a missing or non-numeric size is Infinity; truncated = GitHub's list is partial; an empty repo has no files
 export function listFiles(ref: RepoRef): Promise<RepoFile[]>;          // listTree's files, dropping truncated: never decide a deletion from it
 export function readText(ref: RepoRef, path: string): Promise<{ text: string; sha: string }>;
 export function readBytes(ref: RepoRef, path: string): Promise<{ bytes: Uint8Array; sha: string }>;  // contents API, blobs API over 1 MB; a file with no size or over MAX_FILE_BYTES is refused
@@ -205,6 +208,11 @@ export class MediaTypeError extends Error {}            // putMedia throws it fo
 export function putMedia(key: string, blob: Blob): Promise<void>;
 export function getMedia(key: string): Promise<Blob | undefined>;
 export function hasMedia(key: string): Promise<boolean>;
+// What a refresh remembers about files that did not read as decks, by blob sha (meta store key `skipped:${owner}/${repo}@${branch}:`; no DB version bump).
+export type SkippedMemos = Record<string, { sha: string; reason: string }>;
+export function getSkipped(prefix: string): Promise<SkippedMemos>;       // prefix: "owner/repo@branch:"
+export function saveSkipped(prefix: string, memos: SkippedMemos): Promise<void>;
+export function forgetSkipped(owner: string, repo: string): Promise<void>;  // every branch of the repo
 export function listRepos(): Promise<RepoRef[]>;
 export function saveRepos(repos: RepoRef[]): Promise<void>;
 export interface Settings { newPerDay: number; retention: number; autoplay: boolean; allowOnlineVoices: boolean; theme: 'system' | 'light' | 'dark'; autoSave: boolean }
@@ -224,6 +232,31 @@ export function getRepoChoice(ref: RepoRef): Promise<'commit' | 'device' | undef
 export function setRepoChoice(ref: RepoRef, choice: 'commit' | 'device'): Promise<void>;
 export function putLog(deckId: string, events: LogEvent[], sha: string | null): Promise<void>; // the committed log, cached for offline use
 export function getLog(deckId: string): Promise<{ events: LogEvent[]; sha: string | null } | undefined>;
+```
+
+### `src/ui/library` (Phase 1: refresh and bundled decks; the page is Task 23)
+
+```ts
+// location.ts: one id and URL for a repo deck however it was opened (Phase 5's editor uses it so its ids match)
+export function deckLocation(ref: RepoRef, path: string): Promise<{ id: string; url: string; branch: string }>;  // id `${owner}/${repo}@${branch}:${path}`, url its raw URL
+export function repoPrefix(ref: RepoRef, branch: string): string;        // "owner/repo@branch:"
+export function inFolder(ref: RepoRef, path: string): boolean;           // inside the ref's folder, or it names none
+// refresh.ts
+export interface SkippedFile { path: string; reason: string; kept?: boolean }   // kept: an earlier readable copy stays on the device (council R8)
+export interface RefreshReport { decks: LoadedDeck[]; skipped: SkippedFile[]; fetched: number; limited?: { resetAt: Date; unread: number }; truncated: boolean }
+export const MAX_DECK_BYTES: number;                                     // 2_000_000: a larger deck, or one with no size, is skipped with the reason (S16)
+export function isDeckCandidate(path: string): boolean;                  // a deck extension, not *.reviews.tsv
+export function mediaShas(deck: Deck, deckUrl: string, ref: RepoRef & { branch: string }, shas: Map<string, string>): Record<string, string>; // repo path → sha, for relative and full raw links inside the deck's own repo and branch (S3)
+export function refreshRepo(ref: RepoRef): Promise<RefreshReport>;       // decks only, never media (G8); a deck that stops reading is kept (R8); a truncated list deletes nothing (R19)
+export function forgetRepo(ref: RepoRef): Promise<void>;
+// builtin.ts: this repo's decks/ folder, bundled into the app's JavaScript by import.meta.glob at build
+export function builtinDecks(): { decks: LoadedDeck[]; skipped: SkippedFile[] };
+export function builtinFile(path: string): string | undefined;
+export function builtinId(path: string): string;
+export function isBuiltin(deck: LoadedDeck): boolean;
+export function syncBuiltinDecks(): Promise<void>;                       // into the store, only what changed; never touches the network
+// messages.ts
+export function errorMessage(error: unknown): string;                    // a sentence for RateLimitError (local time), NotFoundError, a network TypeError, else error.message
 ```
 
 ### `src/study` (Phase 1 practice and typing; Phase 2 review)
