@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 7: parseDeck: either format, checked, with lines, open.
+**Now:** Task 8: Write both formats, in one standard layout, and prove it reads back, open.
 
 ***
 
@@ -2983,6 +2983,8 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 
 **Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./deck" from "src/format/errors.test.ts". Does the file exist?`), then `make test` (70 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
+**Built differently:** the new `spec-examples.test.ts` insertion is dedented two spaces to match the file; `checkRead`'s missing-line fallback is 1 through a named `lineOf` (the listing's 0 left a message with no `Line N:`), the "Task 8 adds the writer" pointer is out of `deck.ts`'s header, and `docs/deck-format.md` says a clashing-directions flag names the `directions` setting's line, as the code does. Also added: a table-format S57 test, and an `escapes.md` assertion that checks `ok` first. Fix 1a6c26b; `docs/architecture.md` now draws `src/format` solid.
+
 **Files:**
 - Create: `src/format/deck.ts` (`readDeck`, `checkRead`, `parseDeck`, `formatOf`, `DECK_EXTENSIONS`; Task 8 adds `writeDeck` and `readsBack`), `src/format/index.ts`
 - Modify: `src/format/errors.test.ts`, `src/format/spec-examples.test.ts`
@@ -2991,9 +2993,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 - Consumes: Tasks 4–6: `readTable`, `readBlocks`, `validateDeck`, `extensionOf`.
 - Produces: `readDeck(text: string, fileName: string): ReadResult` (by extension, no checks); `checkRead(read: ReadResult): ParseResult` (an issue without `flag` is a refusal: it makes the result ok: false, with errors sorted by line; an issue with `flag` (an empty or repeated key, two directions with one start) goes into `flagged`, and the deck is still read; both prefixed `Line N: `, N from the card's first line or the setting's line, or 1); `parseDeck(text: string, fileName: string): ParseResult` = `checkRead(readDeck(…))`; `formatOf(fileName: string): DeckFormat | null`; `DECK_EXTENSIONS: Record<string, DeckFormat>`; the `src/format` barrel (`src/format/index.ts`), which later modules import from.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** S05 (no side names in either format; an empty and a duplicate key flagged on their cards' lines while the deck still reads, council G1), S57 (two directions with one start flagged at the directions line, the deck still read), and S15: every example in `docs/deck-format.md` parses as the doc says, its cards, key, sides and flags included (G11).
+- [x] **Step 1: Write the failing test.** S05 (no side names in either format; an empty and a duplicate key flagged on their cards' lines while the deck still reads, council G1), S57 (two directions with one start flagged at the directions line, the deck still read), and S15: every example in `docs/deck-format.md` parses as the doc says, its cards, key, sides and flags included (G11).
 
   In `src/format/errors.test.ts`, replace:
 
@@ -3121,9 +3123,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
     });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS="src/format/errors.test.ts src/format/spec-examples.test.ts"`. Expected: FAIL, `Failed to resolve import "./deck"`. The kickoff run printed: `Error: Failed to resolve import "./deck" from "src/format/errors.test.ts". Does the file exist?`
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS="src/format/errors.test.ts src/format/spec-examples.test.ts"`. Expected: FAIL, `Failed to resolve import "./deck"`. The kickoff run printed: `Error: Failed to resolve import "./deck" from "src/format/errors.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** The dispatch by extension, and the mapping of `validateDeck`'s issues to lines: a card issue to its card's first line, a setting issue to its setting's line (or line 1).
+- [x] **Step 3: Write the code.** The dispatch by extension, and the mapping of `validateDeck`'s issues to lines: a card issue to its card's first line, a setting issue to its setting's line (or line 1).
 
   Create `src/format/deck.ts`:
 
@@ -3193,9 +3195,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   export { defaultDirections, formatDirection, KEY_JOINER, nameFromFile, normalValue, parseDirections, parseKey } from './settings';
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [x] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
-- [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
+- [x] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -3220,7 +3222,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 8: Write both formats, in one standard layout, and prove it reads back, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S05, S15, S57 set to "Phase 1, Task 7" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [x] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 8: Write both formats, in one standard layout, and prove it reads back, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S05, S15, S57 set to "Phase 1, Task 7" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 7: parseDeck: either format, checked, with lines
@@ -3591,7 +3593,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 
   ```ts
   // The entry points every other module uses: readDeck and parseDeck read either format, and
-  // parseDeck also checks it (Task 8 adds the writer).
+  // parseDeck also checks it.
   ```
 
   with:
@@ -3833,21 +3835,21 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   In `docs/architecture.md`, replace:
 
   ```markdown
-  Nothing is built yet,
-  so everything below is dashed.
+  In `src/format` the
+  readers are built (Phase 1, Tasks 4 to 7); everything else below is planned, so dashed.
   ```
 
   with:
 
   ```markdown
   Parts built so far are
-  solid.
+  solid; the rest is planned, so dashed.
   ```
 
   In `docs/architecture.md`, replace:
 
   ```markdown
-      FMT["src/format: read and write decks<br/>(Phase 1)"]:::planned
+      FMT["src/format: read and write decks<br/>(Phase 1: readers built; writer Task 8)"]
   ```
 
   with:
