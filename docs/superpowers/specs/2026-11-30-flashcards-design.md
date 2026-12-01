@@ -373,7 +373,7 @@ site.
 | S12 | The app loaded once and a deck's cards shown, then the network cut | it opens and studies the cached decks; relative media and full-URL images already shown appear; media not yet shown, and audio at a full URL, are missing until the network is back | Phase 1, Tasks 14, 15, 22, 25 | `e2e/offline.spec.ts` | planned |
 | S13 | Opening the site on an Android phone and an iPhone | it offers to install, and runs from the home screen | Phase 1, Task 25 and phase end | manual check, recorded at phase end | planned |
 | S14 | The Guide page | four recipes, each with "Study this"; the photo prompt with a copy button; a link to the spec | Phase 1, Tasks 20, 21, 24 | `e2e/guide.spec.ts` | planned |
-| S15 | Every example in `docs/deck-format.md` | each parses as the spec says | Phase 1, Tasks 2, 7 | `src/format/spec-examples.test.ts` | planned |
+| S15 | Every example in `docs/deck-format.md` | each parses as the spec says | Phase 1, Task 2 | `src/format/spec-examples.test.ts` | built |
 | S16 | A merge to `main` | CI is green and the Pages URL serves that build | Phase 1, Task 1 and phase end | CI's deploy job; live-URL check at phase end | planned |
 | S17 | Signing in with a login and token from a password manager | the token is in memory only: not in any browser storage, URL or log; Forget and closing the tab clear it | Phase 2, Tasks 2, 5 | `src/github/token.test.ts`, `e2e/signin.spec.ts` | planned |
 | S18 | Any request to a host other than `api.github.com` while a token is held | refused before it is sent | Phase 2, Task 2 | `src/github/client.test.ts` | planned |

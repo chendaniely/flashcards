@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 2: Docs: the deck format spec and the README, open.
+**Now:** Task 3: The Content Security Policy, scoped to the app's path, open.
 
 ***
 
@@ -716,6 +716,8 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 
 **Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: ENOENT: no such file or directory, open 'docs/deck-format.md'`), then `make test` (15 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (1 browser test) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
+**Built differently:** the `shared-prompt.txt` example in `docs/deck-format.md` is a flagged deck (`cards=1 key=Hanzi sides=Hanzi,English,Pinyin flagged-line=2`), not a refused one (`error-line=2`), and the Checks section lists two directions that share a prompt side and a first revealed side under flagged decks, as Practice still studies it (spec S57, council ruling 2). The listing stays as planned; commit aee163d.
+
 **Files:**
 - Create: `docs/deck-format.md` (version 1 of the format: every rule, with examples)
 - Modify: `README.md` (status, what Phase 1 builds, the commands; the License section stays as Dan wrote it)
@@ -725,9 +727,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 - Consumes: Task 1's `make test`.
 - Produces: `docs/deck-format.md`, the contract every later task and phase builds the formats to. It carries the council's rulings: a `key` of one or more sides joined by commas (G1), a direction known by its prompt and first revealed side (G9), the one side-name rule (Y3), backslash escapes in the block format (R6, Y2), flagged cards that Practice still studies, the spreadsheet tolerances (Y1), and media kept on first show (G5, G8). Its examples are fenced blocks whose info string names a file (```` ```text file=hsk1.txt cards=3 key=Hanzi,Pinyin sides=… ````), with `cards`, `key` and `sides` for a deck, `flagged-line=N` for a deck with a flagged card, or `error-line=N` for one the checks refuse; a fence without `file=` is not an example (Phase 2's review-log section relies on that). Task 7 adds the test that parses each one (G11).
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** The test reads the doc's examples and checks each says what it should give. Task 7 adds the parsing.
+- [x] **Step 1: Write the failing test.** The test reads the doc's examples and checks each says what it should give. Task 7 adds the parsing.
 
   Create `src/format/spec-examples.test.ts`:
 
@@ -806,9 +808,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   });
   ````
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/format/spec-examples.test.ts`. Expected: FAIL, `ENOENT: no such file or directory, open 'docs/deck-format.md'`. The kickoff run printed: `Error: ENOENT: no such file or directory, open 'docs/deck-format.md'`
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/format/spec-examples.test.ts`. Expected: FAIL, `ENOENT: no such file or directory, open 'docs/deck-format.md'`. The kickoff run printed: `Error: ENOENT: no such file or directory, open 'docs/deck-format.md'`
 
-- [ ] **Step 3: Write the code.** The spec and the README. In `animals.tsv` the cells are separated by real tab characters, not spaces: keep them when copying. Task 20 links the README's License section to the decks' own license file.
+- [x] **Step 3: Write the code.** The spec and the README. In `animals.tsv` the cells are separated by real tab characters, not spaces: keep them when copying. Task 20 links the README's License section to the decks' own license file.
 
   Create `docs/deck-format.md`:
 
@@ -1185,9 +1187,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   The code is MIT-licensed (`LICENSE`). The example decks in `decks/` are CC BY 4.0.
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [x] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
-- [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
+- [x] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -1213,7 +1215,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 3: a self-review under the two headings (Standards: the repo's rules; Spec: the task, its scenario rows and the spec) plus the mechanical checks; Minor findings recorded, never looped; an Important one fixed and counted. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 3: The Content Security Policy, scoped to the app's path, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S15 set to "Phase 1, Task 2" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [x] **Step 6: Review, look forward, close.** Tier 3: a self-review under the two headings (Standards: the repo's rules; Spec: the task, its scenario rows and the spec) plus the mechanical checks; Minor findings recorded, never looped; an Important one fixed and counted. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 3: The Content Security Policy, scoped to the app's path, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S15 set to "Phase 1, Task 2" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 2: Docs: the deck format spec and the README
