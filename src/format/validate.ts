@@ -8,10 +8,10 @@ export function studySides(deck: Deck): string[] {
   return studiedSides(deck.settings);
 }
 
-/** The card's key: the values of the key's sides, joined with " · " ("" when every one is empty). */
+/** The card's key: the values of the key's sides, joined with " · " ("" when any one is empty). */
 export function cardKey(deck: Deck, card: Card): string {
   const parts = deck.settings.key.map((side) => (card.values[side] ?? '').trim());
-  return parts.every((part) => !part) ? '' : parts.join(KEY_JOINER);
+  return parts.some((part) => !part) ? '' : parts.join(KEY_JOINER);
 }
 
 /**
@@ -23,7 +23,8 @@ export function validateDeck(deck: Deck): Issue[] {
   const issues: Issue[] = [];
   const { settings } = deck;
   const sides = settings.sides;
-  const deckIssue = (setting: Issue['setting'], message: string) => issues.push({ line: 0, setting, message });
+  const deckIssue = (setting: Issue['setting'], message: string, flag?: true) =>
+      issues.push({ line: 0, setting, message, ...(flag ? { flag } : {}) });
 
   if (!settings.deck.trim()) deckIssue('deck', 'The deck has no name.');
   if (sides.length === 0) deckIssue('sides', 'The deck names no sides.');
@@ -57,7 +58,7 @@ export function validateDeck(deck: Deck): Issue[] {
     }
     const start = `${direction.prompt}>${direction.reveal[0] ?? ''}`;
     if (starts.has(start)) {
-      deckIssue('directions', `Two directions start ${start}; a prompt side and the first side it reveals may lead only one direction.`);
+      deckIssue('directions', `Two directions start ${start}; a prompt side and the first side it reveals may lead only one direction.`, true);
     }
     starts.add(start);
   }
@@ -68,13 +69,13 @@ export function validateDeck(deck: Deck): Issue[] {
     deck.cards.forEach((card, index) => {
       const empty = settings.key.some((side) => !(card.values[side] ?? '').trim());
       if (empty) {
-        issues.push({ line: 0, card: index, message: `Card ${index + 1} has an empty key (${settings.key.join(', ')}).` });
+        issues.push({ line: 0, card: index, flag: true, message: `Card ${index + 1} has an empty key (${settings.key.join(', ')}).` });
         return;
       }
       const key = cardKey(deck, card);
       const first = firstCardWithKey.get(key);
       if (first !== undefined) {
-        issues.push({ line: 0, card: index, message: `Card ${index + 1} repeats the key "${key}" of card ${first + 1}.` });
+        issues.push({ line: 0, card: index, flag: true, message: `Card ${index + 1} repeats the key "${key}" of card ${first + 1}.` });
       } else {
         firstCardWithKey.set(key, index);
       }

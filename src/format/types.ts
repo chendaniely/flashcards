@@ -52,13 +52,16 @@ export type SettingName = 'deck' | 'sides' | 'key' | 'directions' | 'tags';
 /**
  * A problem found in a deck. `line` is 1-based in the file, or 0 when the deck has no file
  * (validateDeck on a deck in memory); `card` is the 0-based index of the card it is about;
- * `setting` names the setting a deck-level issue is about.
+ * `setting` names the setting a deck-level issue is about; `flag` marks an issue that flags the deck
+ * (an empty or repeated key, two directions with the same start) instead of refusing it.
  */
 export interface Issue {
   line: number;
   message: string;
   card?: number;
   setting?: SettingName;
+  /** True when the problem flags rather than refuses: the deck is still read and studied in Practice. */
+  flag?: true;
 }
 
 /**

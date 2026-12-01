@@ -29,13 +29,13 @@ describe('validateDeck', () => {
 
   it('flags an empty key, naming the card and the key side', () => {
     expect(validateDeck(deck({}, [card('hello', '你好', 'nǐ hǎo'), card('tea', '', 'chá')]))).toEqual([
-      { line: 0, card: 1, message: 'Card 2 has an empty key (Hanzi).' },
+      { line: 0, card: 1, flag: true, message: 'Card 2 has an empty key (Hanzi).' },
     ]);
   });
 
   it('flags a duplicate key, naming both cards', () => {
     expect(validateDeck(deck({}, [card('tea', '茶', 'chá'), card('hello', '你好', 'nǐ hǎo'), card('tea (drink)', '茶', 'chá')]))).toEqual([
-      { line: 0, card: 2, message: 'Card 3 repeats the key "茶" of card 1.' },
+      { line: 0, card: 2, flag: true, message: 'Card 3 repeats the key "茶" of card 1.' },
     ]);
   });
 
@@ -63,6 +63,7 @@ describe('validateDeck', () => {
       {
         line: 0,
         setting: 'directions',
+        flag: true,
         message: 'Two directions start Hanzi>English; a prompt side and the first side it reveals may lead only one direction.',
       },
     ]);
@@ -111,10 +112,29 @@ describe('validateDeck', () => {
   });
 });
 
+describe('flag', () => {
+  it('marks only the issues that flag the deck, never one that refuses it', () => {
+    const refusing = validateDeck(deck({ deck: ' ', sides: ['English', 'English'], key: ['Word'], tags: 'Labels', directions: [{ prompt: 'English', reveal: ['Audio'] }] }));
+    expect(refusing.length).toBeGreaterThan(0);
+    expect(refusing.every((issue) => issue.flag === undefined)).toBe(true);
+    expect(validateDeck(deck({}, [card('a', '', 'x'), card('b', '茶', 'y'), card('c', '茶', 'z')])).every((issue) => issue.flag === true)).toBe(true);
+  });
+
+  it('refuses a deck that names no sides or no key side', () => {
+    expect(validateDeck(deck({ sides: [], key: ['Hanzi'], directions: [] })).map((issue) => issue.message)).toContain('The deck names no sides.');
+    expect(validateDeck(deck({ key: [] })).map((issue) => issue.message)).toEqual(['The deck names no key side.']);
+  });
+});
+
 describe('studySides and cardKey', () => {
   it('leaves the tags side out of the studied sides', () => {
     const tagged = deck({ sides: ['English', 'Hanzi', 'Pinyin', 'Tags'], tags: 'Tags' });
     expect(studySides(tagged)).toEqual(['English', 'Hanzi', 'Pinyin']);
+  });
+
+  it('gives an empty key when any key side is empty', () => {
+    const two = deck({ key: ['Hanzi', 'Pinyin'] });
+    expect(cardKey(two, card('row', '行', ''))).toBe('');
   });
 
   it("reads a card's key from the key side", () => {

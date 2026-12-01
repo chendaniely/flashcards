@@ -88,9 +88,22 @@ export interface DeckSettings {
 export interface Card { values: Record<string, string>; tags: string[] }
 export interface TableLayout { separator: string; html: boolean; headerLines: boolean }
 export interface Deck { format: DeckFormat; settings: DeckSettings; cards: Card[]; table?: TableLayout }
-export interface Issue { line: number; message: string }
+export type SettingName = 'deck' | 'sides' | 'key' | 'directions' | 'tags';
+export interface Issue {
+  line: number;           // 1-based in the file; 0 for a deck in memory
+  message: string;
+  card?: number;          // the 0-based card the issue is about
+  setting?: SettingName;  // the setting a deck-level issue is about
+  flag?: true;            // flags the deck instead of refusing it (empty or repeated key, two directions with one start)
+}
 export type ParseResult =
-  | { ok: true; deck: Deck; warnings: Issue[] }
+  | { ok: true; deck: Deck; warnings: Issue[]; flagged: Issue[] }   // flagged: still read, and studied in Practice
+  | { ok: false; errors: Issue[] };
+/** Where things sit in the file a reader read: each card's first line, and each setting's line. */
+export interface SourceLines { cards: number[]; settings: Partial<Record<SettingName, number>> }
+/** What readTable and readBlocks return: the deck before validateDeck, with its source lines. */
+export type ReadResult =
+  | { ok: true; deck: Deck; warnings: Issue[]; lines: SourceLines }
   | { ok: false; errors: Issue[] };
 
 export function parseDeck(text: string, fileName: string): ParseResult;
