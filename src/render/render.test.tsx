@@ -55,6 +55,35 @@ describe('S06: SideValue draws each kind of value', () => {
     expect(synth.speak).toHaveBeenCalledTimes(1);
   });
 
+  /** Chrome's speech: no voices listed until shortly after the page loads, then voiceschanged. */
+  function lateVoices() {
+    let voices: SpeechSynthesisVoice[] = [];
+    const synth = Object.assign(new EventTarget(), { getVoices: () => voices, speak: vi.fn(), cancel: vi.fn() });
+    vi.stubGlobal('speechSynthesis', synth);
+    vi.stubGlobal('SpeechSynthesisUtterance', class { constructor(public text: string) {} });
+    const arrive = () => {
+      voices = [{ lang: 'zh-CN', localService: true, name: 'Tingting' } as SpeechSynthesisVoice];
+      synth.dispatchEvent(new Event('voiceschanged'));
+    };
+    return { synth, arrive };
+  }
+
+  it('I2: Play before the browser has listed its voices waits for the list, then speaks, with no note', async () => {
+    const { synth, arrive } = lateVoices();
+    render(<SideValue value="tts:你好" deck={loaded} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Play' }));
+    arrive();
+    await waitFor(() => expect(synth.speak).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('I2: autoplay before the browser has listed its voices speaks once they are listed', async () => {
+    const { synth, arrive } = lateVoices();
+    render(<SideValue value="tts:你好" deck={loaded} autoplay />);
+    arrive();
+    await waitFor(() => expect(synth.speak).toHaveBeenCalledTimes(1));
+  });
+
   it("[sound:]: the deck's own sound waits for the device's copy, never loading from its URL", () => {
     const { container } = render(<SideValue value="[sound:audio/nihao.mp3]" deck={loaded} />);
     const audio = container.querySelector('audio');

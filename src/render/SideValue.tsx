@@ -9,7 +9,7 @@ import { classifyValue, resolveUrl, valueBody } from './classify';
 import { deckMediaRef, displayUrl, fetchDeckMedia, mediaFailure } from './deckMedia';
 import { renderMarkdown } from './markdown';
 import { drawSmiles } from './smiles';
-import { speak, type SpeakResult } from './speech';
+import { speak, whenVoicesReady, type SpeakResult } from './speech';
 
 export interface SideValueProps {
   value: string;
@@ -64,13 +64,22 @@ function useDeckMedia(box: React.RefObject<HTMLElement | null>, deck: LoadedDeck
 
 function Speech({ text, lang, autoplay, allowOnlineVoices }: { text: string; lang: string; autoplay: boolean; allowOnlineVoices: boolean }) {
   const [note, setNote] = useState('');
-  const say = () => {
-    const result = speak(text, lang, allowOnlineVoices);
-    setNote(result === 'spoken' ? '' : SPEECH_NOTES[result](lang));
-  };
+  // Both wait for the browser's voice list (whenVoicesReady), so a first Play doesn't say no voice exists.
+  const say = () =>
+    whenVoicesReady(() => {
+      const result = speak(text, lang, allowOnlineVoices);
+      setNote(result === 'spoken' ? '' : SPEECH_NOTES[result](lang));
+    });
   // Autoplay stays quiet when it can't speak; pressing Play says why.
   useEffect(() => {
-    if (autoplay) speak(text, lang, allowOnlineVoices);
+    if (!autoplay) return;
+    let cancelled = false;
+    whenVoicesReady(() => {
+      if (!cancelled) speak(text, lang, allowOnlineVoices);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [autoplay, text, lang, allowOnlineVoices]);
   return (
     <>

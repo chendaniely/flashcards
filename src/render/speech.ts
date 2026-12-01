@@ -47,6 +47,17 @@ export function speak(text: string, lang: string, allowOnline: boolean): SpeakRe
   return 'spoken';
 }
 
+/**
+ * Runs `then` once the browser has listed its voices: at once when it has (so a press still counts
+ * as the learner's own gesture), otherwise after loadVoices. Chrome lists none until shortly after
+ * the page loads, so speaking before that would say there is no voice on a device that has one.
+ */
+export function whenVoicesReady(then: () => void): void {
+  const synth = globalThis.speechSynthesis;
+  if (!synth || synth.getVoices().length > 0) then();
+  else void loadVoices().then(then);
+}
+
 /** The device's voices, waiting (up to timeoutMs) for browsers that load them after the page. */
 export function loadVoices(timeoutMs = 1500): Promise<SpeechSynthesisVoice[]> {
   const synth = globalThis.speechSynthesis;

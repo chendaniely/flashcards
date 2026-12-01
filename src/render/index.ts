@@ -4,6 +4,6 @@ export type { ValueKind } from './classify';
 export { classifyValue, mediaRefs, resolveUrl, valueBody } from './classify';
 export { deckMediaRef, displayUrl, fetchDeckMedia, getDeckMedia, LOCAL_MEDIA_ROOT, localDeckUrl, type DeckMediaRef } from './deckMedia';
 export { renderMarkdown } from './markdown';
-export { loadVoices, pickVoice, speak, type SpeakResult } from './speech';
+export { loadVoices, pickVoice, speak, whenVoicesReady, type SpeakResult } from './speech';
 export { drawSmiles } from './smiles';
 export { SideValue, type SideValueProps } from './SideValue';

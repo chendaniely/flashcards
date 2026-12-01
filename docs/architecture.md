@@ -134,6 +134,8 @@ export function resolveUrl(url: string, deckUrl: string): string;      // resolv
 export function renderMarkdown(md: string, deckUrl: string, holdMedia?: (url: string) => { key: string; path: string } | null): string; // marked + highlight.js, then DOMPurify to a DOM (no style, URLs resolved, ids prefixed), then KaTeX (trust: false, maxSize 10) into text nodes
 export function drawSmiles(code: string, theme: 'light' | 'dark'): Promise<string>; // smiles-drawer, loaded on first use; first word only; cleaned SVG that scales with its box; rejects what isn't SMILES, or is over 400 characters or 20 ring closures
 export function speak(text: string, lang: string, allowOnline: boolean): 'spoken' | 'no-voice' | 'unsupported'; // on-device voices only unless allowOnline, and then on-device first; never a Cantonese voice for Mandarin
+export function loadVoices(timeoutMs?: number): Promise<SpeechSynthesisVoice[]>; // the voice list, waiting up to 1.5 s for a browser that lists it after the page loads
+export function whenVoicesReady(then: () => void): void; // at once when voices are listed, else after loadVoices: Play and autoplay speak through it, so Chrome's late list isn't "no voice"
 // React: <SideValue value={string} deck={LoadedDeck} /> draws any value by its kind
 ```
 
