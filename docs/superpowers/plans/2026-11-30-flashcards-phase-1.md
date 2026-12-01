@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 11: Speech: on-device voices unless online ones are allowed, open.
+**Now:** Task 12: Draw SMILES, and clean the drawing, open.
 
 ***
 
@@ -4548,6 +4548,12 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 
 **Listing run at kickoff:** yes, in a scratch clone of `phase-1`, in task order. The new test failed first (`Error: Failed to resolve import "./speech" from "src/render/speech.test.ts". Does the file exist?`), then `make test` (121 tests), `make test-utc`, `make test-dst`, `make lint` and `make e2e` (4 browser tests) passed, and the commit below went through the hooks with its `Plan:` trailer.
 
+**Built differently:** the Cantonese guard and the local-first voice choice go beyond the listing, after review: the guard treats any tag whose language is `yue`, or that is `zh` with a `HK` or `MO` region (`zh-Hant-HK`, `yue-CN`, `zh-MO`), as Cantonese, and `pickVoice` sorts on-device voices ahead of online ones, so allowing online voices never displaces an on-device voice of the same language. The tests cover both and pin the utterance's `lang` and `rate`. Fix 8d2ce61.
+
+**Ruling:** Co-Authored-By names the committing model; bb6e753's trailer says Opus 5.5, copied from the brief, and stays as it is (no history rewrites).
+
+**Ruling:** when online voices are allowed, an on-device voice of the same language still wins.
+
 **Files:**
 - Create: `src/render/speech.ts`
 - Test: `src/render/speech.test.ts`
@@ -4556,9 +4562,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
 - Consumes: nothing from earlier tasks.
 - Produces: `type SpeakResult = 'spoken' | 'no-voice' | 'unsupported'`; `speak(text: string, lang: string, allowOnline: boolean): SpeakResult`; `pickVoice(voices: readonly SpeechSynthesisVoice[], lang: string, allowOnline: boolean): SpeechSynthesisVoice | null` (exact language first, then the same primary language, never a Cantonese voice for Mandarin); `loadVoices(timeoutMs?: number): Promise<SpeechSynthesisVoice[]>`.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`
 
-- [ ] **Step 1: Write the failing test.** S59 with a fake `speechSynthesis` whose only Chinese voice is online; the Cantonese guard (Review Focus 4: a zh-HK voice must not read Mandarin); late-loading voices.
+- [x] **Step 1: Write the failing test.** S59 with a fake `speechSynthesis` whose only Chinese voice is online; the Cantonese guard (Review Focus 4: a zh-HK voice must not read Mandarin); late-loading voices.
 
   Create `src/render/speech.test.ts`:
 
@@ -4644,9 +4650,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/render/speech.test.ts`. Expected: FAIL, `Failed to resolve import "./speech"`. The kickoff run printed: `Error: Failed to resolve import "./speech" from "src/render/speech.test.ts". Does the file exist?`
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/render/speech.test.ts`. Expected: FAIL, `Failed to resolve import "./speech"`. The kickoff run printed: `Error: Failed to resolve import "./speech" from "src/render/speech.test.ts". Does the file exist?`
 
-- [ ] **Step 3: Write the code.** `localService` tells on-device voices from online ones.
+- [x] **Step 3: Write the code.** `localService` tells on-device voices from online ones.
 
   Create `src/render/speech.ts`:
 
@@ -4714,9 +4720,9 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   }
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
+- [x] **Step 4: Run the checks; they pass.** `make check`: the unit tests, again under `TZ=UTC` and `TZ=America/New_York`, `tsc` and ESLint, the leak scan, the build and the browser tests.
 
-- [ ] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
+- [x] **Step 5: Commit.** Write the message to a file, stage by path, commit, and check the trailer:
 
   ```bash
   cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -4739,7 +4745,7 @@ Council S8 asked for the install-script setting in a repo-root npm config file. 
   git push   # the standing push OK covers phase-1
   ```
 
-- [ ] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 12: Draw SMILES, and clean the drawing, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S59 set to "Phase 1, Task 11" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
+- [x] **Step 6: Review, look forward, close.** Tier 2: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, its two axes in two subagents; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Then the forward review: read every later task's Consumes line and Phases 2–6's plans, and rewrite now any listing that uses what this task changed. Docs: fix what this task made untrue. Close in its own commit: this task's boxes ticked; **Now** set to `**Now:** Task 12: Draw SMILES, and clean the drawing, open.`; any Built differently note, Ruling lines and phase-end rows; in the spec, the Phase and task column of S59 set to "Phase 1, Task 11" and their status to `built`. The message goes in `$(git rev-parse --git-dir)/CLOSE_MSG`:
 
   ```text
   docs(plan): 🤖 close Task 11: Speech: on-device voices unless online ones are allowed
