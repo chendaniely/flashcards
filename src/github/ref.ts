@@ -131,3 +131,12 @@ export function inRepo(id: string, ref: Pick<RepoRef, 'owner' | 'repo'>): { bran
   const colon = rest.indexOf(':');
   return colon < 0 ? null : { branch: rest.slice(0, colon), path: rest.slice(colon + 1) };
 }
+
+/**
+ * The identity of a file in a checkout: the repo in any case, the branch as written, the path in any
+ * case, since a Mac or Windows checkout holds `Ch3.reviews.tsv` and `ch3.reviews.tsv` as one file.
+ * Two decks whose logs share one are flagged (council R7).
+ */
+export function fileKey(ref: Pick<RepoRef, 'owner' | 'repo'>, branch: string, path: string): string {
+  return `${repoKey(ref)}@${branch}:${path.toLowerCase()}`;
+}

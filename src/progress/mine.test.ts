@@ -1,0 +1,171 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { APP_REPO, deckId, localDeckId, type RepoRef } from '../github';
+import { addUnsaved, getLog, putLog, setMine, type LoadedDeck } from '../store';
+import { resetDb } from '../store/db';
+import { FakeGitHub } from '../test/fake-github';
+import { writeLog } from './log';
+import { loadReviewLogs, logCollisions, logIsMine, orphanedProgress, progressOf, refreshLogs } from './mine';
+import type { LogEvent } from './types';
+
+const review = (time: string, key: string): LogEvent => ({ time, key, event: 'review', direction: 'Hanzi>English', grade: 'good' });
+const committed = [review('2026-11-20T09:00:00.000Z', '你好')];
+
+function loaded(repo: (RepoRef & { branch: string }) | null, path = 'hsk1/ch3.txt'): LoadedDeck {
+  return {
+    id: repo ? deckId(repo, repo.branch, path) : localDeckId(path), repo, path, url: `https://example.test/${path}`, sha: null, flagged: [], fetchedAt: '2026-11-30T00:00:00.000Z',
+    deck: { format: 'table', settings: { deck: 'd', sides: ['Hanzi', 'English'], key: ['Hanzi'], directions: [{ prompt: 'Hanzi', reveal: ['English'] }] }, cards: [] },
+  };
+}
+const ownRepo = { owner: 'deck-owner', repo: 'decks', branch: 'main' };
+const own = loaded(ownRepo);
+const course = loaded({ owner: 'a-course', repo: 'decks', branch: 'main' });
+const recipe = loaded({ ...APP_REPO, branch: 'main' }, 'decks/chinese.txt');
+const local = loaded(null, 'imported.csv');
+const LOG = 'hsk1/ch3.reviews.tsv';
+
+let gh: FakeGitHub;
+beforeEach(async () => {
+  await resetDb();
+  gh = new FakeGitHub({
+    repos: [
+      { owner: 'deck-owner', repo: 'decks', branch: 'main', files: [{ path: LOG, text: writeLog(committed) }] },
+      { owner: 'a-course', repo: 'decks', branch: 'main', files: [{ path: LOG, text: writeLog(committed) }] },
+      { owner: APP_REPO.owner, repo: APP_REPO.repo, branch: 'main', files: [{ path: 'decks/chinese.reviews.tsv', text: writeLog(committed) }] },
+    ],
+  });
+  vi.stubGlobal('fetch', gh.fetch);
+});
+
+describe('whose log counts, without a token (S55; Phase 2 Q&A, decided without Dan)', () => {
+  it('a repo is mine only once the learner says so, in any case, and never this app\'s own or a deck on this device', async () => {
+    expect(await logIsMine(own)).toBe(false);
+    await setMine({ owner: 'Deck-Owner', repo: 'Decks' }, true);
+    expect(await logIsMine(own)).toBe(true);
+    expect(await logIsMine(course)).toBe(false);
+    await setMine(APP_REPO, true);
+    expect(await logIsMine(recipe)).toBe(false);
+    expect(await logIsMine(local)).toBe(false);
+    await setMine(ownRepo, false);
+    expect(await logIsMine(own)).toBe(false);
+  });
+
+  it("S55: a repo not ticked is never read, and a log cached while it was stops counting once it isn't", async () => {
+    await refreshLogs([own, course, recipe, local]);
+    expect(gh.requests).toEqual([]);
+    await setMine(ownRepo, true);
+    await refreshLogs([own]);
+    await addUnsaved(own.id, review('2026-12-01T09:00:00.000Z', '谢谢'));
+    expect((await loadReviewLogs([own])).get(own.id)?.map((e) => e.key)).toEqual(['你好', '谢谢']);
+    await setMine(ownRepo, false);
+    expect((await loadReviewLogs([own])).get(own.id)?.map((e) => e.key)).toEqual(['谢谢']);
+  });
+});
+
+describe('refreshLogs (start council goal 2)', () => {
+  beforeEach(async () => {
+    await setMine(ownRepo, true);
+  });
+
+  it('reads the committed log of decks that are mine, with no token, and of no others', async () => {
+    await refreshLogs([own, course, recipe, local]);
+    expect(await getLog(own.id)).toEqual({ events: committed, sha: gh.sha('deck-owner', 'decks', LOG), problems: [] });
+    expect(await getLog(course.id)).toBeUndefined();
+    expect(await getLog(recipe.id)).toBeUndefined();
+    expect(gh.requests.some((request) => !request.startsWith('/repos/deck-owner/decks/'))).toBe(false);
+  });
+
+  it('reads a log again only when its sha changed: one tree a repo, then the changed logs', async () => {
+    await refreshLogs([own]);
+    gh.requests.length = 0;
+    await refreshLogs([own]);
+    expect(gh.requests).toEqual(['/repos/deck-owner/decks/git/trees/main?recursive=1']);
+    gh.setFile('deck-owner', 'decks', LOG, writeLog([...committed, review('2026-12-01T09:00:00.000Z', '谢谢')]));
+    await refreshLogs([own]);
+    expect((await getLog(own.id))?.events.map((e) => e.key)).toEqual(['你好', '谢谢']);
+  });
+
+  it('reliability 3: a line it can\'t read keeps the readable events, with the line named, never all or nothing', async () => {
+    gh.setFile('deck-owner', 'decks', LOG, `${writeLog(committed)}not a log line\n`);
+    await refreshLogs([own]);
+    expect(await getLog(own.id)).toEqual({
+      events: committed,
+      sha: gh.sha('deck-owner', 'decks', LOG),
+      problems: [{ line: 2, message: '"not a log line" is not a UTC time like 2026-12-01T09:30:00.000Z.' }],
+    });
+    expect((await progressOf(own)).problems.map((problem) => problem.line)).toEqual([2]);
+  });
+
+  it('a log GitHub no longer lists empties the cached copy; a deck with no log caches nothing', async () => {
+    await refreshLogs([own]);
+    gh.setFile('deck-owner', 'decks', LOG, null);
+    await refreshLogs([own]);
+    expect(await getLog(own.id)).toEqual({ events: [], sha: null, problems: [] });
+    const other = loaded(ownRepo, 'hsk1/ch4.txt');
+    await refreshLogs([other]);
+    expect(await getLog(other.id)).toBeUndefined();
+  });
+
+  it('keeps the cached copy offline, quietly', async () => {
+    await putLog(own.id, committed, 'old');
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => { throw new TypeError('Failed to fetch'); }));
+    await expect(refreshLogs([own])).resolves.toBeUndefined();
+    expect(await getLog(own.id)).toEqual({ events: committed, sha: 'old', problems: [] });
+  });
+});
+
+describe('loadReviewLogs: the device only', () => {
+  it('offline: a deck that is mine replays its cached log with its unsaved events; any other its unsaved events alone', async () => {
+    await setMine(ownRepo, true);
+    await putLog(own.id, committed, 'sha-1');
+    await addUnsaved(own.id, review('2026-12-01T09:00:00.000Z', '谢谢'));
+    await putLog(course.id, committed, 'sha-1');
+    await addUnsaved(course.id, review('2026-12-01T09:05:00.000Z', '你好'));
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => { throw new TypeError('offline'); }));
+    const logs = await loadReviewLogs([own, course, local]);
+    expect(logs.get(own.id)?.map((e) => e.key)).toEqual(['你好', '谢谢']);
+    expect(logs.get(course.id)).toEqual([review('2026-12-01T09:05:00.000Z', '你好')]);
+    expect(logs.get(local.id)).toEqual([]);
+  });
+});
+
+describe('progressOf (start council goal 1)', () => {
+  it("counts what the repo's log holds and what is kept on this device only, for a repo that is mine", async () => {
+    await setMine(ownRepo, true);
+    await putLog(own.id, committed, 'sha-1');
+    await addUnsaved(own.id, committed[0] as LogEvent); // already in the repo's log: committed by hand
+    await addUnsaved(own.id, review('2026-12-01T09:00:00.000Z', '谢谢'));
+    await addUnsaved(own.id, { time: '2026-12-01T09:01:00.000Z', key: '谢谢', event: 'rename', newKey: '谢' });
+    expect(await progressOf(own)).toEqual({ mine: true, inRepo: 1, kept: 1, problems: [] });
+  });
+
+  it('for any other deck, every review is kept on this device only', async () => {
+    await putLog(course.id, committed, 'sha-1');
+    await addUnsaved(course.id, review('2026-12-01T09:05:00.000Z', '你好'));
+    expect(await progressOf(course)).toEqual({ mine: false, inRepo: 0, kept: 1, problems: [] });
+    expect(await progressOf(local)).toEqual({ mine: false, inRepo: 0, kept: 0, problems: [] });
+  });
+});
+
+describe('decks whose logs would be one file (council R7)', () => {
+  it('names each with the others, in any case of the repo and the path; this app\'s decks and local ones never', () => {
+    const md = loaded({ owner: 'Deck-Owner', repo: 'decks', branch: 'main' }, 'hsk1/CH3.md');
+    const collisions = logCollisions([own, md, course, recipe, loaded({ ...APP_REPO, branch: 'main' }, 'decks/chinese.md'), local]);
+    expect([...collisions.entries()]).toEqual([
+      [own.id, ['hsk1/CH3.md']],
+      [md.id, ['hsk1/ch3.txt']],
+    ]);
+  });
+});
+
+describe('progress for decks no longer on the device (council R8)', () => {
+  it('lists each, with its review count, and none of the decks still here', async () => {
+    await addUnsaved(own.id, review('2026-12-01T09:00:00.000Z', '谢谢'));
+    await putLog(course.id, committed, 'sha-1');
+    await addUnsaved(course.id, review('2026-12-01T09:01:00.000Z', '你好'));
+    await addUnsaved(local.id, review('2026-12-01T09:02:00.000Z', '再见'));
+    expect(await orphanedProgress([local])).toEqual([
+      { deckId: course.id, reviews: 2 },
+      { deckId: own.id, reviews: 1 },
+    ]);
+  });
+});

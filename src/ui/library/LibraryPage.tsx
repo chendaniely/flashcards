@@ -2,14 +2,16 @@
 // with its decks, their flagged cards, and the files that were skipped (and why).
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { isHeaderLine, nameFromFile, parseDeck } from '../../format';
-import { APP_REPO, entryKey, localDeckId, repoName, safeBranch, safeSegments, sameRepo, type RepoRef } from '../../github';
+import { APP_REPO, entryKey, localDeckId, repoKey, repoName, safeBranch, safeSegments, sameRepo, type RepoRef } from '../../github';
+import { refreshLogs } from '../../progress';
 import { localDeckUrl } from '../../render';
-import { clearRemoval, getDeck, listRepos, markRemoval, putDeck, removeDeck, saveRepos, type LoadedDeck } from '../../store';
+import { clearRemoval, getDeck, isMine, listRepos, markRemoval, putDeck, removeDeck, saveRepos, setMine, type LoadedDeck } from '../../store';
 import { useAppData } from '../AppData';
+import { notify } from '../notices';
 import { href, navigate } from '../router';
 import { builtinDecks, isBuiltin } from './builtin';
 import { covers } from './location';
-import { forgetRepo, refreshRepo, type RefreshReport } from './refresh';
+import { forgetRepo, placesOf, refreshRepo, type RefreshReport } from './refresh';
 import { runRefresh, stopRefresh, useRefreshStatus } from './refreshes';
 
 const repoLabel = (ref: RepoRef) => `${repoName(ref)}${ref.branch ? ` @ ${ref.branch}` : ''}${ref.folder ? ` · ${ref.folder}/` : ''}`;
@@ -251,6 +253,8 @@ export function LibraryPage() {
   const [formError, setFormError] = useState('');
   const builtin = builtinDecks();
   const local = decks.filter((loaded) => loaded.repo === null);
+  // The repos whose progress the learner says is theirs, by repoKey (S55; the Phase 2 Q&A's ruling).
+  const [mine, setMineKeys] = useState<ReadonlySet<string>>(() => new Set());
 
   useEffect(() => {
     let cancelled = false;
@@ -266,6 +270,32 @@ export function LibraryPage() {
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all((repos ?? []).map(async (ref) => ((await isMine(ref)) ? repoKey(ref) : null))).then(
+      (keys) => {
+        if (!cancelled) setMineKeys(new Set(keys.filter((key) => key !== null)));
+      },
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [repos]);
+
+  /** "This repo's progress is mine": kept per repo; ticking reads the repo's review logs now (start council goal 2). */
+  const changeMine = async (ref: RepoRef, next: boolean) => {
+    const others = [...mine].filter((key) => key !== repoKey(ref));
+    setMineKeys(new Set(next ? [...others, repoKey(ref)] : others));
+    try {
+      await setMine(ref, next);
+    } catch {
+      notify('storage-failed');
+      return;
+    }
+    if (next) await refreshLogs(await placesOf(ref));
+  };
+
   /**
    * Refreshes an entry; `first` (Add's save of the list) runs inside it, so Remove can stop that too.
    * `all` reads a large repo whole (reliability 7).
@@ -275,7 +305,11 @@ export function LibraryPage() {
       entryKey(ref),
       async (signal) => {
         await first?.();
-        return refreshRepo(ref, signal, { all });
+        const report = await refreshRepo(ref, signal, { all });
+        // The review logs beside the decks, when the repo's progress is the learner's (start council
+        // goal 2): best effort, so it never fails the refresh.
+        if (!signal.aborted) await refreshLogs(await placesOf(ref));
+        return report;
       },
       reloadDecks,
     );
@@ -408,6 +442,16 @@ export function LibraryPage() {
                 </button>
               </span>
             </header>
+            <label className="opt">
+              <input type="checkbox" checked={mine.has(repoKey(ref))} onChange={(event) => void changeMine(ref, event.target.checked)} />
+              <span>
+                This repo's progress is mine
+                <small>
+                  Tick only for your own repo: Review then reads the review logs beside its decks as your history. Until sign-in comes,
+                  your reviews stay on this device; export them to commit the file yourself.
+                </small>
+              </span>
+            </label>
             {state && !state.busy && state.error && (
               <p className="note error" role="alert">
                 {state.error}

@@ -3,3 +3,4 @@
 export type { LogEvent, ReviewEvent } from './types';
 export { eventLine, logPath, logProblems, mergeLogs, parseLog, readLog, writeLog } from './log';
 export { applyReview, directionId, directionIdOf, keysWithHistory, replay, schedulerFor, stateKey, unmatchedHistory, type FsrsCard, type ScheduleState } from './replay';
+export { loadReviewLog, loadReviewLogs, logCollisions, logIsMine, orphanedProgress, progressOf, refreshLogs, type DeckPlace, type DeckProgressState } from './mine';
