@@ -3,8 +3,9 @@ import type { Grade } from '../study/types';
 import type { LogEvent } from './types';
 
 const GRADES: readonly string[] = ['again', 'hard', 'good', 'easy'];
-// UTC ISO 8601, seconds and fractions optional; parseLog writes every time back as toISOString().
-const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?Z$/;
+// UTC ISO 8601: the seconds optional, and up to three digits after them (more would be cut to the
+// millisecond, and two moments read as one; standards I3). parseLog writes every time back as toISOString().
+const ISO_UTC = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?Z$/;
 const UNESCAPE: Record<string, string> = { '\\': '\\', t: '\t', n: '\n', r: '\r' };
 // A cell a spreadsheet would read as a formula: its first character other than a space is one of these
 // (start council security 13). A spreadsheet drops a leading "…" text qualifier before it looks, so " counts
@@ -54,13 +55,32 @@ export function eventLine(e: LogEvent): string {
   return fields.map(escapeField).join('\t');
 }
 
+/**
+ * A written time as toISOString() gives it, built part by part with Date.UTC; a problem's message when it
+ * isn't one. Date.UTC rolls a part past its range over (Feb 30 to Mar 2, T24:00 to the next day, the
+ * year 9999's last T24:00 to +010000, a year 0 to 99 to 1900 to 1999), so a time whose parts don't
+ * come back as written is named, never moved to another moment (standards I3).
+ */
+function readTime(raw: string): { time: string } | string {
+  const m = ISO_UTC.exec(raw);
+  if (!m) return `"${raw}" is not a UTC time like 2026-12-01T09:30:00.000Z.`;
+  const [, year = '', month = '', day = '', hour = '', minute = '', second = '00', fraction = ''] = m;
+  const ms = Date.UTC(
+    Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute), Number(second), Number(fraction.padEnd(3, '0')),
+  );
+  const time = new Date(ms).toISOString();
+  if (!time.startsWith(`${year}-${month}-${day}T${hour}:${minute}:${second}.`)) {
+    return `"${raw}" is not a date and time that exists.`;
+  }
+  return { time };
+}
+
 function readLine(line: string): LogEvent | string {
   const f = line.split('\t').map(unescapeField);
   const [rawTime = '', key = '', event = ''] = f;
-  if (!ISO_UTC.test(rawTime) || Number.isNaN(Date.parse(rawTime))) {
-    return `"${rawTime}" is not a UTC time like 2026-12-01T09:30:00.000Z.`;
-  }
-  const time = new Date(rawTime).toISOString();
+  const read = readTime(rawTime);
+  if (typeof read === 'string') return read;
+  const { time } = read;
   if (event === 'review') {
     const [, , , direction = '', grade = '', typed = ''] = f;
     if (f.length < 5 || f.length > 6) return 'A review line has 5 or 6 fields.';

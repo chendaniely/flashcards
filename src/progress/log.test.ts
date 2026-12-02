@@ -67,6 +67,40 @@ describe('the review log layout (S21)', () => {
     expect(parseLog(text)).toEqual(events);
   });
 
+  it('names a date or time that does not exist, never moving it to another moment (standards I3)', () => {
+    const line = (time: string): string => `${time}\tk\treview\tA>B\tgood`;
+    const text = [
+      line('2026-02-30T00:00:00.000Z'),
+      line('2026-12-01T24:00Z'),
+      line('2026-13-01T00:00Z'),
+      line('9999-12-31T24:00Z'),
+      line('2027-02-29T09:00Z'),
+      line('2026-12-01T09:60Z'),
+      line('2026-12-01T09:30:60Z'),
+      line('2028-02-29T23:59:59.9Z'),
+    ].join('\n');
+    const { events, problems } = readLog(text);
+    expect(events).toEqual([
+      { time: '2028-02-29T23:59:59.900Z', key: 'k', event: 'review', direction: 'A>B', grade: 'good' },
+    ]);
+    expect(problems.map((p) => p.line)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(problems[0]?.message).toBe('"2026-02-30T00:00:00.000Z" is not a date and time that exists.');
+    expect(problems[3]?.message).toBe('"9999-12-31T24:00Z" is not a date and time that exists.');
+  });
+
+  it('reads at most three digits after the seconds, so two moments are never read as one (standards I3)', () => {
+    const text = '2026-12-01T09:30:00.1231Z\tk\treview\tA>B\tgood\n2026-12-01T09:30:00.1239Z\tk\treview\tA>B\tgood\n';
+    expect(readLog(text)).toEqual({
+      events: [],
+      problems: [
+        { line: 1, message: '"2026-12-01T09:30:00.1231Z" is not a UTC time like 2026-12-01T09:30:00.000Z.' },
+        { line: 2, message: '"2026-12-01T09:30:00.1239Z" is not a UTC time like 2026-12-01T09:30:00.000Z.' },
+      ],
+    });
+    expect(parseLog('2026-12-01T09:30:00.5Z\tk\treview\tA>B\tgood\n')[0]?.time).toBe('2026-12-01T09:30:00.500Z');
+    expect(parseLog('2026-12-01T09:30:00.05Z\tk\treview\tA>B\tgood\n')[0]?.time).toBe('2026-12-01T09:30:00.050Z');
+  });
+
   it('reads past a byte-order mark, and reads CR-only and CR CR LF line ends line by line, as src/format reads decks (standards I2)', () => {
     const good = '2026-12-01T09:30:00.000Z\tk\treview\tA>B\tgood';
     const again = '2026-12-01T09:31:00.000Z\tk\treview\tA>B\tagain';
