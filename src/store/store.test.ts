@@ -72,6 +72,14 @@ describe('decks', () => {
     await removeDeck('learner/decks@main:a.txt');
     expect((await listDecks()).map((d) => d.path)).toEqual(['b.txt']);
   });
+
+  it('reads a deck stored before flags existed as flagging nothing', async () => {
+    const old = loaded('old.txt') as Partial<LoadedDeck>;
+    delete old.flagged;
+    await (await openDb()).put('decks', old as LoadedDeck);
+    expect((await getDeck(loaded('old.txt').id))?.flagged).toEqual([]);
+    expect((await listDecks()).map((d) => d.flagged)).toEqual([[]]);
+  });
 });
 
 describe('media', () => {
