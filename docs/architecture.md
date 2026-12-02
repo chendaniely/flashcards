@@ -15,7 +15,7 @@ flowchart LR
 
   subgraph Device["Browser on a laptop or phone"]
     UI["src/ui: React screens<br/>(built in Phase 1: shell, Settings, About,<br/>Practice, Library, Guide; Phase 2: Review,<br/>progress export and import; Phases 3–5:<br/>Import / Export, Editor; Phase 7: sign-in)"]
-    FMT["src/format: read and write decks<br/>(Phase 1, built)"]
+    FMT["src/format: read and write decks,<br/>and what kind a value is (values.ts: the classifier, resolveUrl)<br/>(Phase 1, built)"]
     REN["src/render: cleaned Markdown, KaTeX,<br/>code, SMILES, Hanzi grid, speech<br/>(Phase 1, built)"]
     STU["src/study<br/>(built in Phase 1: practice and typed answers;<br/>Phase 2: FSRS review)"]
     PRO["src/progress: review log, replay,<br/>export and import (Phase 2);<br/>committing it (Phase 7)"]:::planned
@@ -34,6 +34,8 @@ flowchart LR
   MEDIA -- "images, once shown" --> SW
   SW -- "new version waits; the banner's Reload applies it (app-owned)" --> UI
   UI --> FMT & REN & STU
+  REN --> FMT
+  STU --> FMT
   UI -.-> CON
   STU -.-> PRO
   UI --> ST
@@ -157,11 +159,12 @@ export function resolveUrl(url: string, deckUrl: string): string;      // resolv
 
 ```ts
 export function renderMarkdown(md: string, deckUrl: string, holdMedia?: (url: string) => { key: string; path: string } | null): string; // marked + highlight.js, then DOMPurify to a DOM (no style, URLs resolved, ids prefixed), then KaTeX (trust: false, maxSize 10) into text nodes; never throws: a side over 20,000 characters (MAX_SIDE_CHARACTERS) or nested over 50 deep (MAX_SIDE_DEPTH), or one that fails to draw, comes back as its text with a note; past 500 formulas (MAX_SIDE_FORMULAS) the rest show as their TeX, under a note
-// internal to src/render since Task 0b, not exported from its barrel: drawSmiles() smiles-drawer, loaded on first use; first word only; cleaned SVG that scales with its box; rejects what isn't SMILES, or is over 400 characters or 20 ring-closure digits (in a reaction: per molecule, and 60 in all)
 export function speak(text: string, lang: string, allowOnline: boolean): 'spoken' | 'no-voice' | 'unsupported'; // on-device voices only unless allowOnline, and then on-device first; never a Cantonese voice for Mandarin
-// internal to src/render since Task 0b, not exported from its barrel: loadVoices() the voice list, waiting up to 1.5 s for a browser that lists it after the page loads
-// internal to src/render since Task 0b, not exported from its barrel: whenVoicesReady() at once when voices are listed, else after loadVoices: Play and autoplay speak through it, so Chrome's late list isn't "no voice"
-export function onlineVoiceSpeaks(lang: string): boolean; // a voice speaks lang once online voices are allowed
+// Imported from their own files, not exported from the barrel (Task 0b):
+//   drawSmiles() smiles-drawer, loaded on first use; first word only; cleaned SVG that scales with its box; rejects what isn't SMILES, or is over 400 characters or 20 ring-closure digits (in a reaction: per molecule, and 60 in all)
+//   loadVoices() the voice list, waiting up to 1.5 s for a browser that lists it after the page loads
+//   whenVoicesReady() at once when voices are listed, else after loadVoices: Play and autoplay speak through it, so Chrome's late list isn't "no voice"
+//   onlineVoiceSpeaks(lang: string): boolean; // a voice speaks lang once online voices are allowed
 // React: <SideValue value={string} deck={LoadedDeck} autoplay? allowOnlineVoices?={boolean | null} onOnlineVoices?={(allow) => void} /> draws any value by its kind; inside an ErrorBoundary, so a value that throws shows as its text.
 //   A tts: side's Play, with allowOnlineVoices null, an onOnlineVoices to keep the answer, and only an online voice for the language, asks once and hands the answer to it (phase Q&A item 1); Study passes one only once the stored settings are read
 // React: <ErrorBoundary resetKey fallback> keeps a part that throws while drawing from blanking the app: one per side value (SideValue), one per page (App)
