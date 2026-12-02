@@ -1,4 +1,5 @@
-// src/github: the only network code. Phase 1 reads public repos; Phase 2 adds the token and commits.
+// src/github: the only network code. Phase 1 reads public repos; Phase 2 names ids, keys and paths
+// (ref.ts); Phase 7 adds the token and commits.
 export type { RepoFile, RepoRef } from './types';
 export { FileTooLargeError, NotFoundError, RateLimitError, RequestTimeoutError, StatusError } from './errors';
 export { API_ORIGIN, request, REQUEST_TIMEOUT_MS, requestJson } from './client';
