@@ -226,3 +226,17 @@ describe('security F5: deck HTML keeps only the classes the app draws with', () 
     expect(render('<code class="language-r btn">x</code>').querySelector('code')?.className).toBe('language-r');
   });
 });
+
+describe('security F5: deck HTML cannot speak as an app notice to a screen reader', () => {
+  it('drops aria-live and the alert, alertdialog and status roles, and keeps other roles', () => {
+    const box = render(
+      '<span role="alert">a</span><span role="Status">b</span><span role="img alertdialog">c</span><span aria-live="assertive">d</span>' +
+        '<span role="img" aria-label="x">e</span>',
+    );
+    const spans = [...box.querySelectorAll('span')];
+    expect(spans.map((span) => span.getAttribute('role'))).toEqual([null, null, null, null, 'img']);
+    expect(spans[3].getAttribute('aria-live')).toBeNull();
+    expect(spans[4].getAttribute('aria-label')).toBe('x');
+    expect(box.textContent).toContain('abcde');
+  });
+});

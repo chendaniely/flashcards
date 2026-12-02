@@ -139,9 +139,12 @@ const FORBID_TAGS = [
 /**
  * Attributes removed everywhere: style (fake prompts), SVG's overflow (paints outside its box),
  * autoplay (a deck's sound plays only as Settings' autoplay says), and popover with its invokers (a
- * layer over the app; council security F6).
+ * layer over the app; council security F6), and aria-live (a deck can't speak as an app notice; see
+ * NOTICE_ROLE).
  */
-const FORBID_ATTR = ['style', 'overflow', 'autoplay', 'popover', 'popovertarget', 'popovertargetaction'];
+const FORBID_ATTR = ['style', 'overflow', 'autoplay', 'popover', 'popovertarget', 'popovertargetaction', 'aria-live'];
+/** Roles the app's own notices use: a deck's HTML never carries one (council security F5, by ear). */
+const NOTICE_ROLE = /(^|\s)(alert|alertdialog|status)(\s|$)/i;
 /** Attributes that hold a URL: each one goes through resolveUrl, and is dropped when that refuses it. */
 const URL_ATTRIBUTES = new Set(['src', 'href', 'xlink:href', 'poster', 'background', 'cite', 'action', 'formaction', 'data', 'longdesc', 'ping']);
 
@@ -170,7 +173,9 @@ purify.addHook('uponSanitizeAttribute', (_node, event) => {
 const RENDERER_CLASS = /^(hljs(-[\w-]+)?|[a-z]+_+|language-[\w+#.-]+|math-display)$/;
 // Only while a deck's HTML is cleaned (slots is set): cleanSvg's SMILES drawing keeps its own classes.
 purify.addHook('uponSanitizeAttribute', (_node, event) => {
-  if (!slots || event.attrName !== 'class') return;
+  if (!slots) return;
+  if (event.attrName === 'role' && NOTICE_ROLE.test(event.attrValue.trim())) event.keepAttr = false;
+  if (event.attrName !== 'class') return;
   const kept = event.attrValue.split(/\s+/).filter((name) => RENDERER_CLASS.test(name));
   if (kept.length === 0) event.keepAttr = false;
   else event.attrValue = kept.join(' ');
