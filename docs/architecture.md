@@ -64,7 +64,7 @@ sequenceDiagram
   Note over L,G: built, Phase 1 (refreshRepo). Below it, planned: Review, the logs of repos marked mine and export (Phase 2); committing (Phase 7).
   L->>G: listTree(repo): the whole branch, one request
   G-->>L: files, sizes and shas (truncated: nothing is deleted)
-  Note over L,G: a whole repo with none of its decks stored and over 10 MB of deck files reads none: the Library suggests a folder, or "Read them all" (Task 8a)
+  Note over L,G: a whole repo with over 10 MB of deck files still to read (not stored, 2 MB or less each, not remembered as no deck) reads none: the Library suggests a folder, or "Read them all" (Task 8a)
   L->>G: readText(path), only for deck files whose sha changed
   G-->>L: deck text, sha (the hourly limit stops here: what was read is kept, and when it resets is shown)
   L->>S: putDeck(parsed deck, media shas); a file that does not read is remembered by sha (getSkipped, saveSkipped)
@@ -357,7 +357,7 @@ export function covers(ref: RepoRef, loaded: Pick<LoadedDeck, 'repo' | 'path'>):
 // Refresh, Remove and finishing a Remove read deck ids (listDeckIds, inRepo), never every deck: a refresh loads a stored deck only when its file comes up, one at a time (Task 8a; start council reliability 6)
 export function refreshRepo(ref: RepoRef, signal?: AbortSignal, opts?: RefreshOptions): Promise<RefreshReport>;  // RefreshReport: the skipped files (no decks: they are in the store) and why, how many were read, whether the hourly limit or a partial list stopped it, and large
 export interface RefreshOptions { all?: boolean }   // built (Task 8a): all reads a large repo whole (the Library's "Read them all")
-export const LARGE_REPO_BYTES: number;              // built (Task 8a): 10_000_000. A whole repo (no folder) with none of its decks stored and more than this many bytes of deck files reads none: RefreshReport.large = { files, bytes }, and the Library suggests a folder (reliability 7). Bytes only, not a file count (start council simplicity 5)
+export const LARGE_REPO_BYTES: number;              // built (Task 8a): 10_000_000. A whole repo (no folder) whose refresh would newly read more than this many bytes of deck files reads none: RefreshReport.large = { files, bytes }, and the Library suggests a folder (reliability 7). Only files it would read count: not a deck stored already (by any entry), a file over MAX_DECK_BYTES, or one remembered at its SHA as no deck (standards I1). Bytes only, not a file count (start council simplicity 5)
 // built (Task 8a): a full refresh (not truncated, not limited, not stopped) that wrote or deleted a deck then prunes the repo's media no stored deck of the repo names, on any branch (pruneMedia; reliability 6); a file kept under no SHA stays. A renamed default branch's old decks stay until the entry is removed (the spec's Later, S68)
 export function placesOf(ref: RepoRef): Promise<Pick<LoadedDeck, 'id' | 'repo' | 'path'>[]>;  // built (Task 8a): the stored decks an entry covers, from their ids alone; the repo in the entry's spelling, with the deck's branch
 export function forgetRepo(ref: RepoRef, remaining?: RepoRef[]): Promise<void>;  // the entry's decks (placesOf) no remaining entry covers; its repo's media and memos unless a remaining entry names the repo

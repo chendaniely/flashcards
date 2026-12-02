@@ -454,6 +454,44 @@ describe('a refresh bounded, and pruned (end council reliability 6, 7; start cou
     expect((await refreshRepo({ owner: 'learner', repo: 'vocab' })).fetched).toBe(45);
   });
 
+  it("standards I1: a whole repo asks whatever of it is stored already; only the files it would newly read count", async () => {
+    const files = [{ path: 'week1/a.txt', text: '#columns:A|B\nx|y\n' }, ...Array.from({ length: 7 }, (_, i) => ({ path: `data/f${i}.csv`, text: 'a,b\n1,2\n' }))];
+    const fake = github('course', files);
+    // A folder entry's deck is stored first (a folder never asks), and the whole repo is added after.
+    expect((await refreshRepo({ owner: 'learner', repo: 'course', folder: 'week1' })).fetched).toBe(1);
+    sized(fake, 'course', files.map((file) => file.path), 1_500_000);
+    const report = await refreshRepo({ owner: 'learner', repo: 'course' });
+    // The stored deck doesn't count: the 7 files it would read are 10.5 MB.
+    expect(report.large).toEqual({ files: 7, bytes: 10_500_000 });
+    expect(report.fetched).toBe(0);
+    expect((await listDecks()).map((loaded) => loaded.path)).toEqual(['week1/a.txt']);
+  });
+
+  it('standards I1: a file a refresh would skip unread counts nothing: over 2 MB, or remembered as no deck', async () => {
+    const fake = github('data', [{ path: 'big.csv', text: 'a,b\n1,2\n' }, { path: 'a.txt', text: '#columns:A|B\nx|y\n' }]);
+    const tree = (sizes: Record<string, number>) =>
+      fake.answer('/repos/learner/data/git/trees/main', {
+        status: 200,
+        body: { truncated: false, tree: Object.entries(sizes).map(([path, size]) => ({ path, type: 'blob', sha: fake.sha('learner', 'data', path), size })) },
+      });
+    tree({ 'big.csv': 30_000_000, 'a.txt': 20 });
+    const report = await refreshRepo({ owner: 'learner', repo: 'data' });
+    expect(report.large).toBeUndefined();
+    expect(report.fetched).toBe(1);
+    expect(report.skipped.map((file) => file.path)).toEqual(['big.csv']);
+    // Seven data files that each name one side: Read them all reads them, finds no deck, and remembers
+    // that; the next refresh reads none of them again, so it doesn't ask again.
+    const notes = Array.from({ length: 7 }, (_, i) => `notes/n${i}.csv`);
+    for (const path of notes) fake.setFile('learner', 'data', path, 'value\n1\n');
+    const big = Object.fromEntries(notes.map((path) => [path, 1_500_000]));
+    tree(big);
+    expect((await refreshRepo({ owner: 'learner', repo: 'data' })).large).toEqual({ files: 7, bytes: 10_500_000 });
+    tree(big);
+    expect((await refreshRepo({ owner: 'learner', repo: 'data' }, undefined, { all: true })).skipped).toHaveLength(7);
+    tree(big);
+    expect((await refreshRepo({ owner: 'learner', repo: 'data' })).large).toBeUndefined();
+  });
+
   it("reliability 6: a full refresh that changed a deck deletes the repo's media no stored deck names, on any branch", async () => {
     const fake = github('moved', [{ path: 'a.txt', text: '#columns:A|B\nx|![pic](m/new.svg)\n' }, { path: 'm/new.svg', text: SVG }]);
     const ref = { owner: 'learner', repo: 'moved' };

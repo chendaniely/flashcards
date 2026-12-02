@@ -24,9 +24,10 @@ export interface RefreshReport {
   /** GitHub listed only part of a very large repo: no deck was removed (council R19). */
   truncated: boolean;
   /**
-   * Set when a whole repo, refreshed with none of its decks stored yet, holds more than
-   * LARGE_REPO_BYTES of deck files: nothing was read, and the Library suggests a folder, or Read them
-   * all (phase 1 end council, reliability 7).
+   * Set when a whole repo's refresh would newly read more than LARGE_REPO_BYTES of deck files (those
+   * not stored yet, each MAX_DECK_BYTES or less, not remembered as no deck): `files` and `bytes` are
+   * theirs. Nothing was read, and the Library suggests a folder, or Read them all (phase 1 end
+   * council, reliability 7; standards I1).
    */
   large?: { files: number; bytes: number };
 }
@@ -39,9 +40,9 @@ export interface RefreshOptions {
 /** Deck files larger than this are skipped, with the reason (council S16). */
 export const MAX_DECK_BYTES = 2_000_000;
 /**
- * Past this many bytes of deck files, a whole repo's first refresh asks for a folder before reading:
- * a parsed deck can take tens of MB (reliability 7). Bytes only, not a file count, so a vocab repo
- * of many small chapters reads at once (start council simplicity 5).
+ * Past this many bytes of deck files still to read, a whole repo's refresh asks for a folder before
+ * reading: a parsed deck can take tens of MB (reliability 7). Bytes only, not a file count, so a
+ * vocab repo of many small chapters reads at once (start council simplicity 5).
  */
 export const LARGE_REPO_BYTES = 10_000_000;
 
@@ -98,15 +99,18 @@ export async function refreshRepo(ref: RepoRef, signal?: AbortSignal, opts: Refr
   const stored = new Set((await listDeckIds(prefix)).filter((id) => inFolder(ref, deckPathOf(id))));
   const report: RefreshReport = { skipped: [], fetched: 0, truncated };
   const candidates = files.filter((candidate) => isDeckCandidate(candidate.path) && inFolder(ref, candidate.path));
-  // A whole repo read for the first time that holds many MB of deck files (a course repo's data,
-  // say) asks for a folder before reading any (reliability 7).
-  const bytes = candidates.reduce((sum, file) => sum + (Number.isFinite(file.size) ? file.size : 0), 0);
-  if (!opts.all && !ref.folder && stored.size === 0 && bytes > LARGE_REPO_BYTES) {
-    return { ...report, large: { files: candidates.length, bytes } };
+  const memos = await getSkipped(prefix);
+  // A whole repo whose deck files not yet on the device come to many MB (a course repo's data, say)
+  // asks for a folder before reading any (reliability 7). Only what this refresh would newly read
+  // counts: not a deck stored already, by this entry or another, nor a file it would skip unread,
+  // over MAX_DECK_BYTES or remembered at its SHA as no deck (standards I1).
+  const fresh = candidates.filter((file) => file.size <= MAX_DECK_BYTES && !stored.has(deckId(ref, branch, file.path)) && memos[file.path]?.sha !== file.sha);
+  const bytes = fresh.reduce((sum, file) => sum + file.size, 0);
+  if (!opts.all && !ref.folder && bytes > LARGE_REPO_BYTES) {
+    return { ...report, large: { files: fresh.length, bytes } };
   }
   // Whether this refresh wrote or deleted a deck: only then can media have lost its last deck.
   let changed = false;
-  const memos = await getSkipped(prefix);
   const before = JSON.stringify(memos);
   const remember = () => {
     stopIfAborted();
