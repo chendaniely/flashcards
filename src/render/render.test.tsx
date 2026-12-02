@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Deck } from '../format';
 import { FakeGitHub } from '../test/fake-github';
 import { getMedia, mediaKey, putMedia, resetDb, type LoadedDeck } from '../store';
-import { forgetMediaFailures } from './deckMedia';
+import { fetchDeckMedia, forgetMediaFailures } from './deckMedia';
 import { SideValue } from './SideValue';
 
 vi.mock('../store', async (importOriginal) => {
@@ -339,6 +339,22 @@ describe('S06: SideValue draws each kind of value', () => {
     await waitFor(() => expect(second.container.querySelector('img')?.getAttribute('src')).toMatch(/^data:/));
     expect(fake.requests).toHaveLength(1);
     expect(await getMedia(mediaKey(repo, 'hsk1/media/dot.svg', 'oldsha'))).toBeTruthy();
+  });
+
+  it("S3: a ref whose key isn't the deck's own reads, fetches and keeps nothing, so one repo's deck can't fill another's media", async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>';
+    const fake = new FakeGitHub({ repos: [{ owner: 'learner', repo: 'decks', branch: 'main', files: [{ path: 'hsk1/media/dot.svg', text: svg }] }] });
+    vi.stubGlobal('fetch', fake.fetch);
+    const sha = fake.sha('learner', 'decks', 'hsk1/media/dot.svg') ?? '';
+    const withSvg = { ...loaded, media: { 'hsk1/media/dot.svg': sha } };
+    // A ref made for another repo's deck, at the same path and SHA.
+    const foreign = { path: 'hsk1/media/dot.svg', key: mediaKey({ owner: 'other', repo: 'decks', branch: 'main' }, 'hsk1/media/dot.svg', sha) };
+    expect(await fetchDeckMedia(withSvg, foreign)).toBeUndefined();
+    expect(fake.requests).toEqual([]);
+    expect(await getMedia(foreign.key)).toBeUndefined();
+    // Nor is the other repo's kept file handed to this deck.
+    await putMedia(foreign.key, new Blob([PNG]));
+    expect(await fetchDeckMedia(withSvg, foreign)).toBeUndefined();
   });
 
   it('M4: a card redrawn for a settings change, or mounted again, while its media is on the way joins that fetch', async () => {
