@@ -76,6 +76,7 @@ describe('the review log layout (S21)', () => {
         { line: 2, message: 'A review line needs a direction like Hanzi>English.' },
       ],
     });
+    expect(logProblems('2026-12-01T09:30:00.000Z\tk\treview\t >B\tgood\n')).toEqual([{ line: 1, message: 'A review line needs a direction like Hanzi>English.' }]);
   });
 
   it('names a date or time that does not exist, never moving it to another moment (standards I3)', () => {
