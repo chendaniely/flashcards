@@ -15,19 +15,40 @@ const review = (time: string, key: string, direction: string, grade: Grade): Log
 const later = new Date(t0.getTime() + 400 * DAY);
 
 describe('the scheduler', () => {
-  it('is ts-fsrs 6\'s DefaultScheduler, FSRS-7, built synchronously', async () => {
-    const reference = await DefaultScheduler({ desiredRetention: 0.85 });
-    const ours = schedulerFor(0.85);
-    let a = reference.newCard({ now: t0, cardId: 'k' });
-    let b = ours.newCard({ now: t0, cardId: 'k' });
-    let now = t0;
-    for (const grade of [Rating.Again, Rating.Good, Rating.Good, Rating.Hard, Rating.Easy, Rating.Again, Rating.Good]) {
-      a = reference.review({ card: a, grade, now }).card;
-      b = ours.review({ card: b, grade, now }).card;
-      expect(b).toEqual(a);
-      now = new Date(a.dueAt.getTime() + 3_600_000);
+  it('is ts-fsrs 6\'s DefaultScheduler, FSRS-7, built synchronously: its config and middlewares, card for card (Task 7\'s review, F2)', async () => {
+    const sequences = [
+      [Rating.Again, Rating.Good, Rating.Good, Rating.Hard, Rating.Easy, Rating.Again, Rating.Good],
+      [Rating.Good, Rating.Good, Rating.Good, Rating.Good, Rating.Good, Rating.Good],
+      [Rating.Easy, Rating.Again, Rating.Again, Rating.Hard, Rating.Good, Rating.Easy],
+      [Rating.Hard, Rating.Hard, Rating.Again, Rating.Easy, Rating.Easy, Rating.Again, Rating.Again, Rating.Good],
+    ];
+    // Each next review comes this far through the interval: late, early, very late, on time.
+    const through = [1.5, 0.5, 3, 1];
+    for (const retention of [0.7, 0.8, 0.85, 0.9, 0.95, 0.97]) {
+      const reference = await DefaultScheduler({ desiredRetention: retention });
+      const ours = schedulerFor(retention);
+      expect(reference.definition.model.name).toBe(FSRS7Model.name);
+      expect(ours.definition).toEqual(reference.definition);
+      expect(ours.config).toEqual(reference.config);
+      for (const sequence of sequences) {
+        let a = reference.newCard({ now: t0, cardId: 'k' });
+        let b = ours.newCard({ now: t0, cardId: 'k' });
+        expect(b).toEqual(a);
+        let now = t0;
+        sequence.forEach((grade, i) => {
+          // Every hook the middlewares add: the four grades' preview, the review, its rollback, forget.
+          expect([...ours.preview({ card: b, now })]).toEqual([...reference.preview({ card: a, now })]);
+          const expected = reference.review({ card: a, grade, now });
+          const got = ours.review({ card: b, grade, now });
+          expect(got).toEqual(expected);
+          expect(ours.rollback(got)).toEqual(reference.rollback(expected));
+          expect(ours.forget({ card: got.card, now })).toEqual(reference.forget({ card: expected.card, now }));
+          a = expected.card;
+          b = got.card;
+          now = new Date(now.getTime() + (a.dueAt.getTime() - now.getTime()) * (through[i % through.length] ?? 1));
+        });
+      }
     }
-    expect(reference.definition.model.name).toBe(FSRS7Model.name);
   });
 
   it('takes a review dated before the last one, from a clock set back, as made at the last one (start council reliability 8)', () => {

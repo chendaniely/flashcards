@@ -13,14 +13,15 @@ import {
   schedulerScheduledDaysMiddleware,
   schedulerStatsMiddleware,
 } from 'ts-fsrs';
-import { FSRS7Model, FSRS7_DEFAULT_WEIGHTS } from 'ts-fsrs/models/fsrs-7';
+import { FSRS7Model, migrateFSRS7Parameters } from 'ts-fsrs/models/fsrs-7';
 import { cardKey, type Deck, type Direction } from '../format';
 import type { Grade } from '../study/types';
 import { eventLine, mergeLogs } from './log';
 import type { LogEvent, ReviewEvent } from './types';
 
 // ts-fsrs 6's DefaultScheduler preset (FSRS-7, no fuzz), built synchronously so replay() can stay
-// synchronous. replay.test.ts checks it against DefaultScheduler() itself.
+// synchronous: its middlewares in its order, and below, the config it passes. replay.test.ts holds
+// both to DefaultScheduler() itself, config, middlewares and cards (Task 7's review, F2).
 const definition = defineScheduler({ model: FSRS7Model, chrono: dateChrono }).use(
   schedulerDesiredRetentionMiddleware,
   schedulerFuzzingMiddleware,
@@ -40,17 +41,23 @@ const schedulers = new Map<number, Scheduler>();
 export function schedulerFor(retention: number): Scheduler {
   let s = schedulers.get(retention);
   if (!s) {
+    // DefaultScheduler({ desiredRetention })'s config, field for field: the two it leaves unset
+    // (graduatingInterval, clearStatsOnForget) unset here too, so create() fills ts-fsrs's defaults.
+    // It also passes numRelearningSteps, which only FSRS-6's weights read: FSRS-7's config type has
+    // no such field, and create() drops it from DefaultScheduler's (the pin compares the two configs).
     s = definition.create({
       config: {
         fractionalDays: true,
-        weights: [...FSRS7_DEFAULT_WEIGHTS],
+        weights: migrateFSRS7Parameters(),
         enableShortTerm: true,
         desiredRetention: retention,
         learningSteps: [...defaultLearningSteps],
         relearningSteps: [...defaultRelearningSteps],
+        graduatingInterval: undefined,
         allowModelOverride: true,
         enableFuzz: false,
         maximumInterval: DEFAULT_MAXIMUM_INTERVAL,
+        clearStatsOnForget: undefined,
       },
     });
     schedulers.set(retention, s);
