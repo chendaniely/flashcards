@@ -21,7 +21,7 @@ flowchart LR
     PRO["src/progress: the review log<br/>(built in Phase 2: its layout, reading,<br/>writing and merging, log.ts; replay<br/>through FSRS (ts-fsrs), replay.ts;<br/>Phase 2: export and import;<br/>Phase 7: committing it)"]
     CON["src/convert: CSV, xlsx, Anki text,<br/>.apkg via sql.js WASM (Phase 3–4)"]:::planned
     GH["src/github: the only network code<br/>(built in Phase 1: public reads;<br/>built in Phase 2: one home for ids and paths;<br/>Phase 7: the token and commits)"]
-    ST[("src/store: IndexedDB<br/>(built in Phase 1: decks, media, settings,<br/>Practice's choices, the repo list;<br/>Phase 2: unsaved reviews, cached logs,<br/>the 'mine' answers, Review's choices)")]
+    ST[("src/store: IndexedDB<br/>(built in Phase 1: decks, media, settings,<br/>Practice's choices, the repo list;<br/>built in Phase 2: reviews kept on the device,<br/>cached logs, the 'mine' answers;<br/>Phase 2: Review's choices)")]
     SW["service worker: offline shell<br/>(Phase 1, built)<br/>caches app files and cross-site images once shown<br/>(CacheFirst, flashcards-media, 100 entries,<br/>emptied when storage is full, no age limit);<br/>never an API response"]
   end
 
@@ -235,7 +235,7 @@ export function commitFiles(ref: RepoRef, changes: FileChange[], message: string
 export function canWrite(ref: RepoRef): Promise<boolean>;
 ```
 
-### `src/store` (Phase 1; Phase 2 adds unsaved reviews and cached logs; Phase 7 deletes what it commits)
+### `src/store` (Phase 1; Phase 2 adds unsaved reviews and cached logs, built in `reviews.ts`, Task 8; Phase 7 deletes what it commits)
 
 ```ts
 export interface LoadedDeck {
@@ -249,9 +249,9 @@ export interface LoadedDeck {
   flagged: Issue[];             // parseDeck's flags when read, each "Line N: …", for the Library; empty when nothing was flagged (required since Task 0b)
   fetchedAt: string;            // ISO 8601
 }
-// db.ts: one IndexedDB database; each version's stores are created under `if (oldVersion < N)`, so Phase 2 adds version 2 below version 1
+// db.ts: one IndexedDB database; each version's stores are created under `if (oldVersion < N)`: version 1 (Phase 1), then version 2 below it (Phase 2, Task 8)
 export const DB_NAME: string;                                         // 'flashcards'
-export const DB_VERSION: number;                                      // 1 (Phase 2: 2)
+export const DB_VERSION: number;                                      // 2 (Phase 1's was 1); an older tab that holds version 1 open and never gives way is 'blocked': the app still draws, with the "close other tabs" notice
 export function openDb(): Promise<IDBPDatabase<FlashcardsDB>>;        // opened once and shared; a refused open is reported as 'failed', and the next call tries again; after 'blocking' every call rejects with SupersededError and reports 'blocking' again
 export class SupersededError extends Error {}                          // a newer version in another tab has the database: reload this tab
 export function putDeck(d: LoadedDeck): Promise<void>;
@@ -287,14 +287,15 @@ export function savePracticeChoices(choices: PracticeChoices): Promise<void>;
 export type DbTrouble = 'blocking' | 'blocked' | 'failed';
 export function onDbTrouble(listener: (trouble: DbTrouble) => void): () => void;
 export function askPersistentStorage(): Promise<boolean>;  // council R22
-// Phase 2 (Task 8): DB_VERSION 2 adds the stores `unsaved` (UnsavedRecord { id?, deckId, event }) and `logs`
-// (LogRecord { deckId, events, sha, problems }); the meta store gains 'mine' (a string[] of repoKeys), and, Task 13, 'review' and 'mode'
+// reviews.ts, built (Task 8): DB_VERSION 2 adds the stores `unsaved` (UnsavedRecord { id?, deckId, event }: an auto-increment id,
+// indexed by deckId) and `logs` (LogRecord { deckId, events, sha, problems }, keyed by deckId); the meta store gains 'mine' (a sorted
+// string[] of repoKeys), and, planned (Task 13), 'review' and 'mode'. Until Phase 7 commits, nothing deletes an unsaved event.
 export function addUnsaved(deckId: string, e: LogEvent): Promise<void>;     // each grade, before the card moves on
 export function listUnsaved(deckId: string): Promise<LogEvent[]>;           // in the order added
 export function putLog(deckId: string, events: LogEvent[], sha: string | null, problems?: Issue[]): Promise<void>; // the committed log as last read, its unreadable lines named (start council reliability 3)
 export function getLog(deckId: string): Promise<{ events: LogEvent[]; sha: string | null; problems: Issue[] } | undefined>;
 export function progressDeckIds(): Promise<string[]>;                      // every deck id with unsaved events or a cached log
-export function isMine(ref: RepoRef): Promise<boolean>;                    // the Library's "This repo's progress is mine", by repoKey; unticked by default
+export function isMine(ref: RepoRef): Promise<boolean>;                    // the Library's "This repo's progress is mine", by repoKey (any case, branch or folder); no until answered, and a record that isn't a list counts as none (S55)
 export function setMine(ref: RepoRef, mine: boolean): Promise<void>;
 // Phase 2 (Task 8a): a Remove's mark is kept in the saved repo list (SavedRepo: RepoRef with removing: true) until the
 // entry's decks and media are gone; listRepos leaves marked entries out, and start-up finishes them, reading decks by key range

@@ -1,0 +1,114 @@
+import { openDB } from 'idb';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { LogEvent } from '../progress/types';
+import { openDb, resetDb } from './db';
+import { addUnsaved, getLog, isMine, listUnsaved, progressDeckIds, putLog, setMine } from './reviews';
+
+const review = (time: string, key: string): LogEvent => ({ time, key, event: 'review', direction: 'A>B', grade: 'good' });
+
+beforeEach(async () => {
+  await resetDb();
+});
+
+describe('unsaved reviews', () => {
+  it('are kept per deck, in the order added', async () => {
+    await addUnsaved('deck-1', review('2026-12-01T09:02:00.000Z', 'b'));
+    await addUnsaved('deck-2', review('2026-12-01T09:00:00.000Z', 'x'));
+    await addUnsaved('deck-1', review('2026-12-01T09:01:00.000Z', 'a'));
+    expect((await listUnsaved('deck-1')).map((e) => e.key)).toEqual(['b', 'a']);
+    expect((await listUnsaved('deck-2')).map((e) => e.key)).toEqual(['x']);
+    expect(await listUnsaved('deck-3')).toEqual([]);
+  });
+
+  it('keep every kind of event as it was given', async () => {
+    const events: LogEvent[] = [
+      { time: '2026-12-01T09:00:00.000Z', key: '行 · xíng', event: 'review', direction: 'A>B', grade: 'hard', typed: 'Pinyin: chá' },
+      { time: '2026-12-01T09:01:00.000Z', key: 'a', event: 'rename', newKey: 'b' },
+      { time: '2026-12-01T09:02:00.000Z', key: '', event: 'rename-side', from: 'A', to: 'C' },
+    ];
+    for (const e of events) await addUnsaved('d', e);
+    expect(await listUnsaved('d')).toEqual(events);
+  });
+});
+
+describe('the cached committed log', () => {
+  it('is stored per deck with its sha and the lines it cannot read, and replaced on the next put (start council reliability 3)', async () => {
+    const problem = { line: 2, message: '"great" is not a grade (again, hard, good or easy).' };
+    expect(await getLog('deck-1')).toBeUndefined();
+    await putLog('deck-1', [review('2026-12-01T09:00:00.000Z', 'a')], 'a'.repeat(40));
+    await putLog('deck-2', [review('2026-12-01T09:00:00.000Z', 'b')], 'c'.repeat(40), [problem]);
+    await putLog('deck-3', [], null);
+    expect(await getLog('deck-1')).toEqual({ events: [review('2026-12-01T09:00:00.000Z', 'a')], sha: 'a'.repeat(40), problems: [] });
+    expect(await getLog('deck-2')).toEqual({ events: [review('2026-12-01T09:00:00.000Z', 'b')], sha: 'c'.repeat(40), problems: [problem] });
+    expect(await getLog('deck-3')).toEqual({ events: [], sha: null, problems: [] });
+    await putLog('deck-2', [], 'b'.repeat(40));
+    expect(await getLog('deck-2')).toEqual({ events: [], sha: 'b'.repeat(40), problems: [] });
+  });
+});
+
+describe('progress the device holds', () => {
+  it('lists every deck id with unsaved events or a cached log, once', async () => {
+    await addUnsaved('b', review('2026-12-01T09:00:00.000Z', 'x'));
+    await addUnsaved('b', review('2026-12-01T09:01:00.000Z', 'y'));
+    await putLog('a', [], null);
+    await putLog('b', [], null);
+    expect(await progressDeckIds()).toEqual(['a', 'b']);
+  });
+
+});
+
+describe('"This repo\'s progress is mine" (S55: no repo is, until the learner says so)', () => {
+  it('is kept per repo, whatever the case, branch or folder it was named with', async () => {
+    expect(await isMine({ owner: 'Deck-Owner', repo: 'Decks' })).toBe(false);
+    await setMine({ owner: 'Deck-Owner', repo: 'Decks', branch: 'main', folder: 'hsk1' }, true);
+    await setMine({ owner: 'deck-owner', repo: 'other' }, true);
+    expect(await isMine({ owner: 'deck-owner', repo: 'decks' })).toBe(true);
+    expect(await isMine({ owner: 'deck-owner', repo: 'decks-2' })).toBe(false);
+    await setMine({ owner: 'deck-owner', repo: 'DECKS' }, false);
+    expect(await isMine({ owner: 'Deck-Owner', repo: 'Decks' })).toBe(false);
+    expect(await isMine({ owner: 'Deck-Owner', repo: 'Other' })).toBe(true);
+  });
+
+  it('counts a record that is not a list of repos as none, and the next answer replaces it (fails closed)', async () => {
+    await (await openDb()).put('meta', { 'deck-owner/decks': true } as unknown as string[], 'mine');
+    expect(await isMine({ owner: 'deck-owner', repo: 'decks' })).toBe(false);
+    await setMine({ owner: 'deck-owner', repo: 'other' }, true);
+    expect(await isMine({ owner: 'deck-owner', repo: 'other' })).toBe(true);
+    expect(await isMine({ owner: 'deck-owner', repo: 'decks' })).toBe(false);
+  });
+});
+
+describe('the database upgrade', () => {
+  async function phase1Database() {
+    const v1 = await openDB('flashcards', 1, {
+      upgrade(db) {
+        db.createObjectStore('decks', { keyPath: 'id' });
+        db.createObjectStore('media', { keyPath: 'url' });
+        db.createObjectStore('meta');
+      },
+      // As Phase 1's openDb does (council R4): give way when a newer version opens.
+      blocking() {
+        v1.close();
+      },
+    });
+    await v1.put('decks', { id: 'kept' });
+    return v1;
+  }
+
+  it('adds the two stores to a Phase 1 database and keeps its decks', async () => {
+    (await phase1Database()).close();
+    await addUnsaved('kept', review('2026-12-01T09:00:00.000Z', 'a'));
+    const db = await openDb();
+    expect(db.version).toBe(2);
+    expect(await db.get('decks', 'kept')).toEqual({ id: 'kept' });
+    expect(await listUnsaved('kept')).toHaveLength(1);
+  });
+
+  it('upgrades while another tab still has version 1 open (council R4)', async () => {
+    await phase1Database();
+    await addUnsaved('kept', review('2026-12-01T09:00:00.000Z', 'a'));
+    const db = await openDb();
+    expect(db.version).toBe(2);
+    expect(await db.get('decks', 'kept')).toEqual({ id: 'kept' });
+  });
+});

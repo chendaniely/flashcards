@@ -1,0 +1,70 @@
+import type { Issue } from '../format';
+import { repoKey, type RepoRef } from '../github';
+import type { LogEvent } from '../progress/types';
+import { openDb } from './db';
+
+// Reviews kept on the device, each deck's committed log as last read, and the repos the learner has
+// said hold their own progress. Until sign-in (Phase 7) nothing here is committed: every review stays
+// in `unsaved` for good, and a log is cached only for a repo answered "This repo's progress is mine"
+// (S55: no other repo's log is ever read as the learner's).
+
+/** Keeps one event for a deck on the device. */
+export async function addUnsaved(deckId: string, e: LogEvent): Promise<void> {
+  await (await openDb()).add('unsaved', { deckId, event: e });
+}
+
+/** A deck's events kept on the device, in the order they were added. */
+export async function listUnsaved(deckId: string): Promise<LogEvent[]> {
+  const records = await (await openDb()).getAllFromIndex('unsaved', 'deckId', deckId);
+  return records.sort((a, b) => (a.id ?? 0) - (b.id ?? 0)).map((r) => r.event);
+}
+
+/** Every deck id the device holds progress for: events kept here, or a cached log. */
+export async function progressDeckIds(): Promise<string[]> {
+  const db = await openDb();
+  const ids = new Set<string>();
+  let cursor = await db.transaction('unsaved').store.index('deckId').openKeyCursor(null, 'nextunique');
+  while (cursor) {
+    ids.add(cursor.key);
+    cursor = await cursor.continue();
+  }
+  for (const id of await db.getAllKeys('logs')) ids.add(id);
+  return [...ids].sort();
+}
+
+/**
+ * Caches a deck's committed log as just read: its readable events, its blob sha (null: no log
+ * committed yet) and the lines it can't read (start council reliability 3). Only for a log that is
+ * the learner's own.
+ */
+export async function putLog(deckId: string, events: LogEvent[], sha: string | null, problems: Issue[] = []): Promise<void> {
+  await (await openDb()).put('logs', { deckId, events, sha, problems });
+}
+
+/** The committed log cached for a deck, if any. */
+export async function getLog(deckId: string): Promise<{ events: LogEvent[]; sha: string | null; problems: Issue[] } | undefined> {
+  const record = await (await openDb()).get('logs', deckId);
+  return record ? { events: record.events, sha: record.sha, problems: record.problems } : undefined;
+}
+
+/** The repos answered "This repo's progress is mine", by repoKey; a record that isn't a list counts as none. */
+async function mineKeys(): Promise<string[]> {
+  const saved: unknown = await (await openDb()).get('meta', 'mine');
+  return Array.isArray(saved) ? saved.filter((key): key is string => typeof key === 'string') : [];
+}
+
+/** Whether the learner has said this repo's progress is theirs, the repo named in any case (simplicity 2). No until asked. */
+export async function isMine(ref: RepoRef): Promise<boolean> {
+  return (await mineKeys()).includes(repoKey(ref));
+}
+
+/** Keeps the learner's answer for a repo, by repoKey, so every spelling of it gets the same one. */
+export async function setMine(ref: RepoRef, mine: boolean): Promise<void> {
+  const db = await openDb();
+  const tx = db.transaction('meta', 'readwrite');
+  const saved: unknown = await tx.store.get('mine');
+  const key = repoKey(ref);
+  const others = Array.isArray(saved) ? saved.filter((k): k is string => typeof k === 'string' && k !== key) : [];
+  await tx.store.put((mine ? [...others, key] : others).sort(), 'mine');
+  await tx.done;
+}

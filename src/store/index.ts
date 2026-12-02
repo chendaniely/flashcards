@@ -9,3 +9,4 @@ export { localMediaKey, mediaKey } from '../github';
 export { forgetSkipped, getSkipped, saveSkipped, type SkippedMemos } from './skipped';
 export { askPersistentStorage } from './persist';
 export { DEFAULT_SETTINGS, getPracticeChoices, getSettings, listRepos, savePracticeChoices, saveRepos, saveSettings } from './settings';
+export { addUnsaved, getLog, isMine, listUnsaved, progressDeckIds, putLog, setMine } from './reviews';

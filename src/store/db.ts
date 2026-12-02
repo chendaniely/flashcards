@@ -3,12 +3,14 @@
 // newer version opened in another tab, a blocked open and a failed one are reported to listeners
 // (the app shows a banner), and this tab lets the newer version through (council R4).
 import { deleteDB, openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import type { Issue } from '../format';
 import type { RepoRef } from '../github';
+import type { LogEvent } from '../progress/types';
 import type { PracticeChoices, Settings } from './settings';
 import type { LoadedDeck } from './types';
 
 export const DB_NAME = 'flashcards';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 export interface MediaRecord {
   /** The media key (mediaKey); the store's key path keeps its first name. */
@@ -17,10 +19,33 @@ export interface MediaRecord {
   bytes: Uint8Array;
 }
 
+/** A review or rename kept on the device (Phase 2); `id` keeps them in the order they were added. */
+export interface UnsavedRecord {
+  id?: number;
+  deckId: string;
+  event: LogEvent;
+}
+
+/**
+ * A deck's committed log as last read from GitHub: its readable events, its blob SHA (null: none
+ * committed yet), and the lines it holds that the app can't read (start council reliability 3).
+ */
+export interface LogRecord {
+  deckId: string;
+  events: LogEvent[];
+  sha: string | null;
+  problems: Issue[];
+}
+
 export interface FlashcardsDB extends DBSchema {
   decks: { key: string; value: LoadedDeck };
   media: { key: string; value: MediaRecord };
-  meta: { key: 'settings' | 'practice' | 'repos' | `skipped:${string}`; value: Settings | PracticeChoices | RepoRef[] | Record<string, { sha: string; reason: string }> };
+  meta: {
+    key: 'settings' | 'practice' | 'repos' | 'mine' | `skipped:${string}`;
+    value: Settings | PracticeChoices | RepoRef[] | Record<string, { sha: string; reason: string }> | string[];
+  };
+  unsaved: { key: number; value: UnsavedRecord; indexes: { deckId: string } };
+  logs: { key: string; value: LogRecord };
 }
 
 /**
@@ -73,6 +98,10 @@ export function openDb(): Promise<IDBPDatabase<FlashcardsDB>> {
           db.createObjectStore('decks', { keyPath: 'id' });
           db.createObjectStore('media', { keyPath: 'url' });
           db.createObjectStore('meta');
+        }
+        if (oldVersion < 2) {
+          db.createObjectStore('unsaved', { keyPath: 'id', autoIncrement: true }).createIndex('deckId', 'deckId');
+          db.createObjectStore('logs', { keyPath: 'deckId' });
         }
       },
       blocked() {
