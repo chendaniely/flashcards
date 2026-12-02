@@ -35,17 +35,21 @@ const definition = defineScheduler({ model: FSRS7Model, chrono: dateChrono }).us
 export type Scheduler = ReturnType<typeof definition.create>;
 export type FsrsCard = ReturnType<Scheduler['newCard']>;
 
-const schedulers = new Map<number, Scheduler>();
+/**
+ * The scheduler last made, kept with its retention. Settings holds one retention at a time (and the
+ * Library's count uses 0.9), and a replay asks for one retention throughout, so one is enough; a
+ * retention that changes often, such as a slider's, can't pile them up (Task 7's review, F5).
+ */
+let kept: { retention: number; scheduler: Scheduler } | undefined;
 
-/** The FSRS scheduler for a target retention (0.9 = 90%), made once per retention. */
+/** The FSRS scheduler for a target retention (0.9 = 90%), made again only when the retention changes. */
 export function schedulerFor(retention: number): Scheduler {
-  let s = schedulers.get(retention);
-  if (!s) {
+  if (kept?.retention !== retention) {
     // DefaultScheduler({ desiredRetention })'s config, field for field: the two it leaves unset
     // (graduatingInterval, clearStatsOnForget) unset here too, so create() fills ts-fsrs's defaults.
     // It also passes numRelearningSteps, which only FSRS-6's weights read: FSRS-7's config type has
     // no such field, and create() drops it from DefaultScheduler's (the pin compares the two configs).
-    s = definition.create({
+    const scheduler = definition.create({
       config: {
         fractionalDays: true,
         weights: migrateFSRS7Parameters(),
@@ -60,9 +64,9 @@ export function schedulerFor(retention: number): Scheduler {
         clearStatsOnForget: undefined,
       },
     });
-    schedulers.set(retention, s);
+    kept = { retention, scheduler };
   }
-  return s;
+  return kept.scheduler;
 }
 
 /** Where a direction's schedule stands after its history is replayed. */

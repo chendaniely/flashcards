@@ -85,6 +85,15 @@ describe('the scheduler', () => {
     const at80 = applyReview(undefined, 'k', 'A>B', 'good', at(0), 0.8);
     expect(at80.due.getTime()).toBeGreaterThan(at90.due.getTime());
   });
+
+  it('keeps one scheduler, for the retention last asked for, so retentions can\'t pile them up (Task 7\'s review, F5)', () => {
+    const at90 = schedulerFor(0.9);
+    expect(schedulerFor(0.9)).toBe(at90);
+    const at80 = schedulerFor(0.8);
+    expect(schedulerFor(0.8)).toBe(at80);
+    expect(schedulerFor(0.9)).not.toBe(at90);
+    expect(schedulerFor(0.9).config).toEqual(at90.config);
+  });
 });
 
 describe('replay', () => {
@@ -284,6 +293,11 @@ describe('history that no longer matches the deck', () => {
  * How many times `run` reads a Map: the histories are Maps, so this counts the work of sorting a log
  * into them, which a loaded machine doesn't change, where a time would. Past `limit` it throws, so
  * work that grows as renames times histories fails at once instead of running for minutes.
+ *
+ * `run` must be synchronous. The counting `Map.prototype.get` is in place only while it runs, and the
+ * `finally` puts the real one back however it ends, so no other test can see it, even with
+ * `test.concurrent`: tests interleave only at an await, and there is none between the two (Task 7's
+ * review, F4). The test below checks the real one is back.
  */
 function mapReads(run: () => void, limit: number): number {
   const { get } = Map.prototype;
@@ -307,10 +321,18 @@ describe('a long log (Task 6\'s review, F1)', () => {
     for (let i = 0; i < 10_000; i += 1) log.push(review(at(0), `k${String(i)}`, 'A>B', 'good'));
     for (let i = 0; i < 10_000; i += 1) log.push({ time: at(1), key: `k${String(i)}`, event: 'rename', newKey: `n${String(i)}` });
     let keys = new Set<string>();
+    const realGet = Map.prototype.get;
     const reads = mapReads(() => {
       keys = keysWithHistory(log);
     }, 200_000);
+    expect(Map.prototype.get).toBe(realGet);
     expect(keys.size).toBe(20_000);
     expect(reads).toBeLessThan(200_000);
+  });
+
+  it('puts the real Map read back when the work runs over its limit (Task 7\'s review, F4)', () => {
+    const realGet = Map.prototype.get;
+    expect(() => mapReads(() => replay([review(at(0), 'k', 'A>B', 'good')], later, 0.9), 1)).toThrow('more than 1 Map reads');
+    expect(Map.prototype.get).toBe(realGet);
   });
 });
