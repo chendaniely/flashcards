@@ -401,7 +401,7 @@ export function readLog(text: string): { events: LogEvent[]; problems: Issue[] }
 export function parseLog(text: string): LogEvent[];                    // readLog's events
 export function logProblems(text: string): Issue[];                    // readLog's problems
 export function eventLine(e: LogEvent): string;                        // one event's line, no line break: the identity mergeLogs and import dedupe by
-export function writeLog(events: LogEvent[]): string;                  // in the order given, a line break after each; \t, \n, \r and \ escaped; a field whose first non-space character is =, +, -, @ or " gets a backslash; readers drop it at a field's start only (start council security 13)
+export function writeLog(events: LogEvent[]): string;                  // in the order given, a line break after each; \t, \n, \r and \ escaped; a field whose first character other than white space is =, +, -, @ or " gets a backslash; readers drop it at a field's start only (start council security 13)
 export function mergeLogs(a: LogEvent[], b: LogEvent[]): LogEvent[];   // union, exact duplicates dropped, by time, then line text: either device's merge is the same file
 // Planned (Phase 2, Tasks 7 onward):
 export function directionId(d: Direction): string;                     // prompt and first revealed side: "English>Hanzi"

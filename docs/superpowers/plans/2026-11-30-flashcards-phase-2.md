@@ -31,7 +31,7 @@ fake-indexeddb 6.2.8, Playwright 1.65.1, idb 8.0.4 (all pinned by Phase 1); new 
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 6: The review log: layout, reading, writing, merging, open.
+**Now:** Task 7: Replay through FSRS, open.
 
 ***
 
@@ -51,8 +51,10 @@ Every task's requirements include these, copied from the spec and from Dan's ans
   tab-separated: time (UTC, ISO 8601), key, event (`review` or `rename`), direction
   (`Prompt>Shown,…`, written in full for people reading the log; replay uses only the prompt side
   and the first shown side) or the new key, grade, the typed answer if any." Plus `rename-side`
-  (old name, new name), and a field starting `=`, `+`, `-` or `@` written with a backslash before it,
-  so a spreadsheet shows it as text (Task 6; start council security 13).
+  (old name, new name), and a field whose first character other than white space is `=`, `+`, `-`,
+  `@` or `"` written with a backslash before it, so a spreadsheet shows it as text; readers drop
+  that backslash at a field's start only (Task 6; start council security 13; `"` and white space
+  from Task 6's review).
 - **History:** "the card's key, the direction's prompt side and its first revealed side, so
   Hanzi→Pinyin and Hanzi→English are scheduled on their own … Revealed sides after the first can
   change, and sides can be added, without any card starting over; changing the first revealed side
@@ -109,10 +111,12 @@ test that pins it:
    (council R5), and the background refresh rebuilds the queue only before the first grade (start
    council goal 6). Task 13 "shows the first card at once while the logs are still being read" and
    "a refresh that lands after a grade leaves the queue as it is".
-4. **A key or typed answer holding a tab, a line break, a backslash, or starting with `=`:** escaped
-   in the log, read back unchanged, and shown as text when the export is opened in a spreadsheet.
-   Task 6 "escapes tabs, line breaks and backslashes inside a field" and "escapes a field that
-   starts with a formula sign".
+4. **A key or typed answer holding a tab, a line break, a backslash, or starting with `=` or `"`:**
+   escaped in the log, read back unchanged, and shown as text when the export is opened in a
+   spreadsheet. Task 6 "escapes tabs, line breaks and backslashes inside a field, and reads them
+   back", "puts a backslash before a field a spreadsheet would read as a formula, and reads it back
+   (start council security 13)" and "puts a backslash before a field whose first character other
+   than white space is =, +, -, @ or ", so no spreadsheet runs it (standards I1)".
 5. **Dan's own deck on a second phone, offline:** he marks his repo as his and refreshes once
    online; the cached committed log is replayed offline, and the reviews made meanwhile stay on the
    device until he exports them. (GitHub's answers carry `max-age=60`, so a log he commits by hand
@@ -1873,6 +1877,26 @@ sub-scope's `name_`, a code block's `language-…`, and a display formula's `mat
 
 ### Task 6: The review log: layout, reading, writing, merging
 
+> **Built differently (Task 6, commits dc0fcdb, a55294f, e8cc845, 87ca48d, e9091af, 95643e1,
+> e4c0fb3, dce1024):** the listing stays as planned. The build (dc0fcdb) is the listing, with
+> `docs/architecture.md` in the same commit as the contract asks. The Tier 1 reviews changed the reader
+> and the writer:
+> - **The formula sign** (a55294f; ruling R10): a field whose first character other than white space
+>   is `=`, `+`, `-`, `@` or `"` gets the backslash (`FORMULA_START = /^\s*[=+\-@"]/`), since a
+>   spreadsheet drops a leading `"` before it looks (LibreOffice ran `"=1+1"`). The reader drops a
+>   backslash only at a field's start, where the listing dropped one before `=+-@` anywhere; mid-field,
+>   only `\\`, `\t`, `\n` and `\r` are escapes.
+> - **Line ends** (e8cc845): `readLog` starts with `src/format`'s own line, so a byte-order mark is
+>   dropped and CR alone or CR CR LF read as line breaks.
+> - **Times** (87ca48d): parsed part by part and built with `Date.UTC`; a time whose parts don't come
+>   back as written (Feb 30, `T24:00`, month 13, `:60`, `9999-12-31T24:00Z`, and the years 0000–0099,
+>   which `Date.UTC` reads as 1900–1999) is named, never moved; at most three digits after the seconds.
+> - **Directions** (e9091af, dce1024): one with no `>`, or whose prompt is only white space, is named.
+> - **Tests** (95643e1): wrong field counts for each event, a `rename-side` with a key, and the doc's
+>   example written back as the same text. `log.test.ts` has 18 tests and `merge.test.ts` 5.
+> - **Docs** (e4c0fb3 and this close): `docs/deck-format.md`, the spec, the Q&A page and
+>   `docs/architecture.md` say all of the above.
+
 > **Forward (Phase 2 start):** rewritten by the re-plan (2026-12-02), against the code as Tasks
 > 0a–0c leave it. Added: `readLog`, one pass that gives a log's readable events and its unreadable
 > lines together, so Task 9 caches what it can read with the lines it can't, never all or nothing
@@ -1926,8 +1950,8 @@ reads only fences with `file=`, so the new ```` ```tsv ```` example in `docs/dec
 read as a deck; this task's own test reads it as a log. It reads the first ```` ```tsv ```` block in
 the file, so a later example (Task 9a's progress file) goes after it.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
-- [ ] **Step 1: Write the failing tests.** `src/progress/log.test.ts` (S21):
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 1: Write the failing tests.** `src/progress/log.test.ts` (S21):
 
   ```ts
   import { readFileSync } from 'node:fs';
@@ -2090,10 +2114,10 @@ the file, so a later example (Task 9a's progress file) goes after it.
   });
   ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/progress/log.test.ts`. Expected:
+- [x] **Step 2: Run them; watch them fail.** `make test ARGS=src/progress/log.test.ts`. Expected:
   FAIL, `Error: Failed to resolve import "./log" from "src/progress/log.test.ts". Does the file exist?`;
   the same for `merge.test.ts` (`… from "src/progress/merge.test.ts" …`).
-- [ ] **Step 3: Write the code.** `src/progress/types.ts`:
+- [x] **Step 3: Write the code.** `src/progress/types.ts`:
 
   ```ts
   import type { Grade } from '../study/types';
@@ -2333,8 +2357,8 @@ the file, so a later example (Task 9a's progress file) goes after it.
   (The bullet's next sentence, the formula-sign rule, came with the re-plan's ruling and stays as
   it is.)
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
-- [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+- [x] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [x] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
   feat(progress): 🤖 read, write and merge the review log beside each deck
@@ -2358,7 +2382,7 @@ the file, so a later example (Task 9a's progress file) goes after it.
 
   Then `git add src/progress/types.ts src/progress/log.ts src/progress/index.ts src/progress/log.test.ts src/progress/merge.test.ts src/format/spec-examples.test.ts docs/deck-format.md docs/superpowers/specs/2026-11-30-flashcards-design.md`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
-- [ ] **Step 6: Review, look forward, close.**
+- [x] **Step 6: Review, look forward, close.**
 
   Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `TASK_BASE`, its two axes (Standards, Spec) in two subagents, given this task, its scenario rows and the spec; plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), one line per item, failing closed read as "no path loses, or silently drops, a learner's reviews, decks or media, whatever the tab, the network or storage does", and injection covering the formula-sign rule (a field starting `=`, `+`, `-` or `@` never reaches a written log or export bare); at most one re-review (superpowers' `re-review-prompt.md`). Say at dispatch: "Tier 1; two-axis code-review plus the security checklist; one re-review at most."
 
@@ -2412,6 +2436,28 @@ the file, so a later example (Task 9a's progress file) goes after it.
 > Kept: the hand-copied preset and the test that holds it to `DefaultScheduler` (simplicity 8, as
 > decided). The barrel no longer exports `unmatchedCards`, which only `unmatchedHistory` and the
 > test use (simplicity 9).
+>
+> **Forward (Phase 2, Task 6's close):** Task 6's standards review (F1) timed the listing's
+> `histories()` with Task 6's code: `regroup()` rebuilt every history on every `rename` and
+> `rename-side`, so 20 k reviews and 20 k renames (1.85 MB) took 93 s, and
+> `same.reviews.push(...g.reviews)` threw `RangeError: Maximum call stack size exceeded` once a
+> history held about 150 k reviews. Rewritten:
+> - Renames go through `Names`, one per namespace (keys, sides): each written name points to the
+>   `Name` it means now, a rename looks up two names and changes one or two, and a rename onto a
+>   name with history merges the two (`into`, union-find). No rename walks the histories.
+> - The histories are gathered once, at the end, one review at a time (never `push(...array)`).
+> - A new test counts the Map reads for 10,000 reviews and 10,000 renames (60,000; bound 200,000;
+>   the old code passed 200,000 within 0.1 s and threw) instead of timing it.
+> - **One behaviour changed:** an old name now follows its card, not the name it was renamed to.
+>   The listing kept aliases as name → name, so after `a → b`, `b → c` and then `x → b`, a review
+>   under `a` went to the new card `b`; now it joins `c`, as the doc's rule says ("until a rename
+>   gives the old name to another card"). A new test pins it. Over 3,000 random logs (5 keys, 4
+>   sides), the two codes differed on 16, each a chain of this kind.
+> - The other 20 tests and every interface are unchanged. Checked in a scratch copy with
+>   `ts-fsrs` 6.0.0 and Task 6 as built (dce1024): `replay.test.ts` 22 of 22, again under `TZ=UTC`
+>   and `America/New_York`; `tsc --noEmit` and ESLint clean; the listing's code fails both new tests.
+> - At the close, S22 reads "partly built (the merge, Task 6; …)": set it to `built` and add
+>   `src/progress/replay.test.ts` to its Proof column (Task 6's spec review, M9).
 
 **Tier:** 2 · **Scenarios:** S56 (the log part), S22 (the same schedule on both devices) ·
 **Council:** G9 (a direction is its prompt and first revealed side), R9 (aliases; merging, never
@@ -2442,7 +2488,9 @@ card's own reviews). A `rename-side` does the same for a side, as prompt or as f
 Histories that end up under one identity are merged in time order, so a rename onto a key that
 already has history merges the two rather than overwriting one (Phase 5's editor refuses that
 rename anyway). Then each history is graded through FSRS in time order; a review dated before its
-direction's last one counts as made at the last one.
+direction's last one counts as made at the last one. A name is an identity (`Name`), not a string:
+an alias follows its card through later renames, renames cost a lookup or two each, and the
+histories are gathered once at the end, so the work grows with the log (Task 6's review, F1).
 
 **Files:**
 - Modify: `package.json`, `package-lock.json` (`ts-fsrs` 6.0.0, exact)
@@ -2662,6 +2710,18 @@ direction's last one counts as made at the last one.
       expect(states.get(stateKey('b', 'A>B'))?.card.reps).toBe(1);
     });
 
+    it('an old key follows its card, not its name, when a later rename gives that name to another card (Task 6\'s review, F1)', () => {
+      const states = replay([
+        review(at(0), 'a', 'A>B', 'good'),
+        { time: at(1), key: 'a', event: 'rename', newKey: 'b' },
+        { time: at(2), key: 'b', event: 'rename', newKey: 'c' },
+        { time: at(3), key: 'x', event: 'rename', newKey: 'b' },
+        review(at(4), 'a', 'A>B', 'good'),
+      ], later, 0.9);
+      expect(states.get(stateKey('c', 'A>B'))?.card.reps).toBe(2);
+      expect(states.has(stateKey('b', 'A>B'))).toBe(false);
+    });
+
     it('names the keys a log holds history for, and the old keys a rename still sends to one', () => {
       expect(keysWithHistory([
         review(at(0), 'a', 'A>B', 'good'),
@@ -2707,6 +2767,41 @@ direction's last one counts as made at the last one.
       expect(directionId({ prompt: 'English', reveal: ['Hanzi', 'Pinyin'] })).toBe('English>Hanzi');
       expect(directionIdOf('English>Hanzi,Pinyin')).toBe('English>Hanzi');
       expect(directionIdOf('English>Hanzi')).toBe('English>Hanzi');
+    });
+  });
+
+  /**
+   * How many times `run` reads a Map: the histories are Maps, so this counts the work of sorting a log
+   * into them, which a loaded machine doesn't change, where a time would. Past `limit` it throws, so
+   * work that grows as renames times histories fails at once instead of running for minutes.
+   */
+  function mapReads(run: () => void, limit: number): number {
+    const { get } = Map.prototype;
+    let reads = 0;
+    Map.prototype.get = function <K, V>(this: Map<K, V>, key: K): V | undefined {
+      reads += 1;
+      if (reads > limit) throw new Error(`more than ${String(limit)} Map reads`);
+      return get.call(this, key) as V | undefined;
+    };
+    try {
+      run();
+    } finally {
+      Map.prototype.get = get;
+    }
+    return reads;
+  }
+
+  describe('a long log (Task 6\'s review, F1)', () => {
+    it('sorts 10,000 reviews and 10,000 renames with work that grows with the log, not renames times histories', () => {
+      const log: LogEvent[] = [];
+      for (let i = 0; i < 10_000; i += 1) log.push(review(at(0), `k${String(i)}`, 'A>B', 'good'));
+      for (let i = 0; i < 10_000; i += 1) log.push({ time: at(1), key: `k${String(i)}`, event: 'rename', newKey: `n${String(i)}` });
+      let keys = new Set<string>();
+      const reads = mapReads(() => {
+        keys = keysWithHistory(log);
+      }, 200_000);
+      expect(keys.size).toBe(20_000);
+      expect(reads).toBeLessThan(200_000);
     });
   });
   ```
@@ -2839,15 +2934,72 @@ direction's last one counts as made at the last one.
     reviews: ReviewEvent[];
   }
 
-  /** Follows old→new names to the name in use now. */
-  function current(aliases: Map<string, string>, name: string): string {
-    let n = name;
-    const seen = new Set<string>();
-    while (aliases.has(n) && !seen.has(n)) {
-      seen.add(n);
-      n = aliases.get(n) ?? n;
+  /** A card key or a side name as it stands now: a rename changes `name`; a rename onto a name in use merges it `into` that one. */
+  interface Name {
+    name: string;
+    into?: Name;
+  }
+
+  /** The Name a chain of merges ends at, each Name on the way pointed straight at it, so a later lookup is one step. */
+  function root(n: Name): Name {
+    let r = n;
+    while (r.into) r = r.into;
+    let m = n;
+    while (m !== r) {
+      const next: Name = m.into ?? r;
+      m.into = r;
+      m = next;
     }
-    return n;
+    return r;
+  }
+
+  /**
+   * One namespace, the card keys or the side names. Each name the log writes points to the Name it means
+   * now. After a rename the old name still points to the moved Name, an alias, so a review logged later
+   * under the old name (by a device that hadn't seen the rename, or for a card added by hand under it)
+   * joins the new one, until a rename gives the old name to another (council R9; start council
+   * reliability 5). A rename looks up two names and changes one or two: it never walks the histories, so
+   * a log's renames cost nothing per history (Task 6's review, F1).
+   */
+  class Names {
+    private readonly byName = new Map<string, Name>();
+
+    /** The Name a written name means now; a new one when the name is new. */
+    of(written: string): Name {
+      const found = this.byName.get(written);
+      if (found) return root(found);
+      const made: Name = { name: written };
+      this.byName.set(written, made);
+      return made;
+    }
+
+    /** The Name called `written` now, if any, rather than one an alias sends it to. */
+    private called(written: string): Name | undefined {
+      const found = this.byName.get(written);
+      const r = found === undefined ? undefined : root(found);
+      return r?.name === written ? r : undefined;
+    }
+
+    rename(from: string, to: string): void {
+      if (from === to) return;
+      const source = this.called(from);
+      const target = this.called(to);
+      if (source && target) {
+        source.into = target; // onto a name with history: the two merge, and neither is overwritten
+      } else if (source) {
+        source.name = to;
+        this.byName.set(to, source); // `to` means this Name now, whatever it was an alias for before
+      } else {
+        const named = target ?? { name: to };
+        this.byName.set(to, named);
+        this.byName.set(from, named); // no history under `from`: an alias only
+      }
+    }
+
+    /** The written names an alias still sends to another name. */
+    aliased(): string[] {
+      return [...this.byName].filter(([written, n]) => root(n).name !== written).map(([written]) => written);
+    }
   }
 
   /**
@@ -2858,49 +3010,35 @@ direction's last one counts as made at the last one.
    * logged afterwards under the old name (by a device that hadn't seen the rename, or for a card added
    * by hand under it) joins the new one, until a rename gives the old name to another card (council
    * R9; start council reliability 5). Histories that end up under one identity merge: nothing is
-   * overwritten.
+   * overwritten. Each review is read once, renames go through `Names`, and the histories are gathered
+   * in one pass at the end, so the work grows with the log (Task 6's review, F1).
    */
-  function histories(events: LogEvent[], until: string): { groups: Map<string, Group>; keyAliases: Map<string, string> } {
-    let groups = new Map<string, Group>();
-    const keys = new Map<string, string>();
-    const sides = new Map<string, string>();
-    const regroup = () => {
-      const next = new Map<string, Group>();
-      for (const g of groups.values()) {
-        const id = stateKey(g.key, `${g.prompt}>${g.first}`);
-        const same = next.get(id);
-        if (same) same.reviews.push(...g.reviews);
-        else next.set(id, g);
-      }
-      groups = next;
-    };
+  function histories(events: LogEvent[], until: string): { groups: Map<string, Group>; aliasedKeys: string[] } {
+    const keys = new Names();
+    const sides = new Names();
+    const read: { e: ReviewEvent; key: Name; prompt: Name; first: Name }[] = [];
     for (const e of mergeLogs(events, [])) {
       if (e.time > until) break;
       if (e.event === 'review') {
         const [prompt = '', first = ''] = directionIdOf(e.direction).split('>');
-        const g: Group = { key: current(keys, e.key), prompt: current(sides, prompt), first: current(sides, first), reviews: [e] };
-        const id = stateKey(g.key, `${g.prompt}>${g.first}`);
-        const same = groups.get(id);
-        if (same) same.reviews.push(e);
-        else groups.set(id, g);
+        read.push({ e, key: keys.of(e.key), prompt: sides.of(prompt), first: sides.of(first) });
       } else if (e.event === 'rename') {
-        if (e.key === e.newKey) continue;
-        for (const g of groups.values()) if (g.key === e.key) g.key = e.newKey;
-        keys.set(e.key, e.newKey);
-        keys.delete(e.newKey);
-        regroup();
+        keys.rename(e.key, e.newKey);
       } else {
-        if (e.from === e.to) continue;
-        for (const g of groups.values()) {
-          if (g.prompt === e.from) g.prompt = e.to;
-          if (g.first === e.from) g.first = e.to;
-        }
-        sides.set(e.from, e.to);
-        sides.delete(e.to);
-        regroup();
+        sides.rename(e.from, e.to);
       }
     }
-    return { groups, keyAliases: keys };
+    // Each review joins the history its names lead to after every rename: histories that came to share
+    // an identity are one, in a single pass, one review at a time (never push(...a long array)).
+    const groups = new Map<string, Group>();
+    for (const { e, key, prompt, first } of read) {
+      const g = { key: root(key).name, prompt: root(prompt).name, first: root(first).name };
+      const id = stateKey(g.key, `${g.prompt}>${g.first}`);
+      const same = groups.get(id);
+      if (same) same.reviews.push(e);
+      else groups.set(id, { ...g, reviews: [e] });
+    }
+    return { groups, aliasedKeys: keys.aliased() };
   }
 
   /** Every direction's schedule from a log (histories, above), each graded through FSRS in time order. */
@@ -2945,8 +3083,8 @@ direction's last one counts as made at the last one.
    * card, onto any of them (start council reliability 5).
    */
   export function keysWithHistory(events: LogEvent[]): Set<string> {
-    const { groups, keyAliases } = histories(events, LAST_DAY.toISOString());
-    return new Set([...[...groups.values()].map((g) => g.key), ...keyAliases.keys()]);
+    const { groups, aliasedKeys } = histories(events, LAST_DAY.toISOString());
+    return new Set([...[...groups.values()].map((g) => g.key), ...aliasedKeys]);
   }
   ```
 
@@ -2972,7 +3110,9 @@ direction's last one counts as made at the last one.
   one, from a clock set back, counts as made at the last one: ts-fsrs throws on it, which would stop
   Review (start council reliability 8). The same merged log gives the same schedule on any device
   (S22). The scheduler is ts-fsrs's own DefaultScheduler preset, built synchronously, and a test
-  holds it to DefaultScheduler.
+  holds it to DefaultScheduler. Renames go through one identity per name, so an old name follows its
+  card and no rename walks the histories: a test counts the work for 10,000 renames (Task 6's
+  review, F1).
 
   New test failed first with: Error: Failed to resolve import "./replay" from
   "src/progress/replay.test.ts". Does the file exist?
@@ -5489,8 +5629,16 @@ Phase 7's write check confirms the answer.
 >   `exportLog` refuses, naming the lines, when the repo's cached log has lines the app can't read,
 >   since the learner commits the file in its place. The class is `LogFormatError`, which Phase 7's
 >   saving reuses rather than adding `errors.ts` (simplicity 9).
-> - **Formula signs** (start council security 13): exports carry Task 6's backslash before a field that
->   starts with `=`, `+`, `-` or `@`, and Import takes it off; a test pins both.
+> - **Formula signs** (start council security 13): exports carry Task 6's backslash before a field whose
+>   first character other than white space is `=`, `+`, `-`, `@` or `"`, and Import takes it off; a
+>   test pins both.
+
+> **Forward (Phase 2, Task 6's close):** the formula signs above gained `"` and leading white space,
+> and a reader drops the backslash at a field's start only, as Task 6 built them (its review, I1 and
+> spec M2); `transfer.ts` writes and reads through Task 6, so only the wording here changed. Task 6's
+> reader also names a time that doesn't exist, more than three digits after the seconds, and a
+> direction with no `>` or a blank prompt, and reads CR-only line ends and a byte-order mark: import
+> follows it. The Versions edit now goes before version 2's full stop (spec M11).
 
 **Tier:** 1 (Import stores a learner's data, and an export is the file the learner commits in place of
 the repo's log: Phase 1's retro raised such tasks) · **Scenarios:** S25 (the log exports as `.tsv`,
@@ -5624,7 +5772,8 @@ the re-plan; built and run in the re-plan's scratch clone (Tasks 0 and 6–9 as 
   // Progress in and out of the device as files (S25): one deck's log, `<deck>.reviews.tsv`, to commit
   // beside the deck by hand or keep; and the progress file, every deck's log in one, for a backup or
   // another device (start council reliability 4). Logs are written as Task 6's writer writes them, so a
-  // field starting =, +, - or @ carries a backslash and opens as text in a spreadsheet (security 13).
+  // field whose first character other than white space is =, +, -, @ or " carries a backslash and opens
+  // as text in a spreadsheet (security 13).
   import { deckPathOf } from '../github';
   import type { Issue } from '../format';
   import { addUnsaved, getLog, progressDeckIds } from '../store';
@@ -5754,8 +5903,9 @@ the re-plan; built and run in the re-plan's scratch clone (Tasks 0 and 6–9 as 
   ```
   ````
 
-  and add to the end of version 2's line in its Versions list: `; a progress file of every deck's
-  log, each after a #deck line`.
+  and add before the full stop at the end of version 2's line in its Versions list: `; a progress
+  file of every deck's log, each after a #deck line` (Task 6's review, spec M11: added after the full
+  stop, it would read ".;").
 
   In the spec's *Studying and progress*, at the end of the bullet that says how progress is exported
   and imported until Phase 7 (the re-plan's wording), add:
@@ -5780,8 +5930,8 @@ the re-plan; built and run in the re-plan's scratch clone (Tasks 0 and 6–9 as 
   (reliability 3). Importing one adds only the events the device lacks. Every deck's progress also
   exports as one progress file, each deck's log after a #deck line, and imports back the same way
   (start council reliability 4), documented in docs/deck-format.md with an example the test reads.
-  A field starting =, +, - or @ is written with a backslash, so a spreadsheet shows it as text,
-  and import takes it off (security 13).
+  A field whose first character other than white space is =, +, -, @ or " is written with a
+  backslash, so a spreadsheet shows it as text, and import takes it off (security 13).
 
   New tests failed first with: Error: Failed to resolve import "./transfer" from
   "src/progress/transfer.test.ts". Does the file exist?
@@ -5801,7 +5951,7 @@ the re-plan; built and run in the re-plan's scratch clone (Tasks 0 and 6–9 as 
   - **Permissions:** an import writes only to the device, to the deck ids the file names; it never reaches GitHub.
   - **Network exposure:** none: no request.
   - **Failing closed:** "no path loses, or silently drops, a learner's reviews": import adds, never replaces or deletes (tests); a deck's export is refused rather than written without a line the repo's log holds and the app can't read (test); a line import can't read is named by its line in the file (test).
-  - **Injection:** a field starting `=`, `+`, `-` or `@` is exported with a backslash and imported back as it was (test); a deck id in a `#deck` line is escaped as a field is.
+  - **Injection:** a field whose first character other than white space is `=`, `+`, `-`, `@` or `"` is exported with a backslash and imported back as it was (test); a deck id in a `#deck` line is escaped as a field is.
   - **Logging:** none added.
 
   Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Grep the docs for every name this task renamed or removed (`exportProgress`), and for "not yet", "planned", "unverified" where it touched.
@@ -8233,6 +8383,9 @@ or, from Phase 7, saved to GitHub.
 >   spy as Vitest does ("bound ").
 > - Remove asks first when a repo's decks hold reviews kept on this device only, in goal 1's words.
 
+> **Forward (Phase 2, Task 6's close):** `SPREADSHEET_NOTE` and the two tests that read it name `"`
+> and leading white space with `=`, `+`, `-` and `@`, as Task 6's writer escapes them (its review, I1).
+
 **Tier:** 2 · **Scenarios:** S25 (export and import on screen), S56 (the Library's count) ·
 **Council:** R7 (the flag in the Library), R8 (Remove asks first; progress left behind, with Export),
 Y11 (one `downloadBlob`); start council goal 1, 14, reliability 4, security 13, simplicity 6; listing
@@ -8385,7 +8538,7 @@ under `TZ=UTC`; `tsc --noEmit` and ESLint clean. Not yet run against Tasks 0a–
       await waitFor(() => expect(names).toHaveLength(1));
       expect(names[0]).toMatch(/^flashcards-progress-\d{4}-\d{2}-\d{2}\.tsv$/);
       expect(await blobs[0]?.text()).toBe(`#deck\tlocal:words.txt\n${writeLog([review('2026-12-01T09:00:00.000Z', '茶')])}`);
-      expect(screen.getByText(/A cell starting with =, \+, - or @ is written with a backslash/)).toBeTruthy();
+      expect(screen.getByText(/A cell whose first character other than white space is =, \+, -, @ or " is written with a backslash/)).toBeTruthy();
 
       const file = new File([`#deck\tlocal:words.txt\n${writeLog([review('2026-12-01T09:00:00.000Z', '茶'), review('2026-12-02T09:00:00.000Z', '你好')])}`], 'progress.tsv');
       await userEvent.upload(screen.getByLabelText('Import progress'), file);
@@ -8496,7 +8649,7 @@ under `TZ=UTC`; `tsc --noEmit` and ESLint clean. Not yet run against Tasks 0a–
       const saved = downloads();
       show(<DeckProgress deck={deck} />);
       const group = await progress();
-      expect(within(group).getByText(/A cell starting with =, \+, - or @ is written with a backslash/)).toBeTruthy();
+      expect(within(group).getByText(/A cell whose first character other than white space is =, \+, -, @ or " is written with a backslash/)).toBeTruthy();
       await userEvent.click(within(group).getByRole('button', { name: 'Export progress' }));
       await waitFor(() => expect(saved.map((file) => file.name)).toEqual(['words.reviews.tsv']));
       expect(await saved[0]?.blob.text()).toBe(writeLog(events));
@@ -8608,7 +8761,7 @@ under `TZ=UTC`; `tsc --noEmit` and ESLint clean. Not yet run against Tasks 0a–
   }
 
   /** Said beside every export (start council security 13). */
-  export const SPREADSHEET_NOTE = 'A cell starting with =, +, - or @ is written with a backslash before it, so a spreadsheet shows it as text; importing takes the backslash off.';
+  export const SPREADSHEET_NOTE = 'A cell whose first character other than white space is =, +, -, @ or " is written with a backslash before it, so a spreadsheet shows it as text; importing takes the backslash off.';
 
   /** "Line 3" or "lines 3, 7". */
   export const lineList = (lines: number[]): string => `${lines.length === 1 ? 'line' : 'lines'} ${lines.join(', ')}`;
@@ -9145,6 +9298,15 @@ Read the skill's `references/phase-end.md` before step 1.
 | Task 0a (standards M2, spec Minor 2) | Minor | src/github/read.test.ts, src/render/render.test.tsx, src/ui/library/LibraryPage.test.tsx | open: the wiring of rules `ref.test.ts` pins alone: `repoPathFromRawUrl` and local media refusing `%5C` and `%09`; the Add form's folder field refusing `a//b`; a first showing not reading its file again after `putMedia` |
 | Task 0c (spec Minor 2) | Minor | src/render/markdown.ts | open: a deck can hand-write `hljs-*` or `x_` classes, which the allowlist keeps; harmless while no app CSS keys on them |
 | Task 0c (re-review) | Minor | src/render/markdown.ts | open: the class and role filter is gated on the render-state variable `slots`, not an explicit flag |
+| Task 6 (re-review; standards I1) | Minor | src/progress/log.ts | open: Excel and Google Sheets are unverified for a full-width `＝` (U+FF1D) or `＂` leading a field, which the writer leaves bare; LibreOffice evaluates neither (the re-review's control rows) |
+| Task 6 (re-review) | Minor | src/progress/log.ts | open: lines at the same millisecond merge in the order of their escaped text, which the formula-sign fix changed for `"`- and white-space-led fields; replay's order is the same (a flip needs two reviews alike in all but the typed answer), and no deployed copy sorted the old way |
+| Task 6 (standards M3) | Minor | src/progress/types.ts, src/progress/log.ts | open: `LogEvent.time` must be in `toISOString()` form, since `mergeLogs` dedupes and sorts on it as given; say so on the type and in `mergeLogs`' comment, or normalise there (every listed producer complies) |
+| Task 6 (standards M4, F2) | Minor | src/progress/log.ts; Task 9a's src/progress/transfer.ts | open: problem messages quote a raw field, unescaped and of any length; quote about 40 characters with control and format characters shown escaped, and cap `LogFormatError`'s line list ("lines 2, 3, 7 and 1,204 more") |
+| Task 6 (standards M5) | Minor | src/progress/log.ts | open: `writeLog` never reads back what it writes, so an empty key or name, a blank prompt or a time not in `toISOString()` form writes a line `readLog` names; check `eventLine` with the reader at export, or in a round-trip test |
+| Task 6 (standards M6, the rest) | Minor | src/progress/log.ts | open: a direction with an empty first shown side (`Hanzi>,Pinyin`) or a second `>` (`A>B>C`) is read; replay can match neither to a deck direction |
+| Task 6 (standards M7) | Minor | src/progress/log.ts | open: a spreadsheet's trailing tabs make a `rename` or `rename-side` line with one more empty field, or a review with two, unreadable; drop trailing empty fields beyond each event's count |
+| Task 6 (standards M8) | Minor | src/progress/log.ts, src/progress/types.ts | open: `Grade` is imported from `../study/types`, past the `src/study` barrel that exports it |
+| Task 6 (standards M9, the rest) | Minor | src/progress/index.ts | open: its opening comment describes replay, whose log counts and import as if present |
 | Phase 1 Task 22, carried to Task 0a | Minor | src/store/skipped.ts | open: skipped-file memos carry no parser version, so a file a later parser accepts stays hidden until it changes |
 | Phase 1 Tasks 10 and 15, carried to Task 0a | Minor | src/render/deckMedia.ts | open: `holdMedia` has no test of its own; Task 15's M4 blob-by-SHA helper; Task 15's Standards M1–M3, M5–M8, M10 and M11 that fall in `deckMedia.ts` (`task-15-review-standards.md`) |
 | Phase 1 Task 22, carried to Task 0a | Minor | src/ui/library/builtin.ts | open: a bundled deck's relative media points at nothing served; no bundled deck has media yet |

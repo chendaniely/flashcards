@@ -129,7 +129,7 @@ describe('the review log layout (S21)', () => {
     });
   });
 
-  it('puts a backslash before a field whose first character other than a space is =, +, -, @ or ", so no spreadsheet runs it (standards I1)', () => {
+  it('puts a backslash before a field whose first character other than white space is =, +, -, @ or ", so no spreadsheet runs it (standards I1)', () => {
     const hostile = ['"=1+1"', ' "=1+3"', ' =1+1', '\u00a0@SUM(A1)', '"-2'];
     const events: LogEvent[] = hostile.map((key, i) => ({
       time: `2026-12-01T09:3${String(i)}:00.000Z`, key, event: 'review', direction: 'A>B', grade: 'good', typed: key,

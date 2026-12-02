@@ -7,7 +7,7 @@ const GRADES: readonly string[] = ['again', 'hard', 'good', 'easy'];
 // millisecond, and two moments read as one; standards I3). parseLog writes every time back as toISOString().
 const ISO_UTC = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?Z$/;
 const UNESCAPE: Record<string, string> = { '\\': '\\', t: '\t', n: '\n', r: '\r' };
-// A cell a spreadsheet would read as a formula: its first character other than a space is one of these
+// A cell a spreadsheet would read as a formula: its first character other than white space is one of these
 // (start council security 13). A spreadsheet drops a leading "…" text qualifier before it looks, so " counts
 // too (Task 6's review, standards I1).
 const FORMULA_START = /^\s*[=+\-@"]/;
@@ -20,7 +20,7 @@ export function logPath(deckPath: string): string {
   return `${stem}.reviews.tsv`;
 }
 
-/** A field as the log writes it: \, a tab and line breaks escaped; a leading =, +, -, @ or " (after any spaces) behind a backslash. */
+/** A field as the log writes it: \, a tab and line breaks escaped; a leading =, +, -, @ or " (after any white space) behind a backslash. */
 function escapeField(value: string): string {
   const escaped = value
     .replace(/\\/g, '\\\\')

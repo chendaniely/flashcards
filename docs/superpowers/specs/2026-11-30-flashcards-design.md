@@ -295,11 +295,11 @@ which it also writes back.
   uses only the prompt side and the first shown side) or the new key, grade, the typed answer if
   any. A `rename-side` line has an empty key, then the old and new side names; a tab, a line break
   or a backslash inside a field is escaped (`\t`, `\n`, `\\`). `docs/deck-format.md` gives the
-  layout in full. A field whose first character other than a space is `=`, `+`, `-`, `@` or `"`
-  is written with a backslash before it, so a spreadsheet shows it as text, and readers drop that
-  backslash at the start of a field only (agent's ruling at Phase 2's start, decided without Dan;
-  start council security 13; `"` and the spaces added by Task 6's review, as a spreadsheet drops a
-  leading `"` before it looks). Schedules
+  layout in full. A field whose first character other than white space is `=`, `+`, `-`, `@` or
+  `"` is written with a backslash before it, so a spreadsheet shows it as text, and readers drop
+  that backslash at the start of a field only (agent's ruling at Phase 2's start, decided without
+  Dan; start council security 13; `"`, the white space and the start-only drop added at Task 6's
+  close, decided without Dan, as a spreadsheet drops a leading `"` before it looks). Schedules
   are replayed from the log, so the log is the only progress saved. Two decks whose logs would share
   a path (`ch3.txt` and `ch3.md` both give `ch3.reviews.tsv`) are flagged, and Review studies
   neither until one is renamed (agent's ruling after the kickoff council, decided without Dan).
@@ -462,8 +462,8 @@ site.
 | S18 | Any request to a host other than `api.github.com` while a token is held | refused before it is sent | Phase 7, Task 3 (moved from Phase 2) | `src/github/client.test.ts` | planned |
 | S19 | A private repo in the Library, with and without a token | with: listed and read; without: "sign in to read this repo" | Phase 7, Tasks 4, 6 (moved from Phase 2) | `e2e/private-repo.spec.ts` | planned |
 | S20 | Review with 30 cards, two directions each, 20 new a day | due directions first, then new up to 20; each direction scheduled on its own by FSRS | Phase 2, Tasks 12, 13 | `src/study/review.test.ts` | planned |
-| S21 | A review graded | one line appended to `<deck>.reviews.tsv` in the documented layout | Phase 2, Tasks 6, 13 | `src/progress/log.test.ts` | planned |
-| S22 | Two devices' logs that overlap | the union, duplicates dropped, in time order; replaying it gives the same schedule on both | Phase 2, Tasks 6, 7 | `src/progress/merge.test.ts` | planned |
+| S21 | A review graded | one line appended to `<deck>.reviews.tsv` in the documented layout | Phase 2, Tasks 6 (the layout, one line per review), 13 (appended on a grade) | `src/progress/log.test.ts` | partly built (the layout and one line per review, Task 6; appending on a grade, Task 13) |
+| S22 | Two devices' logs that overlap | the union, duplicates dropped, in time order; replaying it gives the same schedule on both | Phase 2, Tasks 6 (the merge), 7 (the same schedule) | `src/progress/merge.test.ts` | partly built (the merge, Task 6; the same schedule, Task 7) |
 | S23 | Auto save during a session | commits at the session's end and at most every 5 minutes; Save commits now; the unsaved count is shown | Phase 2, Task 13 (the count shown: reviews kept on this device); Phase 7, Tasks 9, 10 (auto save and Save, moved from Phase 2) | `src/ui/study/Review.test.tsx` (the count); `src/progress/save.test.ts` (Phase 7) | planned |
 | S24 | Saving when the log changed on GitHub since it was loaded | fetch, merge, retry; nothing overwritten | Phase 7, Tasks 5, 8 (moved from Phase 2) | `src/github/commit.test.ts`, `src/progress/save.test.ts` | planned |
 | S25 | Studying a repo the token can't write to | the log stays on the device; it exports as `.tsv`, and importing one merges | Phase 2, Tasks 8, 9a, 14 | `src/progress/transfer.test.ts`, `src/ui/progress/DeckProgress.test.tsx` | planned |

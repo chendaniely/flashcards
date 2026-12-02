@@ -372,8 +372,9 @@ is skipped:
   for a card added by hand under that name), until a rename gives the old name to another card; an
   old side name's, until a `rename-side` onto that name.
 - A tab, a line break or a backslash inside a field is written `\t`, `\n` or `\\` (a carriage
-  return `\r`); any other backslash is kept as written. A field whose first character other than a
-  space is `=`, `+`, `-`, `@` or `"` is written with a backslash before it (`\=SUM(A1:A3)`,
+  return `\r`); any other backslash is kept as written. A field whose first character other than
+  white space (a space, a no-break space, …) is `=`, `+`, `-`, `@` or `"` is written with a
+  backslash before it (`\=SUM(A1:A3)`,
   `\"=1+1"`), so a spreadsheet opening the file shows it as text and never runs it as a formula
   (a spreadsheet drops a leading `"` before it looks); readers drop that backslash at the start of
   a field, and only there.

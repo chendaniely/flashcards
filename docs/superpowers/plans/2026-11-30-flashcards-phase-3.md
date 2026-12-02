@@ -824,8 +824,9 @@ export async function readSpreadsheet(file: File): Promise<ParseResult> {
 
   The app writes a `.csv` or `.tsv` deck with a UTF-8 byte-order mark first, so Excel shows Hanzi
   correctly, and reads it with or without one. A file that isn't UTF-8 is refused: in Excel, save it
-  as "CSV UTF-8 (Comma delimited)". To edit a deck in Excel, prefer `.xlsx`: Excel reads a CSV value
-  that starts with `=`, `+`, `-` or `@` as a formula, and the app warns when an export has one.
+  as "CSV UTF-8 (Comma delimited)". To edit a deck in Excel, prefer `.xlsx`: a spreadsheet may read a
+  CSV value that starts with `=`, `+`, `-`, `@` or `"` (after any white space) as a formula, and the
+  app warns when an export has one.
   ```
 
 - [ ] **Step 5: Run the checks; they pass.** `make check`.
@@ -3182,6 +3183,13 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 > straight from `useAppData().decks`, with no `loadDecks` call or loading state. Phase 3's start
 > council rewrites the listing.
 
+> **Forward (Phase 2, Task 6's close):** Phase 2's review log escapes a field whose first character
+> other than white space is `=`, `+`, `-`, `@` or `"`, since a spreadsheet drops a leading `"` text
+> qualifier before it decides a cell is a formula (LibreOffice ran `"=1+1"`; Task 6's standards
+> review, I1). `formulaWarnings` now warns on the same signs (`/^\s*[=+\-@"]/`), and its message and
+> test say so; the sample deck still has one such value. Task 3's `docs/deck-format.md` sentence
+> follows. Not run here: Phase 3's listing run at its start does.
+
 **Tier:** 2 · **Scenarios:** S29, S30, S31
 
 > **Forward (Phase 1 end):** Phase 2's Task 8a keeps only per-deck summaries in `useAppData().decks` (`DeckSummary`: `name`, no `deck`) and loads whole decks with `useAppData().loadDecks(ids)`, bundled ones from memory (Phase 1's ruling R6). So `ExportPanel` lists the summaries, names each deck by `name`, loads the ticked decks whole for an option's `Settings` (Phase 4's card type picker reads their directions), and loads them again when Export is pressed, so a file holds the decks as they are then. The test fixture sets `LoadedDeck.flagged`, required since Phase 2's Task 0.
@@ -3263,7 +3271,7 @@ describe('EXPORT_OPTIONS', () => {
 describe('formulaWarnings', () => {
   it('warns about CSV and TSV values Excel would read as formulas, and changes none (S14)', async () => {
     expect(formulaWarnings(loaded().deck)).toEqual([
-      { line: 0, message: '1 value starts with =, +, - or @, which Excel reads as a formula when it opens this file. To edit in Excel, export .xlsx instead.' },
+      { line: 0, message: '1 value starts with =, +, -, @ or " (after any white space), which a spreadsheet may read as a formula when it opens this file. To edit in Excel, export .xlsx instead.' },
     ]);
     const [csv] = (await EXPORT_OPTIONS.find((o) => o.id === 'csv')?.build([loaded()])) ?? [];
     expect(csv?.warnings).toEqual(formulaWarnings(loaded().deck));
@@ -3394,12 +3402,16 @@ export function exportNames(decks: LoadedDeck[], extension: string): string[] {
 
 const textBlob = (text: string, type: string) => new Blob([text], { type: `${type};charset=utf-8` });
 
-/** Values Excel would read as a formula in a CSV or TSV (council S14): a warning, never a rewrite. */
+/**
+ * Values a spreadsheet may read as a formula in a CSV or TSV (council S14): a warning, never a rewrite.
+ * The signs are those Phase 2's review log escapes: =, +, -, @ or " as the first character other than
+ * white space (a spreadsheet drops a leading " before it looks; Phase 2's Task 6 review).
+ */
 export function formulaWarnings(deck: Deck): Issue[] {
-  const count = deck.cards.reduce((n, card) => n + Object.values(card.values).filter((v) => /^[=+\-@]/.test(v)).length, 0);
+  const count = deck.cards.reduce((n, card) => n + Object.values(card.values).filter((v) => /^\s*[=+\-@"]/.test(v)).length, 0);
   if (count === 0) return [];
   const values = count === 1 ? '1 value starts' : `${count} values start`;
-  return [{ line: 0, message: `${values} with =, +, - or @, which Excel reads as a formula when it opens this file. To edit in Excel, export .xlsx instead.` }];
+  return [{ line: 0, message: `${values} with =, +, -, @ or " (after any white space), which a spreadsheet may read as a formula when it opens this file. To edit in Excel, export .xlsx instead.` }];
 }
 
 function perDeck(extension: string, make: (d: LoadedDeck) => Blob | Promise<Blob>, warn?: (deck: Deck) => Issue[]) {
