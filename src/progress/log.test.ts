@@ -218,4 +218,15 @@ describe('the review log layout (S21)', () => {
     expect(writeLog([])).toBe('');
     expect(parseLog('')).toEqual([]);
   });
+
+  it("names at most 100 lines it can't read, then counts the rest, and quotes at most 40 characters of a field (Task 9's review, standards I3)", () => {
+    const text = `${'y'.repeat(1000)}\n2026-12-01T09:30:00.000Z\tk\treview\tA>B\t${'g'.repeat(41)}\n${'x\n'.repeat(150)}2026-12-01T09:31:00.000Z\tk\treview\tA>B\tgood\n`;
+    const { events, problems } = readLog(text);
+    expect(events).toHaveLength(1);
+    expect(problems).toHaveLength(101);
+    expect(problems[0]).toEqual({ line: 1, message: `"${'y'.repeat(40)}…" is not a UTC time like 2026-12-01T09:30:00.000Z.` });
+    expect(problems[1]?.message).toBe(`"${'g'.repeat(40)}…" is not a grade (again, hard, good or easy).`);
+    expect(problems[99]?.line).toBe(100);
+    expect(problems[100]).toEqual({ line: 101, message: "And 52 more lines this app can't read, from this one on." });
+  });
 });

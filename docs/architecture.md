@@ -452,7 +452,7 @@ export type ReviewEvent = Extract<LogEvent, { event: 'review' }>;
 // rename gives the old name to another card; an old side name's, until a rename-side onto it (start council reliability 5).
 // A rename from an old name moves no history: the old name then means the rename's new name (docs/deck-format.md).
 export function logPath(deckPath: string): string;                     // "a/b.txt" → "a/b.reviews.tsv"
-export function readLog(text: string): { events: LogEvent[]; problems: Issue[] }; // one scan: the readable lines (times as toISOString()), and each line it can't read, 1-based; a BOM dropped, CRLF and CR read as LF; a time that doesn't exist named, never moved
+export function readLog(text: string): { events: LogEvent[]; problems: Issue[] }; // one scan: the readable lines (times as toISOString()), and each line it can't read, 1-based; a BOM dropped, CRLF and CR read as LF; a time that doesn't exist named, never moved; the first 100 problems named, then one issue counting the rest, each quoting at most 40 characters of a field (Task 9's review, standards I3)
 export function parseLog(text: string): LogEvent[];                    // readLog's events
 export function logProblems(text: string): Issue[];                    // readLog's problems
 export function eventLine(e: LogEvent): string;                        // one event's line, no line break: the identity mergeLogs and import dedupe by
@@ -478,7 +478,7 @@ export function keysWithHistory(events: LogEvent[]): Set<string>;      // the ke
 // the signed-in owner's write access (canCommitLog), and never gives or replaces it.
 export type DeckPlace = Pick<LoadedDeck, 'id' | 'repo' | 'path'>;     // where a deck is: every function below takes one
 export function logIsMine(deck: DeckPlace): Promise<boolean>;          // the repo is ticked mine and isn't APP_REPO; reads the device only
-export function refreshLogs(decks: DeckPlace[]): Promise<void>;        // best effort, no token (listTree, readText): the committed logs of decks whose log is mine, one tree per repo and branch, a log read only when its sha changed; cached with its unreadable lines named (reliability 3); a log a full tree no longer lists empties the cached copy; offline, refused or out of requests, the cache stays
+export function refreshLogs(decks: DeckPlace[]): Promise<void>;        // best effort, no token (listTree, readText): the committed logs of decks whose log is mine, one tree per repo and branch, a log read only when its sha changed; cached with its unreadable lines named (reliability 3); a log a full tree no longer lists empties the cached copy; offline, refused or out of requests, the cache stays; a log over 10 MB by the tree's size is never read: the copy read before stays, the log named as too large (Phase 2 Q&A R17)
 // The learner's events for a deck, one rule for every reader, from the device only (works offline): while its repo
 // is ticked mine, the cached committed log merged with its unsaved events; otherwise its unsaved events alone, so a
 // log cached while the repo was ticked never counts once it isn't (and unticking forgets it, setMine).

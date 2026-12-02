@@ -11,6 +11,19 @@ const UNESCAPE: Record<string, string> = { '\\': '\\', t: '\t', n: '\n', r: '\r'
 // (start council security 13). A spreadsheet drops a leading "…" text qualifier before it looks, so " counts
 // too (Task 6's review, standards I1).
 const FORMULA_START = /^\s*[=+\-@"]/;
+/**
+ * The most unreadable lines readLog names one by one; one more issue counts the rest. With quote's
+ * limit, a hostile log's problems stay a few KB however large it is (Task 9's review, standards I3).
+ */
+const MAX_LOG_PROBLEMS = 100;
+/** The most characters of a field a problem quotes. */
+const QUOTE_CHARS = 40;
+
+/** A field as a problem quotes it: in "…", cut to QUOTE_CHARS characters, never mid-character. */
+function quote(field: string): string {
+  if (field.length <= QUOTE_CHARS) return `"${field}"`;
+  return `"${field.slice(0, QUOTE_CHARS).replace(/[\uD800-\uDBFF]$/, '')}…"`;
+}
 
 /** "hsk1/chapter-3.txt" → "hsk1/chapter-3.reviews.tsv": the log sits beside its deck. */
 export function logPath(deckPath: string): string {
@@ -63,7 +76,7 @@ export function eventLine(e: LogEvent): string {
  */
 function readTime(raw: string): { time: string } | string {
   const m = ISO_UTC.exec(raw);
-  if (!m) return `"${raw}" is not a UTC time like 2026-12-01T09:30:00.000Z.`;
+  if (!m) return `${quote(raw)} is not a UTC time like 2026-12-01T09:30:00.000Z.`;
   const [, year = '', month = '', day = '', hour = '', minute = '', second = '00', fraction = ''] = m;
   const ms = Date.UTC(
     Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute), Number(second), Number(fraction.padEnd(3, '0')),
@@ -87,7 +100,7 @@ function readLine(line: string): LogEvent | string {
     if (key === '') return 'A review line needs a key.';
     // Prompt>Shown,Shown: a prompt that isn't only white space, then ">" (spec M5; re-review N2).
     if (!direction.includes('>') || direction.slice(0, direction.indexOf('>')).trim() === '') return 'A review line needs a direction like Hanzi>English.';
-    if (!GRADES.includes(grade)) return `"${grade}" is not a grade (again, hard, good or easy).`;
+    if (!GRADES.includes(grade)) return `${quote(grade)} is not a grade (again, hard, good or easy).`;
     return typed === ''
       ? { time, key, event: 'review', direction, grade: grade as Grade }
       : { time, key, event: 'review', direction, grade: grade as Grade, typed };
@@ -104,25 +117,34 @@ function readLine(line: string): LogEvent | string {
     }
     return { time, key: '', event: 'rename-side', from, to };
   }
-  return `"${event}" is not an event (review, rename or rename-side).`;
+  return `${quote(event)} is not an event (review, rename or rename-side).`;
 }
 
 /**
- * A log's readable events, in file order, and every line it leaves out, with its 1-based line number
- * and why: one pass, line by line, so one bad line never hides the rest (start council reliability 3).
+ * A log's readable events, in file order, and the lines it leaves out, each with its 1-based line
+ * number and why: one pass, line by line, so one bad line never hides the rest (start council
+ * reliability 3). The first MAX_LOG_PROBLEMS are named; past them, one more issue, at the first line
+ * not named, counts the rest (Task 9's review, standards I3).
  */
 export function readLog(text: string): { events: LogEvent[]; problems: Issue[] } {
   const events: LogEvent[] = [];
   const problems: Issue[] = [];
+  let unnamed = 0;
+  let firstUnnamed = 0;
   // As src/format reads a deck (table.ts, blocks.ts): a leading byte-order mark dropped, and CRLF or a CR
   // alone read as a line break, so a spreadsheet's or an old Mac's line ends never make one bad line of
   // the whole log (standards I2).
   text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n').forEach((line, i) => {
     if (line.trim() === '') return;
     const read = readLine(line);
-    if (typeof read === 'string') problems.push({ line: i + 1, message: read });
-    else events.push(read);
+    if (typeof read !== 'string') events.push(read);
+    else if (problems.length < MAX_LOG_PROBLEMS) problems.push({ line: i + 1, message: read });
+    else {
+      if (unnamed === 0) firstUnnamed = i + 1;
+      unnamed += 1;
+    }
   });
+  if (unnamed > 0) problems.push({ line: firstUnnamed, message: `And ${unnamed} more lines this app can't read, from this one on.` });
   return { events, problems };
 }
 
@@ -131,7 +153,7 @@ export function parseLog(text: string): LogEvent[] {
   return readLog(text).events;
 }
 
-/** Every line parseLog leaves out, with its 1-based line number. The app never writes a log back without them. */
+/** The lines parseLog leaves out, with their 1-based line numbers, as readLog names and counts them. The app never writes a log back without them. */
 export function logProblems(text: string): Issue[] {
   return readLog(text).problems;
 }

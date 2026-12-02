@@ -1,5 +1,5 @@
 import type { Issue } from '../format';
-import { APP_REPO, deckPathOf, deckRepoOf, entryKey, fileKey, listTree, NotFoundError, readText, sameRepo, type RepoRef } from '../github';
+import { APP_REPO, deckPathOf, deckRepoOf, entryKey, fileKey, listTree, MAX_FILE_BYTES, NotFoundError, readText, sameRepo, type RepoRef } from '../github';
 import { getLog, isMine, listUnsaved, progressDeckIds, putLog, type LoadedDeck } from '../store';
 import { eventLine, logPath, mergeLogs, readLog } from './log';
 import type { LogEvent } from './types';
@@ -37,24 +37,32 @@ async function mineByBranch(decks: DeckPlace[]): Promise<{ repo: RepoRef; decks:
  * (public repos; start council goal 2): one tree per repo and branch, then only the logs whose blob
  * sha differs from the cached one. A log the tree no longer lists empties the cached copy; a deck
  * with none never had one cached. Lines this app can't read are kept with the record, the readable
- * events beside them (start council reliability 3: never all or nothing). Best effort: offline,
+ * events beside them (start council reliability 3: never all or nothing), the first 100 named and the
+ * rest counted (readLog). A log over 10 MB is never read: the record keeps the copy read before and
+ * names the log as too large (Phase 2 Q&A R17; Task 9's review, standards I3). Best effort: offline,
  * refused or out of requests, the cache stays as it was. Never reads a log that isn't mine (S55).
  */
 export async function refreshLogs(decks: DeckPlace[]): Promise<void> {
   for (const { repo, decks: group } of await mineByBranch(decks)) {
     try {
       const { files, truncated } = await listTree(repo);
-      const shas = new Map(files.map((file) => [file.path, file.sha]));
+      const listed = new Map(files.map((file) => [file.path, file]));
       for (const deck of group) {
         const path = logPath(deck.path);
-        const sha = shas.get(path);
+        const file = listed.get(path);
         const cached = await getLog(deck.id);
-        if (sha === undefined) {
-          // Gone from GitHub (a partial list proves nothing): the cache follows the repo.
-          if (!truncated && cached !== undefined && cached.sha !== null) await putLog(deck.id, [], null);
+        if (file === undefined) {
+          // Gone from GitHub (a partial list proves nothing): the cache follows the repo, a log named too large included.
+          if (!truncated && cached !== undefined && (cached.sha !== null || cached.problems.length > 0)) await putLog(deck.id, [], null);
           continue;
         }
-        if (cached?.sha === sha) continue;
+        if (cached?.sha === file.sha) continue;
+        if (file.size > MAX_FILE_BYTES) {
+          // Not read, by the tree's size (Phase 2 Q&A R17): a real log is about 60 bytes a review, so
+          // 10 MB is years of daily study. The copy read before stays, with the log named.
+          await putLog(deck.id, cached?.events ?? [], cached?.sha ?? null, [{ line: 0, message: `${path} is over 10 MB, the most this app reads, so it isn't read.` }]);
+          continue;
+        }
         let read: { text: string; sha: string };
         try {
           read = await readText(repo, path);

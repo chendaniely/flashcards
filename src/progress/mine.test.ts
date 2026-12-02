@@ -125,6 +125,35 @@ describe('refreshLogs (start council goal 2)', () => {
     expect(await getLog(other.id)).toBeUndefined();
   });
 
+  it("standards I3: a 10 MB log of junk is read with at most 100 of its lines named and the rest counted, so what is kept stays small", async () => {
+    const junk = `${`${'y'.repeat(39_999)}\n`.repeat(200)}${'x\n'.repeat(1_000_000)}`;
+    expect(junk.length).toBe(10_000_000); // MAX_FILE_BYTES: the largest log read
+    gh.setFile('deck-owner', 'decks', LOG, junk);
+    await refreshLogs([own]);
+    const cached = await getLog(own.id);
+    expect(cached?.events).toEqual([]);
+    expect(cached?.problems).toHaveLength(101);
+    expect(cached?.problems[100]).toEqual({ line: 101, message: "And 1000100 more lines this app can't read, from this one on." });
+    expect(JSON.stringify(cached).length).toBeLessThan(20_000);
+  });
+
+  it('standards I3 (Phase 2 Q&A R17): a log over 10 MB is not read but named as too large, and the copy read before stays', async () => {
+    await refreshLogs([own]);
+    const before = gh.sha('deck-owner', 'decks', LOG);
+    gh.setFile('deck-owner', 'decks', LOG, 'x'.repeat(10_000_001));
+    gh.setFile('deck-owner', 'decks', 'hsk1/ch4.reviews.tsv', 'x'.repeat(10_000_001));
+    const other = loaded(ownRepo, 'hsk1/ch4.txt');
+    gh.requests.length = 0;
+    await refreshLogs([own, other]);
+    expect(gh.requests).toEqual(['/repos/deck-owner/decks/git/trees/main?recursive=1']);
+    const tooLarge = (path: string) => [{ line: 0, message: `${path} is over 10 MB, the most this app reads, so it isn't read.` }];
+    expect(await getLog(own.id)).toEqual({ events: committed, sha: before, problems: tooLarge(LOG) });
+    expect(await getLog(other.id)).toEqual({ events: [], sha: null, problems: tooLarge('hsk1/ch4.reviews.tsv') });
+    gh.setFile('deck-owner', 'decks', 'hsk1/ch4.reviews.tsv', null);
+    await refreshLogs([other]);
+    expect(await getLog(other.id)).toEqual({ events: [], sha: null, problems: [] });
+  });
+
   it('keeps the cached copy offline, quietly', async () => {
     await putLog(own.id, committed, 'old');
     vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => { throw new TypeError('Failed to fetch'); }));

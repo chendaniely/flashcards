@@ -392,8 +392,10 @@ is skipped:
 ```
 
 Two logs merge by union: each distinct line once, in time order (lines with the same time by their
-text). The app never writes a log back without a line it can't read: it names the line, and an
-export of that deck's progress is refused until the line is fixed. Until the app can sign in to
+text). The app never writes a log back without a line it can't read: it names the line (the first
+100 such lines by number, then how many more), and an export of that deck's progress is refused
+until the line is fixed. A log over 10 MB isn't read: the app names it as too large and keeps the
+copy it read before; at about 60 bytes a review, 10 MB is years of daily study for one deck. Until the app can sign in to
 GitHub (a later version of the app), it reads a committed log only from a repo the learner has marked as
 theirs ("This repo's progress is mine", in the Library), keeps every review on the device, and
 exports a deck's progress as this same file, to commit beside the deck by hand; anyone else's

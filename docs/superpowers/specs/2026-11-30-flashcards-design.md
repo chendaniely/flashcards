@@ -349,7 +349,10 @@ which it also writes back.
   unless the student says the repo is theirs. Phase 7 confirms the answer with the signed-in check
   above before it commits, and never gives or replaces it (agent's ruling at Phase 2's start,
   decided without Dan; Phase 2 listing run, S55). A committed log with lines the app can't read still counts: Review uses the readable
-  lines and the Library names the others (start council reliability 3).
+  lines and the Library names the others (start council reliability 3): the first 100 by line, then
+  how many more, each quoting at most 40 characters of the field. A committed log over 10 MB isn't
+  read at all: the Library names it as too large and keeps the copy it read before (Phase 2 Q&A
+  R17: a log is about 60 bytes a review, so 10 MB is years of daily study for one deck).
 - **Merging:** logs merge by union, duplicates dropped, sorted by time. A commit that finds the
   file changed on GitHub fetches it, merges and tries again; it never overwrites.
 - **Saving** (Phase 7): auto save commits at a session's end and at most every 5 minutes; Save commits now;
