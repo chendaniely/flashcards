@@ -527,9 +527,48 @@ describe('a refresh bounded, and pruned (end council reliability 6, 7; start cou
     const stale = mediaKey({ ...ref, branch: 'main' }, 'm/old.svg', 'o1');
     await putMedia(stale, new Blob([SVG]));
     await refreshRepo(ref);
+    expect(await getMedia(stale)).toBeDefined();
+    // Standards I2: a partial list that names a.txt at its new SHA, so the deck is rewritten, and still nothing is pruned.
     fake.setFile('learner', 'still', 'a.txt', '#columns:A|B\nx|z\n');
-    fake.answer('/repos/learner/still/git/trees/main', { status: 200, body: { truncated: true, tree: [] } });
+    const sha = fake.sha('learner', 'still', 'a.txt');
+    fake.answer('/repos/learner/still/git/trees/main', { status: 200, body: { truncated: true, tree: [{ path: 'a.txt', type: 'blob', sha, size: 20 }] } });
+    expect((await refreshRepo(ref)).truncated).toBe(true);
+    expect((await getDeck('learner/still@main:a.txt'))?.sha).toBe(sha);
+    expect(await getMedia(stale)).toBeDefined();
+  });
+
+  it('standards I2: a refresh the hourly limit stopped after it rewrote a deck deletes no media', async () => {
+    const fake = github('busy', [{ path: 'a.txt', text: '#columns:A|B\nx|y\n' }, { path: 'b.txt', text: '#columns:A|B\nz|w\n' }]);
+    const ref = { owner: 'learner', repo: 'busy' };
     await refreshRepo(ref);
+    const stale = mediaKey({ ...ref, branch: 'main' }, 'm/old.svg', 'o1');
+    await putMedia(stale, new Blob([SVG]));
+    fake.setFile('learner', 'busy', 'a.txt', '#columns:A|B\nx|z\n');
+    fake.setFile('learner', 'busy', 'b.txt', '#columns:A|B\nz|v\n');
+    fake.answer('/repos/learner/busy/contents/b.txt', { status: 403, body: {}, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1764547200' } });
+    expect((await refreshRepo(ref)).limited?.unread).toBe(1);
+    expect((await getDeck('learner/busy@main:a.txt'))?.sha).toBe(fake.sha('learner', 'busy', 'a.txt'));
+    expect(await getMedia(stale)).toBeDefined();
+  });
+
+  it('standards I2: a refresh stopped as it wrote its last deck deletes no media', async () => {
+    const fake = github('stop', [{ path: 'a.txt', text: '#columns:A|B\nx|y\n' }]);
+    const ref = { owner: 'learner', repo: 'stop' };
+    await refreshRepo(ref);
+    const stale = mediaKey({ ...ref, branch: 'main' }, 'm/old.svg', 'o1');
+    await putMedia(stale, new Blob([SVG]));
+    fake.setFile('learner', 'stop', 'a.txt', '#columns:A|B\nx|z\n');
+    // Remove, while the rewritten deck goes into the store: nothing is left to read, so only the
+    // prune's own check stands between the abort and a delete.
+    const controller = new AbortController();
+    const put = IDBObjectStore.prototype.put;
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore['put']>) {
+      if (this.name === 'decks') controller.abort();
+      return Reflect.apply(put, this, args) as IDBRequest<IDBValidKey>;
+    });
+    const error = await refreshRepo(ref, controller.signal).catch((caught: unknown) => caught);
+    expect((error as Error).name).toBe('AbortError');
+    expect((await getDeck('learner/stop@main:a.txt'))?.sha).toBe(fake.sha('learner', 'stop', 'a.txt'));
     expect(await getMedia(stale)).toBeDefined();
   });
 
