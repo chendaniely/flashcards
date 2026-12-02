@@ -6,10 +6,12 @@ import {
   DB_NAME,
   DB_VERSION,
   DEFAULT_SETTINGS,
+  forgetSkipped,
   getDeck,
   getMedia,
   getPracticeChoices,
   getSettings,
+  getSkipped,
   listDecks,
   listRepos,
   localMediaKey,
@@ -24,6 +26,7 @@ import {
   savePracticeChoices,
   saveRepos,
   saveSettings,
+  saveSkipped,
   sniffMediaType,
   SupersededError,
 } from '.';
@@ -184,6 +187,20 @@ describe('persistent storage', () => {
     vi.stubGlobal('navigator', { storage: { persisted: async () => false, persist } });
     expect(await askPersistentStorage()).toBe(true);
     expect(persist).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('skipped-file memos', () => {
+  it("Task 0a: forgetSkipped(ref) forgets a repo's memos on every branch, the repo in any case, and nothing else", async () => {
+    const memo = { 'README.md': { sha: 's1', reason: 'No front matter.' } };
+    const gone = ['learner/decks@main:', 'learner/decks@feature/x:', 'Learner/Decks@dev:'];
+    const kept = ['learner/decks-2@main:', 'other/decks@main:'];
+    for (const prefix of [...gone, ...kept]) await saveSkipped(prefix, memo);
+    await saveSettings({ ...DEFAULT_SETTINGS, theme: 'dark' });
+    await forgetSkipped({ owner: 'learner', repo: 'decks' });
+    for (const prefix of gone) expect(await getSkipped(prefix)).toEqual({});
+    for (const prefix of kept) expect(await getSkipped(prefix)).toEqual(memo);
+    expect(await getSettings()).toEqual({ ...DEFAULT_SETTINGS, theme: 'dark' });
   });
 });
 
