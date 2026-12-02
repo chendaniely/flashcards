@@ -406,9 +406,9 @@ export function mergeLogs(a: LogEvent[], b: LogEvent[]): LogEvent[];   // union,
 // replay.ts, built (Task 7): each direction's schedule through ts-fsrs 6.0.0 (FSRS-7, no fuzz).
 export type Scheduler = ReturnType<typeof definition.create>;          // ts-fsrs's DefaultScheduler preset, built synchronously so replay() stays synchronous
 export type FsrsCard = ReturnType<Scheduler['newCard']>;               // dueAt, lastReviewAt, state, stability, difficulty, reps, lapses, …
-export interface ScheduleState { cardKey: string; direction: string; due: Date; card: FsrsCard; firstReview: string; lastReview: string } // direction: its directionId; times as ISO strings
+export interface ScheduleState { cardKey: string; direction: string; due: Date; card: FsrsCard; firstReview: string; lastReview: string } // direction: its directionId; times as ISO strings; lastReview: the time the last review counted at
 export function schedulerFor(retention: number): Scheduler;           // one per target retention (0.9 = 90%); a test holds it to DefaultScheduler(), card for card
-export function applyReview(prev: ScheduleState | undefined, key: string, direction: string, grade: Grade, time: string, retention: number): ScheduleState; // one graded review (prev undefined: the first); a time before prev.lastReview, from a clock set back, counts as at the last one, so it never throws
+export function applyReview(prev: ScheduleState | undefined, key: string, direction: string, grade: Grade, time: string, retention: number): ScheduleState; // one graded review (prev undefined: the first); a time at or before prev.lastReview, from a clock set back, counts as 1 ms after it, so it never throws; Review logs the review at the returned lastReview, so a reload replays it where the session graded it
 export function stateKey(cardKey: string, direction: string): string;  // replay()'s key: `${cardKey}␟${direction}` (U+241F)
 export function directionId(d: Direction): string;                     // prompt and first revealed side: "English>Hanzi"
 export function directionIdOf(logged: string): string;                 // the same, as the log writes it: "Hanzi>English,Pinyin" → "Hanzi>English"

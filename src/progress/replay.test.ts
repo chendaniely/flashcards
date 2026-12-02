@@ -3,7 +3,7 @@ import { FSRS7Model } from 'ts-fsrs/models/fsrs-7';
 import { describe, expect, it } from 'vitest';
 import type { Grade } from '../study/types';
 import type { Deck } from '../format';
-import { applyReview, directionId, directionIdOf, keysWithHistory, replay, schedulerFor, stateKey, unmatchedCards, unmatchedHistory } from './replay';
+import { applyReview, directionId, directionIdOf, keysWithHistory, replay, schedulerFor, stateKey, unmatchedCards, unmatchedHistory, type ScheduleState } from './replay';
 import type { LogEvent } from './types';
 
 const DAY = 86_400_000;
@@ -51,12 +51,33 @@ describe('the scheduler', () => {
     }
   });
 
-  it('takes a review dated before the last one, from a clock set back, as made at the last one (start council reliability 8)', () => {
+  it('takes a review dated at or before the last one, from a clock set back, as made 1 ms after it (start council reliability 8)', () => {
     const first = applyReview(undefined, 'k', 'A>B', 'again', at(1), 0.9);
     const setBack = new Date(Date.parse(at(1)) - 5_000).toISOString();
+    const justAfter = new Date(Date.parse(at(1)) + 1).toISOString();
     const graded = applyReview(first, 'k', 'A>B', 'good', setBack, 0.9);
-    expect(graded).toEqual(applyReview(first, 'k', 'A>B', 'good', at(1), 0.9));
-    expect(graded.lastReview).toBe(at(1));
+    expect(graded).toEqual(applyReview(first, 'k', 'A>B', 'good', justAfter, 0.9));
+    expect(graded.lastReview).toBe(justAfter);
+    expect(applyReview(first, 'k', 'A>B', 'good', at(1), 0.9).lastReview).toBe(justAfter);
+  });
+
+  it('grades a review from a clock set back the same live as on replay, logged at the time it counted (Task 7\'s review, F3)', () => {
+    // Made in this order on one device whose clock was set back after the first review. Each is
+    // logged at the time applyReview counted it at (its state's lastReview), as Review logs it.
+    const made: [string, Grade][] = [
+      [at(1), 'good'],
+      [new Date(Date.parse(at(1)) - 5_000).toISOString(), 'again'],
+      [new Date(Date.parse(at(1)) - 4_000).toISOString(), 'hard'],
+      [at(3), 'good'],
+    ];
+    const log: LogEvent[] = [];
+    let live: ScheduleState | undefined;
+    for (const [clock, grade] of made) {
+      live = applyReview(live, 'k', 'A>B', grade, clock, 0.9);
+      log.push(review(live.lastReview, 'k', 'A>B', grade));
+    }
+    expect(replay(log, later, 0.9).get(stateKey('k', 'A>B'))).toEqual(live);
+    expect(replay([...log].reverse(), later, 0.9).get(stateKey('k', 'A>B'))).toEqual(live);
   });
 
   it('schedules further out at a lower target retention', () => {

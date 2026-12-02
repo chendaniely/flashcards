@@ -72,7 +72,7 @@ export interface ScheduleState {
   due: Date;
   card: FsrsCard;
   firstReview: string; // ISO time of the direction's first review: counts it against new cards a day
-  lastReview: string;
+  lastReview: string; // ISO time the last review counted at (applyReview): the time Review logs it at
 }
 
 const SEP = '␟'; // ␟
@@ -100,10 +100,13 @@ export function directionIdOf(direction: string): string {
 const RATING = { again: Rating.Again, hard: Rating.Hard, good: Rating.Good, easy: Rating.Easy } as const;
 
 /**
- * One graded review applied to a direction's state (undefined: its first review). A review dated
- * before the direction's last one (the device's clock was set back) counts as made at the last one:
+ * One graded review applied to a direction's state (undefined: its first review). A review dated at
+ * or before the direction's last one (the device's clock was set back) counts as made 1 ms after it:
  * ts-fsrs refuses a review earlier than the card's last, and Review would stop on it (start council
- * reliability 8).
+ * reliability 8). The state's lastReview is the time it counted at, and Review logs the review at
+ * that time: the log then sorts it after the last one, so a reload replays it where the session
+ * graded it, never before (Task 7's review, F3). At the last one's own time, a tie in the log would
+ * be broken by line text, not by the order the two were made in.
  */
 export function applyReview(
   prev: ScheduleState | undefined,
@@ -114,7 +117,8 @@ export function applyReview(
   retention: number,
 ): ScheduleState {
   const scheduler = schedulerFor(retention);
-  const at = prev !== undefined && Date.parse(time) < Date.parse(prev.lastReview) ? prev.lastReview : time;
+  const last = prev === undefined ? undefined : Date.parse(prev.lastReview);
+  const at = last !== undefined && Date.parse(time) <= last ? new Date(last + 1).toISOString() : time;
   const now = new Date(at);
   const card = prev?.card ?? scheduler.newCard({ now, cardId: stateKey(key, direction) });
   const next = scheduler.review({ card, grade: RATING[grade], now }).card;
