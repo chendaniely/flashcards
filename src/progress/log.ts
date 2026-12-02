@@ -85,7 +85,8 @@ function readLine(line: string): LogEvent | string {
     const [, , , direction = '', grade = '', typed = ''] = f;
     if (f.length < 5 || f.length > 6) return 'A review line has 5 or 6 fields.';
     if (key === '') return 'A review line needs a key.';
-    if (direction === '' || direction.startsWith('>')) return 'A review line needs a direction like Hanzi>English.';
+    // Prompt>Shown,Shown: a prompt, then ">" (spec M5).
+    if (!direction.includes('>') || direction.startsWith('>')) return 'A review line needs a direction like Hanzi>English.';
     if (!GRADES.includes(grade)) return `"${grade}" is not a grade (again, hard, good or easy).`;
     return typed === ''
       ? { time, key, event: 'review', direction, grade: grade as Grade }

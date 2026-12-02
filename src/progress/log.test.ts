@@ -67,6 +67,17 @@ describe('the review log layout (S21)', () => {
     expect(parseLog(text)).toEqual(events);
   });
 
+  it('names a review whose direction has no >, as the layout asks Prompt>Shown (spec M5)', () => {
+    const text = '2026-12-01T09:30:00.000Z\tk\treview\tHanzi\tgood\n2026-12-01T09:31:00.000Z\tk\treview\t>Hanzi\tgood\n';
+    expect(readLog(text)).toEqual({
+      events: [],
+      problems: [
+        { line: 1, message: 'A review line needs a direction like Hanzi>English.' },
+        { line: 2, message: 'A review line needs a direction like Hanzi>English.' },
+      ],
+    });
+  });
+
   it('names a date or time that does not exist, never moving it to another moment (standards I3)', () => {
     const line = (time: string): string => `${time}\tk\treview\tA>B\tgood`;
     const text = [
