@@ -83,7 +83,9 @@ work offline. Put sounds beside the deck to study them anywhere.
 **Values are never raw HTML.** HTML inside a value is cleaned: tags that can run code, and every
 event attribute, are removed before anything is shown. Only a link (`<a>`, or `[text](url)`) keeps
 a link target (`href`), and it opens in a new tab; a `#fragment` link shows as its text. `style`, `autoplay`
-and `popover` are dropped: a sound plays as Settings' autoplay says.
+and `popover` are dropped: a sound plays as Settings' autoplay says. A `class` keeps only the names
+the app's own drawing gives (`hljs…` and `language-…` on code, `math-display` on a formula), so
+deck HTML can't wear the app's buttons or notices.
 
 Leading and trailing spaces and blank lines around a value are dropped, in both formats.
 

@@ -163,6 +163,18 @@ purify.addHook('uponSanitizeAttribute', (_node, event) => {
   event.attrValue = event.attrValue.replace(new RegExp(`MATHSLOT${current}N(\\d+)X`, 'g'), (_, index: string) => tex[Number(index)] ?? '');
 });
 
+// A class survives only as a name the app's own drawing gives: the highlighter's hljs, hljs-… and a
+// sub-scope's trailing-underscore name (class_, inherited__), a code block's language-…, and a
+// display formula's math-display. A deck's own class could dress its HTML as the app's buttons or
+// notices inside a card (council security F5).
+const RENDERER_CLASS = /^(hljs(-[\w-]+)?|[a-z]+_+|language-[\w+#.-]+|math-display)$/;
+purify.addHook('uponSanitizeAttribute', (_node, event) => {
+  if (event.attrName !== 'class') return;
+  const kept = event.attrValue.split(/\s+/).filter((name) => RENDERER_CLASS.test(name));
+  if (kept.length === 0) event.keepAttr = false;
+  else event.attrValue = kept.join(' ');
+});
+
 // After DOMPurify has removed every dangerous attribute: resolve each URL attribute against the
 // deck file (dropping it when it isn't https), and open links in a new tab without a referrer.
 purify.addHook('afterSanitizeAttributes', (node) => {

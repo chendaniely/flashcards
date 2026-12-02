@@ -209,3 +209,20 @@ describe('S07: renderMarkdown removes everything that could run', () => {
     expect(box.innerHTML).not.toMatch(/overflow|mpadded/i);
   });
 });
+
+describe('security F5: deck HTML keeps only the classes the app draws with', () => {
+  it("drops a class a deck writes, so a card can't wear the app's buttons or notices", () => {
+    const box = render('<a class="btn primary" href="https://example.org/">Sign in again</a> <span class="notice error visually-hidden">Session expired</span>');
+    expect(box.querySelector('a')?.getAttribute('class')).toBeNull();
+    expect(box.querySelector('span')?.getAttribute('class')).toBeNull();
+    expect(box.textContent).toContain('Session expired');
+  });
+
+  it("keeps the highlighter's classes, a sub-scope's name_ included, and drops the rest", () => {
+    const box = render('```javascript\nclass A extends B {}\n```');
+    expect(box.querySelector('code')?.className).toBe('hljs language-javascript');
+    expect(box.querySelector('.hljs-keyword')).toBeTruthy();
+    expect(box.querySelector('.hljs-title.class_')).toBeTruthy();
+    expect(render('<code class="language-r btn">x</code>').querySelector('code')?.className).toBe('language-r');
+  });
+});
