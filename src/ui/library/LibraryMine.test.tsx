@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeLog, type LogEvent } from '../../progress';
-import { getDeck, getLog, isMine, listDeckIds, resetDb, setMine } from '../../store';
+import { getDeck, getLog, isMine, listDeckIds, resetDb, saveRepos, setMine } from '../../store';
 import { FakeGitHub } from '../../test/fake-github';
 import { App } from '../App';
 import { forgetRefreshes } from './refreshes';
@@ -99,6 +99,25 @@ describe("This repo's progress is mine (S55; start council goal 2)", () => {
     // The tick's log read is the tree's second listing (the refresh's was the first): wait for it, so no request outlives the test.
     await waitFor(() => expect(fake.requests.filter((request) => request === '/repos/learner/notes/git/trees/main?recursive=1')).toHaveLength(2));
     expect(within(notes).queryByText(/is a fork of/)).toBeNull();
+  });
+});
+
+describe("what the box shows, and where (spec review M6)", () => {
+  it('shows the answer the device keeps when the Library opens: ticked for a repo answered mine, in any spelling', async () => {
+    await saveRepos([{ owner: 'learner', repo: 'own' }, { owner: 'learner', repo: 'notes' }]);
+    await setMine({ owner: 'Learner', repo: 'Own' }, true);
+    render(<App />);
+    const own = await screen.findByRole('article', { name: 'learner/own decks' });
+    const notes = await screen.findByRole('article', { name: 'learner/notes decks' });
+    const box = (entry: HTMLElement) => within(entry).getByRole('checkbox', { name: /This repo's progress is mine/ }) as HTMLInputElement;
+    await waitFor(() => expect(box(own).checked).toBe(true));
+    expect(box(notes).checked).toBe(false);
+  });
+
+  it("is never offered for this app's own decks", async () => {
+    render(<App />);
+    const builtin = await screen.findByRole('article', { name: 'chendaniely/flashcards decks' });
+    expect(within(builtin).queryByRole('checkbox')).toBeNull();
   });
 });
 

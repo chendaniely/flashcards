@@ -94,6 +94,15 @@ describe('refreshLogs (start council goal 2)', () => {
     expect(gh.requests.some((request) => !request.startsWith('/repos/deck-owner/decks/'))).toBe(false);
   });
 
+  it('lists one tree for every deck of a repo and branch, then reads each changed log (spec review M6)', async () => {
+    const ch4 = loaded(ownRepo, 'hsk1/ch4.txt');
+    gh.setFile('deck-owner', 'decks', 'hsk1/ch4.reviews.tsv', writeLog([review('2026-12-01T09:00:00.000Z', '谢谢')]));
+    await refreshLogs([own, ch4]);
+    expect(gh.requests.filter((request) => request.includes('/git/trees/'))).toEqual(['/repos/deck-owner/decks/git/trees/main?recursive=1']);
+    expect((await getLog(own.id))?.events.map((e) => e.key)).toEqual(['你好']);
+    expect((await getLog(ch4.id))?.events.map((e) => e.key)).toEqual(['谢谢']);
+  });
+
   it('reads a log again only when its sha changed: one tree a repo, then the changed logs', async () => {
     await refreshLogs([own]);
     gh.requests.length = 0;
