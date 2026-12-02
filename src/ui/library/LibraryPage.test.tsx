@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseDeck } from '../../format';
-import { getDeck, listDecks, listRemovals, listRepos, putDeck, resetDb, saveRepos, type LoadedDeck } from '../../store';
+import { getDeck, listDecks, listRemovals, listRepos, openDb, putDeck, resetDb, saveRepos, type LoadedDeck } from '../../store';
 import { FakeGitHub } from '../../test/fake-github';
 import { App } from '../App';
 import { PHOTO_PROMPT } from '../guide/photoPrompt';
@@ -132,6 +132,20 @@ describe('Remove', () => {
     act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
+
+  it("standards M2: an entry the app can't read hides no other entry, and Add and Remove keep it", async () => {
+    const odd = { owner: 'learner', name: 'from-another-version' };
+    const saved = async () => (await openDb()).get('meta', 'repos');
+    await (await openDb()).put('meta', [{ owner: 'learner', repo: 'one' }, odd] as never, 'repos');
+    vi.stubGlobal('fetch', new FakeGitHub({ repos: [{ owner: 'learner', repo: 'two', branch: 'main', files: [deckFile('b')] }] }).fetch);
+    render(<App />);
+    expect(await screen.findByRole('article', { name: 'learner/one decks' })).toBeTruthy();
+    await addRepo('two');
+    await waitFor(async () => expect(await getDeck('learner/two@main:b.txt')).toBeTruthy());
+    expect(await saved()).toEqual([{ owner: 'learner', repo: 'one' }, { owner: 'learner', repo: 'two' }, odd]);
+    await userEvent.click(within(screen.getByRole('article', { name: 'learner/one decks' })).getByRole('button', { name: 'Remove' }));
+    await waitFor(async () => expect(await saved()).toEqual([{ owner: 'learner', repo: 'two' }, odd]));
+  });
 
   it('rereview 4a Minor 2: Remove marks the entry before its wait, and clears the mark once its decks are gone', async () => {
     const { release } = heldGitHub([{ repo: 'marked', files: ['a', 'b'] }], '/marked/contents/b.txt');

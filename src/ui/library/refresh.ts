@@ -250,7 +250,8 @@ export async function forgetRepo(ref: RepoRef, remaining: RepoRef[] = []): Promi
  * when its Remove began loses the decks it covers that no listed entry covers, and its repo's media and
  * memos unless a listed entry names the repo (forgetRepo); then its mark goes. Removal-based: a repo
  * deck that no entry covers and no mark names stays (Phase 5's editor can save a new deck to a repo the
- * Library doesn't list). A record that isn't a list of repos holds no mark, so it finishes nothing. It
+ * Library doesn't list). While the record holds an element the app can't read, which might cover a
+ * mark's decks, listRemovals gives no mark, so it finishes nothing (standards M2). It
  * reads deck ids only, never a deck (start council reliability 6). Returns the Removes it finished.
  */
 export async function finishRemovals(): Promise<number> {

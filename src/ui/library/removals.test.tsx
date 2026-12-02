@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseDeck } from '../../format';
 import { inRepo } from '../../github';
-import { getMedia, listDecks, listRemovals, listRepos, markRemoval, mediaKey, openDb, putDeck, putMedia, resetDb, saveRepos, type LoadedDeck } from '../../store';
+import { clearRemoval, getMedia, listDecks, listRemovals, listRepos, markRemoval, mediaKey, openDb, putDeck, putMedia, resetDb, saveRepos, type LoadedDeck } from '../../store';
 import { AppDataProvider, useAppData } from '../AppData';
 import { finishRemovals, forgetRepo } from './refresh';
 
@@ -100,6 +100,25 @@ describe('a Remove the app closed during (rereview 4a, Minor 2)', () => {
       </AppDataProvider>,
     );
     expect((await screen.findByText(/local:pasted-1\.txt/)).textContent).toBe([kept.id, unlisted.id, pasted.id].sort().join(' '));
+  });
+});
+
+describe("standards M2: an entry in the repos list the app can't read", () => {
+  // A later version's entry, say, or one Phase 6's restore brought back from an older shape.
+  const odd = { owner: 'learner', name: 'from-another-version' };
+
+  it('is skipped by the list and kept by every write, and while it is there a start finishes nothing', async () => {
+    await (await openDb()).put('meta', [{ owner: 'learner', repo: 'kept' }, odd, { owner: 'learner', repo: 'gone', folder: 'hsk1' }] as never, 'repos');
+    expect(await listRepos()).toEqual([{ owner: 'learner', repo: 'kept' }, { owner: 'learner', repo: 'gone', folder: 'hsk1' }]);
+    await saveRepos([{ owner: 'learner', repo: 'kept' }, { owner: 'learner', repo: 'gone', folder: 'hsk1' }, { owner: 'learner', repo: 'more' }]);
+    await markRemoval({ owner: 'learner', repo: 'gone', folder: 'hsk1' });
+    expect(await listRepos()).toEqual([{ owner: 'learner', repo: 'kept' }, { owner: 'learner', repo: 'more' }]);
+    // The entry it can't read might cover the mark's decks: finishing the Remove waits, deleting nothing.
+    expect(await finishRemovals()).toBe(0);
+    expect(await ids()).toHaveLength(4);
+    // Remove's own last write still clears its mark, and keeps the entry it can't read.
+    await clearRemoval({ owner: 'learner', repo: 'gone', folder: 'hsk1' });
+    expect(await (await openDb()).get('meta', 'repos')).toEqual([{ owner: 'learner', repo: 'kept' }, { owner: 'learner', repo: 'more' }, odd]);
   });
 });
 

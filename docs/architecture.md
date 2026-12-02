@@ -109,7 +109,7 @@ sequenceDiagram
   L->>S: clearRemoval(entry): the mark goes
   Note over L,S: the app closed after markRemoval leaves the mark in the saved list
   A->>S: finishRemovals(), before the first listDecks: forgetRepo(mark, listRepos()), then clearRemoval, for each mark
-  Note over A,S: a repo deck no mark names stays (S43: a new deck in a repo the Library doesn't list); a record that isn't a list of repos finishes nothing
+  Note over A,S: a repo deck no mark names stays (S43: a new deck in a repo the Library doesn't list); a record holding an entry the app can't read finishes nothing
 ```
 
 ## Module interfaces
@@ -302,13 +302,14 @@ export function saveSkipped(prefix: string, memos: SkippedMemos): Promise<void>;
 export function forgetSkipped(ref: Pick<RepoRef, 'owner' | 'repo'>): Promise<void>;  // every branch of the repo, its keys (`skipped:` and repoPrefix) read in any case
 // The repos record (meta 'repos') is SavedRepo[]. Built (Task 8a): a Remove's mark is kept in it (removing: true) until the entry's
 // decks, media and memos are gone, so one write both takes the entry off the Library's list and marks it (start council simplicity 7).
-// A record that isn't a list of { owner, repo } holds no mark and lists no repo; clearRemoval leaves such a record as it is.
+// An element the app can't read as { owner, repo } (another version's, say) is skipped by listRepos and kept as it is by every write
+// (standards M2); while the record holds one, listRemovals is empty, so a start finishes no Remove (deleting fails closed).
 export interface SavedRepo extends RepoRef { removing?: true }
-export function listRepos(): Promise<RepoRef[]>;                          // the Library's entries: a marked one is left out
-export function saveRepos(repos: RepoRef[]): Promise<void>;               // the Library's list; marked entries stay in the record (one transaction)
+export function listRepos(): Promise<RepoRef[]>;                          // the Library's entries: a marked one, or one it can't read, is left out
+export function saveRepos(repos: RepoRef[]): Promise<void>;               // the Library's list; marked entries, and elements it can't read, stay in the record (one transaction)
 export function markRemoval(ref: RepoRef): Promise<void>;                 // Remove's first write: the entry (by entryKey) off the list and marked
 export function clearRemoval(ref: RepoRef): Promise<void>;                // Remove's last write, once its decks, media and memos are gone: the mark goes
-export function listRemovals(): Promise<RepoRef[]>;                       // the marked entries, without their mark: what start-up finishes
+export function listRemovals(): Promise<RepoRef[]>;                       // the marked entries, without their mark: what start-up finishes; none while any element can't be read
 export interface Settings { newPerDay: number; retention: number; autoplay: boolean; allowOnlineVoices: boolean | null; theme: 'system' | 'light' | 'dark'; autoSave: boolean }
 export function getSettings(): Promise<Settings>;
 export function saveSettings(s: Settings): Promise<void>;
