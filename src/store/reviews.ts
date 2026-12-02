@@ -19,16 +19,21 @@ export async function listUnsaved(deckId: string): Promise<LogEvent[]> {
   return records.sort((a, b) => (a.id ?? 0) - (b.id ?? 0)).map((r) => r.event);
 }
 
-/** Every deck id the device holds progress for: events kept here, or a cached log. */
+/**
+ * Every deck id the device holds progress for: events kept here, or a cached log. Both stores are read
+ * in one transaction, begun before a newer version can close the connection, so its taking the
+ * database midway fails nothing (Task 8's review, F2).
+ */
 export async function progressDeckIds(): Promise<string[]> {
-  const db = await openDb();
+  const tx = (await openDb()).transaction(['unsaved', 'logs']);
   const ids = new Set<string>();
-  let cursor = await db.transaction('unsaved').store.index('deckId').openKeyCursor(null, 'nextunique');
+  let cursor = await tx.objectStore('unsaved').index('deckId').openKeyCursor(null, 'nextunique');
   while (cursor) {
     ids.add(cursor.key);
     cursor = await cursor.continue();
   }
-  for (const id of await db.getAllKeys('logs')) ids.add(id);
+  for (const id of await tx.objectStore('logs').getAllKeys()) ids.add(id);
+  await tx.done;
   return [...ids].sort();
 }
 

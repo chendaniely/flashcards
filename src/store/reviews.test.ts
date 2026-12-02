@@ -1,7 +1,7 @@
 import { openDB } from 'idb';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { LogEvent } from '../progress/types';
-import { openDb, resetDb } from './db';
+import { openDb, resetDb, SupersededError } from './db';
 import { addUnsaved, getLog, isMine, listUnsaved, progressDeckIds, putLog, setMine } from './reviews';
 
 const review = (time: string, key: string): LogEvent => ({ time, key, event: 'review', direction: 'A>B', grade: 'good' });
@@ -55,6 +55,20 @@ describe('progress the device holds', () => {
     expect(await progressDeckIds()).toEqual(['a', 'b']);
   });
 
+  it('reads both stores in one transaction, so a newer version taking the database midway fails nothing (Task 8 review, F2)', async () => {
+    const ids = Array.from({ length: 40 }, (_, i) => `deck-${String(i).padStart(2, '0')}`);
+    for (const id of ids) await addUnsaved(id, review('2026-12-01T09:00:00.000Z', 'x'));
+    await putLog('logged', [], null);
+    const reading = progressDeckIds();
+    // Another tab opens a newer version while the device's events are read: this tab gives way (council R4).
+    const newer = openDB('flashcards', 3);
+    try {
+      expect(await reading).toEqual([...ids, 'logged']);
+      await expect(openDb()).rejects.toBeInstanceOf(SupersededError);
+    } finally {
+      (await newer).close();
+    }
+  });
 });
 
 describe('"This repo\'s progress is mine" (S55: no repo is, until the learner says so)', () => {
