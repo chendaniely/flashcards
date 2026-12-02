@@ -379,6 +379,47 @@ describe('refreshRepo stopped, and forgetRepo (council reliability 5, 6)', () =>
     await forgetRepo({ owner: 'learner', repo: 'gone' });
     expect(await kept()).toEqual([key('gone-too', 'main', 'm/c.svg'), key('kept', 'main', 'm/d.svg')]);
   });
+
+  it('Task 0a standards I2: Remove of an entry added in mixed case clears its decks, media and memos', async () => {
+    github('chinese', [
+      { path: 'hsk1/a.txt', text: '#columns:A|B\nx|y\n' },
+      { path: 'hsk1/README.md', text: '# notes\n' },
+    ]);
+    const ref = { owner: 'Learner', repo: 'Chinese' };
+    await refreshRepo(ref);
+    const media = mediaKey({ ...ref, branch: 'main' }, 'hsk1/m.svg', 'sha');
+    await putMedia(media, new Blob([SVG]));
+    expect((await listDecks()).map((loaded) => loaded.id)).toEqual(['Learner/Chinese@main:hsk1/a.txt']);
+    expect(Object.keys(await getSkipped('Learner/Chinese@main:'))).toEqual(['hsk1/README.md']);
+    await forgetRepo(ref);
+    expect(await listDecks()).toEqual([]);
+    expect(await getMedia(media)).toBeUndefined();
+    expect(await getSkipped('Learner/Chinese@main:')).toEqual({});
+  });
+
+  it('Task 0a standards I2: one repo spelled two ways (a list kept from Phase 1) keeps everything while one spelling remains, and its last Remove clears both', async () => {
+    github('chinese', [
+      { path: 'hsk1/a.txt', text: '#columns:A|B\nx|y\n' },
+      { path: 'hsk1/README.md', text: '# notes\n' },
+    ]);
+    const lower = { owner: 'learner', repo: 'chinese' };
+    const mixed = { owner: 'Learner', repo: 'Chinese', folder: 'hsk1' };
+    await refreshRepo(lower);
+    await refreshRepo(mixed);
+    const media = [mediaKey({ ...lower, branch: 'main' }, 'hsk1/m.svg', 'sha'), mediaKey({ ...mixed, branch: 'main' }, 'hsk1/m.svg', 'sha')];
+    for (const key of media) await putMedia(key, new Blob([SVG]));
+    const memos = async () => [...Object.keys(await getSkipped('learner/chinese@main:')), ...Object.keys(await getSkipped('Learner/Chinese@main:'))];
+    const ids = async () => (await listDecks()).map((loaded) => loaded.id);
+    expect(await memos()).toEqual(['hsk1/README.md', 'hsk1/README.md']);
+    await forgetRepo(lower, [mixed]);
+    expect(await ids()).toEqual(['Learner/Chinese@main:hsk1/a.txt', 'learner/chinese@main:hsk1/a.txt']);
+    expect((await Promise.all(media.map(getMedia))).map((blob) => blob !== undefined)).toEqual([true, true]);
+    expect(await memos()).toHaveLength(2);
+    await forgetRepo(mixed);
+    expect(await ids()).toEqual([]);
+    expect(await Promise.all(media.map(getMedia))).toEqual([undefined, undefined]);
+    expect(await memos()).toEqual([]);
+  });
 });
 
 describe('refreshRepo without a network', () => {

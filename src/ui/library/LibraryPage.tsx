@@ -2,7 +2,7 @@
 // with its decks, their flagged cards, and the files that were skipped (and why).
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { isHeaderLine, nameFromFile, parseDeck, validateDeck } from '../../format';
-import { APP_REPO, entryKey, localDeckId, safeSegments, sameRepo, type RepoRef } from '../../github';
+import { APP_REPO, entryKey, localDeckId, repoName, safeSegments, sameRepo, type RepoRef } from '../../github';
 import { localDeckUrl } from '../../render';
 import { getDeck, listRepos, putDeck, removeDeck, saveRepos, type LoadedDeck } from '../../store';
 import { useAppData } from '../AppData';
@@ -283,6 +283,13 @@ export function LibraryPage() {
     const ref: RepoRef = { ...parsed, ...(typedBranch ? { branch: typedBranch } : {}), ...(folder ? { folder } : {}) };
     if (sameRepo(parsed, APP_REPO)) {
       setFormError("That is this app's own repo, and its decks are already here, built in.");
+      return;
+    }
+    // One repo, one spelling: ids, media keys and memos keep the repo as written, so a second spelling
+    // would store its decks twice (Task 0a standards I2).
+    const spelled = reposNow.current.find((known) => sameRepo(known, ref) && repoName(known) !== repoName(ref));
+    if (spelled) {
+      setFormError(`That repo is in the Library already as ${repoLabel(spelled)}: add it spelled ${repoName(spelled)}.`);
       return;
     }
     if (reposNow.current.some((known) => entryKey(known) === entryKey(ref))) {

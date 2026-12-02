@@ -43,6 +43,17 @@ describe('Add', () => {
     expect((await screen.findByRole('alert')).textContent).toBe("That is this app's own repo, and its decks are already here, built in.");
   });
 
+  it('Task 0a standards I2: one repo is one entry: a second spelling of a repo in the Library is refused, naming the entry it matches', async () => {
+    vi.stubGlobal('fetch', new FakeGitHub({ repos: [{ owner: 'learner', repo: 'decks', branch: 'main', files: [] }] }).fetch);
+    await saveRepos([{ owner: 'learner', repo: 'decks', folder: 'hsk1' }]);
+    render(<App />);
+    await userEvent.type(await screen.findByLabelText('Repo'), 'https://github.com/Learner/Decks');
+    await userEvent.type(screen.getByLabelText('Folder'), 'hsk2');
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('That repo is in the Library already as learner/decks · hsk1/: add it spelled learner/decks.');
+    expect(await listRepos()).toEqual([{ owner: 'learner', repo: 'decks', folder: 'hsk1' }]);
+  });
+
   it('S17: refuses ., .., backslashes and control characters in the branch field', async () => {
     render(<App />);
     await userEvent.type(await screen.findByLabelText('Repo'), 'learner/decks');

@@ -5,6 +5,7 @@ import {
   deckPathOf,
   encodePath,
   entryKey,
+  isRepoMedia,
   localDeckId,
   localMediaKey,
   mediaKey,
@@ -48,6 +49,17 @@ describe('one home for repo ids, keys and paths (phase 1 end council, simplicity
     expect(localMediaKey('local:pasted.txt', 'media/cat.png')).toBe('local:local:pasted.txt:media/cat.png');
     expect(mediaPrefixes(repo)).toEqual(['learner/decks@main:']);
     expect(mediaPrefixes({ owner: 'learner', repo: 'decks' })).toEqual(['learner/decks:', 'learner/decks@']);
+  });
+
+  it("tells a repo's media keys, the repo in any case and the branch as written, from every other repo's", () => {
+    const key = mediaKey({ owner: 'Learner', repo: 'Decks', branch: 'main' }, 'a b.png', 'abc');
+    expect(isRepoMedia(key, { owner: 'learner', repo: 'decks' })).toBe(true);
+    expect(isRepoMedia(key, { owner: 'learner', repo: 'decks', branch: 'main' })).toBe(true);
+    expect(isRepoMedia(key, { owner: 'learner', repo: 'decks', branch: 'Main' })).toBe(false);
+    expect(isRepoMedia(key, { owner: 'learner', repo: 'decks', branch: 'dev' })).toBe(false);
+    expect(isRepoMedia(key, { owner: 'learner', repo: 'dec' })).toBe(false);
+    expect(isRepoMedia(mediaKey({ owner: 'learner', repo: 'decks-2', branch: 'main' }, 'a.png', null), { owner: 'learner', repo: 'decks' })).toBe(false);
+    expect(isRepoMedia(localMediaKey('local:decks.txt', 'a.png'), { owner: 'learner', repo: 'decks' })).toBe(false);
   });
 
   it('encodes a path segment by segment, and decodes one back only when no segment climbs', () => {

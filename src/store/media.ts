@@ -1,7 +1,7 @@
 // Media files kept for offline study. Only pictures and sounds on one allowlist are kept, checked
 // by their bytes, never by name or by the type a file claims (council S5); each is stored under a
 // key naming where it came from (repo, branch, path and blob SHA; council S3).
-import { mediaPrefixes, type RepoRef } from '../github';
+import { isRepoMedia, type RepoRef } from '../github';
 import { openDb } from './db';
 
 /** The media types the app keeps, everywhere media is stored. */
@@ -54,8 +54,13 @@ export async function getMedia(key: string): Promise<Blob | undefined> {
   return record ? new Blob([record.bytes as Uint8Array<ArrayBuffer>], { type: record.type }) : undefined;
 }
 
-/** Deletes the media kept for a repo, by key range: on the ref's branch, or on every branch when it names none. */
+/**
+ * Deletes the media kept for a repo, on the ref's branch or on every branch when it names none, the
+ * repo in any case (src/github's isRepoMedia), so a repo the Library once spelled two ways leaves no
+ * file behind. Reads keys only, in one transaction.
+ */
 export async function forgetMedia(repo: RepoRef): Promise<void> {
-  const db = await openDb();
-  for (const prefix of mediaPrefixes(repo)) await db.delete('media', IDBKeyRange.bound(prefix, `${prefix}\uffff`));
+  const tx = (await openDb()).transaction('media', 'readwrite');
+  for (const key of await tx.store.getAllKeys()) if (isRepoMedia(key, repo)) await tx.store.delete(key);
+  await tx.done;
 }

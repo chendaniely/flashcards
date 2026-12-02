@@ -46,7 +46,7 @@ flowchart LR
   REN -- "audio (online only)" --> MEDIA
   REN -- "a deck's own media, first show (readBytes),<br/>one fetch per file while it's on the way;<br/>its media keys and paths (ref.ts)" --> GH
   REN -- "keeps and reads media" --> ST
-  ST -- "media keys and their ranges, memo prefixes<br/>(ref.ts: names only, no requests)" --> GH
+  ST -- "media keys and whose they are, per-repo keys<br/>(ref.ts: names only, no requests)" --> GH
 ```
 
 ## Studying and saving progress
@@ -211,7 +211,8 @@ export function decodePath(encoded: string): string | null;                    /
 export function safeSegments(path: string): boolean;                           // no empty, . or .. segment, and no backslash or control character
 export function mediaKey(repo: RepoRef, path: string, sha: string | null): string;  // `owner/repo@branch:path#sha`, each part percent-encoded; no @… without a branch, no #… without a SHA
 export function localMediaKey(deckId: string, path: string): string;           // a file beside a deck on this device only: `local:<deck id>:<path>`, the path encoded
-export function mediaPrefixes(repo: RepoRef): string[];                        // a repo's media key ranges: its branch, or every branch when it names none
+export function mediaPrefixes(repo: RepoRef): string[];                        // a repo's media key ranges, as written: its branch, or every branch when it names none
+export function isRepoMedia(key: string, repo: RepoRef): boolean;              // a media key in mediaPrefixes' ranges, the owner and repo read in any case (sameRepo), the branch and path as written
 // Phase 7 (moved from Phase 2, phase 2 Q&A item 3): the token, private repos and commits
 export function signIn(login: string, token: string): Promise<{ login: string; classic: boolean }>;  // checks GET /user; held in memory keyed by owner; classic: X-OAuth-Scopes present
 export function isPublicRepo(ref: RepoRef): Promise<boolean>;
@@ -259,12 +260,12 @@ export function sniffMediaType(bytes: Uint8Array): (typeof MEDIA_TYPES)[number] 
 export class MediaTypeError extends Error {}            // putMedia throws it for anything off the list
 export function putMedia(key: string, blob: Blob): Promise<Blob>;       // gives the file back typed by its bytes, so a first showing doesn't read it again
 export function getMedia(key: string): Promise<Blob | undefined>;       // undefined: not kept
-export function forgetMedia(repo: RepoRef): Promise<void>;              // deletes a repo's media by key range (src/github's mediaPrefixes): the ref's branch, or every branch when it names none
+export function forgetMedia(repo: RepoRef): Promise<void>;              // deletes a repo's media, the repo in any case (src/github's isRepoMedia): the ref's branch, or every branch when it names none; reads keys only
 // What a refresh remembers about files that did not read as decks, by blob sha (meta store key `skipped:${owner}/${repo}@${branch}:`; no DB version bump).
 export type SkippedMemos = Record<string, { sha: string; reason: string }>;
 export function getSkipped(prefix: string): Promise<SkippedMemos>;       // prefix: "owner/repo@branch:"
 export function saveSkipped(prefix: string, memos: SkippedMemos): Promise<void>;
-export function forgetSkipped(ref: Pick<RepoRef, 'owner' | 'repo'>): Promise<void>;  // every branch of the repo, its prefix src/github's repoName
+export function forgetSkipped(ref: Pick<RepoRef, 'owner' | 'repo'>): Promise<void>;  // every branch of the repo, its keys (`skipped:` and repoPrefix) read in any case
 export function listRepos(): Promise<RepoRef[]>;
 export function saveRepos(repos: RepoRef[]): Promise<void>;
 export interface Settings { newPerDay: number; retention: number; autoplay: boolean; allowOnlineVoices: boolean | null; theme: 'system' | 'light' | 'dark'; autoSave: boolean }
@@ -311,7 +312,9 @@ UI modules get a line each (kickoff council Y7); the names listed are the ones a
 // location.ts: one id and URL for a repo deck however it was opened, so Phase 5's editor's ids match; which Library entry covers a deck
 export function deckLocation(ref: RepoRef, path: string): Promise<{ id: string; url: string; branch: string }>;  // id src/github's deckId, `${owner}/${repo}@${branch}:${path}`; url its raw URL
 export function covers(ref: RepoRef, loaded: Pick<LoadedDeck, 'repo' | 'path'>): boolean;  // the same repo in any case (sameRepo), its branch (any, when the entry names none), inside its folder
-// LibraryPage.tsx keys each entry by src/github's entryKey (the repo in any case), so one repo typed twice is one entry; refreshes.ts runs one refresh per entryKey
+// LibraryPage.tsx keys each entry by src/github's entryKey (the repo in any case), so one repo typed twice is one entry; refreshes.ts runs one refresh per entryKey.
+// Add refuses a repo the Library holds under another spelling (sameRepo), naming that entry: ids, media keys and memos keep the repo as written,
+// and covers, forgetRepo, forgetSkipped and forgetMedia read them in any case, so a repo spelled two ways in a Phase 1 list is cleared by its last Remove
 // refresh.ts: a repo's deck files into the store, only those whose SHA changed, never media (council G8); a file's own failure (gone, not a file, too large, won't decode or won't read as a deck) is skipped with its reason, while GitHub failing or refusing (5xx, 401, 403, 429), the network or the hourly limit stops it once; Remove stops it (signal) and forgets the entry's decks and media
 export function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<RefreshReport>;  // RefreshReport: the decks, the skipped files and why, how many were read, and whether the hourly limit or a partial list stopped it
 // builtin.ts: this repo's decks/ folder, bundled into the app's JavaScript at build, parsed once in memory and never stored

@@ -101,3 +101,15 @@ export function mediaPrefixes(repo: RepoRef): string[] {
   const repoOnly = mediaKey({ owner: repo.owner, repo: repo.repo }, '', null); // "owner/repo:"
   return repo.branch === undefined ? [repoOnly, `${repoOnly.slice(0, -1)}@`] : [mediaKey(repo, '', null)];
 }
+
+/**
+ * True when a media key is one of the repo's files, on the ref's branch or on every branch when it
+ * names none (mediaPrefixes): the owner and repo read in any case, as sameRepo reads them, and the
+ * branch and path as written. Keys keep the repo as written, so a key range alone would miss a
+ * second spelling. GitHub's owner and repo names are ASCII, so their encoded form lower-cases as
+ * they do.
+ */
+export function isRepoMedia(key: string, repo: RepoRef): boolean {
+  const name = mediaKey({ owner: repo.owner, repo: repo.repo }, '', null).slice(0, -1); // "owner/repo", encoded
+  return key.slice(0, name.length).toLowerCase() === name.toLowerCase() && mediaPrefixes(repo).some((prefix) => key.startsWith(prefix.slice(name.length), name.length));
+}
