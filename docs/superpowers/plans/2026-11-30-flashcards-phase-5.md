@@ -52,7 +52,7 @@ From the spec, verbatim; every task's requirements include these.
 
 The inputs the spec implies but no scenario row names, most likely to bite first; each has its test in the task that owns the code.
 
-1. **A key renamed onto one that already has history** (a deleted card's key, an old key replay now aliases, or two cards swapping keys in one save). Replay would pour one history into the other; a person expects a refusal that says why. Tests: Task 2, `src/progress/rename.test.ts` ("refuses a key that already has review history…", "refuses a key another rename in the same save moves away from…"); Task 5, `src/ui/editor/save.test.ts` ("refuses renaming a key onto one that already has review history").
+1. **A key renamed onto one that already has history** (a deleted card's key, an old key replay now aliases, or two cards swapping keys in one save), **or a new card added under one.** Replay would pour one history into the other; a person expects a refusal that says why. Tests: Task 2, `src/progress/rename.test.ts` ("refuses a key that already has review history…", "refuses a key another rename in the same save moves away from…", "refuses a new card under a key that has review history…"); Task 5, `src/ui/editor/save.test.ts` ("refuses renaming a key onto one that already has review history", "refuses a new card under a key that has review history").
 2. **A value typed with a line that reads as a side name and a colon, or as `---`** (`Conditions: dry` inside Steps). Written raw, it would move text into another side or split the card; a person expects it back exactly as typed. Tests: Task 1, `src/format/roundtrip.test.ts` ("keeps a value line that looks like a side name, or a --- line, inside its side"); Task 10, `e2e/editor.spec.ts` (S43's `\Conditions: dry`).
 3. **The review log changing on GitHub during a save, or holding lines this app can't read.** A person expects both their reviews and the rename kept, never a log rewritten without its unreadable lines, and a retry that waits rather than hammering GitHub. Tests: Task 5, `save.test.ts` ("merges into a log another device changed meanwhile…", "refuses to rewrite a log with lines it can't read…", "tries again after the branch moves, pausing 1 to 3 seconds first").
 4. **An upload that isn't on the media list (a PDF, or one renamed `.png`), is empty, is over 10 MB, or was uploaded before.** A person expects the reason for a refusal, and one picture used twice to be one file. Tests: Task 4, `src/ui/editor/media.test.ts`; Task 5, `save.test.ts` ("leaves out an upload no card links to any more, and one already in the repo").
@@ -639,6 +639,23 @@ git log -1 --format='%(trailers)'
 > Phase 7); they go into one commit with the deck only in Phase 7's Task 11. So S41's and S56's
 > statuses can turn `built` at Task 5's save to the device, and S41's commit part stays Phase 7's.
 
+> **Forward (Phase 2, Task 7's close):** checked against `replay.ts` as built.
+> - A state carries its name: `cardKey`, `direction`, and `card.cardId` (`stateKey(key, direction)`).
+>   The two tests that compared a state before and after a rename compared those too, and failed on
+>   Task 7 as built though every schedule field matched (Task 7's spec review, I1). They now compare
+>   the schedule with the name set aside (`schedule()`), and check the reps, so two missing states
+>   can't pass.
+> - `keysWithHistory` also names the old keys a rename still sends to another card.
+>   `namesWithHistory` already added every renamed-away key, so it loses nothing.
+> - **Ruling (Phase 2, Task 7's close, decided without Dan; Task 7's spec review, I2):** a new card
+>   whose key has history is refused as a rename onto it is. `docs/architecture.md` and `replay.ts`
+>   promised it, and no task built it: without it, a card added under an old key takes another
+>   card's grades unseen (start council reliability 5). `renameEvents` takes the keys of the cards
+>   the save adds (`added`, default none). It refuses one in `namesWithHistory(...).keys`, and one
+>   another key change in the same save moves away from. Task 5 passes them (`addedKeys`), with a
+>   save test. Cost if wrong: a deleted card's key can't come back as a new card, and the user picks
+>   another key.
+
 **Tier:** 2 · **Scenarios:** S41, S56 (the editor's `rename-side` line)
 
 Listing run: at Phase 5's start (consumes code from Phases 1–4).
@@ -650,13 +667,13 @@ Listing run: at Phase 5's start (consumes code from Phases 1–4).
 - Test: `src/progress/rename.test.ts`
 
 **Interfaces:**
-- Consumes (Phase 2, `src/progress`): `LogEvent` from `./types`; `keysWithHistory(events: LogEvent[]): Set<string>` (the keys with history once every rename is applied) from `./replay`; from the barrel, `writeLog(events: LogEvent[]): string` and `replay(events: LogEvent[], now: Date, retention: number): Map<string, ScheduleState>`, whose state key is `${cardKey}␟${directionId}` with `directionId` = `${prompt}>${reveal[0]}`, and which applies `rename` and `rename-side` in time order and keeps an old→new alias for events logged later (council G9, R9). Log columns: `rename` is `time, key, rename, newKey`; `rename-side` is `time, (empty), rename-side, from, to`; the key column holds `cardKey`, several key sides joined with " · "; times are `toISOString()`.
+- Consumes (Phase 2, `src/progress`): `LogEvent` from `./types`; `keysWithHistory(events: LogEvent[]): Set<string>` (the keys with history once every rename is applied, and the old keys a rename still sends to another) from `./replay`; from the barrel, `writeLog(events: LogEvent[]): string`, `type ScheduleState` (`{ cardKey, direction, due, card, firstReview, lastReview }`, its card's `cardId` being the state key) and `replay(events: LogEvent[], now: Date, retention: number): Map<string, ScheduleState>`, whose state key is `${cardKey}␟${directionId}` with `directionId` = `${prompt}>${reveal[0]}`, and which applies `rename` and `rename-side` in time order and keeps an old→new alias for events logged later (council G9, R9). Log columns: `rename` is `time, key, rename, newKey`; `rename-side` is `time, (empty), rename-side, from, to`; the key column holds `cardKey`, several key sides joined with " · "; times are `toISOString()`.
 - Produces (`src/progress`, through its barrel):
 
 ```ts
 export interface Rename { from: string; to: string }
 export function namesWithHistory(events: LogEvent[]): { keys: Set<string>; sides: Set<string> };
-export function renameEvents(keys: Rename[], sides: Rename[], now: Date, logged: LogEvent[]): { ok: true; events: LogEvent[] } | { ok: false; reason: string };
+export function renameEvents(keys: Rename[], sides: Rename[], now: Date, logged: LogEvent[], added?: string[]): { ok: true; events: LogEvent[] } | { ok: false; reason: string }; // added: the keys of the cards the save adds
 ```
 
 **Ruling (planning, decided without Dan):** council R9's refusal ("the editor refuses renaming onto a key that already has history") also covers a key that an earlier rename moved away from, since replay aliases it to its new key; a key another rename in the same save moves away from (a swap or a chain); and side names, in the same three cases. One rule replaces ordering renames, so the order of one save's lines doesn't matter. Cost if wrong: a name once used is never reused by a rename; the user picks another.
@@ -668,11 +685,16 @@ export function renameEvents(keys: Rename[], sides: Rename[], now: Date, logged:
 
 ```ts
 import { describe, expect, it } from 'vitest';
-import { namesWithHistory, renameEvents, replay, writeLog, type LogEvent } from '.';
+import { namesWithHistory, renameEvents, replay, writeLog, type LogEvent, type ScheduleState } from '.';
 
 const SAVED_AT = new Date('2026-11-10T09:00:00.000Z');
 const NOW = new Date('2026-11-20T09:00:00.000Z');
 const SEP = '␟';
+
+/** A direction's schedule with its name set aside: a state names its key and direction, and its card its id. */
+function schedule(s: ScheduleState | undefined) {
+  return s && { ...s, cardKey: '', direction: '', card: { ...s.card, cardId: '' } };
+}
 
 function review(time: string, key: string, direction: string, grade: 'again' | 'good' = 'good'): LogEvent {
   return { time, key, event: 'review', direction, grade };
@@ -700,8 +722,10 @@ describe('a key change in the editor (S41)', () => {
     const before = replay(REVIEWS, NOW, 0.9);
     const renames = events(renameEvents([{ from: '茶', to: '茶叶' }], [], SAVED_AT, REVIEWS));
     const after = replay([...REVIEWS, ...renames], NOW, 0.9);
-    expect(after.get(`茶叶${SEP}English>Hanzi`)).toEqual(before.get(`茶${SEP}English>Hanzi`));
-    expect(after.get(`茶叶${SEP}Hanzi>English`)).toEqual(before.get(`茶${SEP}Hanzi>English`));
+    expect(after.get(`茶叶${SEP}English>Hanzi`)?.card.reps).toBe(2);
+    expect(after.get(`茶叶${SEP}Hanzi>English`)?.card.reps).toBe(1);
+    expect(schedule(after.get(`茶叶${SEP}English>Hanzi`))).toEqual(schedule(before.get(`茶${SEP}English>Hanzi`)));
+    expect(schedule(after.get(`茶叶${SEP}Hanzi>English`))).toEqual(schedule(before.get(`茶${SEP}Hanzi>English`)));
     expect(after.has(`茶${SEP}English>Hanzi`)).toBe(false);
   });
 
@@ -724,8 +748,10 @@ describe('a side renamed in the editor (S56)', () => {
     const before = replay(REVIEWS, NOW, 0.9);
     const renames = events(renameEvents([], [{ from: 'English', to: 'Meaning' }], SAVED_AT, REVIEWS));
     const after = replay([...REVIEWS, ...renames], NOW, 0.9);
-    expect(after.get(`茶${SEP}Meaning>Hanzi`)).toEqual(before.get(`茶${SEP}English>Hanzi`));
-    expect(after.get(`茶${SEP}Hanzi>Meaning`)).toEqual(before.get(`茶${SEP}Hanzi>English`));
+    expect(after.get(`茶${SEP}Meaning>Hanzi`)?.card.reps).toBe(2);
+    expect(after.get(`茶${SEP}Hanzi>Meaning`)?.card.reps).toBe(1);
+    expect(schedule(after.get(`茶${SEP}Meaning>Hanzi`))).toEqual(schedule(before.get(`茶${SEP}English>Hanzi`)));
+    expect(schedule(after.get(`茶${SEP}Hanzi>Meaning`))).toEqual(schedule(before.get(`茶${SEP}Hanzi>English`)));
   });
 });
 
@@ -765,6 +791,20 @@ describe('renames that would mix two histories (council R9)', () => {
   it('ignores a rename back to the original name', () => {
     expect(events(renameEvents([{ from: 'A', to: 'A' }], [], SAVED_AT, []))).toEqual([]);
   });
+
+  it('refuses a new card under a key that has review history, an old key a rename moved away from included (Phase 2 Task 7\'s review, I2)', () => {
+    const log: LogEvent[] = [...REVIEWS, { time: '2026-11-07T10:00:00.000Z', key: '茶', event: 'rename', newKey: '茶叶' }];
+    expect(renameEvents([], [], SAVED_AT, log, ['茶'])).toEqual({
+      ok: false,
+      reason: 'New card 茶: the key 茶 already has review history, which the new card would take over. Choose another key.',
+    });
+    expect(renameEvents([], [], SAVED_AT, log, ['茶叶']).ok).toBe(false);
+    expect(renameEvents([{ from: '书', to: '书本' }], [], SAVED_AT, [], ['书'])).toEqual({
+      ok: false,
+      reason: "New card 书: the key 书 is also changing in this save, so the new card would take over that card's history. Save one change, then the other.",
+    });
+    expect(events(renameEvents([], [], SAVED_AT, log, ['水']))).toEqual([]);
+  });
 });
 ```
 
@@ -777,7 +817,8 @@ describe('renames that would mix two histories (council R9)', () => {
 // The editor's renames, as review-log events: a key change is a `rename` line and a side rename a
 // `rename-side` line, so replay carries each card's and each direction's history across. A rename
 // onto a name the log already has history under is refused (council R9), as is one onto a name
-// another rename in the same save moves away from, so no two histories ever mix. Pure.
+// another rename in the same save moves away from, and a new card under either kind of key, so no
+// two histories ever mix. Pure.
 import { keysWithHistory } from './replay';
 import type { LogEvent } from './types';
 
@@ -825,19 +866,41 @@ function problem(renames: Rename[], logged: Set<string>, what: 'key' | 'side'): 
 }
 
 /**
+ * Why a new card's key would take over another card's history, if it would: the key has history, or
+ * an old key's alias sends it to another card, or another key change in this save moves it away
+ * (Phase 2 Task 7's review, I2; start council reliability 5).
+ */
+function addedProblem(added: string[], keyMoves: Rename[], logged: Set<string>): string | null {
+  for (const key of added) {
+    if (keyMoves.some((r) => r.from === key)) {
+      return `New card ${key}: the key ${key} is also changing in this save, so the new card would take over that card's history. Save one change, then the other.`;
+    }
+    if (logged.has(key)) {
+      return `New card ${key}: the key ${key} already has review history, which the new card would take over. Choose another key.`;
+    }
+  }
+  return null;
+}
+
+/**
  * The log lines for one save's renames, a millisecond apart from `now`, keys first; or the reason
- * the save is refused. `logged` is every event the deck's log already holds, here and on GitHub.
+ * the save is refused. `logged` is every event the deck's log already holds, here and on GitHub;
+ * `added` is the keys of the cards the save adds, refused onto a key with history as a rename is.
  */
 export function renameEvents(
   keys: Rename[],
   sides: Rename[],
   now: Date,
   logged: LogEvent[],
+  added: string[] = [],
 ): { ok: true; events: LogEvent[] } | { ok: false; reason: string } {
   const keyMoves = keys.filter((r) => r.from !== r.to);
   const sideMoves = sides.filter((r) => r.from !== r.to);
   const names = namesWithHistory(logged);
-  const reason = problem(keyMoves, names.keys, 'key') ?? problem(sideMoves, names.sides, 'side');
+  const reason =
+    problem(keyMoves, names.keys, 'key') ??
+    problem(sideMoves, names.sides, 'side') ??
+    addedProblem(added, keyMoves, names.keys);
   if (reason !== null) return { ok: false, reason };
   const at = (i: number) => new Date(now.getTime() + i).toISOString();
   return {
@@ -863,8 +926,8 @@ export * from './rename';
 ```ts
 // Phase 5, the editor's renames (src/progress/rename.ts)
 export interface Rename { from: string; to: string }
-export function renameEvents(keys: Rename[], sides: Rename[], now: Date, logged: LogEvent[]):
-  { ok: true; events: LogEvent[] } | { ok: false; reason: string };  // refused onto a name with history (council R9)
+export function renameEvents(keys: Rename[], sides: Rename[], now: Date, logged: LogEvent[], added?: string[]):
+  { ok: true; events: LogEvent[] } | { ok: false; reason: string };  // refused onto a name with history (council R9), and so is a new card's key (added)
 export function namesWithHistory(events: LogEvent[]): { keys: Set<string>; sides: Set<string> };
 ```
 
@@ -880,7 +943,8 @@ rename-side line, so replay carries each card's and each direction's
 history across (S41, S56). A rename onto a name the log already has
 history under, or onto one another rename in the same save moves away
 from, is refused with the reason, since replay would mix two histories
-(council R9).
+(council R9); so is a new card under such a key (Phase 2 Task 7's
+review, I2).
 
 Failing first: <the first failure line from Step 2>
 
@@ -2006,6 +2070,15 @@ git log -1 --format='%(trailers)'
 > `{ owner: OWNER, repo: 'decks', branch: 'main' }`, the repo the saved id `deck-owner/decks@main:…`
 > is in.
 
+> **Forward (Phase 2, Task 7's close):**
+> - The key-change test read `replay(...).get('茶叶␟English')`. A state key always holds a `>`
+>   (`directionId`), so both sides were `undefined` and it passed on nothing (Task 7's spec review,
+>   I1). It reads `'茶叶␟English>Hanzi'`, checks its 2 reviews, and compares the schedule with its
+>   name set aside, since a state carries its key, direction and card id.
+> - `renamesFor` also passes the new cards' keys (`addedKeys`, the rows not in the deck as opened)
+>   to `renameEvents`, which refuses one that has history (Task 2's Forward note, the ruling on
+>   Task 7's spec review I2). A new test adds a card under `水`, a key with history and no card.
+
 Tier 1 because it adds tests to `src/github/`, and a wrong save would lose a deck's edits or a log's history.
 
 Listing run: at Phase 5's start (consumes code from Phases 1–4).
@@ -2018,7 +2091,7 @@ Listing run: at Phase 5's start (consumes code from Phases 1–4).
 **Interfaces:**
 - Consumes:
   - `src/github` (Phases 1 and 2): `canWrite(ref: RepoRef): Promise<boolean>` (false with no token for `ref.owner`); `readText(ref: RepoRef, path: string): Promise<{ text: string; sha: string }>`; `listFiles(ref: RepoRef): Promise<RepoFile[]>` (repo-relative paths under `ref.folder`); `commitFiles` (`FileChange.expectedSha`: undefined, don't check; null, must not exist; a string, the current blob sha); `ConflictError` with `readonly path?: string` (the file whose sha didn't match; undefined when the branch moved, which is only a 422 "not a fast forward", council R11); `NotFoundError`; `signIn`, `signOut`.
-  - `src/progress` (Phase 2): `commitWithLogs(plan: CommitPlan, opts?: RetryOptions): Promise<{ commitSha: string | null; shas: Record<string, string>; logs: Map<string, LogEvent[]> }>` with `CommitPlan { repo; logs: { deck: LoadedDeck; add: LogEvent[] }[]; extra?: (attempt: number) => FileChange[]; message }` and `RetryOptions { pause?: (ms: number) => Promise<void>; tries?: number }` (council Y9, R11: it reads, merges and writes each log, refuses a log with lines it can't read with `LogFormatError`, rethrows a conflict on a non-log path at once, and otherwise re-reads and retries three times, pausing 1000 + random·2000 ms; it `putLog`s each log it commits); `logIsMine(deck)`, `refreshLogs(decks)`, `loadReviewLogs(decks)`, `logPath`, `parseLog`, `writeLog`, `replay`, `LogEvent`; Task 2's `renameEvents`.
+  - `src/progress` (Phase 2): `commitWithLogs(plan: CommitPlan, opts?: RetryOptions): Promise<{ commitSha: string | null; shas: Record<string, string>; logs: Map<string, LogEvent[]> }>` with `CommitPlan { repo; logs: { deck: LoadedDeck; add: LogEvent[] }[]; extra?: (attempt: number) => FileChange[]; message }` and `RetryOptions { pause?: (ms: number) => Promise<void>; tries?: number }` (council Y9, R11: it reads, merges and writes each log, refuses a log with lines it can't read with `LogFormatError`, rethrows a conflict on a non-log path at once, and otherwise re-reads and retries three times, pausing 1000 + random·2000 ms; it `putLog`s each log it commits); `logIsMine(deck)`, `refreshLogs(decks)`, `loadReviewLogs(decks)`, `logPath`, `parseLog`, `writeLog`, `replay`, `LogEvent`, `type ScheduleState`; Task 2's `renameEvents`, given the new cards' keys (`added`).
   - `src/format` (Phase 1): `readDeck(text, fileName)` (by extension, before validation, with `warnings`), `validateDeck`, `readsBack`, `writeDeck`, `Issue`.
   - `src/store` (Phases 1 and 2): `putDeck`, `getDeck`, `addUnsaved`, `getLog`, `mediaKey(repo: RepoRef, path, sha: string | null)` (a repo deck's file; Phase 2's Task 0), `putMedia(key, blob)`, `getMedia(key)`, `LoadedDeck` (with `media?`, and `flagged: Issue[]`, required); `resetDb()` from `src/store/db.ts`.
   - `src/ui/library/messages.ts` (Phases 1 and 2): `errorMessage(error: unknown): string`, a sentence for every error `src/github` and `src/progress` throw (council Y11: one place). `src/ui/library/location.ts` (Phase 1): `deckLocation(ref, path): Promise<{ id; url; branch }>`.
@@ -2151,7 +2224,7 @@ describe("using GitHub's version after a conflict", () => {
 // (uploads hash with crypto.subtle, which jsdom lacks.)
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { signIn, signOut } from '../../github';
-import { parseLog, replay, writeLog, type LogEvent } from '../../progress';
+import { parseLog, replay, writeLog, type LogEvent, type ScheduleState } from '../../progress';
 import { getDeck, getLog, getMedia, mediaKey } from '../../store';
 import { resetDb } from '../../store/db';
 import { FakeGitHub, fakeToken } from '../../test/fake-github';
@@ -2238,7 +2311,11 @@ describe('saving a key change (S41)', () => {
     const log = parseLog(file(LOG_PATH) ?? '');
     expect(log).toContainEqual({ time: '2026-11-30T10:00:00.000Z', key: '茶', event: 'rename', newKey: '茶叶' });
     const now = new Date('2026-12-01T00:00:00.000Z');
-    expect(replay(log, now, 0.9).get('茶叶␟English')).toEqual(replay(REVIEWS, now, 0.9).get('茶␟English'));
+    // The schedule with its name set aside: a state names its key and direction, and its card its id.
+    const schedule = (s: ScheduleState | undefined) => s && { ...s, cardKey: '', direction: '', card: { ...s.card, cardId: '' } };
+    const carried = replay(log, now, 0.9).get('茶叶␟English>Hanzi');
+    expect(carried?.card.reps).toBe(2);
+    expect(schedule(carried)).toEqual(schedule(replay(REVIEWS, now, 0.9).get('茶␟English>Hanzi')));
     expect((await getLog('deck-owner/decks@main:hsk1/chapter-3.txt'))?.events).toEqual(log);
     expect((await getDeck('deck-owner/decks@main:hsk1/chapter-3.txt'))?.sha).toBe(fake.sha(OWNER, 'decks', DECK_PATH));
   });
@@ -2376,6 +2453,22 @@ describe('checks and no-ops', () => {
     expect(await saveDraft(draft, OPTIONS)).toEqual({
       kind: 'refused',
       reasons: ["茶 → 水: the key 水 already has review history, which this card's would mix with. Choose another key."],
+    });
+    expect(fake.commits).toHaveLength(before);
+  });
+
+  it('refuses a new card under a key that has review history (Phase 2 Task 7\'s review, I2)', async () => {
+    const draft = edited(
+      await opened(),
+      { type: 'add-card' },
+      { type: 'set-value', row: 'r2', side: 'English', value: 'water' },
+      { type: 'set-value', row: 'r2', side: 'Hanzi', value: '水' },
+      { type: 'set-value', row: 'r2', side: 'Pinyin', value: 'shuǐ' },
+    );
+    const before = fake.commits.length;
+    expect(await saveDraft(draft, OPTIONS)).toEqual({
+      kind: 'refused',
+      reasons: ['New card 水: the key 水 already has review history, which the new card would take over. Choose another key.'],
     });
     expect(fake.commits).toHaveLength(before);
   });
@@ -2595,7 +2688,7 @@ export function reopen(
 // its new uploads, and, when the review log is the user's, the log with the save's renames. A deck
 // changed or deleted on GitHub comes back to be shown beside the user's text, unsaved. A log or a
 // branch that moved is the helper's to re-read, merge and retry, pausing between tries.
-import { readsBack, validateDeck, writeDeck } from '../../format';
+import { cardKey, readsBack, validateDeck, writeDeck } from '../../format';
 import { ConflictError, NotFoundError, listFiles, readText, type FileChange, type RepoRef } from '../../github';
 import { commitWithLogs, loadReviewLogs, logIsMine, refreshLogs, renameEvents, type LogEvent } from '../../progress';
 import { addUnsaved, mediaKey, putDeck, putMedia, type LoadedDeck } from '../../store';
@@ -2636,14 +2729,24 @@ async function uploadChanges(draft: Draft): Promise<FileChange[]> {
     .map((upload) => ({ path: upload.path, content: upload.bytes, expectedSha: null }));
 }
 
-/** This save's rename lines, checked against the history the deck's log already has (council R9). */
+/** The keys of the cards this save adds: rows not in the deck as opened (the checks have refused an empty key). */
+function addedKeys(draft: Draft): string[] {
+  const deck = deckOf(draft);
+  return draft.rows.filter((row) => row.original === null).map((row) => cardKey(deck, row.card));
+}
+
+/**
+ * This save's rename lines, checked against the history the deck's log already has (council R9), with
+ * the new cards' keys checked the same way (Phase 2 Task 7's review, I2).
+ */
 async function renamesFor(draft: Draft, loaded: LoadedDeck, mine: boolean, now: Date) {
   const keys = keyRenames(draft);
   const sides = sideRenames(draft);
-  if (keys.length === 0 && sides.length === 0) return { ok: true as const, events: [] as LogEvent[] };
+  const added = addedKeys(draft);
+  if (keys.length === 0 && sides.length === 0 && added.length === 0) return { ok: true as const, events: [] as LogEvent[] };
   if (mine) await refreshLogs([loaded]);
   const logged = (await loadReviewLogs([loaded])).get(loaded.id) ?? [];
-  return renameEvents(keys, sides, now, logged);
+  return renameEvents(keys, sides, now, logged, added);
 }
 
 export async function saveDraft(draft: Draft, options: SaveOptions = {}): Promise<SaveResult> {

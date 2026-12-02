@@ -31,7 +31,7 @@ fake-indexeddb 6.2.8, Playwright 1.65.1, idb 8.0.4 (all pinned by Phase 1); new 
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 7: Replay through FSRS, open.
+**Now:** Task 8: Unsaved reviews, the cached log and the "mine" answer on the device, open.
 
 ***
 
@@ -2415,6 +2415,44 @@ the file, so a later example (Task 9a's progress file) goes after it.
 
 ### Task 7: Replay through FSRS
 
+> **Built differently (Task 7, commits f5c404d, d5dd881, 1ec3cb5, 21dec18, 46ead00, 6b6eb0c):** the
+> listing stays as planned. The build (f5c404d) is the listing, with `docs/architecture.md` in the
+> same commit as the contract asks. The Tier 2 reviews changed:
+> - **The preset's config** (d5dd881; standards F2): `schedulerFor` passes DefaultScheduler's own
+>   config. The weights come through `migrateFSRS7Parameters()`, and `graduatingInterval` and
+>   `clearStatsOnForget` are left unset, so `create()` fills ts-fsrs's defaults. `numRelearningSteps`
+>   stays out: FSRS-7's config type has no such field, and `create()` drops it from
+>   DefaultScheduler's. The pin runs six retentions and compares the model and chrono, the normalised
+>   config, and four grade sequences reviewed late, early and on time, with preview, review, rollback
+>   and forget at each step.
+> - **A clock set back** (1ec3cb5; standards F3, spec M3): the listing counted a review dated before
+>   its direction's last one as made at the last one. One dated at or before the last now counts
+>   1 ms after it, and the state's `lastReview` is that time. Task 13 logs it there, so replay grades
+>   it where the session did: a new test runs the same reviews live and through replay.
+> - **One scheduler kept** (21dec18; standards F5): the last one made, with its retention, where the
+>   listing kept one per retention with no bound. The work-count helper says why its
+>   `Map.prototype.get` patch can't leak, and two checks pin the restore (F4).
+> - **S22's test** (46ead00; spec M4): two devices' logs, a key rename and a side rename split
+>   between them, one review at the very time of the rename, replayed in four orders.
+> - **Docs** (6b6eb0c and this close): the architecture doc's `Scheduler` line names no private
+>   constant (F1). `docs/deck-format.md`, the spec and the architecture doc say a rename from an old
+>   name moves no history (spec M1). `replay.test.ts` has 25 tests.
+
+**Ruling:** a review dated at or before its direction's last one counts 1 ms after it, not at it, and
+Review logs it at that time (Q&A R13). Start council reliability 8 said "at the last one". At the
+last one's own time, the log's tie is broken by line text, so an Again made after a Good would still
+replay first; 1 ms later can't tie. Costs if wrong: such a review is logged 1 ms after the last one
+instead of at the device's wrong time.
+
+**Ruling:** a rename from an old name moves no history, and from then on the old name means the
+rename's new name (Q&A R12; spec M1). It is the code's reading, written down: both readings are
+deterministic, so S22 holds either way. Costs if wrong: a card renamed on two devices before they sync
+splits its later reviews across two histories.
+
+**Ruling:** Phase 5's editor refuses a new card whose key has history, as it refuses a rename onto
+one (Q&A R11; spec I2). The claim stays in `docs/architecture.md` and `replay.ts`, and Phase 5's
+Tasks 2 and 5 now build it. Costs if wrong: a deleted card's key can't come back as a new card.
+
 > **Forward (Phase 1 end):** the package goes in through Phase 1's `make add`, not a bare
 > `npm install` (end council security F3, f905bd5). `ts-fsrs` 6.0.0 needs Node 24 or later: Phase 1's
 > CI runs Node 24 and local checks Node 25 (end council reliability 10).
@@ -2520,14 +2558,14 @@ histories are gathered once at the end, so the work grows with the log (Task 6's
   - `unmatchedCards(states, keys, directions): number` stays exported from `replay.ts` for its test,
     but not from the barrel (simplicity 9).
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
-- [ ] **Step 1: Add the scheduler package.** `make add PKGS="ts-fsrs@6.0.0"` (Phase 1's front door
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 1: Add the scheduler package.** `make add PKGS="ts-fsrs@6.0.0"` (Phase 1's front door
   for every new package: `npm install --save-exact --ignore-scripts`, so no install script runs;
   council S8, end council security F3); check `package.json` gains `"ts-fsrs": "6.0.0"` under
   `dependencies` and nothing else changes, and `package-lock.json` adds exactly two packages,
   `ts-fsrs` 6.0.0 and `@open-spaced-repetition/srs-kit` 1.0.0, each resolved from
   `registry.npmjs.org` with an integrity hash (as the listing run saw).
-- [ ] **Step 2: Write the failing test,** `src/progress/replay.test.ts`:
+- [x] **Step 2: Write the failing test,** `src/progress/replay.test.ts`:
 
   ```ts
   import { DefaultScheduler, Rating } from 'ts-fsrs';
@@ -2806,9 +2844,9 @@ histories are gathered once at the end, so the work grows with the log (Task 6's
   });
   ```
 
-- [ ] **Step 3: Run it; watch it fail.** `make test ARGS=src/progress/replay.test.ts`. Expected:
+- [x] **Step 3: Run it; watch it fail.** `make test ARGS=src/progress/replay.test.ts`. Expected:
   FAIL, `Error: Failed to resolve import "./replay" from "src/progress/replay.test.ts". Does the file exist?`.
-- [ ] **Step 4: Write the code.** `src/progress/replay.ts`:
+- [x] **Step 4: Write the code.** `src/progress/replay.ts`:
 
   ```ts
   import {
@@ -3094,8 +3132,8 @@ histories are gathered once at the end, so the work grows with the log (Task 6's
   export { applyReview, directionId, directionIdOf, keysWithHistory, replay, schedulerFor, stateKey, unmatchedHistory, type FsrsCard, type ScheduleState } from './replay';
   ```
 
-- [ ] **Step 5: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
-- [ ] **Step 6: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+- [x] **Step 5: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [x] **Step 6: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
   feat(progress): 🤖 replay the review log through FSRS, direction by direction
@@ -3123,7 +3161,7 @@ histories are gathered once at the end, so the work grows with the log (Task 6's
 
   Then `git add package.json package-lock.json src/progress/replay.ts src/progress/replay.test.ts src/progress/index.ts`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
-- [ ] **Step 7: Review, look forward, close.**
+- [x] **Step 7: Review, look forward, close.**
 
   Tier 2: Matt Pocock's `code-review` from `TASK_BASE`, its two axes in two subagents, given this task, its scenario rows and the spec; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Say at dispatch: "Tier 2; two-axis code-review."
 
@@ -6735,6 +6773,20 @@ Again.
 
 ### Task 13: Review on the Study page, with what's kept on the device
 
+> **Forward (Phase 2, Task 7's close):** Task 7's review found that a review from a clock set back
+> was graded after the last one live, and before it on the next replay of the same log, since
+> replay sorts by time (Task 7's review, Standards F3, Spec M3; fixed in 1ec3cb5).
+> - `applyReview` now counts a review dated at or before its direction's last one as made 1 ms after
+>   it, and the state's `lastReview` is that time.
+> - `grade()` computes `afterGrade` first and keeps the review with `addUnsaved` at `state.lastReview`
+>   (the clock's time unless it was set back), so the log sorts it after the last one. Only then does
+>   it move the session on. A grade the device refuses still leaves the card where it is.
+> - The clock test checks the third record is logged 1 ms after the first. The browser test's three
+>   records, made at one fixed time, are logged at +0, +0 and +1 ms: 你好's second review counts
+>   just after its Again.
+> - Docs: `docs/deck-format.md`'s **time** and the spec's review log say that a review the device dates
+>   at or before its direction's last one is logged 1 ms after that one.
+
 > **Forward (Phase 2 start):** rewritten by the re-plan for Review without a token
 > (`replan-brief.md`; listing run, Task 13's dependencies). Gone to Phase 7's Task 10: `AutoSaver`,
 > `saveAllProgress`, Save, the public-repo question, the save on hide, About's commit sentence, and
@@ -6810,7 +6862,8 @@ or, from Phase 7, saved to GitHub.
   `refreshLogs`, `loadReviewLogs`, `progressOf` (`DeckProgressState`: `mine`, `inRepo`, `kept`,
   `problems`), `DeckPlace`, and the Library's "This repo's progress is mine" checkbox (the browser
   test); Task 8's `addUnsaved`, `setMine`, `getLog`, `listUnsaved`; Task 7's `replay`, `stateKey`,
-  `directionId`; Task 6's `writeLog`; Task 8a's 5-second Testing Library wait (`src/test/setup.ts`);
+  `directionId`, `type ScheduleState` (its `lastReview`, the time a review counted at, is the time
+  `grade()` logs it at); Task 6's `writeLog`; Task 8a's 5-second Testing Library wait (`src/test/setup.ts`);
   Task 0a's `APP_REPO`, `sameRepo`; Phase 1's `CardView` (with `grades`, and `onOnlineVoices`,
   which Study passes once the stored settings are read), `PRACTICE_GRADES`, `REVIEW_GRADES`,
   `typeable`, `StudyChoices`, `getPracticeChoices`, `savePracticeChoices`, `usePractice`, `itemId`,
@@ -6937,10 +6990,14 @@ or, from Phase 7, saved to GitHub.
       await grade('1', 'Card 2 · 2 left');
       await grade('4', 'Card 3 · 1 left');
       // The phone's clock is corrected back ten seconds before the Again card returns: ts-fsrs would
-      // throw on a review dated before the last (Task 7 dates it at the last), and the key still works.
+      // throw on a review dated before the last (Task 7 counts it 1 ms after the last), and the key
+      // still works.
       vi.setSystemTime(new Date(2026, 11, 1, 8, 59, 50));
       await grade('4', 'Review done');
-      expect(await listUnsaved(local.id)).toHaveLength(3);
+      const kept = await listUnsaved(local.id);
+      expect(kept).toHaveLength(3);
+      // Logged at the time it counted, so a reload replays it after the Again (Task 7's review, F3).
+      expect(kept[2]?.time).toBe(new Date(Date.parse(kept[0]?.time ?? '') + 1).toISOString());
     });
   });
 
@@ -7261,13 +7318,16 @@ or, from Phase 7, saved to GitHub.
     await expect(progress.getByRole('status')).toHaveText('3 reviews kept on this device.');
     await expect(progress.getByText('Export from the Library to keep a copy.')).toBeVisible();
 
-    // The clock is fixed, so all three share one time.
-    const records = (await kept(page, 'unsaved')) as { deckId: string; event: { key: string; direction: string; grade: string } }[];
+    // The clock is fixed, so all three were made at one time; 你好's second review is logged 1 ms after
+    // its Again, the time it counted at, so a reload replays it after the Again (Task 7's review, F3).
+    const records = (await kept(page, 'unsaved')) as { deckId: string; event: { time: string; key: string; direction: string; grade: string } }[];
     expect(records.map((r) => `${r.deckId} ${r.event.key} ${r.event.direction} ${r.event.grade}`)).toEqual([
       'deck-owner/decks@main:hsk/words.txt 茶 English>Hanzi good',
       'deck-owner/decks@main:hsk/words.txt 你好 English>Hanzi again',
       'deck-owner/decks@main:hsk/words.txt 你好 English>Hanzi easy',
     ]);
+    const madeAt = new Date(2026, 11, 1, 9).getTime();
+    expect(records.map((r) => Date.parse(r.event.time) - madeAt)).toEqual([0, 0, 1]);
     // A repo not ticked as the learner's: its log is never asked for (S55).
     expect(github.requests.slice(requests)).toEqual([]);
   });
@@ -7741,15 +7801,17 @@ or, from Phase 7, saved to GitHub.
       busy.current = true;
       try {
         const event = reviewEvent(item, g, new Date(), typed);
+        const deckStates = schedules.current.get(item.deckId) ?? new Map<string, ScheduleState>();
+        const id = stateKey(item.key, directionId(item));
+        const { state, queue } = afterGrade(r.queue, r.index, deckStates.get(id), event, session.settings.retention);
         try {
-          await addUnsaved(item.deckId, event);
+          // Kept at the time the review counted: the clock's, or 1 ms after the direction's last review
+          // when the clock was set back, so a reload replays it where this session graded it (Task 7).
+          await addUnsaved(item.deckId, { ...event, time: state.lastReview });
         } catch (error) {
           update({ ...current.current, problem: `This review couldn't be kept on the device, so the card stays: ${reasonOf(error)}` });
           return;
         }
-        const deckStates = schedules.current.get(item.deckId) ?? new Map<string, ScheduleState>();
-        const id = stateKey(item.key, directionId(item));
-        const { state, queue } = afterGrade(r.queue, r.index, deckStates.get(id), event, session.settings.retention);
         deckStates.set(id, state);
         schedules.current.set(item.deckId, deckStates);
         update({ ...current.current, queue, index: r.index + 1, revealed: 0, graded: r.graded + 1, problem: null });
@@ -8333,7 +8395,7 @@ or, from Phase 7, saved to GitHub.
 
   Forward: Phase 7's Task 10 adds Save, auto save and the public-repo question to this task's Progress region and `useReview`, and About's commit sentence; check its listing quotes `useReview.ts`, `ReviewSession.tsx` and `AboutPage.tsx` as this task leaves them. Phase 6's Android build studies through this page; Phase 5's editor may link "Review this deck" as `#/study?mode=review&deck=<id>`, which reviews that deck alone and keeps nothing. Phase 3–6 listings that render `StudyPage`, or press keys in Practice, still work: the keys moved into `CardView`. Check their listings.
 
-  Docs: the spec's S26 row: its proof is `src/ui/study/Review.test.tsx` and `e2e/review.spec.ts`; S57's row names this task; S23's Phase 2 part (the count of reviews kept on the device) names this task. The spec's *Studying and progress*: Review's bullet gains "Review's decks are its own: every deck with history and every deck ticked for Review; before any, every deck from a repo or a paste, and this app's recipes only when there is no other" and Practice's paragraph "Study opens on the mode used last; an address naming a deck opens Practice"; log both as decided without Dan (start council goals 4, 5 and 9) at close, if the phase start hasn't already. `docs/architecture.md`'s `src/ui` and `src/store` blocks: `SessionShell`, `useReview`, `ReviewSession`, meta `'review'` and `'mode'`.
+  Docs: the spec's S26 row: its proof is `src/ui/study/Review.test.tsx` and `e2e/review.spec.ts`; S57's row names this task; S23's Phase 2 part (the count of reviews kept on the device) names this task. The spec's *Studying and progress*: Review's bullet gains "Review's decks are its own: every deck with history and every deck ticked for Review; before any, every deck from a repo or a paste, and this app's recipes only when there is no other" and Practice's paragraph "Study opens on the mode used last; an address naming a deck opens Practice"; log both as decided without Dan (start council goals 4, 5 and 9) at close, if the phase start hasn't already. `docs/architecture.md`'s `src/ui` and `src/store` blocks: `SessionShell`, `useReview`, `ReviewSession`, meta `'review'` and `'mode'`. `docs/deck-format.md`'s **time** and the spec's review log: a review the device dates at or before its direction's last one is logged 1 ms after that one, the time it counted at (Task 7's close, Forward).
 
   Carried here from Phase 1's per-task Minors, on files this task touches (fix now if cheap, else the phase-end list): Task 19's "autoplay's `interacted` flag resets when the settings panel remounts, and the first card's prompt speaks late" (`SessionShell.tsx` now holds it, for both modes); Task 18's "check a consumer reads allowOnlineVoices" (done in Phase 1's wave 4b; Review reads it here too); Task 18's "About names #/library and the four recipe decks before they exist" (`AboutPage.tsx`; true since Task 24, so it can be closed).
 
@@ -9307,6 +9369,9 @@ Read the skill's `references/phase-end.md` before step 1.
 | Task 6 (standards M7) | Minor | src/progress/log.ts | open: a spreadsheet's trailing tabs make a `rename` or `rename-side` line with one more empty field, or a review with two, unreadable; drop trailing empty fields beyond each event's count |
 | Task 6 (standards M8) | Minor | src/progress/log.ts, src/progress/types.ts | open: `Grade` is imported from `../study/types`, past the `src/study` barrel that exports it |
 | Task 6 (standards M9, the rest) | Minor | src/progress/index.ts | open: its opening comment describes replay, whose log counts and import as if present |
+| Task 7 (spec M2) | Minor | src/study/review.ts (Task 12), src/progress/replay.ts | open: a card added by hand in a text editor under an old key is dealt as new every day. Review looks it up by the deck's key, replay keys states by the current name only, and its grades land in the history the alias sends them to. Expose the alias (for example `currentKey(written)`) for Tasks 12 and 13's lookups, or say in the spec that such a card is dealt as new (Phase 5's editor refuses one, Q&A R11) |
+| Task 7 (spec M1) | Minor | src/progress/replay.test.ts | open: a rename from an old name moves no history (Q&A R12, written down in 6b6eb0c), and no test of its own pins it; the spec review's probes and its 4,000-log model of the rule matched the code |
+| Task 7 (spec M4, the rest) | Minor | (Playwright's WebKit, or a phone) | open: S22 is proved within one engine. ts-fsrs's `Math.exp` and `Math.pow` may round differently in Safari's JavaScriptCore, by under a millisecond on `due`; check one log's schedule there once |
 | Phase 1 Task 22, carried to Task 0a | Minor | src/store/skipped.ts | open: skipped-file memos carry no parser version, so a file a later parser accepts stays hidden until it changes |
 | Phase 1 Tasks 10 and 15, carried to Task 0a | Minor | src/render/deckMedia.ts | open: `holdMedia` has no test of its own; Task 15's M4 blob-by-SHA helper; Task 15's Standards M1–M3, M5–M8, M10 and M11 that fall in `deckMedia.ts` (`task-15-review-standards.md`) |
 | Phase 1 Task 22, carried to Task 0a | Minor | src/ui/library/builtin.ts | open: a bundled deck's relative media points at nothing served; no bundled deck has media yet |
