@@ -2,7 +2,7 @@
 // with its decks, their flagged cards, and the files that were skipped (and why).
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { isHeaderLine, nameFromFile, parseDeck, validateDeck } from '../../format';
-import { APP_REPO, entryKey, localDeckId, repoName, safeSegments, sameRepo, type RepoRef } from '../../github';
+import { APP_REPO, entryKey, localDeckId, repoName, safeBranch, safeSegments, sameRepo, type RepoRef } from '../../github';
 import { localDeckUrl } from '../../render';
 import { getDeck, listRepos, putDeck, removeDeck, saveRepos, type LoadedDeck } from '../../store';
 import { useAppData } from '../AppData';
@@ -21,9 +21,9 @@ export function parseRepoInput(text: string): (Pick<RepoRef, 'owner' | 'repo'> &
   const match = /^([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]+)(?:\/tree\/([^/]+)(?:\/(.+))?)?$/.exec(trimmed);
   if (!match) return null;
   const [, owner, repo, branch, folder] = match;
-  // One segment rule for everything a learner types (simplicity 2); the owner and repo patterns admit no backslash.
-  const unsafe = (part: string | undefined) => part !== undefined && !safeSegments(part);
-  if (repo === '.' || repo === '..' || unsafe(branch) || unsafe(folder)) return null;
+  // One segment rule for everything a learner types (simplicity 2), and no ":" in a branch (safeBranch);
+  // the owner and repo patterns admit no backslash.
+  if (repo === '.' || repo === '..' || (branch !== undefined && !safeBranch(branch)) || (folder !== undefined && !safeSegments(folder))) return null;
   return { owner, repo, ...(branch ? { branch } : {}), ...(folder ? { folder } : {}) };
 }
 
@@ -276,8 +276,8 @@ export function LibraryPage() {
       return;
     }
     const typedBranch = input.branch.trim();
-    if (typedBranch && !safeSegments(typedBranch)) {
-      setFormError('Write the branch as a name like main, without . .. or backslashes.');
+    if (typedBranch && !safeBranch(typedBranch)) {
+      setFormError('Write the branch as a name like main, without . .., a colon or backslashes.');
       return;
     }
     const ref: RepoRef = { ...parsed, ...(typedBranch ? { branch: typedBranch } : {}), ...(folder ? { folder } : {}) };

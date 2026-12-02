@@ -33,6 +33,11 @@ describe('parseRepoInput', () => {
       expect(parseRepoInput(text)).toBeNull();
     }
   });
+
+  it('Task 0a standards M5: refuses a branch with a ":", as git does, but not a folder with one', () => {
+    expect(parseRepoInput('https://github.com/learner/decks/tree/a:b/hsk1')).toBeNull();
+    expect(parseRepoInput('https://github.com/learner/decks/tree/main/a:b')).toEqual({ owner: 'learner', repo: 'decks', branch: 'main', folder: 'a:b' });
+  });
 });
 
 describe('Add', () => {
@@ -54,15 +59,15 @@ describe('Add', () => {
     expect(await listRepos()).toEqual([{ owner: 'learner', repo: 'decks', folder: 'hsk1' }]);
   });
 
-  it('S17: refuses ., .., backslashes and control characters in the branch field', async () => {
+  it('S17: refuses ., .., backslashes, control characters and (standards M5) a ":" in the branch field', async () => {
     render(<App />);
     await userEvent.type(await screen.findByLabelText('Repo'), 'learner/decks');
-    for (const branch of ['..', '.', 'a\\b', 'a\tb']) {
+    for (const branch of ['..', '.', 'a\\b', 'a\tb', 'a:b']) {
       await userEvent.clear(screen.getByLabelText('Branch'));
       await userEvent.type(screen.getByLabelText('Branch'), branch === 'a\tb' ? 'a' : branch);
       if (branch === 'a\tb') fireEvent.change(screen.getByLabelText('Branch'), { target: { value: branch } });
       await userEvent.click(screen.getByRole('button', { name: 'Add' }));
-      expect((await screen.findByRole('alert')).textContent).toBe('Write the branch as a name like main, without . .. or backslashes.');
+      expect((await screen.findByRole('alert')).textContent).toBe('Write the branch as a name like main, without . .., a colon or backslashes.');
     }
   });
 

@@ -14,6 +14,7 @@ import {
   repoKey,
   repoName,
   repoPrefix,
+  safeBranch,
   safeSegments,
   sameRepo,
 } from './ref';
@@ -72,5 +73,11 @@ describe('one home for repo ids, keys and paths (phase 1 end council, simplicity
     expect(safeSegments('hsk1/chapter-3')).toBe(true);
     expect(safeSegments('feature/x')).toBe(true);
     for (const bad of ['', 'a//b', './a', 'a/..', 'a\\b', 'a\tb', 'a\u007fb']) expect(safeSegments(bad)).toBe(false);
+  });
+
+  it('a branch is a safe path with no ":", which git forbids in a ref and ids and entry keys use as a separator (standards M5)', () => {
+    expect(safeBranch('main')).toBe(true);
+    expect(safeBranch('feature/x')).toBe(true);
+    for (const bad of ['a:b', ':', 'a/..', 'a\\b', '']) expect(safeBranch(bad)).toBe(false);
   });
 });

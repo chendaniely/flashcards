@@ -67,6 +67,11 @@ export function safeSegments(path: string): boolean {
   return path.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..');
 }
 
+/** True when a branch a learner types is safeSegments' and holds no ":": git forbids one in a ref, and deckId, deckPathOf and entryKey use it as their separator. */
+export function safeBranch(branch: string): boolean {
+  return safeSegments(branch) && !branch.includes(':');
+}
+
 /**
  * A relative path read back from the encoded end of a URL (any ?query or #fragment cut off): null
  * when a % escape is malformed or the decoded path fails safeSegments, so it can't climb out of

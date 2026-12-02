@@ -209,6 +209,7 @@ export function entryKey(ref: RepoRef): string;                                /
 export function encodePath(path: string): string;                              // each segment percent-encoded, its slashes kept
 export function decodePath(encoded: string): string | null;                    // ?query and #fragment cut off; null for a malformed % escape or a path safeSegments refuses
 export function safeSegments(path: string): boolean;                           // no empty, . or .. segment, and no backslash or control character
+export function safeBranch(branch: string): boolean;                           // safeSegments and no ":" (git forbids one; ids and entry keys use it as a separator): the Library's branch rule
 export function mediaKey(repo: RepoRef, path: string, sha: string | null): string;  // `owner/repo@branch:path#sha`, each part percent-encoded; no @… without a branch, no #… without a SHA
 export function localMediaKey(deckId: string, path: string): string;           // a file beside a deck on this device only: `local:<deck id>:<path>`, the path encoded
 export function mediaPrefixes(repo: RepoRef): string[];                        // a repo's media key ranges, as written: its branch, or every branch when it names none
