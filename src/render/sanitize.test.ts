@@ -271,3 +271,26 @@ describe('security F5: the renderer allowlist and the app\'s own classes', () =>
     expect(box.querySelector('mi')?.getAttribute('class')).toBeNull();
   });
 });
+
+describe('security F5: every live-region and dialog role, output and live attribute is gone from deck HTML', () => {
+  it.each(['alert', 'alertdialog', 'status', 'log', 'marquee', 'timer', 'dialog'])('drops role="%s"', (role) => {
+    const box = render(`<span role="${role}">x</span>`);
+    expect(box.querySelector('span')?.getAttribute('role')).toBeNull();
+  });
+
+  it.each(['aria-live', 'aria-atomic', 'aria-relevant', 'aria-busy'])('drops %s', (name) => {
+    const box = render(`<span ${name}="true">x</span>`);
+    expect(box.querySelector('span')?.hasAttribute(name)).toBe(false);
+  });
+
+  it('forbids <output>, an implicit live region, keeping its text', () => {
+    const box = render('<output>42</output>');
+    expect(box.querySelector('output')).toBeNull();
+    expect(box.textContent).toContain('42');
+  });
+
+  it('keeps role="img" and role="math"', () => {
+    const box = render('<span role="img" aria-label="a">x</span><span role="math">y</span>');
+    expect([...box.querySelectorAll('span')].map((span) => span.getAttribute('role'))).toEqual(['img', 'math']);
+  });
+});

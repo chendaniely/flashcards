@@ -134,17 +134,20 @@ const marked = new Marked(
 /** Tags removed outright (their text stays as plain text, except for style, iframe and the like): forms, frames, embeds, styles, dialogs, image maps, SVG references and MathML's mpadded. */
 const FORBID_TAGS = [
   'style', 'form', 'input', 'button', 'textarea', 'select', 'option', 'iframe', 'frame', 'object', 'embed', 'link',
-  'meta', 'base', 'use', 'image', 'feImage', 'foreignObject', 'dialog', 'map', 'area', 'mpadded',
+  'meta', 'base', 'use', 'image', 'feImage', 'foreignObject', 'dialog', 'map', 'area', 'mpadded', 'output',
 ];
 /**
  * Attributes removed everywhere: style (fake prompts), SVG's overflow (paints outside its box),
  * autoplay (a deck's sound plays only as Settings' autoplay says), and popover with its invokers (a
- * layer over the app; council security F6), and aria-live (a deck can't speak as an app notice; see
- * NOTICE_ROLE).
+ * layer over the app; council security F6), and the live-region attributes (a deck can't speak as an
+ * app notice; see NOTICE_ROLE).
  */
-const FORBID_ATTR = ['style', 'overflow', 'autoplay', 'popover', 'popovertarget', 'popovertargetaction', 'aria-live'];
-/** Roles the app's own notices use: a deck's HTML never carries one (council security F5, by ear). */
-const NOTICE_ROLE = /(^|\s)(alert|alertdialog|status)(\s|$)/i;
+const FORBID_ATTR = [
+  'style', 'overflow', 'autoplay', 'popover', 'popovertarget', 'popovertargetaction',
+  'aria-live', 'aria-atomic', 'aria-relevant', 'aria-busy',
+];
+/** Every live-region and dialog role (the app's own notices use alert): a deck's HTML never carries one; <output>, an implicit live region, is in FORBID_TAGS (council security F5, by ear). */
+const NOTICE_ROLE = /(^|\s)(alert|alertdialog|dialog|status|log|marquee|timer)(\s|$)/i;
 /** Attributes that hold a URL: each one goes through resolveUrl, and is dropped when that refuses it. */
 const URL_ATTRIBUTES = new Set(['src', 'href', 'xlink:href', 'poster', 'background', 'cite', 'action', 'formaction', 'data', 'longdesc', 'ping']);
 
