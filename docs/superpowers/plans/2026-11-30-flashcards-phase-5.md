@@ -4196,19 +4196,25 @@ export async function dropDraft(deckId: string): Promise<void> {
 }
 ```
 
-  `src/store/db.ts`: add `import type { KeptDraft } from './drafts';` beside its other type imports, and replace
+  `src/store/db.ts`: add `import type { KeptDraft } from './drafts';` beside its other type imports, and replace the meta line as Phase 2's Task 13 leaves it
 
 ```ts
-  meta: { key: 'settings' | 'practice' | 'repos' | `skipped:${string}`; value: Settings | PracticeChoices | RepoRef[] | Record<string, { sha: string; reason: string }> };
+  meta: {
+    key: 'settings' | 'practice' | 'review' | 'mode' | 'repos' | 'mine' | `skipped:${string}`;
+    value: Settings | PracticeChoices | ReviewChoices | StudyMode | SavedRepo[] | Record<string, { sha: string; reason: string }> | string[];
+  };
 ```
 
   with
 
 ```ts
-  meta: { key: 'settings' | 'practice' | 'repos' | `skipped:${string}` | `draft:${string}`; value: Settings | PracticeChoices | RepoRef[] | Record<string, { sha: string; reason: string }> | KeptDraft };
+  meta: {
+    key: 'settings' | 'practice' | 'review' | 'mode' | 'repos' | 'mine' | `skipped:${string}` | `draft:${string}`;
+    value: Settings | PracticeChoices | ReviewChoices | StudyMode | SavedRepo[] | Record<string, { sha: string; reason: string }> | string[] | KeptDraft;
+  };
 ```
 
-  If Phase 2's DB_VERSION 2 changed this line, replace the line as it stands, keeping every key and value it lists, with `` | `draft:${string}` `` added to the keys and `| KeptDraft` to the values.
+  (`meta` has no key path, so a new key needs no `DB_VERSION` change.)
 
   `src/store/index.ts`: add the line
 

@@ -2346,8 +2346,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 Listing run: at Phase 6's start (consumes code from Phases 1–5). Tried early on the same copy of
 Phases 1 and 2, with Phase 2's real `importProgress`: 4 of 4 and 5 of 5 green, `tsc` and ESLint
-clean. The council's R3 fix may change what `listUnsaved` returns (records with ids); if it does,
-`makeBackup` maps them to their events.
+clean. `listUnsaved` returns `LogEvent[]` (Phase 2, Task 8; R3's records with ids are Phase 7's
+`listUnsavedRecords`).
 
 **Why** (kickoff council R2, Critical, and G7): each CI run signs its APK with a new debug key, so
 an update means uninstalling, which deletes everything the app keeps on the phone. Reviews of decks

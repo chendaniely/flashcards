@@ -31,7 +31,7 @@ fake-indexeddb 6.2.8, Playwright 1.65.1, idb 8.0.4 (all pinned by Phase 1); new 
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 8: Unsaved reviews, the cached log and the "mine" answer on the device, open.
+**Now:** Task 8a: Storage that's bounded: the folder prompt, pruning media, finishing a Remove, open.
 
 ***
 
@@ -3194,6 +3194,20 @@ histories are gathered once at the end, so the work grows with the log (Task 6's
 
 ### Task 8: Unsaved reviews, the cached log and the "mine" answer on the device
 
+> **Built differently (Task 8, commits c9ea5d3, 1c9ac4b, b2a1d56):** the listing stays as planned.
+> The build (c9ea5d3) is the listing, with `docs/architecture.md` in the same commit as the contract
+> asks (Step 5's `git add` leaves it out). The Tier 1 review changed:
+> - **`progressDeckIds` reads both stores in one transaction** (1c9ac4b; Standards F2). The listing
+>   walked `unsaved`'s index in one transaction and read `logs`' keys in a second, so a newer version
+>   taking the database between them threw `InvalidStateError`, not `SupersededError`. A test opens
+>   version 3 mid-read and checks the list comes back whole; `reviews.test.ts` has 9 tests.
+> - **An upgrade an older tab holds waits; it never refuses** (b2a1d56; Standards F1, Spec M1).
+>   Task 13's two comments no longer call it a refusal, and its `ReviewStorage.test.tsx` gains a test
+>   of it. `docs/architecture.md` says `addUnsaved` waits then, and that `db.ts`'s version 2 adds the
+>   stores while `reviews.ts` reads and writes them (Standards F8).
+> - **S25 and S55 are partly built** (Spec I1): this task builds their device side only, and
+>   `src/store/reviews.test.ts` joins both Proof cells.
+
 > **Forward (Phase 1 end):** rewritten against `phase-1` at f905bd5. `db.ts`'s meta store also
 > holds Practice's kept choices (`'practice'`, `PracticeChoices`; wave 4b, R4), so the edit quotes
 > that line as it is and keeps it. Phase 1 also added a superseded flag (wave 4a item 4, 29687dd): a
@@ -3262,8 +3276,8 @@ decks, a pasted deck), and the reviews of the learner's own decks until they are
 committed by hand. `putLog` is called only for a repo answered "This repo's progress is mine"
 (Task 9), so a cached log on the device is the record that it was.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
-- [ ] **Step 1: Write the failing test,** `src/store/reviews.test.ts`:
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 1: Write the failing test,** `src/store/reviews.test.ts`:
 
   ```ts
   import { openDB } from 'idb';
@@ -3431,11 +3445,11 @@ committed by hand. `putLog` is called only for a repo answered "This repo's prog
   });
   ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/store/reviews.test.ts`. Expected:
+- [x] **Step 2: Run them; watch them fail.** `make test ARGS=src/store/reviews.test.ts`. Expected:
   FAIL, `Error: Failed to resolve import "./reviews" from "src/store/reviews.test.ts". Does the file exist?`.
   Then `make test ARGS=src/ui/upgrade.test.tsx`: FAIL, `AssertionError: expected 1 to be 2` (with
   version 1 nothing waits; the rest of the test pins the start-up Phase 1 built).
-- [ ] **Step 3: Write the code.**
+- [x] **Step 3: Write the code.**
 
   In `src/store/db.ts`, replace
 
@@ -3593,8 +3607,8 @@ committed by hand. `putLog` is called only for a repo answered "This repo's prog
   export { addUnsaved, getLog, isMine, listUnsaved, progressDeckIds, putLog, setMine } from './reviews';
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
-- [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+- [x] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [x] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
   feat(store): 🤖 keep reviews on the device, each cached log, and which repos are the learner's
@@ -3619,7 +3633,7 @@ committed by hand. `putLog` is called only for a repo answered "This repo's prog
 
   Then `git add src/store/db.ts src/store/reviews.ts src/store/reviews.test.ts src/store/index.ts src/ui/upgrade.test.tsx`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
-- [ ] **Step 6: Review, look forward, close.**
+- [x] **Step 6: Review, look forward, close.**
 
   Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `TASK_BASE`, its two axes (Standards, Spec) in two subagents, given this task, its scenario rows and the spec; plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), one line per item, failing closed read as "no path loses, or silently drops, a learner's reviews, decks or media, whatever the tab, the network or storage does", and also "no repo counts as the learner's unless they said so: a missing or malformed `'mine'` record is none (S55)"; at most one re-review (superpowers' `re-review-prompt.md`). Say at dispatch: "Tier 1; two-axis code-review plus the security checklist; one re-review at most."
 
@@ -3648,7 +3662,11 @@ committed by hand. `putLog` is called only for a repo answered "This repo's prog
 
   Then the ledger line `Task 8: complete (commits <base7>..<close7>, review clean)` (or `, <K> parked`) in `.superpowers/sdd/2026-11-30-flashcards-phase-2/progress.md`. CI: the task is closed once a run on its closing commit, or a later one on the branch, is green; a red run reopens it (`docs(plan): 🤖 reopen Task 8: CI red`).
 
-  Carried here from Phase 1, on the file this task touches (fix now if cheap, else the phase-end list): Task 14's "blocking() clears `opening` without a guard" and "R4's failed-open is tested only for a synchronous throw, and `blocked` can't be tested until DB_VERSION 2" (this task's `upgrade.test.tsx` now tests `blocked`); wave 4a's concern 2, "a store call that already held the connection when `blocking` fired fails with `InvalidStateError`, not `SupersededError`, so `reloadDecks` falls back to the bundled decks in that window" (`db.ts`).
+  Carried here from Phase 1, on the file this task touches (fix now if cheap, else the phase-end list): Task 14's "blocking() clears `opening` without a guard" and "R4's failed-open is tested only for a synchronous throw, and `blocked` can't be tested until DB_VERSION 2" (this task's `upgrade.test.tsx` now tests `blocked`); wave 4a's concern 2, "a store call that already held the connection when `blocking` fired fails with `InvalidStateError`, not `SupersededError`, so `reloadDecks` falls back to the bundled decks in that window" (`db.ts`). At the close (Task 8's
+  review, Standards F4, Spec M5): `blocked` is tested (`upgrade.test.tsx`); the unguarded
+  `opening = null` has no effect, and the error-name mismatch reaches only a function that opens a
+  second transaction after an await; both, with the failed open's synchronous-only test, are on the
+  phase-end list.
 
 ***
 
@@ -4948,6 +4966,12 @@ stored with no entry to remove them (rereview 4a, Minor 2). Three green steps, e
 ***
 
 ### Task 9: Whose log counts without a token: the "mine" answer, logs read from public repos, colliding logs, progress left behind
+
+> **Forward (Phase 2, Task 8's close):** Task 8's spec review left a note, not counted, for this
+> task's own review: `changeMine` ticks the box before `setMine` answers, and when `setMine` rejects
+> it shows `storage-failed` but leaves the box ticked. S55 holds, since `logIsMine` reads the store,
+> which still says no; but the box shows a tick the device didn't keep. Putting the keys back in the
+> `catch` fixes it. The store's names are used as built; nothing else here changed.
 
 > **Forward (Phase 2 start):** rewritten by the re-plan to stand without the token work, which moves to
 > Phase 7 (Phase 2 Q&A item 3), from listing-run.md's notes on this task and its S55 ruling:
@@ -9433,6 +9457,11 @@ Read the skill's `references/phase-end.md` before step 1.
 | Task 7 (spec M2) | Minor | src/study/review.ts (Task 12), src/progress/replay.ts | open: a card added by hand in a text editor under an old key is dealt as new every day. Review looks it up by the deck's key, replay keys states by the current name only, and its grades land in the history the alias sends them to. Expose the alias (for example `currentKey(written)`) for Tasks 12 and 13's lookups, or say in the spec that such a card is dealt as new (Phase 5's editor refuses one, Q&A R11) |
 | Task 7 (spec M1) | Minor | src/progress/replay.test.ts | open: a rename from an old name moves no history (Q&A R12, written down in 6b6eb0c), and no test of its own pins it; the spec review's probes and its 4,000-log model of the rule matched the code |
 | Task 7 (spec M4, the rest) | Minor | (Playwright's WebKit, or a phone) | open: S22 is proved within one engine. ts-fsrs's `Math.exp` and `Math.pow` may round differently in Safari's JavaScriptCore, by under a millisecond on `due`; check one log's schedule there once |
+| Task 8 (standards F4, spec M5; Phase 1 Task 14, wave 4a concern 2) | Minor | src/store/db.ts, src/store/skipped.ts | open: `blocking()`'s unguarded `opening = null` has no effect, since `superseded` is set beside it and every later `openDb()` returns before reading `opening` (a guard like the failed open's would only match it). `InvalidStateError` in place of `SupersededError` reaches only a function that opens a second transaction after an await, now only `forgetSkipped`'s key-by-key delete (`progressDeckIds` reads in one, 1c9ac4b): map it to `SupersededError` in one helper once superseded, or keep each store function to one transaction. R4's failed open is still tested only for a synchronous throw |
+| Task 8 (standards F3, spec M6) | Minor | src/store/reviews.test.ts | open: the upgrade tests seed only a deck. Seed `'settings'`, `'practice'`, `'repos'` and a `skipped:` memo in `meta` and a media record, as the review's probe did, and check each at version 2; and pin "waits, then lands": with a version-1 connection with no `blocking` handler open, `addUnsaved` hasn't settled after a tick, and after `v1.close()` it resolves and `listUnsaved` holds it |
+| Task 8 (standards F5) | Minor | src/store/reviews.ts | open: `addUnsaved` takes the browser's default durability, so a power loss or OS crash can lose the last grades (a tab close or browser crash can't). `{ durability: 'strict' }` on its transaction holds them, at a disk flush per grade; or Task 13's start council decides |
+| Task 8 (standards F6) | Minor | src/store/index.ts, eslint.config.js | open: `resetDb`, which deletes the whole database (now with reviews kept nowhere else), is exported from the production barrel; an ESLint `no-restricted-imports` rule allowing it only in tests and e2e helpers adds a guard |
+| Task 8 (standards F7) | Minor | src/store/reviews.ts, src/store/db.ts | open: `mineKeys` and `setMine` repeat the filter that turns an unknown record into its strings (one `stringsOf`); the meta value union doesn't tie keys to values, so every reader casts (a per-key value map with typed get and put); `setMine` leaves `tx.done`'s rejection unhandled if its `get` or `put` request itself rejects (`Promise.all` with `tx.done`, or a `catch` before the first await; a quota refusal comes at commit and rejects cleanly) |
 | Phase 1 Task 22, carried to Task 0a | Minor | src/store/skipped.ts | open: skipped-file memos carry no parser version, so a file a later parser accepts stays hidden until it changes |
 | Phase 1 Tasks 10 and 15, carried to Task 0a | Minor | src/render/deckMedia.ts | open: `holdMedia` has no test of its own; Task 15's M4 blob-by-SHA helper; Task 15's Standards M1–M3, M5–M8, M10 and M11 that fall in `deckMedia.ts` (`task-15-review-standards.md`) |
 | Phase 1 Task 22, carried to Task 0a | Minor | src/ui/library/builtin.ts | open: a bundled deck's relative media points at nothing served; no bundled deck has media yet |
