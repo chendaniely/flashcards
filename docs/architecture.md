@@ -18,7 +18,7 @@ flowchart LR
     FMT["src/format: read and write decks,<br/>and what kind a value is (values.ts: the classifier, resolveUrl)<br/>(Phase 1, built)"]
     REN["src/render: cleaned Markdown, KaTeX,<br/>code, SMILES, Hanzi grid, speech<br/>(Phase 1, built)"]
     STU["src/study<br/>(built in Phase 1: practice and typed answers;<br/>Phase 2: FSRS review)"]
-    PRO["src/progress: review log, replay,<br/>export and import (Phase 2);<br/>committing it (Phase 7)"]:::planned
+    PRO["src/progress: the review log<br/>(built in Phase 2: its layout, reading,<br/>writing and merging, log.ts;<br/>Phase 2: replay, export and import;<br/>Phase 7: committing it)"]
     CON["src/convert: CSV, xlsx, Anki text,<br/>.apkg via sql.js WASM (Phase 3–4)"]:::planned
     GH["src/github: the only network code<br/>(built in Phase 1: public reads;<br/>built in Phase 2: one home for ids and paths;<br/>Phase 7: the token and commits)"]
     ST[("src/store: IndexedDB<br/>(built in Phase 1: decks, media, settings,<br/>Practice's choices, the repo list;<br/>Phase 2: unsaved reviews, cached logs,<br/>the 'mine' answers, Review's choices)")]
@@ -384,22 +384,26 @@ export const REVIEW_GRADES: GradeButton[];
 export function CardView(props: CardViewProps): JSX.Element;   // { item, deck, card, revealed, typedSides, autoplay, allowOnlineVoices, onOnlineVoices?(allow), again, grades, onReveal(all), onGrade(grade, typed?) }
 ```
 
-### `src/progress` (Phase 2; Phase 7 commits)
+### `src/progress` (Phase 2: the log's layout, reading, writing and merging built in `log.ts`, Task 6; Phase 7 commits)
 
 ```ts
+// types.ts and log.ts, built (Task 6): the layout is docs/deck-format.md's "Review logs".
 export type LogEvent =
   | { time: string; key: string; event: 'review'; direction: string; grade: Grade; typed?: string }
   | { time: string; key: string; event: 'rename'; newKey: string }
   | { time: string; key: '';    event: 'rename-side'; from: string; to: string };
+export type ReviewEvent = Extract<LogEvent, { event: 'review' }>;
 // A direction's history is tied to (card key, prompt side, first revealed side): later reveals may change freely
 // (council G9, revising builder-check B2). Replay keeps an old→new alias after a rename (council R9), until a
 // rename gives the old name to a card again (start council reliability 5).
 export function logPath(deckPath: string): string;                     // "a/b.txt" → "a/b.reviews.tsv"
-export function readLog(text: string): { events: LogEvent[]; problems: Issue[] }; // one scan: the readable lines, and each line it can't read
+export function readLog(text: string): { events: LogEvent[]; problems: Issue[] }; // one scan: the readable lines (times as toISOString()), and each line it can't read, 1-based
 export function parseLog(text: string): LogEvent[];                    // readLog's events
 export function logProblems(text: string): Issue[];                    // readLog's problems
-export function writeLog(events: LogEvent[]): string;                  // a field starting =, +, - or @ gets a backslash; readers drop it (start council security 13)
-export function mergeLogs(a: LogEvent[], b: LogEvent[]): LogEvent[];   // union, duplicates dropped, by time
+export function eventLine(e: LogEvent): string;                        // one event's line, no line break: the identity mergeLogs and import dedupe by
+export function writeLog(events: LogEvent[]): string;                  // in the order given, a line break after each; \t, \n, \r and \ escaped; a field starting =, +, - or @ gets a backslash; readers drop it (start council security 13)
+export function mergeLogs(a: LogEvent[], b: LogEvent[]): LogEvent[];   // union, exact duplicates dropped, by time, then line text: either device's merge is the same file
+// Planned (Phase 2, Tasks 7 onward):
 export function directionId(d: Direction): string;                     // prompt and first revealed side: "English>Hanzi"
 export function replay(events: LogEvent[], now: Date, retention: number): Map<string, ScheduleState>; // key `${cardKey}␟${directionId}`; a review dated before a direction's last one counts as at its last one
 export function keysWithHistory(events: LogEvent[]): Set<string>;      // the names still aliased included

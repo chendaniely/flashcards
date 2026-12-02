@@ -1,0 +1,108 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { logPath, logProblems, parseLog, readLog, writeLog } from './log';
+import type { LogEvent } from './types';
+
+describe('the review log layout (S21)', () => {
+  it('sits beside its deck', () => {
+    expect(logPath('hsk1/chapter-3.txt')).toBe('hsk1/chapter-3.reviews.tsv');
+    expect(logPath('reactions.md')).toBe('reactions.reviews.tsv');
+    expect(logPath('a.b/deck')).toBe('a.b/deck.reviews.tsv');
+  });
+
+  it('writes one tab-separated line per event, in the documented columns', () => {
+    const events: LogEvent[] = [
+      { time: '2026-12-01T09:30:00.000Z', key: '你好', event: 'review', direction: 'Hanzi>English,Pinyin,Audio', grade: 'good' },
+      { time: '2026-12-01T09:31:00.000Z', key: '茶', event: 'review', direction: 'English>Hanzi', grade: 'hard', typed: 'Pinyin: cha4' },
+      { time: '2026-12-02T10:00:00.000Z', key: '茶', event: 'rename', newKey: '茶叶' },
+      { time: '2026-12-02T10:01:00.000Z', key: '', event: 'rename-side', from: 'English', to: 'Meaning' },
+    ];
+    expect(writeLog(events)).toBe(
+      '2026-12-01T09:30:00.000Z\t你好\treview\tHanzi>English,Pinyin,Audio\tgood\n' +
+        '2026-12-01T09:31:00.000Z\t茶\treview\tEnglish>Hanzi\thard\tPinyin: cha4\n' +
+        '2026-12-02T10:00:00.000Z\t茶\trename\t茶叶\n' +
+        '2026-12-02T10:01:00.000Z\t\trename-side\tEnglish\tMeaning\n',
+    );
+    expect(parseLog(writeLog(events))).toEqual(events);
+  });
+
+  it('appending a graded review adds exactly one line', () => {
+    const before: LogEvent[] = [
+      { time: '2026-12-01T09:30:00.000Z', key: 'a', event: 'review', direction: 'A>B', grade: 'again' },
+    ];
+    const graded: LogEvent = { time: '2026-12-01T09:32:00.000Z', key: 'b', event: 'review', direction: 'A>B', grade: 'easy' };
+    const text = writeLog([...before, graded]);
+    expect(text.split('\n').filter((l) => l !== '')).toHaveLength(2);
+    expect(text.endsWith('2026-12-01T09:32:00.000Z\tb\treview\tA>B\teasy\n')).toBe(true);
+  });
+
+  it('escapes tabs, line breaks and backslashes inside a field, and reads them back', () => {
+    const e: LogEvent = { time: '2026-12-01T09:30:00.000Z', key: 'a\tb\nc\\d\re', event: 'review', direction: 'A>B', grade: 'good', typed: 'x\ty' };
+    const text = writeLog([e]);
+    expect(text).toBe('2026-12-01T09:30:00.000Z\ta\\tb\\nc\\\\d\\re\treview\tA>B\tgood\tx\\ty\n');
+    expect(parseLog(text)).toEqual([e]);
+  });
+
+  it('reads CRLF line ends and blank lines, and writes times in one form', () => {
+    const text = '2026-12-01T09:30:00Z\tk\treview\tA>B\tgood\r\n\r\n';
+    expect(parseLog(text)).toEqual([
+      { time: '2026-12-01T09:30:00.000Z', key: 'k', event: 'review', direction: 'A>B', grade: 'good' },
+    ]);
+    expect(logProblems(text)).toEqual([]);
+  });
+
+  it('puts a backslash before a field a spreadsheet would read as a formula, and reads it back (start council security 13)', () => {
+    const events: LogEvent[] = [
+      { time: '2026-12-01T09:30:00.000Z', key: '=SUM(A1:A3)', event: 'review', direction: 'Formula>Meaning', grade: 'good', typed: '@home' },
+      { time: '2026-12-01T09:31:00.000Z', key: '-ing', event: 'rename', newKey: '+ing' },
+      { time: '2026-12-01T09:32:00.000Z', key: 'a=b', event: 'review', direction: 'A>B', grade: 'easy' },
+    ];
+    const text = writeLog(events);
+    expect(text).toBe(
+      '2026-12-01T09:30:00.000Z\t\\=SUM(A1:A3)\treview\tFormula>Meaning\tgood\t\\@home\n' +
+        '2026-12-01T09:31:00.000Z\t\\-ing\trename\t\\+ing\n' +
+        '2026-12-01T09:32:00.000Z\ta=b\treview\tA>B\teasy\n',
+    );
+    expect(text.split(/[\t\n]/).some((cell) => /^[=+\-@]/.test(cell))).toBe(false);
+    expect(parseLog(text)).toEqual(events);
+  });
+
+  it('reads every readable line and names the rest, in one pass (start council reliability 3)', () => {
+    const text = '2026-12-01T09:30:00.000Z\tk\treview\tA>B\tgood\nnot a log line\n2026-12-01T09:31:00.000Z\tk\treview\tA>B\tagain\n';
+    expect(readLog(text)).toEqual({
+      events: [
+        { time: '2026-12-01T09:30:00.000Z', key: 'k', event: 'review', direction: 'A>B', grade: 'good' },
+        { time: '2026-12-01T09:31:00.000Z', key: 'k', event: 'review', direction: 'A>B', grade: 'again' },
+      ],
+      problems: [{ line: 2, message: '"not a log line" is not a UTC time like 2026-12-01T09:30:00.000Z.' }],
+    });
+  });
+
+  it('reads the example in docs/deck-format.md with no problems', () => {
+    // Vitest runs from the repo's root folder (make test).
+    const example = /^```tsv\n([\s\S]*?)^```$/m.exec(readFileSync('docs/deck-format.md', 'utf8'))?.[1];
+    expect(example).toBeDefined();
+    const { events, problems } = readLog(example ?? '');
+    expect(problems).toEqual([]);
+    expect(events.map((e) => (e.event === 'review' ? e.key : e.event))).toEqual(['你好', '茶', '=SUM(A1:A3)', 'rename', 'rename-side']);
+  });
+
+  it('leaves out lines it cannot read, and names each one', () => {
+    const text = [
+      '2026-12-01T09:30:00.000Z\tk\treview\tA>B\tgood',
+      'time\tkey\tevent',
+      '2026-12-01T09:31:00.000Z\tk\treview\tA>B\tgreat',
+      '2026-12-01 09:32\tk\treview\tA>B\tgood',
+      '2026-12-01T09:33:00.000Z\tk\tdelete\tA>B',
+      '',
+    ].join('\n');
+    expect(parseLog(text)).toHaveLength(1);
+    expect(logProblems(text).map((p) => p.line)).toEqual([2, 3, 4, 5]);
+    expect(logProblems(text)[1]?.message).toBe('"great" is not a grade (again, hard, good or easy).');
+  });
+
+  it('an empty log is an empty file', () => {
+    expect(writeLog([])).toBe('');
+    expect(parseLog('')).toEqual([]);
+  });
+});

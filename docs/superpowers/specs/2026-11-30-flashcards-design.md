@@ -288,10 +288,12 @@ R, Python or anything else write to (D1). A test reads every example in it and c
   (Dan, [phase 1 Q&A](../plans/2026-11-30-flashcards-phase-1-qa.md) item 1).
 - **The scheduler** is FSRS via `ts-fsrs`, target retention 90% by default, changeable.
 - **The review log** sits beside its deck: `hsk1/chapter-3.txt` → `hsk1/chapter-3.reviews.tsv`.
-  One line per event, tab-separated: time (UTC, ISO 8601), key, event (`review` or `rename`),
-  direction (`Prompt>Shown,…`, written in full for people reading the log; replay uses only the
-  prompt side and the first shown side) or the new key, grade, the typed answer if any. A field
-  that starts with `=`, `+`, `-` or `@` is written with a backslash before it, so a spreadsheet
+  One line per event, tab-separated: time (UTC, ISO 8601), key, event (`review`, `rename` or
+  `rename-side`), direction (`Prompt>Shown,…`, written in full for people reading the log; replay
+  uses only the prompt side and the first shown side) or the new key, grade, the typed answer if
+  any. A `rename-side` line has an empty key, then the old and new side names; a tab, a line break
+  or a backslash inside a field is escaped (`\t`, `\n`, `\\`). `docs/deck-format.md` gives the
+  layout in full. A field that starts with `=`, `+`, `-` or `@` is written with a backslash before it, so a spreadsheet
   shows it as text, and readers drop that backslash (agent's ruling at Phase 2's start, decided
   without Dan; start council security 13). Schedules
   are replayed from the log, so the log is the only progress saved. Two decks whose logs would share

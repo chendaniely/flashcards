@@ -1,6 +1,6 @@
 # The deck format
 
-**Version 1** (2026-11-30). This page is the contract for deck files: what the flashcards app
+**Version 2** (2026-12-02). This page is the contract for deck files: what the flashcards app
 reads and writes, and what a script in R, Python or anything else should write. A later version
 only adds rules; a file that follows version 1 always reads the same way. Every example below
 that names a file is read by a test (`src/format/spec-examples.test.ts`), so the examples and the
@@ -337,7 +337,55 @@ with separators, or hold empty rows: a `.csv` with semicolons and no commas in i
 read with semicolons, trailing separators on `#` lines are dropped, and rows with no values are
 skipped.
 
+## Review logs
+
+Progress is a plain-text log beside its deck: `hsk1/chapter-3.txt` → `hsk1/chapter-3.reviews.tsv`
+(the deck's file name with `.reviews.tsv` for its extension). The app reads, merges and writes it;
+a person or a script can read it too. UTF-8, one line per event, fields separated by a tab, no
+header line:
+
+| Event | Fields |
+|---|---|
+| a review | time, key, `review`, direction, grade, typed answer (only when one was typed) |
+| a key renamed | time, old key, `rename`, new key |
+| a side renamed | time, nothing, `rename-side`, old side name, new side name |
+
+- **time:** UTC, ISO 8601, as `2026-12-01T09:30:00.000Z`. By hand, seconds and milliseconds may be
+  left out; the app writes every time back in the long form.
+- **key:** the card's key: its value on the key side, or the key sides' values joined with ` · `
+  (`行 · xíng`).
+- **direction:** written in full, `Prompt>Shown,Shown`, for people reading the log. The app uses
+  only the prompt side and the first side shown: a direction's history belongs to the card's key,
+  its prompt side and its first revealed side, so adding sides, or changing the sides revealed
+  after the first, starts nothing over; changing the first revealed side starts it over.
+- **grade:** `again`, `hard`, `good` or `easy`.
+- **typed answer:** `Side: answer`, several joined by `; `.
+- **renames:** after a `rename` or `rename-side`, the old name's history belongs to the new one,
+  and so does a review logged later under the old name (by a device that hadn't seen the rename, or
+  for a card added by hand under that name), until a rename gives the old name to another card.
+- A tab, a line break or a backslash inside a field is written `\t`, `\n` or `\\` (a carriage
+  return `\r`). A field that starts with `=`, `+`, `-` or `@` is written with a backslash before it
+  (`\=SUM(A1:A3)`), so a spreadsheet opening the file shows it as text and never runs it as a
+  formula; readers drop that backslash.
+
+```tsv
+2026-12-01T09:30:00.000Z	你好	review	Hanzi>English,Pinyin,Audio	good
+2026-12-01T09:31:12.000Z	茶	review	English>Hanzi,Pinyin	hard	Pinyin: chá
+2026-12-01T09:32:00.000Z	\=SUM(A1:A3)	review	Formula>Meaning	easy
+2026-12-02T10:00:00.000Z	茶	rename	茶叶
+2026-12-02T10:01:00.000Z		rename-side	English	Meaning
+```
+
+Two logs merge by union: each distinct line once, in time order (lines with the same time by their
+text). The app never writes a log back without a line it can't read: it names the line, and an
+export of that deck's progress is refused until the line is fixed. Until the app can sign in to
+GitHub (a later version), it reads a committed log only from a repo the learner has marked as
+theirs ("This repo's progress is mine", in the Library), keeps every review on the device, and
+exports a deck's progress as this same file, to commit beside the deck by hand; anyone else's
+progress stays on their device and exports the same way.
+
 ## Versions
 
 - **1** (2026-11-30): the table and block formats, the six settings (a key of one or more
   sides), the four drawn kinds of value, and backslash escapes in the block format.
+- **2** (2026-12-02): review logs, `<deck>.reviews.tsv`, beside each deck.
