@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import {
+  decodePath,
+  deckId,
+  deckPathOf,
+  encodePath,
+  entryKey,
+  localDeckId,
+  localMediaKey,
+  mediaKey,
+  mediaPrefixes,
+  repoApiPath,
+  repoKey,
+  repoName,
+  repoPrefix,
+  safeSegments,
+  sameRepo,
+} from './ref';
+
+describe('one home for repo ids, keys and paths (phase 1 end council, simplicity 2)', () => {
+  it('names a repo as written, compares it in any case, and keys answers by it in lower case', () => {
+    expect(repoName({ owner: 'Deck-Owner', repo: 'Decks' })).toBe('Deck-Owner/Decks');
+    expect(repoKey({ owner: 'Deck-Owner', repo: 'Decks' })).toBe('deck-owner/decks');
+    expect(sameRepo({ owner: 'Deck-Owner', repo: 'Decks' }, { owner: 'deck-owner', repo: 'decks', branch: 'main' })).toBe(true);
+    expect(sameRepo({ owner: 'deck-owner', repo: 'decks' }, { owner: 'deck-owner', repo: 'decks-2' })).toBe(false);
+    expect(repoApiPath({ owner: 'deck-owner', repo: 'my decks' })).toBe('/repos/deck-owner/my%20decks');
+  });
+
+  it("builds deck ids as written, and reads an id's path back", () => {
+    const ref = { owner: 'Learner', repo: 'chinese' };
+    expect(repoPrefix(ref, 'main')).toBe('Learner/chinese@main:');
+    expect(deckId(ref, 'feature/x', 'hsk1/ch3.txt')).toBe('Learner/chinese@feature/x:hsk1/ch3.txt');
+    expect(localDeckId('words.csv')).toBe('local:words.csv');
+    expect(deckPathOf('Learner/chinese@feature/x:hsk1/ch3.txt')).toBe('hsk1/ch3.txt');
+    expect(deckPathOf('local:words.csv')).toBe('words.csv');
+  });
+
+  it('keys a Library entry by its repo in any case, and its branch and folder as typed', () => {
+    expect(entryKey({ owner: 'Learner', repo: 'Chinese', branch: 'main', folder: 'hsk1' })).toBe('learner/chinese@main:hsk1');
+    expect(entryKey({ owner: 'learner', repo: 'chinese' })).toBe('learner/chinese@:');
+    expect(entryKey({ owner: 'learner', repo: 'chinese', branch: 'Main' })).not.toBe(entryKey({ owner: 'learner', repo: 'chinese', branch: 'main' }));
+  });
+
+  it("keys media by repo, branch, path and sha, or by local deck, and gives a repo's key ranges", () => {
+    const repo = { owner: 'learner', repo: 'decks', branch: 'main' };
+    expect(mediaKey(repo, 'hsk1/a b.mp3', 'abc')).toBe('learner/decks@main:hsk1/a%20b.mp3#abc');
+    expect(mediaKey(repo, 'a.png', null)).toBe('learner/decks@main:a.png');
+    expect(localMediaKey('local:pasted.txt', 'media/cat.png')).toBe('local:local:pasted.txt:media/cat.png');
+    expect(mediaPrefixes(repo)).toEqual(['learner/decks@main:']);
+    expect(mediaPrefixes({ owner: 'learner', repo: 'decks' })).toEqual(['learner/decks:', 'learner/decks@']);
+  });
+
+  it('encodes a path segment by segment, and decodes one back only when no segment climbs', () => {
+    expect(encodePath('hsk 1/猫.svg')).toBe('hsk%201/%E7%8C%AB.svg');
+    expect(decodePath('hsk%201/%E7%8C%AB.svg?raw=1#top')).toBe('hsk 1/猫.svg');
+    for (const climbing of ['../x', 'a/%2e%2e/x', 'a//b', '', 'a/./b', 'a%5Cb', '%E0%A4%A']) expect(decodePath(climbing)).toBeNull();
+  });
+
+  it('one rule for a path a learner types: no empty, . or .. segment, backslash or control character', () => {
+    expect(safeSegments('hsk1/chapter-3')).toBe(true);
+    expect(safeSegments('feature/x')).toBe(true);
+    for (const bad of ['', 'a//b', './a', 'a/..', 'a\\b', 'a\tb', 'a\u007fb']) expect(safeSegments(bad)).toBe(false);
+  });
+});

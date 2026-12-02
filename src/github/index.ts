@@ -4,3 +4,4 @@ export { FileTooLargeError, NotFoundError, RateLimitError, RequestTimeoutError, 
 export { API_ORIGIN, request, REQUEST_TIMEOUT_MS, requestJson } from './client';
 export { APP_REPO, defaultBranch, listFiles, listTree, MAX_FILE_BYTES, readBytes, readText } from './repo';
 export { rawPrefix, rawUrl, repoPathFromRawUrl } from './raw';
+export { decodePath, deckId, deckPathOf, encodePath, entryKey, localDeckId, localMediaKey, mediaKey, mediaPrefixes, repoApiPath, repoKey, repoName, repoPrefix, safeSegments, sameRepo } from './ref';

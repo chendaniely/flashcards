@@ -1,0 +1,103 @@
+// One home for what names a repo, a deck and a file (phase 1 end council, simplicity 2): store ids,
+// the Library's entry keys, media keys, the API's repo path, and how a path is encoded into a URL
+// and read back. Every other module builds these here, so a deck has one id however it was reached
+// and a key one shape wherever it is made. Owner and repo stay as written in ids (GitHub's answer,
+// or the learner's typing); repoKey, sameRepo and entryKey read them in any case, as GitHub does.
+// Pure: no requests.
+import type { RepoRef } from './types';
+
+type RepoName = Pick<RepoRef, 'owner' | 'repo'>;
+
+/** "owner/repo", as written: a label for people. An answer kept per repo is keyed by repoKey (simplicity 2). */
+export function repoName(ref: RepoName): string {
+  return `${ref.owner}/${ref.repo}`;
+}
+
+/** "owner/repo" in lower case: the key for answers kept per repo, since GitHub's names ignore case. */
+export function repoKey(ref: RepoName): string {
+  return repoName(ref).toLowerCase();
+}
+
+/** True when two refs name one repo, in any case. */
+export function sameRepo(a: RepoRef, b: RepoRef): boolean {
+  return repoKey(a) === repoKey(b);
+}
+
+/** The API's path for a repo: "/repos/owner/repo", each name percent-encoded. */
+export function repoApiPath(ref: RepoName): string {
+  return `/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}`;
+}
+
+/** The store-id prefix of a repo's decks on a branch: "owner/repo@branch:". */
+export function repoPrefix(ref: RepoName, branch: string): string {
+  return `${repoName(ref)}@${branch}:`;
+}
+
+/** A repo deck's id in the store: "owner/repo@branch:hsk1/ch3.txt". */
+export function deckId(ref: RepoName, branch: string, path: string): string {
+  return `${repoPrefix(ref, branch)}${path}`;
+}
+
+/** The id of a deck kept on this device only: "local:words.txt". */
+export function localDeckId(fileName: string): string {
+  return `local:${fileName}`;
+}
+
+/** A deck id's path: "owner/repo@main:hsk1/ch3.txt" → "hsk1/ch3.txt"; "local:words.csv" → "words.csv". No owner, repo or branch name holds a ":". */
+export function deckPathOf(id: string): string {
+  return id.slice(id.indexOf(':') + 1);
+}
+
+/** A Library entry's key: its repo in any case, its branch and its folder as typed. Two entries with one key are one entry. */
+export function entryKey(ref: RepoRef): string {
+  return `${repoKey(ref)}@${ref.branch ?? ''}:${ref.folder ?? ''}`;
+}
+
+/** A path with each segment percent-encoded and its slashes kept: for a URL, or a key no two paths share. */
+export function encodePath(path: string): string {
+  return path.split('/').map(encodeURIComponent).join('/');
+}
+
+/** True when every segment of a path is a name: none empty, "." or "..", and no backslash or control character anywhere. */
+export function safeSegments(path: string): boolean {
+  for (const char of path) {
+    const code = char.charCodeAt(0);
+    if (char === '\\' || code < 0x20 || code === 0x7f) return false;
+  }
+  return path.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..');
+}
+
+/**
+ * A relative path read back from the encoded end of a URL (any ?query or #fragment cut off): null
+ * when a % escape is malformed or the decoded path fails safeSegments, so it can't climb out of
+ * the place it was found in (council S3).
+ */
+export function decodePath(encoded: string): string | null {
+  try {
+    const path = encoded.split(/[?#]/)[0].split('/').map(decodeURIComponent).join('/');
+    return safeSegments(path) ? path : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The media key of a repo's file: `owner/repo@branch:path#sha`, every part percent-encoded (the
+ * path's slashes kept), so no two files share one (council S3). No `#…` when the SHA isn't known
+ * yet; no `@…` when the ref names no branch, which mediaPrefixes uses for every branch at once.
+ */
+export function mediaKey(repo: RepoRef, path: string, sha: string | null): string {
+  const branch = repo.branch === undefined ? '' : `@${encodeURIComponent(repo.branch)}`;
+  return `${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}${branch}:${encodePath(path)}${sha ? `#${encodeURIComponent(sha)}` : ''}`;
+}
+
+/** The media key of a file beside a deck kept on this device only: `local:<deck id>:<path>`. */
+export function localMediaKey(deckId: string, path: string): string {
+  return `local:${deckId}:${encodePath(path)}`;
+}
+
+/** The key prefixes of a repo's media: on the ref's branch, or on every branch when it names none. */
+export function mediaPrefixes(repo: RepoRef): string[] {
+  const repoOnly = mediaKey({ owner: repo.owner, repo: repo.repo }, '', null); // "owner/repo:"
+  return repo.branch === undefined ? [repoOnly, `${repoOnly.slice(0, -1)}@`] : [mediaKey(repo, '', null)];
+}

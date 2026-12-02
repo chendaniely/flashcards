@@ -20,7 +20,7 @@ flowchart LR
     STU["src/study<br/>(built in Phase 1: practice and typed answers;<br/>Phase 2: FSRS review)"]
     PRO["src/progress: review log, replay,<br/>export and import (Phase 2);<br/>committing it (Phase 7)"]:::planned
     CON["src/convert: CSV, xlsx, Anki text,<br/>.apkg via sql.js WASM (Phase 3–4)"]:::planned
-    GH["src/github: the only network code<br/>(built in Phase 1: public reads;<br/>Phase 2: one home for ids and paths;<br/>Phase 7: the token and commits)"]
+    GH["src/github: the only network code<br/>(built in Phase 1: public reads;<br/>built in Phase 2: one home for ids and paths;<br/>Phase 7: the token and commits)"]
     ST[("src/store: IndexedDB<br/>(built in Phase 1: decks, media, settings,<br/>Practice's choices, the repo list;<br/>Phase 2: unsaved reviews, cached logs,<br/>the 'mine' answers, Review's choices)")]
     SW["service worker: offline shell<br/>(Phase 1, built)<br/>caches app files and cross-site images once shown<br/>(CacheFirst, flashcards-media, 100 entries,<br/>emptied when storage is full, no age limit);<br/>never an API response"]
   end
@@ -162,7 +162,7 @@ export function onlineVoiceSpeaks(lang: string): boolean; // a voice speaks lang
 // React: <ErrorBoundary resetKey fallback> keeps a part that throws while drawing from blanking the app: one per side value (SideValue), one per page (App)
 ```
 
-### `src/github` (Phase 1 public reads; Phase 7 the token and commits)
+### `src/github` (Phase 1 public reads; Phase 2 ids, keys and paths in `ref.ts`; Phase 7 the token and commits)
 
 ```ts
 export interface RepoRef { owner: string; repo: string; branch?: string; folder?: string }
@@ -195,7 +195,23 @@ export function readBytes(ref: RepoRef, path: string): Promise<{ bytes: Uint8Arr
 export function rawPrefix(ref: RepoRef & { branch: string }): string;
 export function rawUrl(ref: RepoRef & { branch: string }, path: string): string;
 export function repoPathFromRawUrl(url: string, ref: RepoRef & { branch: string }): string | null;  // null outside the branch, for a climbing path, or a malformed %
-// Phase 2 (Task 0a): ref.ts, the one home for repo ids, deck ids, entry keys, media keys and path encoding; its names are listed here as it is built
+// ref.ts (Phase 2, Task 0a): the one home for repo ids, deck ids, entry keys, media keys and path encoding; pure, no requests.
+// Owner and repo stay as written in ids (GitHub's answer, or the learner's typing); repoKey, sameRepo and entryKey read them in any case, as GitHub does.
+export function repoName(ref: Pick<RepoRef, 'owner' | 'repo'>): string;       // "owner/repo" as written: a label for people, never a key
+export function repoKey(ref: Pick<RepoRef, 'owner' | 'repo'>): string;        // "owner/repo" in lower case: the key for answers kept per repo
+export function sameRepo(a: RepoRef, b: RepoRef): boolean;                     // one repo, in any case
+export function repoApiPath(ref: Pick<RepoRef, 'owner' | 'repo'>): string;    // "/repos/owner/repo", each name percent-encoded
+export function repoPrefix(ref: Pick<RepoRef, 'owner' | 'repo'>, branch: string): string;              // a repo's store ids on a branch: "owner/repo@branch:"
+export function deckId(ref: Pick<RepoRef, 'owner' | 'repo'>, branch: string, path: string): string;    // "owner/repo@branch:hsk1/ch3.txt"
+export function localDeckId(fileName: string): string;                         // a deck on this device only: "local:words.txt"
+export function deckPathOf(id: string): string;                                // an id's path: everything after its first ":" (no owner, repo or branch holds one)
+export function entryKey(ref: RepoRef): string;                                // a Library entry: its repo in lower case, its branch and folder as typed
+export function encodePath(path: string): string;                              // each segment percent-encoded, its slashes kept
+export function decodePath(encoded: string): string | null;                    // ?query and #fragment cut off; null for a malformed % escape or a path safeSegments refuses
+export function safeSegments(path: string): boolean;                           // no empty, . or .. segment, and no backslash or control character
+export function mediaKey(repo: RepoRef, path: string, sha: string | null): string;  // `owner/repo@branch:path#sha`, each part percent-encoded; no @… without a branch, no #… without a SHA
+export function localMediaKey(deckId: string, path: string): string;           // a file beside a deck on this device only: `local:<deck id>:<path>`, the path encoded
+export function mediaPrefixes(repo: RepoRef): string[];                        // a repo's media key ranges: its branch, or every branch when it names none
 // Phase 7 (moved from Phase 2, phase 2 Q&A item 3): the token, private repos and commits
 export function signIn(login: string, token: string): Promise<{ login: string; classic: boolean }>;  // checks GET /user; held in memory keyed by owner; classic: X-OAuth-Scopes present
 export function isPublicRepo(ref: RepoRef): Promise<boolean>;
