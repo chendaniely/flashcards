@@ -12,7 +12,7 @@ import { covers } from './location';
 import { forgetRepo, refreshRepo, type RefreshReport } from './refresh';
 import { runRefresh, stopRefresh, useRefreshStatus } from './refreshes';
 
-const repoLabel = (ref: RepoRef) => `${ref.owner}/${ref.repo}${ref.branch ? ` @ ${ref.branch}` : ''}${ref.folder ? ` · ${ref.folder}/` : ''}`;
+const repoLabel = (ref: RepoRef) => `${repoName(ref)}${ref.branch ? ` @ ${ref.branch}` : ''}${ref.folder ? ` · ${ref.folder}/` : ''}`;
 const time = (date: Date) => date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 /** "owner/repo", or a github.com address, possibly with /tree/<branch>/<folder>. Refuses . and .. anywhere. */
@@ -350,9 +350,9 @@ export function LibraryPage() {
         )}
       </form>
 
-      <article className="panel repo" aria-label={`${APP_REPO.owner}/${APP_REPO.repo} decks`}>
+      <article className="panel repo" aria-label={`${repoName(APP_REPO)} decks`}>
         <header>
-          <h3>{`${APP_REPO.owner}/${APP_REPO.repo} · decks/`}</h3>
+          <h3>{`${repoName(APP_REPO)} · decks/`}</h3>
           <span className="note">Built in: the Guide's recipes, always here</span>
         </header>
         <DeckList decks={decks.filter(isBuiltin)} />
