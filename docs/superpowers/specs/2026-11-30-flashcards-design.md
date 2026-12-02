@@ -346,7 +346,10 @@ which it also writes back.
   named; Review then uses the cached log plus the reviews kept on the device. Unticking forgets the
   logs cached for it, so none counts, or exports as the learner's, once the answer is no. Every other repo's
   committed log is never read, so a student studying Dan's public repo never inherits his schedule
-  unless the student says the repo is theirs. Phase 7 confirms the answer with the signed-in check
+  unless the student says the repo is theirs. A fork carries its parent's logs, so ticking a repo
+  GitHub reports as a fork warns, "This repo is a fork of owner/repo; its review logs may be that
+  owner's.", and keeps the tick (Phase 2 Q&A R18), until logs are kept per learner (S51, which
+  Phase 7's end re-reads). Phase 7 confirms the answer with the signed-in check
   above before it commits, and never gives or replaces it (agent's ruling at Phase 2's start,
   decided without Dan; Phase 2 listing run, S55). A committed log with lines the app can't read still counts: Review uses the readable
   lines and the Library names the others (start council reliability 3): the first 100 by line, then

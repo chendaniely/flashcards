@@ -226,7 +226,8 @@ export const APP_REPO: RepoRef;                                        // chenda
 // or within the hour when GitHub gives none; or a retry-after), anything else to StatusError.
 export function request(path: string, init?: RequestInit): Promise<Response>;
 export function requestJson<T>(path: string, init?: RequestInit): Promise<T>;   // a body that isn't JSON: a fixed sentence, never a quote
-export function defaultBranch(ref: RepoRef): Promise<string>;          // asked once per repo per session
+export function defaultBranch(ref: RepoRef): Promise<string>;          // GitHub's answer for the repo, asked once per repo per session
+export function forkOf(ref: RepoRef): Promise<Pick<RepoRef, 'owner' | 'repo'> | null>;  // built (Task 9's review, standards I4): the repo a fork was made from, from the same answer defaultBranch reads (no request after a refresh with no branch typed); null when it isn't a fork
 export function listTree(ref: RepoRef): Promise<{ files: RepoFile[]; truncated: boolean }>;  // one trees request; a missing or non-numeric size is Infinity; truncated = GitHub's list is partial; an empty repo has no files
 export function listFiles(ref: RepoRef): Promise<RepoFile[]>;          // listTree's files, dropping truncated: never decide a deletion from it
 export function readText(ref: RepoRef, path: string): Promise<{ text: string; sha: string }>;
@@ -385,7 +386,8 @@ export function errorMessage(error: unknown): string;
 // LibraryPage.tsx's "This repo's progress is mine" (built, Task 9): a checkbox on each repo entry, unticked until the learner ticks it, kept per repo by repoKey (isMine, setMine);
 // ticking it reads this entry's review logs at once (refreshLogs(placesOf(entry))), and every refresh of the entry reads them after its decks, unless Remove stopped it.
 // Once setMine settles, kept or refused, the box shows the answer read back from the store (isMine), never the click: a change refused stays as it was, with
-// "That change wasn't kept" under the box and the storage-failed notice (Task 9's review, standards I2, spec I1)
+// "That change wasn't kept" under the box and the storage-failed notice (Task 9's review, standards I2, spec I1).
+// A tick kept on a repo GitHub reports as a fork (forkOf) shows "This repo is a fork of owner/repo; its review logs may be that owner's." under the box while it stays ticked: a warning, never a refusal (Phase 2 Q&A R18)
 // Phase 2: each deck's progress line, and progress left behind by removed decks (Task 14)
 ```
 

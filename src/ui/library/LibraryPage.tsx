@@ -2,7 +2,7 @@
 // with its decks, their flagged cards, and the files that were skipped (and why).
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { isHeaderLine, nameFromFile, parseDeck } from '../../format';
-import { APP_REPO, entryKey, localDeckId, repoKey, repoName, safeBranch, safeSegments, sameRepo, type RepoRef } from '../../github';
+import { APP_REPO, entryKey, forkOf, localDeckId, repoKey, repoName, safeBranch, safeSegments, sameRepo, type RepoRef } from '../../github';
 import { refreshLogs } from '../../progress';
 import { localDeckUrl } from '../../render';
 import { clearRemoval, getDeck, isMine, listRepos, markRemoval, putDeck, removeDeck, saveRepos, setMine, type LoadedDeck } from '../../store';
@@ -264,6 +264,9 @@ export function LibraryPage() {
   const [mine, setMineKeys] = useState<ReadonlySet<string>>(() => new Set());
   // The repos whose last change to that box the device refused to keep, by repoKey.
   const [unkept, setUnkept] = useState<ReadonlySet<string>>(() => new Set());
+  // The repo each ticked fork was made from ("owner/repo"), by repoKey: a fork carries its parent's
+  // review logs, so ticking one warns, never refuses (Phase 2 Q&A R18; Task 9's review, standards I4).
+  const [forks, setForks] = useState<ReadonlyMap<string, string>>(() => new Map());
 
   useEffect(() => {
     let cancelled = false;
@@ -312,7 +315,11 @@ export function LibraryPage() {
     const saved = await isMine(ref).catch(() => (kept ? next : !next));
     setMineKeys((keys) => withKey(keys, key, saved));
     setUnkept((keys) => withKey(keys, key, !kept));
-    if (kept && saved) await refreshLogs(await placesOf(ref));
+    if (!(kept && saved)) return;
+    // Best effort: GitHub's answer for the repo, which a refresh with no branch typed has read already.
+    const parent = await forkOf(ref).catch(() => null);
+    if (parent) setForks((known) => new Map(known).set(key, repoName(parent)));
+    await refreshLogs(await placesOf(ref));
   };
 
   /**
@@ -471,6 +478,9 @@ export function LibraryPage() {
                 </small>
               </span>
             </label>
+            {mine.has(repoKey(ref)) && forks.has(repoKey(ref)) && (
+              <p className="note">{`This repo is a fork of ${forks.get(repoKey(ref)) ?? ''}; its review logs may be that owner's.`}</p>
+            )}
             {unkept.has(repoKey(ref)) && (
               <p className="note error" role="alert">
                 That change wasn't kept: this browser refused to save it, so the box shows the answer the device still holds.

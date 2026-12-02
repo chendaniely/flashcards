@@ -70,14 +70,42 @@ describe("This repo's progress is mine (S55; start council goal 2)", () => {
     expect(box.checked).toBe(true);
     expect(await isMine({ owner: 'learner', repo: 'own' })).toBe(true);
   });
+
+  it("warns, without refusing, when the repo ticked is a fork, from the answer the refresh read (Task 9's review, standards I4; Phase 2 Q&A R18)", async () => {
+    const deck = { path: 'a.txt', text: '#columns:A|B\nx|y\n' };
+    fake = new FakeGitHub({
+      repos: [
+        { owner: 'learner', repo: 'course', branch: 'main', fork: { owner: 'teacher', repo: 'course' }, files: [deck] },
+        { owner: 'learner', repo: 'notes', branch: 'main', files: [deck] },
+      ],
+    });
+    vi.stubGlobal('fetch', fake.fetch);
+    render(<App />);
+    const warning = "This repo is a fork of teacher/course; its review logs may be that owner's.";
+    const course = await addOwn('learner/course');
+    const box = within(course).getByRole('checkbox', { name: /This repo's progress is mine/ }) as HTMLInputElement;
+    expect(within(course).queryByText(warning)).toBeNull();
+    await userEvent.click(box);
+    expect(await within(course).findByText(warning)).toBeTruthy();
+    expect(box.checked).toBe(true);
+    expect(await isMine({ owner: 'learner', repo: 'course' })).toBe(true);
+    expect(fake.requests.filter((request) => request === '/repos/learner/course')).toHaveLength(1);
+    await userEvent.click(box);
+    await waitFor(() => expect(within(course).queryByText(warning)).toBeNull());
+
+    const notes = await addOwn('learner/notes');
+    await userEvent.click(within(notes).getByRole('checkbox', { name: /This repo's progress is mine/ }));
+    await waitFor(async () => expect(await isMine({ owner: 'learner', repo: 'notes' })).toBe(true));
+    expect(within(notes).queryByText(/is a fork of/)).toBeNull();
+  });
 });
 
-/** Adds learner/own in the Library and waits for its first refresh to report. */
-async function addOwn(): Promise<HTMLElement> {
-  await userEvent.type(await screen.findByLabelText('Repo'), 'learner/own');
+/** Adds a repo (learner/own unless named) in the Library and waits for its first refresh to report. */
+async function addOwn(name = 'learner/own'): Promise<HTMLElement> {
+  await userEvent.type(await screen.findByLabelText('Repo'), name);
   await userEvent.click(screen.getByRole('button', { name: 'Add' }));
-  const entry = await screen.findByRole('article', { name: 'learner/own decks' });
-  await waitFor(async () => expect(await getDeck(ID)).toBeTruthy());
+  const entry = await screen.findByRole('article', { name: `${name} decks` });
+  await waitFor(async () => expect(await getDeck(`${name}@main:a.txt`)).toBeTruthy());
   await within(entry).findByRole('status');
   return entry;
 }

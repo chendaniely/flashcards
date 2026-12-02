@@ -10,18 +10,42 @@ export const APP_REPO: RepoRef = { owner: 'chendaniely', repo: 'flashcards', bra
 /** The largest file the app reads, deck or media. */
 export const MAX_FILE_BYTES = 10_000_000;
 
-const branches = new Map<string, Promise<string>>();
+/** What the app reads of GitHub's answer for a repo: its default branch, and the repo a fork was made from. */
+interface RepoAnswer {
+  default_branch: string;
+  fork?: unknown;
+  parent?: { name?: unknown; owner?: { login?: unknown } | null } | null;
+}
+
+const answers = new Map<string, Promise<RepoAnswer>>();
+
+/** GitHub's answer for a repo, asked once per repo per session (a failed ask is asked again). */
+function repoAnswer(ref: RepoRef): Promise<RepoAnswer> {
+  const key = repoKey(ref);
+  let answer = answers.get(key);
+  if (!answer) {
+    answer = requestJson<RepoAnswer>(repoApiPath(ref));
+    answer.catch(() => answers.delete(key));
+    answers.set(key, answer);
+  }
+  return answer;
+}
 
 /** The repo's default branch, asked once per repo per session. */
-export function defaultBranch(ref: RepoRef): Promise<string> {
-  const key = repoKey(ref);
-  let branch = branches.get(key);
-  if (!branch) {
-    branch = requestJson<{ default_branch: string }>(repoApiPath(ref)).then((repo) => repo.default_branch);
-    branch.catch(() => branches.delete(key));
-    branches.set(key, branch);
-  }
-  return branch;
+export async function defaultBranch(ref: RepoRef): Promise<string> {
+  return (await repoAnswer(ref)).default_branch;
+}
+
+/**
+ * The repo a fork was made from, as GitHub's answer for the repo names it; null for a repo that isn't
+ * a fork. It is the answer defaultBranch reads, so after a refresh with no branch typed it costs no
+ * request. A fork carries its parent's files, review logs included (Task 9's review, standards I4).
+ */
+export async function forkOf(ref: RepoRef): Promise<Pick<RepoRef, 'owner' | 'repo'> | null> {
+  const { fork, parent } = await repoAnswer(ref);
+  const owner = parent?.owner?.login;
+  const repo = parent?.name;
+  return fork === true && typeof owner === 'string' && typeof repo === 'string' ? { owner, repo } : null;
 }
 
 /**
