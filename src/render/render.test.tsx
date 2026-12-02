@@ -37,6 +37,7 @@ const loaded: LoadedDeck = {
   sha: 'b1',
   media: { 'hsk1/media/cat.png': 'catsha', 'hsk1/audio/nihao.mp3': 'mp3sha' },
   deck,
+  flagged: [],
   fetchedAt: '2026-11-30T00:00:00Z',
 };
 

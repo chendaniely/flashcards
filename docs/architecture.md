@@ -136,7 +136,7 @@ export function readsBack(deck: Deck, format?: DeckFormat): Issue[];   // writes
 export function newTableLayout(fileName: string): TableLayout;          // tabs for .tsv, commas for .csv, else pipes; header lines on
 export function formatDirection(direction: Direction): string;         // "Hanzi>English,Pinyin"
 export function validateDeck(deck: Deck): Issue[];                     // empty or duplicate keys; unknown sides in directions; two directions with the same prompt and first revealed side
-export function studySides(deck: Deck): string[];                      // settings.sides without the tags side
+export function studySides(deck: { settings }): string[];              // the one, from ./settings: settings.sides without the tags side; takes a deck, or anything with its settings
 export function cardKey(deck: Deck, card: Card): string;               // the key sides' values joined with " · "
 // One table reader (council Y1): spreadsheets and Anki text build decks from cells through these.
 export function readRows(text: string, separator: string): { cells: string[][]; lines: number[] };
@@ -144,19 +144,23 @@ export function deckFromRows(headerLines: Record<string, string>, rows: string[]
 export function isHeaderLine(line: string): boolean;                   // a `#name:value` line the table format reads as a setting (Paste uses it to tell a deck from an answer's heading)
 // Blocks: a value line that would read as a declared side name plus colon, or as `---`, is written with a
 // leading backslash and unescaped on read (council R6, Y2). writeDeck never emits text that reads back differently.
+// values.ts (moved from src/render/classify.ts, Task 0b): what kind a value is, and where its URLs point; pure, so code without a DOM uses it.
+export type ValueKind = 'tts' | 'sound' | 'smiles' | 'hanzi' | 'markdown';
+export function classifyValue(value: string): ValueKind;
+export function valueBody(value: string): string;                      // the value without its kind's prefix
+export function mediaRefs(value: string): string[];                    // the image and sound URLs a value names
+export function resolveUrl(url: string, deckUrl: string): string;      // resolve first, then only https: (or the app's own origin for bundled decks); else ''
+// The barrel exports what other modules use; readBlocks, writeBlocks, readTable, writeTable, DECK_EXTENSIONS, defaultDirections, KEY_JOINER, normalValue, parseDirections and parseKey are imported from their own files.
 ```
 
 ### `src/render` (Phase 1)
 
 ```ts
-export type ValueKind = 'tts' | 'sound' | 'smiles' | 'hanzi' | 'markdown';
-export function classifyValue(value: string): ValueKind;
-export function resolveUrl(url: string, deckUrl: string): string;      // resolve first, then only https: (or the app's own origin for bundled decks); else ''
 export function renderMarkdown(md: string, deckUrl: string, holdMedia?: (url: string) => { key: string; path: string } | null): string; // marked + highlight.js, then DOMPurify to a DOM (no style, URLs resolved, ids prefixed), then KaTeX (trust: false, maxSize 10) into text nodes; never throws: a side over 20,000 characters (MAX_SIDE_CHARACTERS) or nested over 50 deep (MAX_SIDE_DEPTH), or one that fails to draw, comes back as its text with a note; past 500 formulas (MAX_SIDE_FORMULAS) the rest show as their TeX, under a note
-export function drawSmiles(code: string, theme: 'light' | 'dark'): Promise<string>; // smiles-drawer, loaded on first use; first word only; cleaned SVG that scales with its box; rejects what isn't SMILES, or is over 400 characters or 20 ring-closure digits (in a reaction: per molecule, and 60 in all)
+// internal to src/render since Task 0b, not exported from its barrel: drawSmiles() smiles-drawer, loaded on first use; first word only; cleaned SVG that scales with its box; rejects what isn't SMILES, or is over 400 characters or 20 ring-closure digits (in a reaction: per molecule, and 60 in all)
 export function speak(text: string, lang: string, allowOnline: boolean): 'spoken' | 'no-voice' | 'unsupported'; // on-device voices only unless allowOnline, and then on-device first; never a Cantonese voice for Mandarin
-export function loadVoices(timeoutMs?: number): Promise<SpeechSynthesisVoice[]>; // the voice list, waiting up to 1.5 s for a browser that lists it after the page loads
-export function whenVoicesReady(then: () => void): void; // at once when voices are listed, else after loadVoices: Play and autoplay speak through it, so Chrome's late list isn't "no voice"
+// internal to src/render since Task 0b, not exported from its barrel: loadVoices() the voice list, waiting up to 1.5 s for a browser that lists it after the page loads
+// internal to src/render since Task 0b, not exported from its barrel: whenVoicesReady() at once when voices are listed, else after loadVoices: Play and autoplay speak through it, so Chrome's late list isn't "no voice"
 export function onlineVoiceSpeaks(lang: string): boolean; // a voice speaks lang once online voices are allowed
 // React: <SideValue value={string} deck={LoadedDeck} autoplay? allowOnlineVoices?={boolean | null} onOnlineVoices?={(allow) => void} /> draws any value by its kind; inside an ErrorBoundary, so a value that throws shows as its text.
 //   A tts: side's Play, with allowOnlineVoices null, an onOnlineVoices to keep the answer, and only an online voice for the language, asks once and hands the answer to it (phase Q&A item 1); Study passes one only once the stored settings are read
@@ -239,7 +243,7 @@ export interface LoadedDeck {
   sha: string | null;
   media?: Record<string, string>; // the deck's own media (relative, or a raw link in its branch): repo path → blob sha, from the last refresh
   deck: Deck;
-  flagged?: Issue[];            // parseDeck's flags when read, each "Line N: …", for the Library; absent: the Library re-checks, without lines
+  flagged: Issue[];             // parseDeck's flags when read, each "Line N: …", for the Library; empty when nothing was flagged (required since Task 0b)
   fetchedAt: string;            // ISO 8601
 }
 // db.ts: one IndexedDB database; each version's stores are created under `if (oldVersion < N)`, so Phase 2 adds version 2 below version 1
@@ -317,7 +321,7 @@ export function covers(ref: RepoRef, loaded: Pick<LoadedDeck, 'repo' | 'path'>):
 // Add refuses a repo the Library holds under another spelling (sameRepo), naming that entry: ids, media keys and memos keep the repo as written,
 // and covers, forgetRepo, forgetSkipped and forgetMedia read them in any case, so a repo spelled two ways in a Phase 1 list is cleared by its last Remove
 // refresh.ts: a repo's deck files into the store, only those whose SHA changed, never media (council G8); a file's own failure (gone, not a file, too large, won't decode or won't read as a deck) is skipped with its reason, while GitHub failing or refusing (5xx, 401, 403, 429), the network or the hourly limit stops it once; Remove stops it (signal) and forgets the entry's decks and media
-export function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<RefreshReport>;  // RefreshReport: the decks, the skipped files and why, how many were read, and whether the hourly limit or a partial list stopped it
+export function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<RefreshReport>;  // RefreshReport: the skipped files (no decks: they are in the store) and why, how many were read, and whether the hourly limit or a partial list stopped it
 // builtin.ts: this repo's decks/ folder, bundled into the app's JavaScript at build, parsed once in memory and never stored
 // refreshes.ts: each entry's refresh under way, and what the last one said, kept outside the page: a refresh goes on while another page is open, starts no second one beside it (but never joins one being stopped), and Remove (stopRefresh) aborts it and waits
 // LibraryPage.tsx: #/library: add a repo, this app's decks/, Paste a deck, On this device, then each repo entry with its decks, flags and skipped files

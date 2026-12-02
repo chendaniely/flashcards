@@ -1,7 +1,7 @@
 // The Library: this app's own decks, decks pasted on this device, then each deck repo added here,
 // with its decks, their flagged cards, and the files that were skipped (and why).
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { isHeaderLine, nameFromFile, parseDeck, validateDeck } from '../../format';
+import { isHeaderLine, nameFromFile, parseDeck } from '../../format';
 import { APP_REPO, entryKey, localDeckId, repoName, safeBranch, safeSegments, sameRepo, type RepoRef } from '../../github';
 import { localDeckUrl } from '../../render';
 import { getDeck, listRepos, putDeck, removeDeck, saveRepos, type LoadedDeck } from '../../store';
@@ -96,19 +96,18 @@ function pastedFileName(typed: string, deckName: string | null, ext: string): Pr
 
 /** A deck's flags, each with its line in the file (S05, S57), and what Practice and Review do about it. */
 function Flags({ loaded }: { loaded: LoadedDeck }) {
-  // A deck kept before its flags were stored is checked again, without lines.
-  const flagged = loaded.flagged ?? validateDeck(loaded.deck).filter((issue) => issue.flag);
-  if (flagged.length === 0) return null;
+  if (loaded.flagged.length === 0) return null;
   return (
     <ul className="flagged">
-      {flagged.map((issue) => (
+      {loaded.flagged.map((issue) => (
         <li key={issue.message}>{`Flagged: ${issue.message} Practice still studies the deck; Review leaves ${issue.card === undefined ? 'out the clashing directions' : 'the card out'}.`}</li>
       ))}
     </ul>
   );
 }
 
-function DeckList({ decks }: { decks: LoadedDeck[] }) {
+/** Decks, each linked to Study; with `onRemove`, each has a Remove button (the decks on this device; simplicity 11). */
+function DeckList({ decks, onRemove }: { decks: LoadedDeck[]; onRemove?(loaded: LoadedDeck): void }) {
   if (decks.length === 0) return <p className="note">No decks yet.</p>;
   return (
     <ul>
@@ -116,6 +115,14 @@ function DeckList({ decks }: { decks: LoadedDeck[] }) {
         <li key={loaded.id}>
           <a href={href(`/study?deck=${encodeURIComponent(loaded.id)}`)}>{loaded.deck.settings.deck}</a>
           <span className="note">{` · ${loaded.deck.cards.length} cards · ${loaded.path}`}</span>
+          {onRemove && (
+            <>
+              {' '}
+              <button type="button" className="btn small" onClick={() => onRemove(loaded)}>
+                Remove
+              </button>
+            </>
+          )}
           <Flags loaded={loaded} />
         </li>
       ))}
@@ -372,18 +379,7 @@ export function LibraryPage() {
           <header>
             <h3>On this device</h3>
           </header>
-          <ul>
-            {local.map((loaded) => (
-              <li key={loaded.id}>
-                <a href={href(`/study?deck=${encodeURIComponent(loaded.id)}`)}>{loaded.deck.settings.deck}</a>
-                <span className="note">{` · ${loaded.deck.cards.length} cards · ${loaded.path} `}</span>
-                <button type="button" className="btn small" onClick={() => void removeDeck(loaded.id).then(reloadDecks)}>
-                  Remove
-                </button>
-                <Flags loaded={loaded} />
-              </li>
-            ))}
-          </ul>
+          <DeckList decks={local} onRemove={(loaded) => void removeDeck(loaded.id).then(reloadDecks)} />
         </article>
       )}
 

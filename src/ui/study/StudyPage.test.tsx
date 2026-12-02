@@ -16,7 +16,7 @@ vi.mock('../library/builtin', async (importOriginal) => {
 function loaded(id: string, fileName: string, text: string): LoadedDeck {
   const result = parseDeck(text, fileName);
   if (!result.ok) throw new Error(result.errors[0].message);
-  return { id, repo: null, path: fileName, url: `https://example.org/${fileName}`, sha: null, deck: result.deck, fetchedAt: '2026-11-30T00:00:00Z' };
+  return { id, repo: null, path: fileName, url: `https://example.org/${fileName}`, sha: null, deck: result.deck, flagged: result.flagged, fetchedAt: '2026-11-30T00:00:00Z' };
 }
 
 const HSK = loaded('hsk', 'hsk.txt', '#deck:HSK 1\n#columns:English|Hanzi|Pinyin\n#key:Hanzi\ntea|茶|chá\nhello|你好|nǐ hǎo\n');

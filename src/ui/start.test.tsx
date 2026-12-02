@@ -65,7 +65,7 @@ describe('startApp', () => {
     if (!read.ok) throw new Error('fixture does not read');
     await act(async () => {
       settings.settle(store.DEFAULT_SETTINGS);
-      decks.settle([{ id: 'local:mine.txt', repo: null, path: 'mine.txt', url: 'https://local.invalid/mine.txt', sha: null, deck: read.deck, fetchedAt: '2026-12-01T00:00:00.000Z' }]);
+      decks.settle([{ id: 'local:mine.txt', repo: null, path: 'mine.txt', url: 'https://local.invalid/mine.txt', sha: null, deck: read.deck, flagged: read.flagged, fetchedAt: '2026-12-01T00:00:00.000Z' }]);
     });
     await act(async () => {
       window.location.hash = '#/library';

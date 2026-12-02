@@ -1,12 +1,10 @@
 // The checks every deck must pass (docs/deck-format.md, "Checks"). A deck-level problem stops the
 // deck being read; an empty or repeated key only flags its card (Practice still studies the deck).
-import { formatDirection, KEY_JOINER, SIDE_NAME_FORBIDDEN, SIDE_NAME_FORBIDDEN_START, studiedSides } from './settings';
+import { formatDirection, KEY_JOINER, SIDE_NAME_FORBIDDEN, SIDE_NAME_FORBIDDEN_START, studySides } from './settings';
 import type { Card, Deck, Issue } from './types';
 
-/** The sides that are studied: settings.sides without the tags side. */
-export function studySides(deck: Deck): string[] {
-  return studiedSides(deck.settings);
-}
+// The one studySides lives in ./settings; the barrel and the editor (Phase 5) import it from here.
+export { studySides };
 
 /** The card's key: the values of the key's sides, joined with " · " ("" when any one is empty). */
 export function cardKey(deck: Deck, card: Card): string {
@@ -41,7 +39,7 @@ export function validateDeck(deck: Deck): Issue[] {
     seenSides.add(side);
   });
 
-  const studied = studiedSides(settings);
+  const studied = studySides({ settings });
   if (settings.tags !== undefined && !sides.includes(settings.tags)) deckIssue('tags', `The tags side ${settings.tags} is not a side.`);
   if (settings.key.length === 0) deckIssue('key', 'The deck names no key side.');
   for (const side of settings.key) {

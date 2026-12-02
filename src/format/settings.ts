@@ -15,9 +15,9 @@ export function extensionOf(fileName: string): string {
   return dot > 0 ? base.slice(dot).toLowerCase() : '';
 }
 
-/** The side names that are studied: every side but the tags side. */
-export function studiedSides(settings: Pick<DeckSettings, 'sides' | 'tags'>): string[] {
-  return settings.sides.filter((side) => side !== settings.tags);
+/** The sides that are studied: every side but the tags side. Takes a deck, or anything with its settings. */
+export function studySides(deck: { settings: Pick<DeckSettings, 'sides' | 'tags'> }): string[] {
+  return deck.settings.sides.filter((side) => side !== deck.settings.tags);
 }
 
 /** A value as the readers give it back: trimmed, with line breaks as \n. */
@@ -27,7 +27,7 @@ export function normalValue(value: string): string {
 
 /** The default direction: the first studied side reveals the rest. */
 export function defaultDirections(settings: Pick<DeckSettings, 'sides' | 'tags'>): Direction[] {
-  const [first, ...rest] = studiedSides(settings);
+  const [first, ...rest] = studySides({ settings });
   return first === undefined ? [] : [{ prompt: first, reveal: rest }];
 }
 

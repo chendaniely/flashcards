@@ -7,7 +7,7 @@ import { notify } from '../notices';
 import { typeable, type Grade } from '../../study';
 import { CardView, PRACTICE_GRADES } from './CardView';
 import { PracticeSettings, unionSides, type StudyChoices } from './PracticeSettings';
-import { usePractice } from './usePractice';
+import { itemId, usePractice } from './usePractice';
 
 interface SessionProps {
   decks: LoadedDeck[];
@@ -83,7 +83,7 @@ function PracticeSession({ decks, choices, autoplay, allowOnlineVoices, onOnline
           autoplay={autoplay && interacted}
           allowOnlineVoices={allowOnlineVoices}
           onOnlineVoices={onOnlineVoices}
-          again={state.againIds.includes(`${item.deckId}␟${item.cardIndex}`)}
+          again={state.againIds.includes(itemId(item))}
           grades={PRACTICE_GRADES}
           onReveal={doReveal}
           onGrade={doAnswer}

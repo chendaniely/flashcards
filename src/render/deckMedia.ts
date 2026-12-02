@@ -1,9 +1,9 @@
 // A deck's own media: the files its relative links name, beside the deck. They are fetched through
 // GitHub's API the first time a card shows them, kept on the device under their media key, and
 // shown from there, online or not (council G8, S3). Media at a full address is left to the browser.
+import { resolveUrl } from '../format';
 import { decodePath, encodePath, FileTooLargeError, localMediaKey, mediaKey, NotFoundError, readBytes, repoPathFromRawUrl } from '../github';
 import { getMedia, MediaTypeError, putMedia, type LoadedDeck } from '../store';
-import { resolveUrl } from './classify';
 
 /** The URL root of decks kept on this device only. `.invalid` never resolves, and SideValue never lets it load. */
 export const LOCAL_MEDIA_ROOT = 'https://local.invalid/';

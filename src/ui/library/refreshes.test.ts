@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RefreshReport } from './refresh';
 import { forgetRefreshes, runRefresh, stopRefresh, useRefreshStatus } from './refreshes';
 
-const REPORT: RefreshReport = { decks: [], skipped: [], fetched: 1, truncated: false };
+const REPORT: RefreshReport = { skipped: [], fetched: 1, truncated: false };
 
 /** A read that waits until finish(), then answers, or fails as an aborted refresh does. */
 function heldRead() {

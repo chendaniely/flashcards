@@ -41,7 +41,7 @@ describe('refreshRepo', () => {
       { path: 'other/deck.txt', text: '#columns:A|B\nx|y\n' },
     ]);
     const report = await refreshRepo({ owner: 'learner', repo: 'chinese', folder: 'hsk1' });
-    expect(report.decks.map((loaded) => [loaded.id, loaded.deck.settings.deck])).toEqual([['learner/chinese@main:hsk1/chapter-1.txt', 'Chapter 1']]);
+    expect((await listDecks()).map((loaded) => [loaded.id, loaded.deck.settings.deck])).toEqual([['learner/chinese@main:hsk1/chapter-1.txt', 'Chapter 1']]);
     expect(report.skipped).toEqual([{ path: 'hsk1/README.md', reason: 'No front matter: a block deck starts with a line of ---, its settings, then another ---.', kept: false }]);
     expect(fake.requests).toEqual([
       '/repos/learner/chinese',
@@ -62,7 +62,7 @@ describe('refreshRepo', () => {
       { path: 'words.txt', text: '#columns:English|Hanzi\ntea|茶\n' },
     ]);
     const report = await refreshRepo({ owner: 'learner', repo: 'licensed' });
-    expect(report.decks.map((loaded) => loaded.path)).toEqual(['words.txt']);
+    expect((await listDecks()).map((loaded) => loaded.path)).toEqual(['words.txt']);
     expect(report.skipped).toEqual([
       { path: 'LICENSE.txt', reason: 'Line 1 names one side, and a deck needs at least two. If you pasted it, paste only the deck itself.', kept: false },
     ]);
@@ -70,11 +70,12 @@ describe('refreshRepo', () => {
 
   it('G12: lists a deck whose cards repeat a key, and the repeat is flagged', async () => {
     github('dupes', [{ path: 'hsk.txt', text: '#columns:English|Hanzi\n#key:Hanzi\nOK|行\nrow|行\n' }]);
-    const report = await refreshRepo({ owner: 'learner', repo: 'dupes' });
-    expect(report.decks).toHaveLength(1);
-    expect(validateDeck(report.decks[0].deck).map((issue) => issue.message)).toEqual(['Card 2 repeats the key "行" of card 1.']);
+    await refreshRepo({ owner: 'learner', repo: 'dupes' });
+    const stored = await listDecks();
+    expect(stored).toHaveLength(1);
+    expect(validateDeck(stored[0].deck).map((issue) => issue.message)).toEqual(['Card 2 repeats the key "行" of card 1.']);
     // S05: the deck keeps the flag with its line in the file, for the Library to show.
-    expect((await getDeck(report.decks[0].id))?.flagged?.map((issue) => issue.message)).toEqual(['Line 4: Card 2 repeats the key "行" of card 1.']);
+    expect((await getDeck(stored[0].id))?.flagged.map((issue) => issue.message)).toEqual(['Line 4: Card 2 repeats the key "行" of card 1.']);
   });
 
   it('fetches only what changed, and drops a deck deleted from the repo', async () => {
@@ -99,7 +100,7 @@ describe('refreshRepo', () => {
     fake.setFile('learner', 'broken', 'a.txt', '#columns:A|B\nx|y|z\n');
     const report = await refreshRepo({ owner: 'learner', repo: 'broken' });
     expect(report.skipped).toEqual([{ path: 'a.txt', reason: 'Line 2 has 3 cells, but there are 2 sides.', kept: true }]);
-    expect(report.decks.map((loaded) => loaded.path)).toEqual(['a.txt']);
+    expect((await listDecks()).map((loaded) => loaded.path)).toEqual(['a.txt']);
     expect((await listDecks()).map((loaded) => loaded.deck.cards[0].values.B)).toEqual(['y']);
   });
 
@@ -124,7 +125,7 @@ describe('refreshRepo', () => {
     expect((await refreshRepo({ owner: 'learner', repo: 'huge' })).truncated).toBe(true);
     expect((await listDecks()).map((loaded) => loaded.path)).toEqual(['a.txt']);
     fake.answer('/repos/learner/huge/git/trees/main', { status: 409, body: { message: 'Git Repository is empty.' } });
-    expect((await refreshRepo({ owner: 'learner', repo: 'huge', folder: 'none' })).decks).toEqual([]);
+    expect((await refreshRepo({ owner: 'learner', repo: 'huge', folder: 'none' })).fetched).toBe(0);
   });
 
   it('S16: skips a deck file too large to read, with the reason', async () => {
@@ -150,7 +151,7 @@ describe('refreshRepo: what a second refresh need not read', () => {
     expect(fake.requests.length - before).toBe(1); // the tree only
     expect(report.fetched).toBe(0);
     expect(report.skipped.map((file) => [file.path, file.kept, file.reason.length > 0])).toEqual([['README.md', false, true], ['a.txt', true, true]]);
-    expect(report.decks.map((loaded) => loaded.path)).toEqual(['a.txt']);
+    expect((await listDecks()).map((loaded) => loaded.path)).toEqual(['a.txt']);
     // A fixed deck is read again, and no longer flagged.
     fake.setFile('learner', 'quiet', 'a.txt', '#columns:A|B\nx|new\n');
     const fixed = await refreshRepo(ref);
@@ -179,7 +180,7 @@ describe('refreshRepo: what a second refresh need not read', () => {
     reads = 0; // the hour passes
     const second = await refreshRepo({ owner: 'learner', repo: 'notes' });
     expect(second.limited).toBeUndefined();
-    expect(second.decks.map((loaded) => loaded.path)).toEqual(['z.txt']);
+    expect((await listDecks()).map((loaded) => loaded.path)).toEqual(['z.txt']);
     expect(second.fetched).toBe(1);
   });
 });
@@ -228,25 +229,26 @@ describe('refreshRepo: media SHAs', () => {
       { path: 'hsk1/a.txt', text: '#columns:A|B\nx|![bell](../shared/x.svg)\n' },
       { path: 'shared/x.svg', text: SVG },
     ]);
-    const report = await refreshRepo({ owner: 'learner', repo: 'shared', folder: 'hsk1' });
-    expect(report.decks.map((loaded) => loaded.path)).toEqual(['hsk1/a.txt']);
-    expect(report.decks[0].media).toEqual({ 'shared/x.svg': fake.sha('learner', 'shared', 'shared/x.svg') });
+    await refreshRepo({ owner: 'learner', repo: 'shared', folder: 'hsk1' });
+    const stored = await listDecks();
+    expect(stored.map((loaded) => loaded.path)).toEqual(['hsk1/a.txt']);
+    expect(stored[0].media).toEqual({ 'shared/x.svg': fake.sha('learner', 'shared', 'shared/x.svg') });
   });
 
   it('S61: a repo with 100 media files costs the refresh only the decks', async () => {
     const media = Array.from({ length: 100 }, (_, i) => ({ path: `media/m${i}.svg`, text: SVG }));
     const cards = Array.from({ length: 100 }, (_, i) => `c${i}|![m](media/m${i}.svg)`).join('\n');
     const fake = github('lots', [{ path: 'a.txt', text: `#columns:A|B\n${cards}\n` }, ...media]);
-    const report = await refreshRepo({ owner: 'learner', repo: 'lots' });
+    await refreshRepo({ owner: 'learner', repo: 'lots' });
     expect(fake.requests).toEqual(['/repos/learner/lots', '/repos/learner/lots/git/trees/main?recursive=1', '/repos/learner/lots/contents/a.txt?ref=main']);
-    expect(Object.keys(report.decks[0].media ?? {})).toHaveLength(100);
+    expect(Object.keys((await listDecks())[0].media ?? {})).toHaveLength(100);
   });
 
   it('M1: a tree entry that does not say its size is not read as a deck', async () => {
     const fake = github('nosize', []);
     fake.answer('/repos/learner/nosize/git/trees/main', { status: 200, body: { truncated: false, tree: [{ path: 'a.txt', type: 'blob', sha: 'h1' }] } });
     const report = await refreshRepo({ owner: 'learner', repo: 'nosize' });
-    expect(report.decks).toEqual([]);
+    expect(await listDecks()).toEqual([]);
     expect(report.skipped.map((file) => file.path)).toEqual(['a.txt']);
     expect(fake.requests.some((request) => request.includes('/contents/'))).toBe(false);
   });
@@ -274,7 +276,7 @@ describe('refreshRepo: one file it cannot read (council reliability 13)', () => 
       return realParse(text, fileName);
     });
     const report = await refreshRepo({ owner: 'learner', repo: 'odd' });
-    expect(report.decks.map((loaded) => loaded.path)).toEqual(['a.txt', 'z.txt']);
+    expect((await listDecks()).map((loaded) => loaded.path)).toEqual(['a.txt', 'z.txt']);
     expect(report.skipped.map((file) => [file.path, file.kept])).toEqual(['big.txt', 'garbled.txt', 'gone.txt', 'link.txt', 'quote.txt', 'throws.txt'].map((path) => [path, false]));
     expect(Object.fromEntries(report.skipped.map((file) => [file.path, file.reason]))).toMatchObject({
       'big.txt': "Couldn't read it: big.txt is 20.0 MB; the app reads files up to 10 MB.",
@@ -333,7 +335,7 @@ describe('refreshRepo: one file it cannot read (council reliability 13)', () => 
     fake.answer('/repos/learner/flaky/contents/a.txt', { status: 404, body: { message: 'Not Found' } }); // gone between the list and the read
     const report = await refreshRepo({ owner: 'learner', repo: 'flaky' });
     expect(report.skipped.map((file) => [file.path, file.kept])).toEqual([['a.txt', true]]);
-    expect(report.decks.map((loaded) => loaded.deck.cards[0].values.B)).toEqual(['y']);
+    expect((await listDecks()).map((loaded) => loaded.deck.cards[0].values.B)).toEqual(['y']);
     expect((await listDecks()).map((loaded) => loaded.deck.cards[0].values.B)).toEqual(['y']);
   });
 });

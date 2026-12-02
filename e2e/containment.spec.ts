@@ -37,7 +37,7 @@ async function studyAttackDeck(page: Page) {
   const prompt = ONE_LINE(`${SVG} ${MATHML} $\\kern{-1000em}\\rule{9999em}{9999em}$`);
   const parsed = parseDeck(`#deck:Attack\n#columns:Front|Back\n${prompt}|safe\n`, 'attack.txt');
   if (!parsed.ok) throw new Error(parsed.errors[0].message);
-  const loaded = { id: 'attack', repo: null, path: 'attack.txt', url: 'https://example.org/attack.txt', sha: null, deck: parsed.deck, fetchedAt: '2026-11-30T00:00:00Z' };
+  const loaded = { id: 'attack', repo: null, path: 'attack.txt', url: 'https://example.org/attack.txt', sha: null, deck: parsed.deck, flagged: parsed.flagged, fetchedAt: '2026-11-30T00:00:00Z' };
 
   await page.goto('#/about');
   await expect(page.getByRole('heading', { level: 1, name: 'Flashcards' })).toBeVisible();

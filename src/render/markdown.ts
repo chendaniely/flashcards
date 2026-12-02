@@ -15,7 +15,7 @@ import yaml from 'highlight.js/lib/languages/yaml';
 import katex from 'katex';
 import { Marked, type TokenizerAndRendererExtension } from 'marked';
 import { markedHighlight } from 'marked-highlight';
-import { resolveUrl } from './classify';
+import { resolveUrl } from '../format';
 
 const LANGUAGES = { bash, javascript, json, plaintext, python, r, sql, typescript, yaml };
 for (const [name, language] of Object.entries(LANGUAGES)) hljs.registerLanguage(name, language);

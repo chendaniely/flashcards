@@ -46,6 +46,7 @@ const loaded = (path: string): LoadedDeck => ({
   url: `https://raw.githubusercontent.com/learner/decks/main/${path}`,
   sha: 'b1',
   deck,
+  flagged: [],
   fetchedAt: '2026-11-30T12:00:00.000Z',
 });
 

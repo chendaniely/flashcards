@@ -19,7 +19,8 @@ export interface PracticeState {
   againIds: string[];
 }
 
-const itemId = (item: StudyItem) => `${item.deckId}␟${item.cardIndex}`;
+/** A card's place in a session, the same for the copy an Again adds (simplicity 11: StudyPage uses it too). */
+export const itemId = (item: StudyItem) => `${item.deckId}␟${item.cardIndex}`;
 
 export function startPractice(decks: LoadedDeck[], opts: PracticeOptions, rand: () => number): PracticeState {
   const queue = buildPractice(decks, opts, rand);

@@ -5,7 +5,7 @@
 import 'katex/dist/katex.min.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LoadedDeck } from '../store';
-import { classifyValue, resolveUrl, valueBody } from './classify';
+import { classifyValue, resolveUrl, valueBody } from '../format';
 import { deckMediaRef, displayUrl, fetchDeckMedia, mediaFailure } from './deckMedia';
 import { ErrorBoundary } from './ErrorBoundary';
 import { renderMarkdown, UNDRAWN } from './markdown';

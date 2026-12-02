@@ -1,5 +1,5 @@
 // Typed answers: which sides can be typed, and how close a typed answer is (Q&A 8).
-import { classifyValue } from '../render/classify';
+import { classifyValue } from '../format';
 import { pinyinFromNumbers } from './pinyin';
 import type { Suggestion } from './types';
 

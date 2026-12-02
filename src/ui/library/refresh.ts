@@ -2,10 +2,9 @@
 // since last time ("Refresh fetches what changed"). Media is not fetched here: each deck records
 // the SHAs of the media files it names, and a card fetches one the first time it shows it
 // (council G8). The hourly limit stops a refresh partway, keeping what it read.
-import { formatOf, parseDeck, type Deck } from '../../format';
+import { formatOf, mediaRefs, parseDeck, resolveUrl, type Deck } from '../../format';
 import { defaultBranch, FileTooLargeError, listTree, NotFoundError, RateLimitError, readText, repoPathFromRawUrl, repoPrefix, sameRepo, StatusError, type RepoRef } from '../../github';
-import { mediaRefs, resolveUrl } from '../../render/classify';
-import { forgetMedia, forgetSkipped, getSkipped, listDecks, putDeck, removeDeck, saveSkipped, type LoadedDeck } from '../../store';
+import { forgetMedia, forgetSkipped, getSkipped, listDecks, putDeck, removeDeck, saveSkipped } from '../../store';
 import { covers, deckLocation, inFolder } from './location';
 
 export interface SkippedFile {
@@ -15,8 +14,8 @@ export interface SkippedFile {
   kept?: boolean;
 }
 
+/** What a refresh did, for the Library to say. The decks it read are in the store, which is what the Library shows (simplicity 5). */
 export interface RefreshReport {
-  decks: LoadedDeck[];
   skipped: SkippedFile[];
   /** Deck files read again because their SHA changed (or were new). */
   fetched: number;
@@ -78,7 +77,7 @@ export async function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<R
   const stored = new Map(
     (await listDecks()).filter((loaded) => loaded.id.startsWith(prefix) && inFolder(ref, loaded.path)).map((loaded) => [loaded.path, loaded]),
   );
-  const report: RefreshReport = { decks: [], skipped: [], fetched: 0, truncated };
+  const report: RefreshReport = { skipped: [], fetched: 0, truncated };
   const candidates = files.filter((candidate) => isDeckCandidate(candidate.path) && inFolder(ref, candidate.path));
   const memos = await getSkipped(prefix);
   const before = JSON.stringify(memos);
@@ -95,7 +94,6 @@ export async function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<R
     if (file.size > MAX_DECK_BYTES) {
       const reason = Number.isFinite(file.size) ? `It is ${(file.size / 1_000_000).toFixed(1)} MB; decks can be up to 2 MB.` : "GitHub didn't say how large it is, and decks can be up to 2 MB.";
       report.skipped.push({ path: file.path, reason, kept: !!loaded });
-      if (loaded) report.decks.push(loaded);
       continue;
     }
     if (!loaded || loaded.sha !== file.sha) {
@@ -103,7 +101,6 @@ export async function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<R
       if (memo?.sha === file.sha) {
         // Already read at this SHA and found not to be a deck: say so again without fetching.
         report.skipped.push({ path: file.path, reason: memo.reason, kept: !!loaded });
-        if (loaded) report.decks.push(loaded);
         continue;
       }
       let read: { text: string; sha: string };
@@ -113,7 +110,6 @@ export async function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<R
         if (error instanceof RateLimitError) {
           // Keep everything not yet read as it is, and say when the rest can be read.
           report.limited = { resetAt: error.resetAt, unread: candidates.length - index };
-          for (const rest of [loaded, ...stored.values()]) if (rest) report.decks.push(rest);
           await remember();
           return report;
         }
@@ -123,7 +119,6 @@ export async function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<R
         // This file only: it is skipped with the reason, read again next time, and the rest carry on
         // (council reliability 13).
         report.skipped.push({ path: file.path, reason: `Couldn't read it: ${error instanceof Error ? error.message : String(error)}`, kept: !!loaded });
-        if (loaded) report.decks.push(loaded);
         continue;
       }
       report.fetched += 1;
@@ -134,14 +129,12 @@ export async function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<R
       } catch (error) {
         // A reader that throws is a bug: the file is skipped, not remembered, so a fixed app reads it again.
         report.skipped.push({ path: file.path, reason: `Couldn't read it as a deck: ${error instanceof Error ? error.message : String(error)}`, kept: !!loaded });
-        if (loaded) report.decks.push(loaded);
         continue;
       }
       if (!result.ok) {
         memos[file.path] = { sha: read.sha, reason: result.errors[0].message };
         // A deck that no longer reads keeps its last good copy, flagged (council R8).
         report.skipped.push({ path: file.path, reason: result.errors[0].message, kept: !!loaded });
-        if (loaded) report.decks.push(loaded);
         continue;
       }
       delete memos[file.path];
@@ -150,11 +143,9 @@ export async function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<R
     }
     const media = mediaShas(loaded.deck, loaded.url, pinned, shas);
     if (readNow || !same(media, loaded.media ?? {})) {
-      loaded = { ...loaded, media };
       stopIfAborted();
-      await putDeck(loaded);
+      await putDeck({ ...loaded, media });
     }
-    report.decks.push(loaded);
   }
   // Decks deleted from the repo since the last refresh; with a partial list, none is removed.
   if (!truncated) {
