@@ -14,6 +14,21 @@
 
 ***
 
+> **Forward (Phase 2 start):** Dan moved all token work to a new last phase, Phase 7 (phase 2 Q&A
+> item 3: build the app now, the token work at the very end). Until Phase 7 the app has no sign-in:
+> `signIn`, `signedIn`, `canWrite`, `commitFiles`, `ConflictError` and the test helpers `fakeToken`
+> and `signInAs` all come with Phase 7 (its Tasks 2 to 5). So Import's "save to a repo, which
+> commits it" (Task 7, and the e2e specs that sign in) moves to Phase 7's Task 11, and this phase's
+> Import studies a file on this device; S32 now reads Phase 3 for the preview and studying here,
+> Phase 7 for the save. Phase 2's Task 0 is now three tasks: 0a (`src/github/ref.ts`: `entryKey`,
+> `localDeckId`, `localMediaKey`, `mediaKey` and the rest), 0b (`LoadedDeck.flagged` required,
+> `src/format/values.ts`, the barrels) and 0c (deck HTML's classes); a "Phase 2's Task 0" below
+> means those, and the names are unchanged. Phase 2's Task 8a no longer keeps per-deck summaries
+> (Phase 2 start council, simplicity 3; spec S67): `useAppData().decks` stays Phase 1's
+> `LoadedDeck[]`, with every card, and there is no `DeckSummary`, `listDeckSummaries` or
+> `useAppData().loadDecks`. Only these notes change now: Phase 3's start council rewrites the
+> listings they touch.
+
 ## Global Constraints
 
 Every task's requirements include these. Quotes are verbatim from the spec or `AGENTS.md`.
@@ -2241,6 +2256,13 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ### Task 7: The Import / Export page: import
 
+> **Forward (Phase 2 start):** this task's "Save to a repo" signs in, asks `canWrite` and commits
+> through `commitFiles`, and its e2e signs in with `fakeToken` and `signInAs`: all Phase 7's now
+> (phase 2 Q&A item 3). Until Phase 7 the page offers "Study on this device" only. The save, its
+> `importActions.test.ts` commit and conflict cases, the signed-in half of `e2e/import.spec.ts` and
+> the listing for them move to Phase 7's Task 11, carried there by this phase's start council, which
+> rewrites this task; S32's save part is Phase 7's.
+
 **Tier:** 2 · **Scenarios:** S32
 
 > **Forward (Phase 1 end):**
@@ -3144,6 +3166,13 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ***
 
 ### Task 8: The Import / Export page: export
+
+> **Forward (Phase 2 start):** Phase 2's Task 8a no longer keeps per-deck summaries (Phase 2 start
+> council, simplicity 3; spec S67): `useAppData().decks` stays Phase 1's `LoadedDeck[]`, with every
+> card, and there is no `DeckSummary`, `listDeckSummaries` or `useAppData().loadDecks`. So the
+> Forward (Phase 1 end) note below no longer holds: `ExportPanel` takes the ticked decks, whole,
+> straight from `useAppData().decks`, with no `loadDecks` call or loading state. Phase 3's start
+> council rewrites the listing.
 
 **Tier:** 2 · **Scenarios:** S29, S30, S31
 

@@ -14,6 +14,12 @@
 
 ***
 
+> **Forward (Phase 2 start):** Phase 2's Task 0 is now three tasks: 0a (`src/github/ref.ts`:
+> `entryKey`, `localDeckId`, `localMediaKey`, `mediaKey` and the rest), 0b (`LoadedDeck.flagged`
+> required, `src/format/values.ts`, the barrels) and 0c (deck HTML's classes); a "Phase 2's Task 0"
+> below means those, and the names are unchanged. Nothing in this plan needs a token, so Dan's move
+> of all token work to Phase 7 (phase 2 Q&A item 3) changes nothing here but Task 9's note.
+
 ## Global Constraints
 
 Every task's requirements include these. Quotes are the spec's words; "council" points at `docs/superpowers/specs/2026-11-30-flashcards-kickoff-council.md`, *Decisions*.
@@ -3727,6 +3733,13 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ***
 
 ### Task 9: .apkg on the Export page, with a card type picker
+
+> **Forward (Phase 2 start):** Phase 2's Task 8a no longer keeps per-deck summaries (Phase 2 start
+> council, simplicity 3; spec S67): `useAppData().decks` stays Phase 1's `LoadedDeck[]`, with every
+> card, and there is no `DeckSummary`, `listDeckSummaries` or `useAppData().loadDecks`. So the
+> Forward (Phase 1 end) note's last line no longer holds: Phase 3's `ExportPanel` hands `Settings`
+> the ticked decks straight from `useAppData().decks`, not through `loadDecks`; `ApkgCardTypes`
+> still gets `LoadedDeck`s.
 
 **Tier:** 2 · **Scenarios:** S35, S37
 

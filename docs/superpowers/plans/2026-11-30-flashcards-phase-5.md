@@ -14,6 +14,23 @@
 
 ***
 
+> **Forward (Phase 2 start):** Dan moved all token work to a new last phase, Phase 7 (phase 2 Q&A
+> item 3). Until Phase 7 the editor works without a token: it saves the deck on the device and
+> downloads the file for the learner to commit by hand; committing to GitHub, the save-if-unchanged
+> check and the conflict view come with Phase 7's Task 11. `signIn`, `signedIn`, `canWrite`,
+> `commitFiles`, `ConflictError`, `commitWithLogs` and the test helpers `fakeToken` and `signInAs`
+> are Phase 7's (its Tasks 2 to 5 and 8). `logIsMine` stays in Phase 2 without a token (a repo the
+> learner ticked "This repo's progress is mine", never this app's own; Phase 7 adds write access),
+> and `refreshLogs` reads only such repos' logs. Phase 2's Task 8a no longer keeps per-deck
+> summaries (Phase 2 start council, simplicity 3; spec S67): `useAppData().decks` stays Phase 1's
+> `LoadedDeck[]`, with every card, and there is no `DeckSummary`, `listDeckSummaries` or
+> `useAppData().loadDecks`. Phase 2's Task 0 is now three tasks: 0a (`src/github/ref.ts`:
+> `entryKey`, `localDeckId`, `localMediaKey`, `mediaKey` and the rest), 0b (`LoadedDeck.flagged`
+> required, `src/format/values.ts`, the barrels) and 0c (deck HTML's classes); a "Phase 2's Task 0"
+> below means those, and the names are unchanged. In the spec, S40 is Phase 7's, and S41, S42 and
+> S43 keep their device part here and their commit part in Phase 7's Task 11. Only these notes are
+> rewritten now; the full rewrite is Phase 5's start council's.
+
 ## Global Constraints
 
 From the spec, verbatim; every task's requirements include these.
@@ -617,6 +634,11 @@ git log -1 --format='%(trailers)'
 
 ### Task 2: Renames carried into the review log
 
+> **Forward (Phase 2 start):** the `rename` and `rename-side` lines this task writes are kept on the
+> device with the deck's other unsaved events when the editor saves (Task 5, on the device until
+> Phase 7); they go into one commit with the deck only in Phase 7's Task 11. So S41's and S56's
+> statuses can turn `built` at Task 5's save to the device, and S41's commit part stays Phase 7's.
+
 **Tier:** 2 · **Scenarios:** S41, S56 (the editor's `rename-side` line)
 
 Listing run: at Phase 5's start (consumes code from Phases 1–4).
@@ -906,6 +928,10 @@ git log -1 --format='%(trailers)'
 ***
 
 ### Task 3: The editor's draft
+
+> **Forward (Phase 2 start):** the draft's uploads waiting for Save, and a new deck's plan, are
+> saved on the device and in the download until Phase 7; the draft plans no `commitWithLogs` call
+> (Phase 7's Tasks 8 and 11).
 
 **Tier:** 2 · **Scenarios:** S38 (both views send the same edits), S41 (key changes tracked), S43 (a new deck planned), S56 (side renames tracked)
 
@@ -1706,6 +1732,10 @@ git log -1 --format='%(trailers)'
 
 ### Task 4: Uploads named and placed beside the deck
 
+> **Forward (Phase 2 start):** an upload is made ready to keep beside its deck on the device, and
+> goes into the download, until Phase 7; Phase 7's Task 11 commits it beside the deck (S42's commit
+> part).
+
 **Tier:** 2 · **Scenarios:** S42
 
 Listing run: at Phase 5's start (consumes code from Phases 1–4).
@@ -1958,6 +1988,13 @@ git log -1 --format='%(trailers)'
 ***
 
 ### Task 5: Opening and saving: one commit, refused if the deck changed
+
+> **Forward (Phase 2 start):** until Phase 7, Save writes the deck to the device (its `rename` and
+> `rename-side` lines as the deck's unsaved events) and downloads the file; it opens decks the
+> device keeps, needs no sign-in or `canWrite`, and makes no save-if-unchanged check. The commit
+> half of this task (`commitWithLogs`, `commitFiles`, `ConflictError`, the signed-in tests with
+> `fakeToken`, and `refreshLogs` and `logIsMine` before a commit) moves to Phase 7's Task 11,
+> carried by Phase 5's start council. S40 is Phase 7's.
 
 **Tier:** 1 · **Scenarios:** S39, S40, S41, S42, S43, S56
 
@@ -2754,6 +2791,13 @@ git log -1 --format='%(trailers)'
 ***
 
 ### Task 6: The Editor page and the grid view
+
+> **Forward (Phase 2 start):** the page's sign-in gate (`signedIn`) and its e2e's `fakeToken` and
+> `signInAs` come with Phase 7: until then the page opens a deck the device keeps, with no sign-in.
+> Phase 2's Task 8a no longer keeps per-deck summaries (Phase 2 start council, simplicity 3; spec
+> S67): `useAppData().decks` stays Phase 1's `LoadedDeck[]`, with every card, and there is no
+> `DeckSummary`, `listDeckSummaries` or `useAppData().loadDecks`. So the Forward (Phase 1 end) note
+> below no longer holds: the page reads `useAppData().decks` as `LoadedDeck[]`.
 
 **Tier:** 2 · **Scenarios:** S39 (the refusal shown)
 
@@ -3870,6 +3914,13 @@ git log -1 --format='%(trailers)'
 
 ### Task 8: Unsaved edits: asked before leaving, kept on the device
 
+> **Forward (Phase 2 start):** `EditorPage`'s `signedIn` gate is Phase 7's (Task 6's note), so a
+> kept draft is offered without a sign-in until then. Phase 2 leaves `db.ts`'s meta line in its
+> multi-line form, its keys `'settings'`, `'practice'`, `'review'`, `'mode'`, `'repos'`, `'mine'`
+> and the `skipped:` template, its values `Settings | PracticeChoices | ReviewChoices | StudyMode |
+> SavedRepo[] | Record<string, { sha: string; reason: string }> | string[]`: match it as Phase 2
+> leaves it, and add only the draft key and `KeptDraft`.
+
 **Tier:** 2 · **Scenarios:** council R14 (no scenario row: the editor's edits are never lost without asking)
 
 > **Forward (Phase 1 end):** Phase 1's `meta` store also keeps Practice's last choices (ruling R4: the `'practice'` key, a `PracticeChoices` value), and its line is indented two spaces. The `db.ts` replacement quotes that line and keeps both; the old listing would have dropped them, and `getPracticeChoices` and `savePracticeChoices` with them. Phase 2's DB_VERSION 2 may widen the same line again (its stores and keys): match the line as Phase 2 leaves it, and add only `` `draft:${string}` `` and `KeptDraft`. Writes to the store after a newer version takes it reject with Phase 1's `SupersededError`; `keep` already catches every rejection.
@@ -4339,6 +4390,10 @@ git log -1 --format='%(trailers)'
 
 ### Task 9: Uploads and the conflict view
 
+> **Forward (Phase 2 start):** the conflict view (S40) answers a commit GitHub refused, which comes
+> with Phase 7: it moves to Phase 7's Task 11. Until then this task's uploads are kept beside the
+> deck on the device and go into the download.
+
 **Tier:** 2 · **Scenarios:** S40, S42
 
 Listing run: at Phase 5's start (consumes code from Phases 1–4).
@@ -4728,6 +4783,10 @@ git log -1 --format='%(trailers)'
 
 ### Task 10: Starting a new deck
 
+> **Forward (Phase 2 start):** a new deck's format, repo, folder and file name are chosen, and the
+> deck is saved on the device and downloaded, with no sign-in; choosing among repos the token can
+> write to (`canWrite`) and the commit come with Phase 7's Task 11 (S43's commit part).
+
 **Tier:** 2 · **Scenarios:** S43
 
 Listing run: at Phase 5's start (consumes code from Phases 1–4).
@@ -5057,6 +5116,10 @@ git log -1 --format='%(trailers)'
 ***
 
 ### Task 11: Phase end
+
+> **Forward (Phase 2 start):** S40 isn't this phase's, and S41, S42 and S43's commit parts are Phase
+> 7's: this phase end checks their device parts, and the PR's live check edits a deck without
+> signing in.
 
 **Tier:** each step at the tier of what it touches · **Scenarios:** S38 to S44, S56 (all built), and the council rows this plan applied
 

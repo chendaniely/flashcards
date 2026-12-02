@@ -1012,4 +1012,81 @@ convenient.
 
 ## Decisions
 
-Pending: each claim is checked against the code and the plan first.
+Made at Phase 2's start, after Dan moved all token work to a new last phase, Phase 7 (Phase 2 Q&A
+item 3). Each finding about the token, sign-in or committing is carried to Phase 7's plan, in its
+"From Phase 2's start council" list; the rest land in Phase 2's re-planned tasks. Rulings that
+change the spec are on the Phase 2 Q&A page's *Decided without Dan*.
+
+| Finding | Severity | Decision | Lands in |
+|---|---|---|---|
+| Goal 1 | Important | The bar tells the truth: "N reviews kept on this device" with how to export them, or "In the repo's log"; never "All reviews saved." in Phase 2 | Phase 2, Tasks 13 and 14; Phase 7, Task 10 for the committed states |
+| Goal 2 | Important | Logs are read and cached on every Library refresh and as Review starts, signed out, for repos ticked "This repo's progress is mine" (Q&A ruling R1) | Phase 2, Tasks 9 and 13 |
+| Goal 3 | Important | Token work: Phase 7, from Phase 2's start council list (the header link's `back`, "Sign in to save", saving on sign-in) | Phase 7, Tasks 6, 9 and 10 |
+| Goal 4 | Important | Review keeps its own choices (meta `'review'`): every deck with history, plus the decks ticked, less those unticked (Q&A ruling R4) | Phase 2, Task 13 |
+| Goal 5 | Important | New cards dealt in turn across the ticked decks; the recipes ticked for Review only when no other deck is on the device | Phase 2, Tasks 12 and 13 |
+| Goal 6 | Important | The first card shows from the device at once; logs refresh in the background, and the queue is rebuilt only before the first grade | Phase 2, Task 13 |
+| Goal 7 | Important (Dan's) | Asked: Phase 2 Q&A item 2, stay on the shared origin and narrow the token; carried in Phase 7's list | Phase 7, Task 6; the spec's shared-origin paragraph |
+| Goal 8 | Important (Dan's) | Asked: Phase 2 Q&A item 3 moved the token work, and these checks with it, to Phase 7: Dan runs `make verify-github` at its start | Phase 7, Task 1 |
+| Goal 9 | Minor | Fix: Study opens on its last mode (Q&A ruling R5) | Phase 2, Task 13 |
+| Goal 10 | Minor | Fix: one session shell for Review and Practice; keys 1 to 4 grade with the typed answers | Phase 2, Task 13 |
+| Goal 11 | Minor | Token work: Phase 7, from Phase 2's start council list ("Keep it on this device" can be undone) | Phase 7, Task 10 |
+| Goal 12 | Minor | Fix: a card's directions kept apart in the queue | Phase 2, Task 12 |
+| Goal 13 | Minor | Carry to Phase 2's phase-end list | Phase 2, phase-end list |
+| Goal 14 | Minor | Fix: a progress line only for decks with history, Export and Import behind it | Phase 2, Task 14 |
+| Goal 15 | Minor | Fix: S55's Situation made precise (the spec, this re-plan); a phase-end row for the S13 and by-ear results | the spec; Phase 2, phase-end list |
+| Reliability 1 | Important | Token work: Phase 7, from Phase 2's start council list (cache GitHub's log on a save with nothing new) | Phase 7, Task 8 |
+| Reliability 2 | Important | Save side: Phase 7, from Phase 2's start council list (one lock for saving and refreshing). Refresh side: Phase 2 has no save to race; the cache holds the committed file as last read | Phase 7, Task 8; Phase 2, Task 9 |
+| Reliability 3 | Important | Read the log line by line; a bad line is skipped and named with its line number, never all or nothing (Q&A ruling R9) | Phase 2, Tasks 6, 8, 9, 9a, 13 and 14 |
+| Reliability 4 | Important | Export covers every deck's progress: Settings' "Export progress", one progress file, and its import (Q&A ruling R8) | Phase 2, Tasks 9a and 14 |
+| Reliability 5 | Important | The code and the published layout agree; the doc's "used again" was the wrong half and changes (Q&A ruling R7); `keysWithHistory` names the aliased keys; a replay test | Phase 2, Tasks 6 and 7 |
+| Reliability 6 | Important | Refresh, Remove and finishing a Remove read decks by key range, never every deck | Phase 2, Task 8a |
+| Reliability 7 | Minor | Moot: the deck prune it concerns goes to Later (S68, Q&A ruling R3); the media prune needs no entry list | the spec, Later |
+| Reliability 8 | Minor | Fix: `applyReview` takes a review dated before the last one as at the last one; `grade()` resets its busy flag in a `finally` | Phase 2, Tasks 7 and 13 |
+| Reliability 9 | Minor | Fix: the close messages' tier lines; Task 9 Tier 1; Task 13's review gets the failing-closed line | Phase 2, Tasks 6, 8, 8a, 9 and 13 |
+| Reliability 10 | Minor | Fix: Testing Library's wait raised to 5 s for page tests | Phase 2, Task 8a |
+| Reliability 11 | Minor | Fix: a Review test at 01:30 on each daylight-saving change day | Phase 2, Task 12 |
+| Reliability 12 | Minor | Moot once summaries go to Later (simplicity 3) | the spec, Later (S67) |
+| Reliability 13 | Minor | With goal 6 | Phase 2, Task 13 |
+| Security 1 | Important (to Dan) | Asked: Phase 2 Q&A item 2, stay and narrow the token; the spec's open item names the mitigation | the spec; Phase 7, Task 6 |
+| Security 2 | Important | Token work: Phase 7, from Phase 2's start council list (never echo the login; refuse a login that isn't GitHub-shaped; an uncontrolled login field) | Phase 7, Tasks 3 and 6 |
+| Security 3 | Minor | Token work: Phase 7, from Phase 2's start council list (refuse a token with other characters; build the header in a `try`) | Phase 7, Task 3 |
+| Security 4 | Important (process) | Token work: Phase 7, from Phase 2's start council list: Dan's steps, `make verify-github`; no agent uses a real token | Phase 7, Task 1 |
+| Security 5 | Important (process) | Token work: Phase 7, from Phase 2's start council list (whose log counts once signed in, Tier 1 with the checklist). Phase 2's Task 9 is Tier 1 too: it decides which logs are trusted | Phase 7, Task 7; Phase 2, Task 9 |
+| Security 6 | Minor | Token work: Phase 7, from Phase 2's start council list (`request` and `requestJson` off the barrel; a lint rule) | Phase 7, Task 3 |
+| Security 7 | Minor | Token work: Phase 7, from Phase 2's start council list (`commitFiles` checks its paths) | Phase 7, Task 5 |
+| Security 8 | Minor | Token work: Phase 7, from Phase 2's start council list (cached requests' headers in S17's search; one worker route) | Phase 7, Task 6 |
+| Security 9 | Minor | Token work: Phase 7, from Phase 2's start council list (`[skip ci]`; a ruling on `#` and `@` in commit subjects) | Phase 7, Task 8 |
+| Security 10 | Minor | Token work: Phase 7, from Phase 2's start council list (Forget token offers to remove private repos' decks and progress) | Phase 7, Task 6 |
+| Security 11 | Minor | Token work: Phase 7, from Phase 2's start council list (a 401 forgets the token) | Phase 7, Task 3 |
+| Security 12 | Minor | Carry to Phase 2's phase-end list | Phase 2, phase-end list |
+| Security 13 | Minor | Export makes cells safe for spreadsheets (a leading `=`, `+`, `-` or `@` gets a backslash) and says so; Import reverses it (Q&A ruling R6) | Phase 2, Tasks 6, 9a and 14 |
+| Simplicity 1 | Important | Split: Task 0a, `ref.ts` (Tier 1); 0b, the cleanup Minors (Tier 2); 0c, deck HTML's classes (Tier 1); finishing a Remove moves into Task 8a | Phase 2, Tasks 0a, 0b, 0c and 8a |
+| Simplicity 2 | Important | Every later listing keys per-repo answers with `repoKey` and compares repos with `sameRepo` only | Phase 2, Tasks 8, 9, 13 and 14; Phase 7 |
+| Simplicity 3 | Important | Summaries go to Later, with that reason (S67, Q&A ruling R2); Task 8a keeps the folder prompt as the bound, the media prune, and finishing a Remove | the spec, Later; Phase 2, Task 8a |
+| Simplicity 4 | Minor | The renamed-branch prune goes to Later (S68, Q&A ruling R3) | the spec, Later |
+| Simplicity 5 | Minor | One byte threshold for "large" | Phase 2, Task 8a |
+| Simplicity 6 | Minor | Storage use goes to Task 14's Settings | Phase 2, Task 14 |
+| Simplicity 7 | Minor | Remove's journal becomes a mark in the repos list | Phase 2, Task 8a |
+| Simplicity 8 | Minor | Keep the hand-copied preset, with its test against `DefaultScheduler` | Phase 2, Task 7 (unchanged) |
+| Simplicity 9 | Minor | Trim aliases and one-user exports (`exportProgress`, `repoPath`, `unmatchedCards` from the barrel; `LogFormatError` goes with saving to Phase 7) | Phase 2, Tasks 0a, 7 and 9a; Phase 7, Task 8 |
+| Simplicity 10 | Minor | Goal F6 (typed glosses) becomes its own small task | Phase 2, Task 12a |
+| Simplicity 11 | Minor | Whole-file listings transcribe only what changes | Phase 2, Tasks 0a and 0b; Phase 7's fake and client, at its start |
+| Simplicity 12 | Minor | Per-task boilerplate fixed where it contradicts itself: each `Listing run:` line made true, the tier lines right | every Phase 2 task |
+
+Claims checked: each task's Forward (Phase 2 start) note says what it checked against the code or
+the plan. Every claim held against the plan as it stood, except where the split or another decision
+made it moot or smaller:
+- **Reliability 7** held against the old plan, and is moot: only the renamed-branch deck prune read
+  the entry list, and it went to Later (simplicity 4).
+- **Reliability 12** is moot with the summaries gone (simplicity 3).
+- **Reliability 5** held, with a narrower gap than claimed: Phase 5's own `namesWithHistory` already
+  counts renamed-away keys for a rename, so the editor's rename guard wasn't blind; the gap is a card
+  added under a key still aliased, which `keysWithHistory` now names.
+- **Simplicity 7** held, saving less than claimed: `getSavedRepos`, the `'removing'` key and the
+  order between two writes go, but `saveRepos` must keep the marked entries and `listRepos` leave them
+  out.
+- **Goal 14**, applied, costs one thing: a deck with no history on this device has no per-deck Import
+  in the Library; Settings' Import progress (the progress file) and a repo marked "mine" are the ways
+  in.
+- From the listing run, not the council: **R4** is moot (it quoted the summaries' AppData edit), and
+  **R5**'s two causes were the summaries' loading; its third fix stays in Task 8a.

@@ -14,20 +14,21 @@ flowchart LR
   classDef planned stroke-dasharray: 5 5
 
   subgraph Device["Browser on a laptop or phone"]
-    UI["src/ui: React screens<br/>(built in Phase 1: shell, Settings, About,<br/>Practice, Library, Guide; Phases 2–5:<br/>sign-in, Review, Import / Export, Editor)"]
+    UI["src/ui: React screens<br/>(built in Phase 1: shell, Settings, About,<br/>Practice, Library, Guide; Phase 2: Review,<br/>progress export and import; Phases 3–5:<br/>Import / Export, Editor; Phase 7: sign-in)"]
     FMT["src/format: read and write decks<br/>(Phase 1, built)"]
     REN["src/render: cleaned Markdown, KaTeX,<br/>code, SMILES, Hanzi grid, speech<br/>(Phase 1, built)"]
     STU["src/study<br/>(built in Phase 1: practice and typed answers;<br/>Phase 2: FSRS review)"]
-    PRO["src/progress: review log<br/>(Phase 2)"]:::planned
+    PRO["src/progress: review log, replay,<br/>export and import (Phase 2);<br/>committing it (Phase 7)"]:::planned
     CON["src/convert: CSV, xlsx, Anki text,<br/>.apkg via sql.js WASM (Phase 3–4)"]:::planned
-    GH["src/github: the only network code<br/>(built in Phase 1: public reads;<br/>Phase 2: the token and commits)"]
-    ST[("src/store: IndexedDB<br/>(built in Phase 1: decks, media, settings,<br/>Practice's choices, the repo list;<br/>Phase 2: unsaved reviews)")]
+    GH["src/github: the only network code<br/>(built in Phase 1: public reads;<br/>Phase 2: one home for ids and paths;<br/>Phase 7: the token and commits)"]
+    ST[("src/store: IndexedDB<br/>(built in Phase 1: decks, media, settings,<br/>Practice's choices, the repo list;<br/>Phase 2: unsaved reviews, cached logs,<br/>the 'mine' answers, Review's choices)")]
     SW["service worker: offline shell<br/>(Phase 1, built)<br/>caches app files and cross-site images once shown<br/>(CacheFirst, flashcards-media, 100 entries,<br/>emptied when storage is full, no age limit);<br/>never an API response"]
   end
 
   PAGES["GitHub Pages<br/>chendaniely.github.io/flashcards"]:::planned
   API["api.github.com<br/>deck repos: decks, media,<br/>*.reviews.tsv logs"]
   MEDIA["any https host<br/>images and audio by URL"]
+  FILES["the learner's files: a deck's exported log,<br/>the progress file (Phase 2);<br/>committed by hand until Phase 7"]:::planned
 
   PAGES -. "app files" .-> SW
   MEDIA -- "images, once shown" --> SW
@@ -38,7 +39,9 @@ flowchart LR
   UI --> ST
   UI --> GH
   APPJS["decks/ folder, bundled into<br/>the app's JavaScript at build"] -- "parsed once in memory,<br/>never stored, no network" --> UI
-  GH -- "list, read (Phase 1); commit<br/>(Phase 2, token only here)" --> API
+  GH -- "list, read (Phase 1); the logs of repos<br/>marked mine, no token (Phase 2)" --> API
+  GH -. "commit, sign-in<br/>(Phase 7, token only here)" .-> API
+  UI -. "Export, Import progress (Phase 2)" .-> FILES
   REN -- "img (a full https address)" --> SW
   REN -- "audio (online only)" --> MEDIA
   REN -- "a deck's own media, first show (readBytes),<br/>one fetch per file while it's on the way" --> GH
@@ -55,22 +58,31 @@ sequenceDiagram
   participant S as src/store
   participant R as Review (src/study)
   participant P as src/progress
-  Note over L,G: built, Phase 1 (refreshRepo). Review and saving below are planned, Phase 2.
+  Note over L,G: built, Phase 1 (refreshRepo). Below it, planned: Review, the logs of repos marked mine and export (Phase 2); committing (Phase 7).
   L->>G: listTree(repo): the whole branch, one request
   G-->>L: files and shas (truncated: nothing is deleted)
   L->>G: readText(path), only for deck files whose sha changed
   G-->>L: deck text, sha (the hourly limit stops here: what was read is kept, and when it resets is shown)
   L->>S: putDeck(parsed deck, media shas); a file that does not read is remembered by sha (getSkipped, saveSkipped)
   Note over L,S: media is not fetched at refresh: SideValue (src/render) reads it through src/github on its first show and keeps it with putMedia
-  R->>S: getDeck(id), unsaved events
-  R->>P: replay(log + unsaved) → due items
-  R->>S: addUnsaved(review event)
-  P->>G: commit log (expected sha)
-  alt the log changed on GitHub
-    G-->>P: ConflictError
-    P->>G: readFile(log), mergeLogs, commit again
+  opt Phase 2: the repo is ticked "This repo's progress is mine" (after each refresh of it, and in the background as Review starts)
+    P->>G: listTree, then readText(the deck's .reviews.tsv) only for a log whose sha changed; no token
+    P->>S: putLog(deck, readable events, sha, unreadable lines named)
   end
-  G-->>S: saved: clear unsaved events
+  R->>S: getDeck(id), the cached log (repos marked mine only), unsaved events
+  R->>P: replay(log + unsaved) → due items; the first card shows from the device at once
+  R->>S: addUnsaved(review event), before the card moves on
+  alt Phase 2: no token
+    L->>P: Export: a deck's log (cached log + unsaved), or every deck's in one progress file
+    Note over L,P: the learner commits a deck's log by hand beside the deck; the next refresh reads it back, and its reviews count as in the repo's log
+  else Phase 7: signed in with write access
+    P->>G: commit log (expected sha)
+    alt the log changed on GitHub
+      G-->>P: ConflictError
+      P->>G: readFile(log), mergeLogs, commit again
+    end
+    G-->>S: saved: delete exactly the unsaved records committed, by id
+  end
 ```
 
 ## Module interfaces
@@ -150,7 +162,7 @@ export function onlineVoiceSpeaks(lang: string): boolean; // a voice speaks lang
 // React: <ErrorBoundary resetKey fallback> keeps a part that throws while drawing from blanking the app: one per side value (SideValue), one per page (App)
 ```
 
-### `src/github` (Phase 1 public reads; Phase 2 the token and commits)
+### `src/github` (Phase 1 public reads; Phase 7 the token and commits)
 
 ```ts
 export interface RepoRef { owner: string; repo: string; branch?: string; folder?: string }
@@ -160,9 +172,9 @@ export class NotFoundError extends Error {}
 export class StatusError extends Error { status: number }             // any other refusal: its status and path, never a header or body
 export class RequestTimeoutError extends Error {}                      // nothing from GitHub for REQUEST_TIMEOUT_MS
 export class FileTooLargeError extends Error { bytes: number }         // over MAX_FILE_BYTES
-export class AuthRequiredError extends Error {}                        // Phase 2
-export class ConflictError extends Error { path?: string }             // Phase 2: path of the file that conflicted
-export class HostRefusedError extends Error {}                         // Phase 2
+export class AuthRequiredError extends Error {}                        // Phase 7
+export class ConflictError extends Error { path?: string }             // Phase 7: path of the file that conflicted
+export class HostRefusedError extends Error {}                         // Phase 7
 
 export const API_ORIGIN: string;                                       // https://api.github.com: the only origin
 export const REQUEST_TIMEOUT_MS: number;                               // 30_000, an idle deadline: for the headers, then between parts of the body
@@ -183,7 +195,8 @@ export function readBytes(ref: RepoRef, path: string): Promise<{ bytes: Uint8Arr
 export function rawPrefix(ref: RepoRef & { branch: string }): string;
 export function rawUrl(ref: RepoRef & { branch: string }, path: string): string;
 export function repoPathFromRawUrl(url: string, ref: RepoRef & { branch: string }): string | null;  // null outside the branch, for a climbing path, or a malformed %
-// Phase 2
+// Phase 2 (Task 0a): ref.ts, the one home for repo ids, deck ids, entry keys, media keys and path encoding; its names are listed here as it is built
+// Phase 7 (moved from Phase 2, phase 2 Q&A item 3): the token, private repos and commits
 export function signIn(login: string, token: string): Promise<{ login: string; classic: boolean }>;  // checks GET /user; held in memory keyed by owner; classic: X-OAuth-Scopes present
 export function isPublicRepo(ref: RepoRef): Promise<boolean>;
 export function signOut(): void;
@@ -197,7 +210,7 @@ export function commitFiles(ref: RepoRef, changes: FileChange[], message: string
 export function canWrite(ref: RepoRef): Promise<boolean>;
 ```
 
-### `src/store` (Phase 1; Phase 2 adds unsaved reviews)
+### `src/store` (Phase 1; Phase 2 adds unsaved reviews and cached logs; Phase 7 deletes what it commits)
 
 ```ts
 export interface LoadedDeck {
@@ -249,15 +262,29 @@ export function savePracticeChoices(choices: PracticeChoices): Promise<void>;
 export type DbTrouble = 'blocking' | 'blocked' | 'failed';
 export function onDbTrouble(listener: (trouble: DbTrouble) => void): () => void;
 export function askPersistentStorage(): Promise<boolean>;  // council R22
-// Phase 2
-export function addUnsaved(deckId: string, e: LogEvent): Promise<void>;
-export function listUnsaved(deckId: string): Promise<LogEvent[]>;
+// Phase 2 (Task 8): DB_VERSION 2 adds the stores `unsaved` (UnsavedRecord { id?, deckId, event }) and `logs`
+// (LogRecord { deckId, events, sha, problems }); the meta store gains 'mine' (a string[] of repoKeys), and, Task 13, 'review' and 'mode'
+export function addUnsaved(deckId: string, e: LogEvent): Promise<void>;     // each grade, before the card moves on
+export function listUnsaved(deckId: string): Promise<LogEvent[]>;           // in the order added
+export function putLog(deckId: string, events: LogEvent[], sha: string | null, problems?: Issue[]): Promise<void>; // the committed log as last read, its unreadable lines named (start council reliability 3)
+export function getLog(deckId: string): Promise<{ events: LogEvent[]; sha: string | null; problems: Issue[] } | undefined>;
+export function progressDeckIds(): Promise<string[]>;                      // every deck id with unsaved events or a cached log
+export function isMine(ref: RepoRef): Promise<boolean>;                    // the Library's "This repo's progress is mine", by repoKey; unticked by default
+export function setMine(ref: RepoRef, mine: boolean): Promise<void>;
+// Phase 2 (Task 8a): a Remove's mark is kept in the saved repo list (SavedRepo: RepoRef with removing: true) until the
+// entry's decks and media are gone; listRepos leaves marked entries out, and start-up finishes them, reading decks by key range
+export function markRemoval(ref: RepoRef): Promise<void>;                  // one write each: mark, clear, list the marked
+export function clearRemoval(ref: RepoRef): Promise<void>;
+export function listRemovals(): Promise<RepoRef[]>;
+export function listDeckIds(prefix?: string): Promise<string[]>;          // by key range; reads no deck (start council reliability 6)
+export function pruneMedia(repo: RepoRef, keep: Set<string>): Promise<number>; // a full refresh's media no stored deck names
+// Phase 2 (Task 13): Review's own decks, ReviewChoices { ticked: string[]; unticked: string[] } (meta 'review';
+// getReviewChoices, saveReviewChoices), and Study's last mode, StudyMode = 'review' | 'practice' (meta 'mode'; getStudyMode, saveStudyMode)
+// Phase 7 (moved from Phase 2): deleting what a save committed, and the public-repo answer
 export function listUnsavedRecords(deckId: string): Promise<{ id: number; event: LogEvent }[]>;
 export function deleteUnsaved(ids: number[]): Promise<void>;              // exactly the records a save committed, in one transaction (council R3)
 export function getRepoChoice(ref: RepoRef): Promise<'commit' | 'device' | undefined>; // asked once per public repo (council G3)
 export function setRepoChoice(ref: RepoRef, choice: 'commit' | 'device'): Promise<void>;
-export function putLog(deckId: string, events: LogEvent[], sha: string | null): Promise<void>; // the committed log, cached for offline use
-export function getLog(deckId: string): Promise<{ events: LogEvent[]; sha: string | null } | undefined>;
 ```
 
 ### `src/ui/library` (Phase 1: the Library page, refresh and bundled decks)
@@ -275,6 +302,9 @@ export function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<Refresh
 export function LibraryPage(): JSX.Element;
 // messages.ts: GitHub's errors as sentences
 export function errorMessage(error: unknown): string;
+// Phase 2: a whole repo over 10 MB of deck files asks for a folder, with "Read them all" (Task 8a); a full refresh prunes media no stored deck names; a Remove the app closed during is finished at the next start (Task 8a)
+// Phase 2 (Task 8a): refreshRepo(ref, signal?, opts?: { all?: boolean }), RefreshReport.large?; placesOf(ref), an entry's stored decks from their ids alone; finishRemovals(), run as the app starts, before the decks are listed
+// Phase 2: each repo entry's "This repo's progress is mine" (setMine), with its logs read when ticked and after each refresh (Task 9); each deck's progress line, and progress left behind by removed decks (Task 14)
 ```
 
 ### `src/study` (Phase 1 practice and typing; Phase 2 review)
@@ -292,7 +322,7 @@ export type Grade = 'again' | 'hard' | 'good' | 'easy';                         
 export function typeable(value: string): boolean;                              // one short text line: Markdown or Hanzi
 export function checkTyped(typed: string, expected: string): { suggestion: Suggestion; shown: string };
 // Phase 2
-export function buildReview(decks: LoadedDeck[], logs: Map<string, LogEvent[]>, now: Date, s: Settings): StudyItem[];
+export function buildReview(decks: LoadedDeck[], logs: Map<string, LogEvent[]>, now: Date, s: Settings): StudyItem[];  // due first, a card's directions kept apart; then new cards dealt in turn across the decks, up to the day's limit
 ```
 
 ### `src/ui` (Phase 1: shell, Settings, About, Study, Library, Guide)
@@ -315,6 +345,8 @@ export function SettingsPage(): JSX.Element;   // settings/SettingsPage.tsx: #/s
 export function AboutPage(): JSX.Element;      // about/AboutPage.tsx: #/about, what leaves the device and what stays
 export function GuidePage(): JSX.Element;      // guide/: #/guide, four recipes each with Study this, and the photo prompt with a copy button
 // study/: Practice at #/study (#/study?deck=<id> opens with only that deck); its last choices kept on the device (goal F2); usePractice.ts holds a session in memory
+// Phase 2: Review at #/study?mode=review, sharing Practice's session shell; Study opens on the mode used last when the address names none; Review's decks are its own (ReviewChoices)
+// Phase 2: download.ts, downloadBlob, the one download helper; progress/: each deck's progress line in the Library, progress left behind; Settings: Export progress, Import progress, the storage used
 export function StudyPage(): JSX.Element;      // StudyPage.tsx
 export type StudyChoices = Omit<PracticeChoices, 'deckIds'> & { deckIds: string[] };   // PracticeSettings.tsx: the kept choices with the ticked decks named
 export function PracticeSettings(props: { decks: LoadedDeck[]; choices: StudyChoices; onChange(next: StudyChoices): void; onRestart(): void }): JSX.Element;
@@ -323,7 +355,7 @@ export const REVIEW_GRADES: GradeButton[];
 export function CardView(props: CardViewProps): JSX.Element;   // { item, deck, card, revealed, typedSides, autoplay, allowOnlineVoices, onOnlineVoices?(allow), again, grades, onReveal(all), onGrade(grade, typed?) }
 ```
 
-### `src/progress` (Phase 2)
+### `src/progress` (Phase 2; Phase 7 commits)
 
 ```ts
 export type LogEvent =
@@ -331,25 +363,39 @@ export type LogEvent =
   | { time: string; key: string; event: 'rename'; newKey: string }
   | { time: string; key: '';    event: 'rename-side'; from: string; to: string };
 // A direction's history is tied to (card key, prompt side, first revealed side): later reveals may change freely
-// (council G9, revising builder-check B2). Replay keeps an old→new alias after a rename (council R9).
+// (council G9, revising builder-check B2). Replay keeps an old→new alias after a rename (council R9), until a
+// rename gives the old name to a card again (start council reliability 5).
 export function logPath(deckPath: string): string;                     // "a/b.txt" → "a/b.reviews.tsv"
-export function logIsMine(deck: LoadedDeck): Promise<boolean>;         // signed in, can write, and not this app's own repo
-export function parseLog(text: string): LogEvent[];
-export function writeLog(events: LogEvent[]): string;
+export function readLog(text: string): { events: LogEvent[]; problems: Issue[] }; // one scan: the readable lines, and each line it can't read
+export function parseLog(text: string): LogEvent[];                    // readLog's events
+export function logProblems(text: string): Issue[];                    // readLog's problems
+export function writeLog(events: LogEvent[]): string;                  // a field starting =, +, - or @ gets a backslash; readers drop it (start council security 13)
 export function mergeLogs(a: LogEvent[], b: LogEvent[]): LogEvent[];   // union, duplicates dropped, by time
 export function directionId(d: Direction): string;                     // prompt and first revealed side: "English>Hanzi"
-export function replay(events: LogEvent[], now: Date, retention: number): Map<string, ScheduleState>; // key `${cardKey}␟${directionId}`
-export function saveProgress(deck: LoadedDeck): Promise<'saved' | 'nothing' | 'local-only' | 'ask'>; // 'ask': a public repo with no choice yet
-// One read-merge-commit-retry path for every write that touches logs (council Y9); Phase 5's editor uses it too.
-export function commitWithLogs(plan: unknown, opts?: unknown): Promise<unknown>; // exact types in Phase 2's plan, Task 10
-export function logCollisions(decks: LoadedDeck[]): Map<string, string[]>;      // decks whose logs would share a path (council R7)
-export function keysWithHistory(events: LogEvent[]): Set<string>;
-// Each deck's events for Review and reminders, from the device only (works offline and signed out):
-// the cached committed log, if one exists, merged with unsaved events; otherwise the unsaved events.
-// A committed log is cached (putLog) only when fetched while logIsMine(deck) was true, so its
-// presence on the device is the record that the log is the user's own.
-export function loadReviewLogs(decks: LoadedDeck[]): Promise<Map<string, LogEvent[]>>;
-export function refreshLogs(decks: LoadedDeck[]): Promise<void>;       // best effort: fetch and cache committed logs that are mine
+export function replay(events: LogEvent[], now: Date, retention: number): Map<string, ScheduleState>; // key `${cardKey}␟${directionId}`; a review dated before a direction's last one counts as at its last one
+export function keysWithHistory(events: LogEvent[]): Set<string>;      // the names still aliased included
+export function logCollisions(decks: DeckPlace[]): Map<string, string[]>;      // decks whose logs would share a path (council R7)
+// Whose log counts, Phase 2 (no token): a repo the learner ticked "This repo's progress is mine", never this app's own.
+// Phase 7 confirms the answer with the signed-in owner's write access (canCommitLog), and never gives or replaces it.
+export function logIsMine(deck: DeckPlace): Promise<boolean>;          // DeckPlace: a deck's id, repo and path
+export function refreshLogs(decks: DeckPlace[]): Promise<void>;        // best effort, no token: the committed logs of decks whose log is mine, one tree per repo and branch, a log read only when its sha changed; cached with its unreadable lines named
+// Each deck's events for Review and reminders, from the device only (works offline): for a deck whose log is
+// mine, the cached committed log merged with its unsaved events; for any other, its unsaved events alone.
+export function loadReviewLogs(decks: DeckPlace[]): Promise<Map<string, LogEvent[]>>;
+export function loadReviewLog(deckId: string): Promise<LogEvent[]>;    // everything the device holds for a deck id: cached log and unsaved events
+export function progressOf(deck: DeckPlace): Promise<{ mine: boolean; inRepo: number; kept: number; problems: Issue[] }>; // kept: reviews on this device only
+export function orphanedProgress(decks: DeckPlace[]): Promise<{ deckId: string; reviews: number }[]>;
+// transfer.ts: export and import by hand (Phase 2). The progress file holds every deck's log, each after a
+// `#deck<TAB><deck id>` line (docs/deck-format.md). A deck whose committed log has lines it can't read isn't exported.
+export function exportLog(deckId: string): Promise<string>;
+export function importProgress(deck: DeckPlace, text: string): Promise<{ added: number; problems: Issue[] }>; // merges by union
+export function exportAllProgress(): Promise<string>;
+export function importAllProgress(text: string): Promise<{ added: number; decks: number; problems: Issue[] }>;
+export class LogFormatError extends Error { problems: Issue[] }          // (path, problems): an export refused over lines the app can't read
+// Phase 7 (moved from Phase 2): one read-merge-commit-retry path for every write that touches logs (council Y9),
+// which Phase 7's save of the editor's decks uses too; saving, and auto save
+export function commitWithLogs(plan: unknown, opts?: unknown): Promise<unknown>; // exact types in Phase 7's plan, Task 8
+export function saveProgress(deck: DeckPlace): Promise<'saved' | 'nothing' | 'local-only' | 'ask'>; // 'ask': a public repo with no choice yet
 ```
 
 ### `src/convert` (Phase 3 and 4)
@@ -372,4 +418,4 @@ export function ankiGuid(deckName: string, key: string): string;        // stabl
 
 ### Shared by several phases, defined in Phase 2
 
-`ScheduleState` is `{ cardKey, direction, due, card, firstReview, lastReview }`, where `direction` is a direction's id (`directionId`). `src/ui/download.ts` exports `downloadBlob(name: string, blob: Blob)`, used by Phases 2, 3 and 5. The exact signatures of `commitWithLogs` and the rest are in Phase 2's plan.
+`ScheduleState` is `{ cardKey, direction, due, card, firstReview, lastReview }`, where `direction` is a direction's id (`directionId`). `src/ui/download.ts` exports `downloadBlob(name: string, blob: Blob)`, used by Phases 2, 3 and 5. The exact signatures of Phase 2's names are in Phase 2's plan; `commitWithLogs` and the rest of saving to GitHub are in Phase 7's plan (`docs/superpowers/plans/2026-11-30-flashcards-phase-7.md`), moved there with the token work (phase 2 Q&A item 3).

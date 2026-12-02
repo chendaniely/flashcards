@@ -1,7 +1,7 @@
 # flashcards: design spec
 
 **Status:** spec approved 2026-11-30 · Phase 1 merged c49a840 2026-12-01 · Phase 2 in progress on `phase-2` ·
-Phase 3 planned · Phase 4 planned · Phase 5 planned · Phase 6 planned
+Phase 3 planned · Phase 4 planned · Phase 5 planned · Phase 6 planned · Phase 7 planned
 
 Every decision below is Dan's unless it says "agent's call". Each one links to the kickoff Q&A
 page, [`2026-11-30-flashcards-qa.md`](2026-11-30-flashcards-qa.md), where his words are recorded.
@@ -216,9 +216,18 @@ R, Python or anything else write to (D1). A test reads every example in it and c
   document in the app's origin. Stored media is keyed by repo, branch, path and blob sha, so one
   repo's deck can't fill another repo's media.
 - **Import** opens a file from the device (a spreadsheet, an `.apkg`, a deck file): study it on
-  this device only, or save it to a deck repo, which commits it.
-- **The token:** a fine-grained personal access token with "Contents: read and write" on the deck
-  repos Dan picks (Q&A 4, 6). A fine-grained token covers one owner, and Dan's deck repos are all
+  this device only, or save it to a deck repo, which commits it (from Phase 7, which brings the
+  token; until then it is studied on this device).
+- **Until Phase 7** (Dan, [phase 2 Q&A](../plans/2026-11-30-flashcards-phase-2-qa.md) item 3: build
+  the app now, and the token work at the very end): the app has no sign-in and holds
+  no token. It reads public repos only, as Phase 1 does; Dan makes his deck repos public, or waits
+  for Phase 7 to read private ones. Progress is kept on the device and saved to a repo by export: the
+  learner downloads a deck's review log and commits it by hand. Phase 7 brings everything below that
+  needs the token: sign-in, private repos, and committing progress and decks.
+- **The token** (Phase 7): a fine-grained personal access token with "Contents: read and write" on the deck
+  repos Dan picks (Q&A 4, 6). The sign-in page and the Guide tell the learner to limit it to the deck
+  repos, with the Contents permission only and a short expiry, so a stolen token reaches only those
+  repos (Dan, phase 2 Q&A item 2). A fine-grained token covers one owner, and Dan's deck repos are all
   under his own account: one token, one sign-in (Q&A B3). A repo under another owner (a course
   organisation) can be studied if public, its progress kept on the device. Tokens are held keyed by
   owner inside the app, so more owners can be added later as a sign-in change only. The app asks for it in a sign-in form a password manager can fill
@@ -227,7 +236,7 @@ R, Python or anything else write to (D1). A test reads every example in it and c
   tab closes and by "Forget token". `src/github/` is the only module that makes requests, and with
   a token present it refuses any host but `api.github.com`.
 - **Without a token,** public repos are read-only, and progress is kept on the device, queued, and
-  committed once signed in.
+  committed once signed in (from Phase 7; before it, exported and committed by hand).
 - **Hostile decks:** deck text renders as cleaned Markdown (`marked`, then `DOMPurify`), never raw
   HTML; KaTeX runs with `trust: false`; every library is bundled at a pinned version, with no
   runtime CDN; the `<meta>` policy allows scripts only from the site and requests only to GitHub,
@@ -251,7 +260,14 @@ R, Python or anything else write to (D1). A test reads every example in it and c
   it, and anything else Again.
 - **Review** is scheduled: the cards due today across the ticked decks, then new cards up to a
   daily limit (20 by default). Each direction is scheduled on its own, as Anki schedules each card
-  type.
+  type. Review keeps its own ticked decks, apart from Practice's: by default every deck with review
+  history, plus the decks the learner ticks, less those unticked; with no history anywhere and
+  nothing ticked, every deck from a repo or a paste; the bundled recipe decks only when no other
+  deck is on the device. New cards are dealt in turn across the ticked decks, each deck's in order,
+  and a card's directions are kept apart in the queue (agent's ruling at Phase 2's start, decided
+  without Dan; start council goal 4, 5 and 12). Study opens on the mode used last (Review or
+  Practice) when the address names none; the Guide's "Study this" still opens Practice (agent's
+  ruling at Phase 2's start, decided without Dan; start council goal 9).
 - **Answering** (Q&A 8): recall, reveal and grade by default. For short text sides (one line, no
   media) typing can be switched on in the study settings. Tone numbers convert (`cha2` → chá); an
   exact answer suggests Good, a close one (a wrong tone, a one-letter slip) Hard, anything else
@@ -270,7 +286,10 @@ R, Python or anything else write to (D1). A test reads every example in it and c
 - **The review log** sits beside its deck: `hsk1/chapter-3.txt` → `hsk1/chapter-3.reviews.tsv`.
   One line per event, tab-separated: time (UTC, ISO 8601), key, event (`review` or `rename`),
   direction (`Prompt>Shown,…`, written in full for people reading the log; replay uses only the
-  prompt side and the first shown side) or the new key, grade, the typed answer if any. Schedules
+  prompt side and the first shown side) or the new key, grade, the typed answer if any. A field
+  that starts with `=`, `+`, `-` or `@` is written with a backslash before it, so a spreadsheet
+  shows it as text, and readers drop that backslash (agent's ruling at Phase 2's start, decided
+  without Dan; start council security 13). Schedules
   are replayed from the log, so the log is the only progress saved. Two decks whose logs would share
   a path (`ch3.txt` and `ch3.md` both give `ch3.reviews.tsv`) are flagged, and Review studies
   neither until one is renamed (agent's ruling after the kickoff council, decided without Dan).
@@ -282,7 +301,11 @@ R, Python or anything else write to (D1). A test reads every example in it and c
   revealed side starts that direction over. Renaming a side in the editor writes a `rename-side`
   line (old name, new name) to the log, as a key change writes `rename` (agent's call after the
   builder check). Renaming a side in a text editor starts over the directions that prompt with it
-  or reveal it first, and the Library says how many cards' history no longer matches.
+  or reveal it first, and the Library says how many cards' history no longer matches. After a
+  `rename` or `rename-side`, a review logged under the old name joins the new one until a rename
+  gives the old name to a card again; a card added by hand under the old name shares that history
+  until then; the names still aliased count as names with history, which the editor won't rename a
+  card onto (agent's ruling at Phase 2's start, decided without Dan; start council reliability 5).
 - **Whose log counts** (agent's call after the builder check): a committed `.reviews.tsv` is
   read and replayed only when the signed-in token can write to its repo, so a student studying
   Dan's public repo never inherits his schedule. That check happens while signed in, and a log that
@@ -290,20 +313,45 @@ R, Python or anything else write to (D1). A test reads every example in it and c
   Review uses the cached log plus the reviews not yet saved, so Dan's schedule is there without
   signing in (agent's ruling during planning, decided without Dan). Otherwise Review uses a log
   kept on the device only, exportable as `.tsv`. Decks in this app's own repo (`decks/`, the recipes) are never given
-  a committed log: their progress stays on the device.
+  a committed log: their progress stays on the device. **Before Phase 7**, with no sign-in, the app
+  can't tell whose repo it is, so each repo in the Library has its own answer, "This repo's
+  progress is mine", unticked until the learner ticks it (this app's own repo never offers it).
+  Only for a repo ticked so does the app read its committed logs (public repos need no token), on
+  every refresh of it and as Review starts, and cache them on the device with their unreadable lines
+  named; Review then uses the cached log plus the reviews kept on the device. Every other repo's
+  committed log is never read, so a student studying Dan's public repo never inherits his schedule
+  unless the student says the repo is theirs. Phase 7 confirms the answer with the signed-in check
+  above before it commits, and never gives or replaces it (agent's ruling at Phase 2's start,
+  decided without Dan; Phase 2 listing run, S55). A committed log with lines the app can't read still counts: Review uses the readable
+  lines and the Library names the others (start council reliability 3).
 - **Merging:** logs merge by union, duplicates dropped, sorted by time. A commit that finds the
   file changed on GitHub fetches it, merges and tries again; it never overwrites.
-- **Saving:** auto save commits at a session's end and at most every 5 minutes; Save commits now;
+- **Saving** (Phase 7): auto save commits at a session's end and at most every 5 minutes; Save commits now;
   the screen shows how many reviews aren't saved yet. Progress exports as the `.tsv` and imports
   from one, merging the same way. Without write access (someone else's repo), the log stays on the
   device, with export. Commit message: `flashcards: 23 reviews of hsk1/chapter-3`.
-- **Public repos:** progress committed to a public repo is public (Q&A 6). Before the first log
+- **Saving before Phase 7:** every grade is kept on the device before the card moves on, and the
+  screen says how many reviews are kept on the device only, never "saved": "In the repo's log" for
+  a deck of a repo ticked as the learner's whose reviews its committed log already holds, else "N
+  reviews kept on this device", with how to export them (start council goal 1). A deck's Export
+  downloads its log (for a repo ticked as the learner's, named as the file to commit beside the
+  deck, replacing the one there); Import merges a log into a deck by union. Settings' "Export
+  progress" downloads one progress file holding every deck's progress the device keeps, each deck's
+  log lines after a `#deck` line naming it, and its "Import progress" reads one back
+  (`docs/deck-format.md` gives the layout; agent's ruling at Phase 2's start, decided without Dan;
+  start council reliability 4). The app never writes a log back without a line it can't read: the
+  Export of a deck whose committed log has such lines is refused, naming them, until they are fixed
+  (agent's ruling at Phase 2's start, decided without Dan; start council reliability 3).
+- **Public repos** (Phase 7): progress committed to a public repo is public (Q&A 6). Before the first log
   commit to a public repo, the app asks once for that repo: commit the log, or keep it on this
   device. It remembers the answer, and About says so (agent's ruling after the kickoff council,
   decided without Dan).
 
 ## The editor, import and export (D5)
 
+- **Until Phase 7** (Dan, phase 2 Q&A item 3), the editor works without a token: it saves to the
+  device and downloads the file for the learner to commit by hand; committing to GitHub, and the
+  save-if-unchanged check below, come with Phase 7 (Phase 5's start council plans the details).
 - **The editor** opens a deck in a repo the token can write to, or starts one (format, repo,
   folder, file name). Two views: a grid, one row per card, for vocab; a card view with a live
   preview beside each side for long sides. Add, delete and reorder cards and sides; edit the
@@ -342,7 +390,8 @@ four recipes each with "Study this", the photo-to-table prompt, a link to the sp
 is; what leaves the device: the app's own requests go only to GitHub, media a deck names by a full
 URL loads from that address, and online voices are used only once allowed; what works offline; that
 progress in a public repo is public), Settings (new cards a day, target retention, autoplay, allow
-online voices, theme).
+online voices, theme; the storage the app uses; Export progress and Import progress, every deck's
+progress in one file, from Phase 2), and, from Phase 7, Sign in.
 
 **Code layout:**
 
@@ -353,7 +402,7 @@ online voices, theme).
 | `src/study/` | practice sessions, the FSRS queue, the typed-answer check, pinyin tone numbers | pure |
 | `src/progress/` | the review log: read, write, merge, replay | pure |
 | `src/convert/` | CSV and TSV, `.xlsx` (`read-excel-file`, `write-excel-file`), Anki text, `.apkg` (`sql.js`, `fflate`, `fzstd`), HTML ⇄ Markdown (`turndown`, `marked`). Spreadsheets and Anki text read through `src/format`'s `readRows` and `deckFromRows`; there is no `papaparse` (agent's ruling after the kickoff council, decided without Dan) | pure and WebAssembly |
-| `src/github/` | the only network code: the memory-only token, the host check, list, read, commit, the conflict check | network |
+| `src/github/` | the only network code: list and read (Phase 1); the memory-only token, the host check, commit and the conflict check (Phase 7) | network |
 | `src/store/` | IndexedDB (`idb`): decks, media, unsaved reviews, settings | browser |
 | `src/ui/` | React screens | browser |
 | `decks/` | the four recipe decks and their media | data |
@@ -371,11 +420,12 @@ site.
 | Phase | Goal | Done means |
 |---|---|---|
 | 1 | Study app live | Both formats read (CSV and TSV included), and their writer built, used from Phase 3; every kind of side drawn; Practice with typing; a Library of public repos, with "Paste a deck to study on this device" (agent's ruling after the kickoff council, decided without Dan); offline install; the Guide with four recipes and the photo prompt; About; `docs/deck-format.md`; CI and the Pages deploy; live at the Pages URL |
-| 2 | Sign-in and spaced repetition | Token sign-in; private repos; Review with FSRS; the review log with auto save, manual save, merging, progress export and import |
-| 3 | Spreadsheets and Anki text | `.xlsx` in and out; table ⇄ blocks; Anki text in and out; Import's "study here or save to a repo" |
+| 2 | Spaced repetition | Review with FSRS, with no token; the review log read beside decks in public repos the learner marks as theirs, and cached on the device; progress kept on the device; each deck's progress, and all of it in one progress file, exported and imported (Dan, phase 2 Q&A item 3) |
+| 3 | Spreadsheets and Anki text | `.xlsx` in and out; table ⇄ blocks; Anki text in and out; Import's "study here" (its "save to a repo" is Phase 7's) |
 | 4 | Anki packages | `.apkg` import in both layouts; `.apkg` export with directions, media and tags |
-| 5 | Deck editor | Grid and card views; uploads; checks; save-if-unchanged; renames carried into the log |
+| 5 | Deck editor | Grid and card views; uploads; checks; saved on the device and downloaded; renames carried into the log (committing, with save-if-unchanged, is Phase 7's) |
 | 6 | Android app | A Capacitor build of the same site, installed directly, with "cards due" reminders on the phone |
+| 7 | Sign-in, private repos and saving to GitHub | Token sign-in, the token held in memory only (fine-grained, limited to the deck repos); private repos; committing progress (auto save, Save, merging, the public-repo question); committing decks (Import's "save to a repo", the editor's save-if-unchanged) (Dan, phase 2 Q&A item 3) |
 
 ## Scenarios
 
@@ -385,7 +435,7 @@ site.
 | S02 | A block deck with front matter, a multi-line side, and a value line that starts with a word and a colon | each card's sides are split at declared side names only | Phase 1, Task 6 | `src/format/blocks.test.ts` | built |
 | S03 | Any deck written, then read back | the same deck; writing it again changes nothing | Phase 1, Task 8 | `src/format/roundtrip.test.ts` | built |
 | S04 | A CSV whose first row names the sides, with no `#` lines | a deck named after the file, keyed on the first side | Phase 1, Task 5 | `src/format/table.test.ts` | built |
-| S05 | A file with no side names; a deck with an empty or duplicate key | a clear message with the line. The Library lists the first file as skipped, with the reason, and the deck as flagged, with the message; Practice still studies the deck, and Review leaves out only the cards with a bad key and says which | Phase 1, Tasks 4, 7, 22, 23 | `src/format/errors.test.ts`; the Library's test with a duplicate-key deck, and Review's, named with the tasks | partly built (the checks and the routing, Task 7; the Library, with the line, Task 23 and the phase-end fix wave; Review's half is Phase 2) |
+| S05 | A file with no side names; a deck with an empty or duplicate key | a clear message with the line. The Library lists the first file as skipped, with the reason, and the deck as flagged, with the message; Practice still studies the deck, and Review leaves out only the cards with a bad key and says which | Phase 1, Tasks 4, 7, 22, 23; Phase 2, Tasks 12, 13 (Review's half) | `src/format/errors.test.ts`; the Library's test with a duplicate-key deck, and Review's, named with the tasks | partly built (the checks and the routing, Task 7; the Library, with the line, Task 23 and the phase-end fix wave; Review's half is Phase 2) |
 | S06 | Sides with `tts:`, `[sound:]`, an image, `smiles:`, 1–6 Hanzi, a formula, a code block, and a relative URL | each drawn as its kind; the relative URL resolves against the deck file | Phase 1, Tasks 9, 10, 12, 15, 20, 21 | `src/render/render.test.tsx`, `src/render/smiles.test.ts`, `src/recipes.test.ts` | built (every kind drawn, Task 15; in real decks, Tasks 20 and 21) |
 | S07 | A deck containing `<script>`, an `onerror` attribute, a `javascript:` link and a KaTeX `\href` | nothing runs; the dangerous parts are removed | Phase 1, Tasks 3, 10, 18 | `src/render/sanitize.test.ts` | built (policy, URLs and the sanitiser; containment is Task 18) |
 | S08 | Practice across two decks, starting from a side only one deck has | that deck's cards start from the named side, the other's from its first side, and the settings say so | Phase 1, Tasks 17, 19 | `src/study/practice.test.ts` | built (Tasks 17 and 19) |
@@ -397,23 +447,23 @@ site.
 | S14 | The Guide page | four recipes, each with "Study this"; the photo prompt with a copy button; a link to the spec | Phase 1, Tasks 20, 21, 24 | `e2e/guide.spec.ts` | built |
 | S15 | Every example in `docs/deck-format.md` | each parses as the spec says | Phase 1, Tasks 2, 7 | `src/format/spec-examples.test.ts` | built |
 | S16 | A merge to `main` | CI is green and the Pages URL serves that build | Phase 1, Task 1 and phase end | CI's deploy job; live-URL check at phase end | planned |
-| S17 | Signing in with a login and token from a password manager | the token is in memory only: not in any browser storage, URL or log; Forget and closing the tab clear it | Phase 2, Tasks 2, 5 | `src/github/token.test.ts`, `e2e/signin.spec.ts` | planned |
-| S18 | Any request to a host other than `api.github.com` while a token is held | refused before it is sent | Phase 2, Task 2 | `src/github/client.test.ts` | planned |
-| S19 | A private repo in the Library, with and without a token | with: listed and read; without: "sign in to read this repo" | Phase 2, Tasks 3, 5 | `e2e/private-repo.spec.ts` | planned |
+| S17 | Signing in with a login and token from a password manager | the token is in memory only: not in any browser storage, URL or log; Forget and closing the tab clear it | Phase 7, Tasks 3, 6 (moved from Phase 2, Dan's phase 2 Q&A item 3) | `src/github/token.test.ts`, `e2e/signin.spec.ts` | planned |
+| S18 | Any request to a host other than `api.github.com` while a token is held | refused before it is sent | Phase 7, Task 3 (moved from Phase 2) | `src/github/client.test.ts` | planned |
+| S19 | A private repo in the Library, with and without a token | with: listed and read; without: "sign in to read this repo" | Phase 7, Tasks 4, 6 (moved from Phase 2) | `e2e/private-repo.spec.ts` | planned |
 | S20 | Review with 30 cards, two directions each, 20 new a day | due directions first, then new up to 20; each direction scheduled on its own by FSRS | Phase 2, Tasks 12, 13 | `src/study/review.test.ts` | planned |
 | S21 | A review graded | one line appended to `<deck>.reviews.tsv` in the documented layout | Phase 2, Tasks 6, 13 | `src/progress/log.test.ts` | planned |
 | S22 | Two devices' logs that overlap | the union, duplicates dropped, in time order; replaying it gives the same schedule on both | Phase 2, Tasks 6, 7 | `src/progress/merge.test.ts` | planned |
-| S23 | Auto save during a session | commits at the session's end and at most every 5 minutes; Save commits now; the unsaved count is shown | Phase 2, Tasks 11, 13 | `src/progress/save.test.ts` | planned |
-| S24 | Saving when the log changed on GitHub since it was loaded | fetch, merge, retry; nothing overwritten | Phase 2, Tasks 4, 10 | `src/github/commit.test.ts`, `src/progress/save.test.ts` | planned |
-| S25 | Studying a repo the token can't write to | the log stays on the device; it exports as `.tsv`, and importing one merges | Phase 2, Tasks 8, 10, 14 | `src/progress/save.test.ts`, `src/ui/progress/DeckProgress.test.tsx` | planned |
+| S23 | Auto save during a session | commits at the session's end and at most every 5 minutes; Save commits now; the unsaved count is shown | Phase 2, Task 13 (the count shown: reviews kept on this device); Phase 7, Tasks 9, 10 (auto save and Save, moved from Phase 2) | `src/ui/study/Review.test.tsx` (the count); `src/progress/save.test.ts` (Phase 7) | planned |
+| S24 | Saving when the log changed on GitHub since it was loaded | fetch, merge, retry; nothing overwritten | Phase 7, Tasks 5, 8 (moved from Phase 2) | `src/github/commit.test.ts`, `src/progress/save.test.ts` | planned |
+| S25 | Studying a repo the token can't write to | the log stays on the device; it exports as `.tsv`, and importing one merges | Phase 2, Tasks 8, 9a, 14 | `src/progress/transfer.test.ts`, `src/ui/progress/DeckProgress.test.tsx` | planned |
 | S26 | A Practice session | nothing written to the log or the schedule | Phase 2, Task 13 | `src/ui/study/Review.test.tsx`, `e2e/review.spec.ts` | planned |
-| S27 | GitHub's hourly limit reached without a token | a message with the time it resets | Phase 2, Tasks 2, 5 | `src/github/client.test.ts` | planned |
-| S55 | Studying, signed out or without write access, a deck whose repo holds a committed log; then a recipe deck from this app's repo | the committed log is ignored and a device-only log is used; the recipe deck's progress is never committed | Phase 2, Tasks 8, 9, 10 | `src/progress/save.test.ts` | planned |
+| S27 | GitHub's hourly limit reached without a token | a message with the time it resets | Phase 7, Tasks 3, 6 (moved from Phase 2) | `src/github/client.test.ts` | planned |
+| S55 | Studying, signed out or without write access, a deck whose repo holds a committed log, on a device where the learner hasn't said the repo is theirs (before Phase 7: its "This repo's progress is mine" unticked, the default; from Phase 7: a device that never cached that log as its owner's; start council goal 15); then a recipe deck from this app's repo | the committed log is ignored and a device-only log is used; the recipe deck's progress is never committed | Phase 2, Tasks 8, 9 (no token: a repo not ticked as the learner's has its committed log never read; the recipes' logs never read or committed); Phase 7, Tasks 7, 8 (signed in: write access confirms the answer; commits) | `src/progress/mine.test.ts`; `src/progress/save.test.ts` (Phase 7) | planned |
 | S56 | Adding a side to a deck, adding a side after the first to a direction's reveal list, and renaming a side in the editor; two directions from one prompt (Hanzi→Pinyin, Hanzi→English) | every card keeps its history; the editor's rename writes a `rename-side` line; the two directions are scheduled on their own | Phase 2, Tasks 7, 14 (log); Phase 5, Tasks 1, 2, 5 (editor) | `src/progress/replay.test.ts`, `src/progress/rename.test.ts` | planned |
-| S57 | A deck with two directions that share both a prompt side and a first revealed side | flagged, with the line; Practice still studies the deck; Review leaves out the clashing directions and says which | Phase 1, Tasks 4, 7; Phase 2, Task 12 | `src/format/errors.test.ts`; Review's test named with the tasks | partly built (the check and the flag routing, Task 7; the Library shows it at the `directions` line, the phase-end fix wave; Review's part is Phase 2) |
+| S57 | A deck with two directions that share both a prompt side and a first revealed side | flagged, with the line; Practice still studies the deck; Review leaves out the clashing directions and says which | Phase 1, Tasks 4, 7; Phase 2, Tasks 12, 13 | `src/format/errors.test.ts`; Review's test named with the tasks | partly built (the check and the flag routing, Task 7; the Library shows it at the `directions` line, the phase-end fix wave; Review's part is Phase 2) |
 | S58 | A deck whose `tags` setting names a side, in each format | each card's tags read from that side, never shown as a side; a table deck also writes `#tags column:N` | Phase 1, Tasks 5, 6, 8 | `src/format/table.test.ts`, `src/format/blocks.test.ts` | built |
 | S59 | `tts:` on a browser whose only Chinese voice is an online one | the first Play asks once whether to allow online voices, naming the side's text and the browser's maker; yes speaks with the online voice, no says "no on-device voice" and where Settings changes it; the answer is kept in Settings' "Allow online voices", and never asked again | Phase 1, Tasks 11, 18 and phase end (Dan, phase 1 Q&A item 1) | `src/render/speech.test.ts`, `src/render/render.test.tsx`, `src/ui/study/StudyPage.test.tsx`, `src/ui/App.test.tsx` | built (speech, Task 11; the setting, Task 18; the question, the phase-end fix wave) |
-| S60 | The first save of progress to a public repo the token can write to | before the first log commit, the app asks once for that repo: commit the log (the progress becomes public) or keep it on this device; the answer is remembered and not asked again | Phase 2, Tasks 10, 13 | named with the tasks | planned |
+| S60 | The first save of progress to a public repo the token can write to | before the first log commit, the app asks once for that repo: commit the log (the progress becomes public) or keep it on this device; the answer is remembered and not asked again | Phase 7, Tasks 4, 8, 10 (moved from Phase 2) | named with the tasks | planned |
 | S61 | A repo with 100 media files, studied signed out | Refresh fetches the decks only; each card's media is fetched the first time it's shown, then kept for offline use; when GitHub's hourly limit is reached, the message says when refresh can resume | Phase 1, Tasks 15, 22, 25 | `src/ui/library/refresh.test.ts` ("S61: a repo with 100 media files costs the refresh only the decks", "G8: GitHub's hourly limit stops a refresh partway, …"); `src/render/render.test.tsx` ("G8: fetches a deck file through the API the first time it shows, keeps it, …"); `e2e/offline.spec.ts` ("S12: …", media fetched on first show only) | built |
 | S63 | The photo prompt's answer pasted into "Paste a deck to study on this device" | the text is checked as a deck file is, kept on this device only and studied in Practice; text that doesn't read as a deck gets a clear message with the line | Phase 1, Task 23 | `src/ui/library/LibraryPage.test.tsx` | built (Task 23; a fenced answer and a pasted deck's flags, the phase-end fix wave; sentences around the code block, and a one-side first row refused, phase end step 4) |
 | S64 | A table deck with `#key:Hanzi,Pinyin` holding 行 xíng and 行 háng | two cards, each with its own key; nothing flagged; the HSK recipe and the photo prompt key the same way | Phase 1, Tasks 4, 5, 20, 24 | `src/format/table.test.ts` ("S64: a key of two sides keeps 行 xíng and 行 háng as two cards, …"); `src/recipes.test.ts` (the HSK recipe); `src/ui/guide/photoPrompt.test.ts` (the photo prompt) | built |
@@ -423,7 +473,7 @@ site.
 | S29 | A deck exported to `.xlsx`, CSV and TSV, then imported | the same deck; the CSV and TSV start with the UTF-8 mark | Phase 3, Tasks 1, 3, 8, 9 | `src/convert/xlsx.test.ts`, `src/convert/csv.test.ts` | planned |
 | S30 | A deck converted table → blocks → table | the same deck | Phase 3, Tasks 2, 8 | `src/convert/convert.test.ts` | planned |
 | S31 | Anki's plain-text export imported; a deck exported as Anki text | the deck read correctly; Anki imports the export (the app's own headers kept or left out, per what Anki accepts) | Phase 3, Tasks 4, 5, 8 | `src/convert/anki-text.test.ts`; `make anki-check` (Anki's own import) | planned |
-| S32 | Importing a file | a preview; then study on this device only, or save to a repo, which commits it | Phase 3, Tasks 6, 7 | `e2e/import.spec.ts` | planned |
+| S32 | Importing a file | a preview; then study on this device only, or save to a repo, which commits it | Phase 3, Tasks 6, 7 (the preview and study on this device); Phase 7, Task 11 (save to a repo, which needs the token; Dan's phase 2 Q&A item 3) | `e2e/import.spec.ts` | planned |
 | S33 | An `.apkg` in the older layout with two decks, two note types, media and tags | one deck file per deck and note type; fields → sides; card types → directions; HTML → Markdown; media in `media/`; tags kept | Phase 4, Tasks 2, 3, 5, 8 | `src/convert/apkg-read.test.ts` | planned |
 | S34 | The same content in the newer compressed layout | the same result | Phase 4, Tasks 1, 2, 3, 5, 8 | `src/convert/apkg-read.test.ts` | planned |
 | S35 | A deck exported to `.apkg`, then imported into Anki, then exported again and imported again | one note per card with every side; a card type per direction; media and tags present; the second import updates instead of duplicating | Phase 4, Tasks 6, 9, and the phase end | `src/convert/apkg-write.test.ts`; manual check in Anki | planned |
@@ -431,10 +481,10 @@ site.
 | S37 | A deck exported to `.apkg`, then imported here | sides, directions, tags and media kept | Phase 4, Tasks 6, 9 | `src/convert/apkg-roundtrip.test.ts` | planned |
 | S38 | Editing in the grid and the card view | the same deck either way; previews update as you type | Phase 5, Tasks 3, 7 | `e2e/editor.spec.ts` | planned |
 | S39 | Saving with an empty key, a duplicate key, or a direction naming a missing side | the save is refused with the reason | Phase 5, Tasks 1, 5, 6 | `src/format/validate.test.ts` | planned |
-| S40 | Saving a deck that changed on GitHub since it was loaded | not saved; the app reloads it and shows both versions | Phase 5, Tasks 5, 9 | `src/github/commit.test.ts`, `e2e/editor.spec.ts` | planned |
-| S41 | Changing a card's key in the editor | the deck and a `rename` line in the log go in one commit; the card keeps its history | Phase 5, Tasks 2, 5 | `src/progress/rename.test.ts` | planned |
-| S42 | Uploading an image to a card | the file is committed beside the deck and linked by a relative path | Phase 5, Tasks 4, 5, 9 | `e2e/editor.spec.ts` | planned |
-| S43 | Starting a new deck | format, repo, folder and file name chosen; the deck committed | Phase 5, Tasks 3, 5, 10 | `e2e/editor.spec.ts` | planned |
+| S40 | Saving a deck that changed on GitHub since it was loaded | not saved; the app reloads it and shows both versions | Phase 7, Task 11 (moved from Phase 5's Tasks 5, 9: saving to GitHub needs the token; Dan's phase 2 Q&A item 3) | `src/github/commit.test.ts`, `e2e/editor.spec.ts` | planned |
+| S41 | Changing a card's key in the editor | the deck and a `rename` line in the log go in one commit; the card keeps its history | Phase 5, Tasks 2, 5 (the `rename` line, kept on the device: the card keeps its history); Phase 7, Task 11 (the deck and the line in one commit) | `src/progress/rename.test.ts` | planned |
+| S42 | Uploading an image to a card | the file is committed beside the deck and linked by a relative path | Phase 5, Tasks 4, 5, 9 (named and placed beside the deck, linked by a relative path, kept on the device and in the download); Phase 7, Task 11 (committed) | `e2e/editor.spec.ts` | planned |
+| S43 | Starting a new deck | format, repo, folder and file name chosen; the deck committed | Phase 5, Tasks 3, 5, 10 (chosen, saved on the device and downloaded); Phase 7, Task 11 (committed) | `e2e/editor.spec.ts` | planned |
 | S44 | Saving a hand-written deck twice | the first save may tidy it; the second changes only what was edited | Phase 5, Task 1 | `src/format/roundtrip.test.ts` | planned |
 | S45 | The Android build installed directly on a phone | it studies offline like the web app | Phase 6, Tasks 1, 5, 6 | manual check, recorded at phase end | planned |
 | S46 | Cards due at the time set for reminders | a notification on the phone: "N cards due" | Phase 6, Tasks 2, 3, 4, 6 | `src/android/reminders.test.ts`; manual check | planned |
@@ -452,6 +502,8 @@ site.
 | S53 | A Play Store listing | the Android app found in the store | optional | Q&A 10: direct install first; the $25 fee is spending money, Dan's call |
 | S54 | "Cards due" reminders in the web app | a notification from the site | end | needs a push server, which the no-server rule forbids; Android (S46) covers it |
 | S62 | "Keep mine" in the editor's conflict view | after seeing both versions, the next Save replaces GitHub's version with the user's | optional | the kickoff council (Y17): an overwrite goes beyond the spec's "shows both versions", so it waits for Dan (agent's ruling, decided without Dan) |
+| S67 | A device holding a 1 GB course repo, read in full with "Read them all", opens the app | start-up lists each deck's summary (name, sides, card count, flags), and a session loads only the cards of the decks it studies | optional | Phase 2's start council, simplicity 3: summaries don't lower memory on the default start, where every deck is ticked and loaded anyway; the folder prompt for a large repo is the bound. Add them when a measured start that isn't all ticked needs them (agent's ruling at Phase 2's start, decided without Dan) |
+| S68 | A repo whose default branch was renamed, refreshed with its entry following the default branch | the old branch's copies of its decks are pruned, unless a saved entry names that branch | optional | Phase 2's start council, simplicity 4: an options bag and a second "covered by another entry" rule for a rare event; Remove and Add again clears the old copies meanwhile (agent's ruling at Phase 2's start, decided without Dan) |
 
 ## Open items and risks
 
@@ -464,6 +516,8 @@ site.
   current Anki at Phase 4's start.
 - **Phones clearing web storage:** iOS may clear a site's storage after days without use. Committed
   progress is safe; unsaved reviews are at risk, so the app shows the unsaved count and saves often.
+  Until Phase 7 nothing is committed by the app: every screen that counts progress says it is kept
+  on this device only, and Settings' "Export progress" saves it all in one file.
 - **Cross-site media:** images and audio from other sites display without special headers. Images
   are kept for offline use once shown, as opaque copies, which Chromium charges about 7 MB each
   against the storage every Pages site on the host shares; so at most 100 are kept, and the cache is
@@ -489,7 +543,14 @@ site.
   as scripts inside the app (*Constraints*). Nothing the app or a deck does can stop a sibling
   site's own pages running script in the origin. The full fix is an origin of the app's own (a
   GitHub organisation's github.io host, or a custom subdomain, which may cost money); that is
-  Dan's call. The Android app already has its own origin.
+  Dan's call. The Android app already has its own origin. Asked again before sign-in ships (phase
+  1 end council F7; phase 2 start council goal 7, security 1), Dan chose to stay on the shared
+  origin and narrow the token ([phase 2 Q&A](../plans/2026-11-30-flashcards-phase-2-qa.md) item 2):
+  when sign-in arrives in Phase 7, the sign-in page and the Guide tell the learner to use a
+  fine-grained token limited to the deck repos, with the Contents permission only and a short
+  expiry, so a token stolen through a sibling page reaches only those repos, and not for long.
+  Until Phase 7 there is no token to steal; a sibling page can still read and change what the
+  device keeps (decks, cached logs, progress kept on the device).
 - **The service worker's own requests:** the `<meta>` policy doesn't cover them (council and Task 3 review,
   Standards M5); Task 25 keeps the worker's caching to cross-site images only.
 - **Phase 1 is the largest phase** (Q&A 12); its plan uses small tasks.
@@ -516,3 +577,7 @@ site.
   (`72f9bc5`) and the browser-only rule (`e07c356`).
 - 2026-11-30: the kickoff council's rulings, decided without Dan (`eb7987e`).
 - 2026-11-30: spec and the six phase plans approved; MIT code and CC BY 4.0 decks; a subagent per task; Phase 1's standing push OK; the app stays at its github.io path (Q&A, *Approval*).
+- 2026-12-02: stay on the shared origin and narrow the token (phase 2 Q&A item 2); all token work
+  (sign-in, private repos, committing progress and decks) moves to a new last phase, Phase 7, and
+  Phase 2 becomes spaced repetition without a token (phase 2 Q&A item 3). The start council's
+  rulings for Phase 2's remaining scope are on that page's *Decided without Dan*.

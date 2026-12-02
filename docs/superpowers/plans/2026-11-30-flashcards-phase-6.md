@@ -31,6 +31,16 @@ JDK 21 (Temurin), compileSdk 36, minSdk 26; GitHub Actions `actions/setup-java` 
 
 ***
 
+> **Forward (Phase 2 start):** Phase 2's Task 0 is now three tasks: 0a (`src/github/ref.ts`:
+> `entryKey`, `localDeckId`, `localMediaKey`, `mediaKey` and the rest), 0b (`LoadedDeck.flagged`
+> required, `src/format/values.ts`, the barrels) and 0c (deck HTML's classes); a "Phase 2's Task 0"
+> below means those, and the names are unchanged. Dan moved all token work to a new last phase,
+> Phase 7, after this one (phase 2 Q&A item 3), so this phase has no sign-in: the token rules in the
+> Global Constraints, and the WebView settings that guard them, are built ahead of the token, and
+> Phase 7's start council checks them against the Android build. Nothing else here consumes what
+> Phase 7 provides: `importProgress(deck, text)` and `loadReviewLogs` stay Phase 2's. Task 6's note
+> covers its one sign-in, and Task 7's the phase end, which is no longer the last.
+
 ## Global Constraints
 
 - Outline row 6, verbatim: "A Capacitor build of the same site, installed directly, with "cards
@@ -2317,6 +2327,13 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ### Task 5: Back up and restore progress through the clipboard
 
+> **Forward (Phase 2 start):** Phase 2 now exports every deck's progress in one progress file
+> (`exportAllProgress` and `importAllProgress`, Phase 2's Task 9a; its layout is in
+> `docs/deck-format.md`), and before Phase 7 nothing is committed to GitHub, so "reviews not yet
+> committed" are all the reviews the device holds, besides the logs it read from repos ticked "This
+> repo's progress is mine". This backup could carry that file for its reviews rather than its own
+> per-deck texts: Phase 6's start council decides. `importProgress(deck, text)` keeps its signature.
+
 **Tier:** 1 · **Scenarios:** S45; kickoff council R2 and G7
 
 > **Forward (Phase 1 end):** Phase 1 keeps the bundled recipe decks in memory and never stores them (ruling R6). As listed, `makeBackup` walked the store's `listDecks()` and would have left out every recipe deck's reviews, and `restoreBackup` found decks with `getDeck` and would have reported them missing. Those reviews are the ones this backup exists for: a recipe deck's progress lives only on the phone.
@@ -2860,6 +2877,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ### Task 6: [Dan] Install the APK and check S45 and S46 on the phone
 
+> **Forward (Phase 2 start):** step 3's "sign in with the password manager if it's private" needs
+> Phase 7's sign-in, which comes after this phase: use a public deck repo (Dan's plan, phase 2 Q&A
+> item 3), and tick "This repo's progress is mine" on it to see its committed log in Review.
+
 **Tier:** 3 · **Scenarios:** S45, S46
 
 Listing run: at Phase 6's start (consumes code from Phases 1–5). Nothing to run: this task is a
@@ -2938,6 +2959,12 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ***
 
 ### Task 7: Phase end
+
+> **Forward (Phase 2 start):** this is no longer the last phase: Phase 7 (sign-in, private repos and
+> saving to GitHub) follows it (phase 2 Q&A item 3). So step 5's forward look rewrites Phase 7's
+> plan to fit what Phases 2 to 6 built, its start council and listing run do the rest, and step 10's
+> closing commit by hand on `main` isn't needed: the status line's `merged` entry comes with Phase
+> 7's start, as for every earlier phase. Phase 6's start council rewrites those steps.
 
 **Tier:** each step at the tier of what it touches (the final review covers Tasks 1 and 5, Tier 1)
 · **Scenarios:** S45, S46
