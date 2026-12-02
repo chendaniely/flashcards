@@ -278,7 +278,7 @@ describe('security F5: every live-region and dialog role, output and live attrib
     expect(box.querySelector('span')?.getAttribute('role')).toBeNull();
   });
 
-  it.each(['aria-live', 'aria-atomic', 'aria-relevant', 'aria-busy'])('drops %s', (name) => {
+  it.each(['aria-live', 'aria-atomic', 'aria-relevant', 'aria-busy', 'aria-roledescription'])('drops %s', (name) => {
     const box = render(`<span ${name}="true">x</span>`);
     expect(box.querySelector('span')?.hasAttribute(name)).toBe(false);
   });

@@ -144,7 +144,7 @@ const FORBID_TAGS = [
  */
 const FORBID_ATTR = [
   'style', 'overflow', 'autoplay', 'popover', 'popovertarget', 'popovertargetaction',
-  'aria-live', 'aria-atomic', 'aria-relevant', 'aria-busy',
+  'aria-live', 'aria-atomic', 'aria-relevant', 'aria-busy', 'aria-roledescription',
 ];
 /** Every live-region and dialog role (the app's own notices use alert): a deck's HTML never carries one; <output>, an implicit live region, is in FORBID_TAGS (council security F5, by ear). */
 const NOTICE_ROLE = /(^|\s)(alert|alertdialog|dialog|status|log|marquee|timer)(\s|$)/i;
