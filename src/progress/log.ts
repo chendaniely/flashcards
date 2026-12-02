@@ -6,8 +6,10 @@ const GRADES: readonly string[] = ['again', 'hard', 'good', 'easy'];
 // UTC ISO 8601, seconds and fractions optional; parseLog writes every time back as toISOString().
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?Z$/;
 const UNESCAPE: Record<string, string> = { '\\': '\\', t: '\t', n: '\n', r: '\r' };
-// A cell a spreadsheet would read as a formula starts with one of these (start council security 13).
-const FORMULA_START = /^[=+\-@]/;
+// A cell a spreadsheet would read as a formula: its first character other than a space is one of these
+// (start council security 13). A spreadsheet drops a leading "…" text qualifier before it looks, so " counts
+// too (Task 6's review, standards I1).
+const FORMULA_START = /^\s*[=+\-@"]/;
 
 /** "hsk1/chapter-3.txt" → "hsk1/chapter-3.reviews.tsv": the log sits beside its deck. */
 export function logPath(deckPath: string): string {
@@ -17,7 +19,7 @@ export function logPath(deckPath: string): string {
   return `${stem}.reviews.tsv`;
 }
 
-/** A field as the log writes it: \, a tab and line breaks escaped; a leading =, +, - or @ behind a backslash. */
+/** A field as the log writes it: \, a tab and line breaks escaped; a leading =, +, -, @ or " (after any spaces) behind a backslash. */
 function escapeField(value: string): string {
   const escaped = value
     .replace(/\\/g, '\\\\')
@@ -28,9 +30,14 @@ function escapeField(value: string): string {
   return FORMULA_START.test(escaped) ? `\\${escaped}` : escaped;
 }
 
-/** A field as read: each escape undone, and the backslash before =, +, - or @ dropped. */
+/**
+ * A field as read: the backslash the writer put before a formula sign dropped, at the field's start only
+ * (spec M2); then \\, \t, \n and \r undone. Any other backslash is kept as written.
+ */
 function unescapeField(value: string): string {
-  return value.replace(/\\([\\tnr=+\-@])/g, (_match, c: string) => UNESCAPE[c] ?? c);
+  // Unambiguous: an escape the writer makes starts \\, \t, \n or \r, and none of those match FORMULA_START.
+  const field = value.startsWith('\\') && FORMULA_START.test(value.slice(1)) ? value.slice(1) : value;
+  return field.replace(/\\([\\tnr])/g, (_match, c: string) => UNESCAPE[c] ?? c);
 }
 
 /** One event as its tab-separated line, without the line break. */

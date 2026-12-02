@@ -67,6 +67,25 @@ describe('the review log layout (S21)', () => {
     expect(parseLog(text)).toEqual(events);
   });
 
+  it('puts a backslash before a field whose first character other than a space is =, +, -, @ or ", so no spreadsheet runs it (standards I1)', () => {
+    const hostile = ['"=1+1"', ' "=1+3"', ' =1+1', ' @SUM(A1)', '"-2'];
+    const events: LogEvent[] = hostile.map((key, i) => ({
+      time: `2026-12-01T09:3${String(i)}:00.000Z`, key, event: 'review', direction: 'A>B', grade: 'good', typed: key,
+    }));
+    const text = writeLog(events);
+    expect(text.split('\n')[0]).toBe('2026-12-01T09:30:00.000Z\t\\"=1+1"\treview\tA>B\tgood\t\\"=1+1"');
+    expect(text.split('\n')[1]).toBe('2026-12-01T09:31:00.000Z\t\\ "=1+3"\treview\tA>B\tgood\t\\ "=1+3"');
+    expect(text.split(/[\t\n]/).some((cell) => /^\s*[=+\-@"]/.test(cell))).toBe(false);
+    expect(parseLog(text)).toEqual(events);
+  });
+
+  it('drops the formula-sign backslash only at the start of a field: elsewhere it is kept as written (spec M2)', () => {
+    const text = '2026-12-01T09:30:00.000Z\ta\\=b\\"c\\@d\treview\tA>B\tgood\tx\\-y\n';
+    const e: LogEvent = { time: '2026-12-01T09:30:00.000Z', key: 'a\\=b\\"c\\@d', event: 'review', direction: 'A>B', grade: 'good', typed: 'x\\-y' };
+    expect(parseLog(text)).toEqual([e]);
+    expect(parseLog(writeLog([e]))).toEqual([e]);
+  });
+
   it('reads every readable line and names the rest, in one pass (start council reliability 3)', () => {
     const text = '2026-12-01T09:30:00.000Z\tk\treview\tA>B\tgood\nnot a log line\n2026-12-01T09:31:00.000Z\tk\treview\tA>B\tagain\n';
     expect(readLog(text)).toEqual({
