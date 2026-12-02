@@ -1,6 +1,6 @@
 // The app's settings, Practice's last choices and the Library's list of deck repos, each one record
 // in the meta store.
-import type { RepoRef } from '../github';
+import { entryKey, type RepoRef } from '../github';
 import type { PracticeOptions } from '../study';
 import { openDb } from './db';
 
@@ -59,11 +59,59 @@ export async function savePracticeChoices(choices: PracticeChoices): Promise<voi
   await (await openDb()).put('meta', choices, 'practice');
 }
 
-/** The deck repos the Library lists, besides this app's own decks. */
-export async function listRepos(): Promise<RepoRef[]> {
-  return ((await (await openDb()).get('meta', 'repos')) as RepoRef[] | undefined) ?? [];
+/**
+ * A Library entry as the repos record keeps it. `removing` marks an entry whose Remove began and
+ * hasn't finished: it is no longer listed, and if the app closed during Remove's wait, the next start
+ * finishes it (rereview 4a, Minor 2). The mark lives in the list, so one write both hides the entry
+ * and marks it (start council simplicity 7).
+ */
+export interface SavedRepo extends RepoRef {
+  removing?: true;
 }
 
+/** The record as kept, or null when it isn't a list of repos (never saved, or not this app's shape). */
+function asRepos(saved: unknown): SavedRepo[] | null {
+  const isRef = (ref: unknown) => typeof ref === 'object' && ref !== null && typeof (ref as RepoRef).owner === 'string' && typeof (ref as RepoRef).repo === 'string';
+  return Array.isArray(saved) && saved.every(isRef) ? (saved as SavedRepo[]) : null;
+}
+
+/** An entry without its mark. */
+function unmarked(ref: SavedRepo): RepoRef {
+  const { removing, ...entry } = ref;
+  void removing;
+  return entry;
+}
+
+/** The deck repos the Library lists, besides this app's own decks: an entry being removed isn't one. */
+export async function listRepos(): Promise<RepoRef[]> {
+  return (asRepos(await (await openDb()).get('meta', 'repos')) ?? []).filter((ref) => !ref.removing);
+}
+
+/** Saves the Library's list; an entry still being removed stays in the record, marked, until its Remove finishes. */
 export async function saveRepos(repos: RepoRef[]): Promise<void> {
-  await (await openDb()).put('meta', repos, 'repos');
+  const tx = (await openDb()).transaction('meta', 'readwrite');
+  const marked = (asRepos(await tx.store.get('repos')) ?? []).filter((ref) => ref.removing);
+  await tx.store.put([...repos, ...marked], 'repos');
+  await tx.done;
+}
+
+/** The entries whose Remove began and hasn't finished; none when the record isn't a list of repos. */
+export async function listRemovals(): Promise<RepoRef[]> {
+  return (asRepos(await (await openDb()).get('meta', 'repos')) ?? []).filter((ref) => ref.removing).map(unmarked);
+}
+
+/** Remove's first write: the entry leaves the list and is marked, in one write (added marked when the record lacks it). */
+export async function markRemoval(ref: RepoRef): Promise<void> {
+  const tx = (await openDb()).transaction('meta', 'readwrite');
+  const others = (asRepos(await tx.store.get('repos')) ?? []).filter((known) => entryKey(known) !== entryKey(ref));
+  await tx.store.put([...others, { ...unmarked(ref), removing: true }], 'repos');
+  await tx.done;
+}
+
+/** Remove's last write, once the entry's decks, media and memos are gone: its mark goes. A record that isn't a list of repos is left as it is. */
+export async function clearRemoval(ref: RepoRef): Promise<void> {
+  const tx = (await openDb()).transaction('meta', 'readwrite');
+  const saved = asRepos(await tx.store.get('repos'));
+  if (saved) await tx.store.put(saved.filter((known) => !(known.removing && entryKey(known) === entryKey(ref))), 'repos');
+  await tx.done;
 }

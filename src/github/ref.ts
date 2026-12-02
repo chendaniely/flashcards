@@ -118,3 +118,16 @@ export function isRepoMedia(key: string, repo: RepoRef): boolean {
   const name = mediaKey({ owner: repo.owner, repo: repo.repo }, '', null).slice(0, -1); // "owner/repo", encoded
   return key.slice(0, name.length).toLowerCase() === name.toLowerCase() && mediaPrefixes(repo).some((prefix) => key.startsWith(prefix.slice(name.length), name.length));
 }
+
+/**
+ * The branch and path of a store id when it is one of the repo's decks, the repo in any case as
+ * sameRepo reads it; null for any other id ("local:…", another repo). Read from the id alone, so
+ * Remove can find a repo's decks without reading one (start council reliability 6).
+ */
+export function inRepo(id: string, ref: Pick<RepoRef, 'owner' | 'repo'>): { branch: string; path: string } | null {
+  const prefix = `${repoKey(ref)}@`;
+  if (id.slice(0, prefix.length).toLowerCase() !== prefix) return null;
+  const rest = id.slice(prefix.length);
+  const colon = rest.indexOf(':');
+  return colon < 0 ? null : { branch: rest.slice(0, colon), path: rest.slice(colon + 1) };
+}

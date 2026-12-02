@@ -13,6 +13,15 @@ export async function getDeck(id: string): Promise<LoadedDeck | undefined> {
   return deck && withFlags(deck);
 }
 
+/**
+ * Every deck id on the device, or those starting with `prefix` (one repo's branch, say), read by key
+ * without loading a deck (start council reliability 6).
+ */
+export async function listDeckIds(prefix?: string): Promise<string[]> {
+  const db = await openDb();
+  return prefix === undefined ? db.getAllKeys('decks') : db.getAllKeys('decks', IDBKeyRange.bound(prefix, `${prefix}￿`));
+}
+
 /** Every deck on the device, ordered by id. */
 export async function listDecks(): Promise<LoadedDeck[]> {
   return (await (await openDb()).getAll('decks')).map(withFlags);

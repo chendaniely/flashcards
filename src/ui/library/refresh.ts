@@ -3,8 +3,8 @@
 // the SHAs of the media files it names, and a card fetches one the first time it shows it
 // (council G8). The hourly limit stops a refresh partway, keeping what it read.
 import { formatOf, mediaRefs, parseDeck, resolveUrl, type Deck } from '../../format';
-import { defaultBranch, FileTooLargeError, listTree, NotFoundError, RateLimitError, readText, repoPathFromRawUrl, repoPrefix, sameRepo, StatusError, type RepoRef } from '../../github';
-import { forgetMedia, forgetSkipped, getSkipped, listDecks, putDeck, removeDeck, saveSkipped } from '../../store';
+import { deckId, deckPathOf, defaultBranch, FileTooLargeError, inRepo, listTree, NotFoundError, RateLimitError, readText, repoPathFromRawUrl, repoPrefix, sameRepo, StatusError, type RepoRef } from '../../github';
+import { clearRemoval, forgetMedia, forgetSkipped, getDeck, getSkipped, listDeckIds, listRemovals, listRepos, putDeck, removeDeck, saveSkipped, type LoadedDeck } from '../../store';
 import { covers, deckLocation, inFolder } from './location';
 
 export interface SkippedFile {
@@ -74,9 +74,9 @@ export async function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<R
   const { files, truncated } = await listTree({ ...pinned, folder: undefined });
   const shas = new Map(files.map((file) => [file.path, file.sha]));
   const prefix = repoPrefix(ref, branch);
-  const stored = new Map(
-    (await listDecks()).filter((loaded) => loaded.id.startsWith(prefix) && inFolder(ref, loaded.path)).map((loaded) => [loaded.path, loaded]),
-  );
+  // The entry's decks by id, read one at a time as their files come up: never every deck on the
+  // device, nor all of this repo's at once (start council reliability 6).
+  const stored = new Set((await listDeckIds(prefix)).filter((id) => inFolder(ref, deckPathOf(id))));
   const report: RefreshReport = { skipped: [], fetched: 0, truncated };
   const candidates = files.filter((candidate) => isDeckCandidate(candidate.path) && inFolder(ref, candidate.path));
   const memos = await getSkipped(prefix);
@@ -88,9 +88,10 @@ export async function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<R
 
   for (const [index, file] of candidates.entries()) {
     stopIfAborted();
-    let loaded = stored.get(file.path);
+    const id = deckId(ref, branch, file.path);
+    let loaded = stored.has(id) ? await getDeck(id) : undefined;
     let readNow = false;
-    stored.delete(file.path);
+    stored.delete(id);
     if (file.size > MAX_DECK_BYTES) {
       const reason = Number.isFinite(file.size) ? `It is ${(file.size / 1_000_000).toFixed(1)} MB; decks can be up to 2 MB.` : "GitHub didn't say how large it is, and decks can be up to 2 MB.";
       report.skipped.push({ path: file.path, reason, kept: !!loaded });
@@ -149,9 +150,9 @@ export async function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<R
   }
   // Decks deleted from the repo since the last refresh; with a partial list, none is removed.
   if (!truncated) {
-    for (const gone of stored.values()) {
+    for (const gone of stored) {
       stopIfAborted();
-      await removeDeck(gone.id);
+      await removeDeck(gone);
     }
     const listed = new Set(candidates.map((candidate) => candidate.path));
     for (const path of Object.keys(memos)) if (!listed.has(path) && inFolder(ref, path)) delete memos[path];
@@ -161,16 +162,51 @@ export async function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<R
 }
 
 /**
+ * The stored decks an entry covers, each as its id, repo and path, read from the ids alone: no deck
+ * is loaded (start council reliability 6). The repo is the entry's, in its spelling, with the deck's
+ * branch.
+ */
+export async function placesOf(ref: RepoRef): Promise<Pick<LoadedDeck, 'id' | 'repo' | 'path'>[]> {
+  const places: Pick<LoadedDeck, 'id' | 'repo' | 'path'>[] = [];
+  for (const id of await listDeckIds()) {
+    const place = inRepo(id, ref);
+    if (place === null) continue;
+    const found = { id, repo: { owner: ref.owner, repo: ref.repo, branch: place.branch }, path: place.path };
+    if (covers(ref, found)) places.push(found);
+  }
+  return places;
+}
+
+/**
  * Removes a repo's decks from the device when the Library forgets the entry, except those one of the
  * `remaining` entries covers (the same repo with another folder, say). The repo's media (by key
  * range) and skipped-file memos go too, unless a remaining entry names the same repo, in any case
  * (council reliability 5, 6).
  */
 export async function forgetRepo(ref: RepoRef, remaining: RepoRef[] = []): Promise<void> {
-  for (const loaded of await listDecks()) {
-    if (covers(ref, loaded) && !remaining.some((other) => covers(other, loaded))) await removeDeck(loaded.id);
+  for (const place of await placesOf(ref)) {
+    if (!remaining.some((other) => covers(other, place))) await removeDeck(place.id);
   }
   if (remaining.some((other) => sameRepo(other, ref))) return;
   await forgetMedia(ref);
   await forgetSkipped(ref);
+}
+
+/**
+ * Finishes each Remove the app closed during (rereview 4a, Minor 2): an entry marked in the saved list
+ * when its Remove began loses the decks it covers that no listed entry covers, and its repo's media and
+ * memos unless a listed entry names the repo (forgetRepo); then its mark goes. Removal-based: a repo
+ * deck that no entry covers and no mark names stays (Phase 5's editor can save a new deck to a repo the
+ * Library doesn't list). A record that isn't a list of repos holds no mark, so it finishes nothing. It
+ * reads deck ids only, never a deck (start council reliability 6). Returns the Removes it finished.
+ */
+export async function finishRemovals(): Promise<number> {
+  const marks = await listRemovals();
+  if (marks.length === 0) return 0;
+  const entries = await listRepos();
+  for (const mark of marks) {
+    await forgetRepo(mark, entries);
+    await clearRemoval(mark);
+  }
+  return marks.length;
 }

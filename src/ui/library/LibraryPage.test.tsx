@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseDeck } from '../../format';
-import { getDeck, listDecks, listRepos, putDeck, resetDb, saveRepos, type LoadedDeck } from '../../store';
+import { getDeck, listDecks, listRemovals, listRepos, putDeck, resetDb, saveRepos, type LoadedDeck } from '../../store';
 import { FakeGitHub } from '../../test/fake-github';
 import { App } from '../App';
 import { PHOTO_PROMPT } from '../guide/photoPrompt';
@@ -113,6 +113,20 @@ describe('Remove', () => {
     act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
+
+  it('rereview 4a Minor 2: Remove marks the entry before its wait, and clears the mark once its decks are gone', async () => {
+    const { release } = heldGitHub([{ repo: 'marked', files: ['a', 'b'] }], '/marked/contents/b.txt');
+    render(<App />);
+    await addRepo('marked');
+    await waitFor(async () => expect(await getDeck('learner/marked@main:a.txt')).toBeTruthy());
+    await userEvent.click(within(screen.getByRole('article', { name: 'learner/marked decks' })).getByRole('button', { name: 'Remove' }));
+    // The app closed now would leave the mark, and its next start would finish the Remove.
+    await waitFor(async () => expect(await listRemovals()).toEqual([{ owner: 'learner', repo: 'marked' }]));
+    expect(await listRepos()).toEqual([]);
+    release();
+    await waitFor(async () => expect(await listRemovals()).toEqual([]));
+    expect(await listDecks()).toEqual([]);
+  });
 
   it('R5: Remove right after Add, while its refresh is reading, leaves no deck of the repo behind', async () => {
     const { release } = heldGitHub([{ repo: 'race', files: ['a', 'b'] }], '/race/contents/b.txt');

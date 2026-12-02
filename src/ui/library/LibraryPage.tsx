@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { isHeaderLine, nameFromFile, parseDeck } from '../../format';
 import { APP_REPO, entryKey, localDeckId, repoName, safeBranch, safeSegments, sameRepo, type RepoRef } from '../../github';
 import { localDeckUrl } from '../../render';
-import { getDeck, listRepos, putDeck, removeDeck, saveRepos, type LoadedDeck } from '../../store';
+import { clearRemoval, getDeck, listRepos, markRemoval, putDeck, removeDeck, saveRepos, type LoadedDeck } from '../../store';
 import { useAppData } from '../AppData';
 import { href, navigate } from '../router';
 import { builtinDecks, isBuiltin } from './builtin';
@@ -311,9 +311,11 @@ export function LibraryPage() {
   };
 
   const remove = async (ref: RepoRef) => {
-    const next = reposNow.current.filter((known) => entryKey(known) !== entryKey(ref));
-    setRepos(next);
-    await saveRepos(next);
+    setRepos(reposNow.current.filter((known) => entryKey(known) !== entryKey(ref)));
+    // One write takes the entry off the saved list and marks it: an app closed from here on finishes
+    // this Remove at its next start (finishRemovals), rather than keeping the entry's decks with no
+    // entry to remove them (rereview 4a, Minor 2; start council simplicity 7).
+    await markRemoval(ref);
     // A refresh of this entry stops before its next write, and Remove waits for it, so no deck it
     // reads comes back once the entry is forgotten. The entries spared are those listed after the
     // wait: one added meanwhile keeps its decks, and one removed meanwhile isn't saved back. The
@@ -322,6 +324,7 @@ export function LibraryPage() {
     await stopRefresh(entryKey(ref));
     const remaining = await listRepos().catch(() => reposNow.current);
     await forgetRepo(ref, remaining);
+    await clearRemoval(ref);
     await reloadDecks();
   };
 

@@ -88,6 +88,28 @@ sequenceDiagram
   end
 ```
 
+## Removing a repo
+
+Built, Phase 2 (Task 8a). Remove and the start-up that finishes it decide from deck ids alone: no
+deck is loaded to remove it.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant L as Library's Remove (src/ui/library)
+  participant F as refreshes.ts
+  participant S as src/store
+  participant A as start-up (AppData)
+  L->>S: markRemoval(entry): one write takes it off the saved list and marks it (removing: true)
+  L->>F: stopRefresh(entry): its refresh stops before its next write, and Remove waits
+  L->>S: listRepos(): the entries listed now, marked ones left out
+  L->>S: forgetRepo(entry, listed): placesOf (ids only), removeDeck for each no listed entry covers; forgetMedia and forgetSkipped unless a listed entry names the repo
+  L->>S: clearRemoval(entry): the mark goes
+  Note over L,S: the app closed after markRemoval leaves the mark in the saved list
+  A->>S: finishRemovals(), before the first listDecks: forgetRepo(mark, listRepos()), then clearRemoval, for each mark
+  Note over A,S: a repo deck no mark names stays (S43: a new deck in a repo the Library doesn't list); a record that isn't a list of repos finishes nothing
+```
+
 ## Module interfaces
 
 The names and types every phase builds against, as fixed at kickoff. Each phase's plan refines them
@@ -221,6 +243,7 @@ export function mediaKey(repo: RepoRef, path: string, sha: string | null): strin
 export function localMediaKey(deckId: string, path: string): string;           // a file beside a deck on this device only: `local:<deck id>:<path>`, the path encoded
 export function mediaPrefixes(repo: RepoRef): string[];                        // a repo's media key ranges, as written: its branch, or every branch when it names none
 export function isRepoMedia(key: string, repo: RepoRef): boolean;              // a media key in mediaPrefixes' ranges, the owner and repo read in any case (sameRepo), the branch and path as written
+export function inRepo(id: string, ref: Pick<RepoRef, 'owner' | 'repo'>): { branch: string; path: string } | null;  // built (Task 8a): a store id's branch and path when it is one of the repo's decks, the repo in any case (sameRepo); null for "local:…" or another repo. From the id alone, so Remove reads no deck
 // Phase 7 (moved from Phase 2, phase 2 Q&A item 3): the token, private repos and commits
 export function signIn(login: string, token: string): Promise<{ login: string; classic: boolean }>;  // checks GET /user; held in memory keyed by owner; classic: X-OAuth-Scopes present
 export function isPublicRepo(ref: RepoRef): Promise<boolean>;
@@ -257,6 +280,7 @@ export class SupersededError extends Error {}                          // a newe
 export function putDeck(d: LoadedDeck): Promise<void>;
 export function getDeck(id: string): Promise<LoadedDeck | undefined>;
 export function listDecks(): Promise<LoadedDeck[]>;
+export function listDeckIds(prefix?: string): Promise<string[]>;          // built (Task 8a): every deck id, or those starting with prefix, by key range; reads no deck (start council reliability 6)
 export function removeDeck(id: string): Promise<void>;
 // Media is keyed by where it came from, not by URL alone (council S3): `${owner}/${repo}@${branch}:${path}#${blobSha}`,
 // or `local:${deckId}:${path}` for imported decks; each part is percent-encoded. The keys are built by src/github's
@@ -274,8 +298,15 @@ export type SkippedMemos = Record<string, { sha: string; reason: string }>;
 export function getSkipped(prefix: string): Promise<SkippedMemos>;       // prefix: "owner/repo@branch:"
 export function saveSkipped(prefix: string, memos: SkippedMemos): Promise<void>;
 export function forgetSkipped(ref: Pick<RepoRef, 'owner' | 'repo'>): Promise<void>;  // every branch of the repo, its keys (`skipped:` and repoPrefix) read in any case
-export function listRepos(): Promise<RepoRef[]>;
-export function saveRepos(repos: RepoRef[]): Promise<void>;
+// The repos record (meta 'repos') is SavedRepo[]. Built (Task 8a): a Remove's mark is kept in it (removing: true) until the entry's
+// decks, media and memos are gone, so one write both takes the entry off the Library's list and marks it (start council simplicity 7).
+// A record that isn't a list of { owner, repo } holds no mark and lists no repo; clearRemoval leaves such a record as it is.
+export interface SavedRepo extends RepoRef { removing?: true }
+export function listRepos(): Promise<RepoRef[]>;                          // the Library's entries: a marked one is left out
+export function saveRepos(repos: RepoRef[]): Promise<void>;               // the Library's list; marked entries stay in the record (one transaction)
+export function markRemoval(ref: RepoRef): Promise<void>;                 // Remove's first write: the entry (by entryKey) off the list and marked
+export function clearRemoval(ref: RepoRef): Promise<void>;                // Remove's last write, once its decks, media and memos are gone: the mark goes
+export function listRemovals(): Promise<RepoRef[]>;                       // the marked entries, without their mark: what start-up finishes
 export interface Settings { newPerDay: number; retention: number; autoplay: boolean; allowOnlineVoices: boolean | null; theme: 'system' | 'light' | 'dark'; autoSave: boolean }
 export function getSettings(): Promise<Settings>;
 export function saveSettings(s: Settings): Promise<void>;
@@ -299,12 +330,7 @@ export function getLog(deckId: string): Promise<{ events: LogEvent[]; sha: strin
 export function progressDeckIds(): Promise<string[]>;                      // every deck id with unsaved events or a cached log, both read in one transaction
 export function isMine(ref: RepoRef): Promise<boolean>;                    // the Library's "This repo's progress is mine", by repoKey (any case, branch or folder); no until answered, and a record that isn't a list counts as none (S55)
 export function setMine(ref: RepoRef, mine: boolean): Promise<void>;
-// Phase 2 (Task 8a): a Remove's mark is kept in the saved repo list (SavedRepo: RepoRef with removing: true) until the
-// entry's decks and media are gone; listRepos leaves marked entries out, and start-up finishes them, reading decks by key range
-export function markRemoval(ref: RepoRef): Promise<void>;                  // one write each: mark, clear, list the marked
-export function clearRemoval(ref: RepoRef): Promise<void>;
-export function listRemovals(): Promise<RepoRef[]>;
-export function listDeckIds(prefix?: string): Promise<string[]>;          // by key range; reads no deck (start council reliability 6)
+// Phase 2 (Task 8a, planned): a full refresh's prune
 export function pruneMedia(repo: RepoRef, keep: Set<string>): Promise<number>; // a full refresh's media no stored deck names
 // Phase 2 (Task 13): Review's own decks, ReviewChoices { ticked: string[]; unticked: string[] } (meta 'review';
 // getReviewChoices, saveReviewChoices), and Study's last mode, StudyMode = 'review' | 'practice' (meta 'mode'; getStudyMode, saveStudyMode)
@@ -327,15 +353,20 @@ export function covers(ref: RepoRef, loaded: Pick<LoadedDeck, 'repo' | 'path'>):
 // Add refuses a repo the Library holds under another spelling (sameRepo), naming that entry: ids, media keys and memos keep the repo as written,
 // and covers, forgetRepo, forgetSkipped and forgetMedia read them in any case, so a repo spelled two ways in a Phase 1 list is cleared by its last Remove
 // refresh.ts: a repo's deck files into the store, only those whose SHA changed, never media (council G8); a file's own failure (gone, not a file, too large, won't decode or won't read as a deck) is skipped with its reason, while GitHub failing or refusing (5xx, 401, 403, 429), the network or the hourly limit stops it once; Remove stops it (signal) and forgets the entry's decks and media
+// Refresh, Remove and finishing a Remove read deck ids (listDeckIds, inRepo), never every deck: a refresh loads a stored deck only when its file comes up, one at a time (Task 8a; start council reliability 6)
 export function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<RefreshReport>;  // RefreshReport: the skipped files (no decks: they are in the store) and why, how many were read, and whether the hourly limit or a partial list stopped it
+export function placesOf(ref: RepoRef): Promise<Pick<LoadedDeck, 'id' | 'repo' | 'path'>[]>;  // built (Task 8a): the stored decks an entry covers, from their ids alone; the repo in the entry's spelling, with the deck's branch
+export function forgetRepo(ref: RepoRef, remaining?: RepoRef[]): Promise<void>;  // the entry's decks (placesOf) no remaining entry covers; its repo's media and memos unless a remaining entry names the repo
+export function finishRemovals(): Promise<number>;  // built (Task 8a): each Remove the app closed during (a mark in the repos record): forgetRepo(mark, listRepos()), then clearRemoval; run as the app starts, before the decks are listed. Removal-based: a repo deck no mark names stays (S43)
 // builtin.ts: this repo's decks/ folder, bundled into the app's JavaScript at build, parsed once in memory and never stored
 // refreshes.ts: each entry's refresh under way, and what the last one said, kept outside the page: a refresh goes on while another page is open, starts no second one beside it (but never joins one being stopped), and Remove (stopRefresh) aborts it and waits
 // LibraryPage.tsx: #/library: add a repo, this app's decks/, Paste a deck, On this device, then each repo entry with its decks, flags and skipped files
 export function LibraryPage(): JSX.Element;
 // messages.ts: GitHub's errors as sentences
 export function errorMessage(error: unknown): string;
-// Phase 2: a whole repo over 10 MB of deck files asks for a folder, with "Read them all" (Task 8a); a full refresh prunes media no stored deck names; a Remove the app closed during is finished at the next start (Task 8a)
-// Phase 2 (Task 8a): refreshRepo(ref, signal?, opts?: { all?: boolean }), RefreshReport.large?; placesOf(ref), an entry's stored decks from their ids alone; finishRemovals(), run as the app starts, before the decks are listed
+// LibraryPage.tsx's Remove (built, Task 8a): markRemoval, stopRefresh and wait, listRepos, forgetRepo, clearRemoval ("Removing a repo", above)
+// Phase 2 (Task 8a, planned): a whole repo over 10 MB of deck files asks for a folder, with "Read them all"; a full refresh prunes media no stored deck names
+// Phase 2 (Task 8a, planned): refreshRepo(ref, signal?, opts?: { all?: boolean }), RefreshReport.large?
 // Phase 2: each repo entry's "This repo's progress is mine" (setMine), with its logs read when ticked and after each refresh (Task 9); each deck's progress line, and progress left behind by removed decks (Task 14)
 ```
 
@@ -368,7 +399,8 @@ export function parseRoute(hash: string): Route;  export function useRoute(): Ro
 // App.tsx: the shell: the header, the notice banner, and the route's page inside an error boundary and <Suspense>
 export function Header(): JSX.Element;   // Header.tsx: the app name and the page nav
 // notices.ts, appUpdate.ts: banners that offer a reload: a newer database in another tab, storage refused, a new app version; nothing reloads by itself
-// AppData.tsx: the decks (bundled at once, the device's once the store answers) and the settings every page shares
+// AppData.tsx: the decks (bundled at once, the device's once the store answers) and the settings every page shares; before its first
+// listDecks it runs finishRemovals (Task 8a), and lists the decks either way, a failed finish keeping its marks for the next start
 export function AppDataProvider(props: { children: ReactNode }): JSX.Element;
 export function useAppData(): { decks: LoadedDeck[]; settings: Settings; ready: boolean; reloadDecks(): Promise<void>; setSettings(s: Settings): Promise<void> };
 // pages.tsx: one entry per page
