@@ -168,8 +168,9 @@ purify.addHook('uponSanitizeAttribute', (_node, event) => {
 // display formula's math-display. A deck's own class could dress its HTML as the app's buttons or
 // notices inside a card (council security F5).
 const RENDERER_CLASS = /^(hljs(-[\w-]+)?|[a-z]+_+|language-[\w+#.-]+|math-display)$/;
+// Only while a deck's HTML is cleaned (slots is set): cleanSvg's SMILES drawing keeps its own classes.
 purify.addHook('uponSanitizeAttribute', (_node, event) => {
-  if (event.attrName !== 'class') return;
+  if (!slots || event.attrName !== 'class') return;
   const kept = event.attrValue.split(/\s+/).filter((name) => RENDERER_CLASS.test(name));
   if (kept.length === 0) event.keepAttr = false;
   else event.attrValue = kept.join(' ');

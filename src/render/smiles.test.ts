@@ -24,6 +24,11 @@ describe('drawSmiles', () => {
     expect(svg.querySelector('style')).toBeNull();
   });
 
+  it("keeps the drawing's own label classes (the deck-class filter must not touch them)", async () => {
+    const svg = parse(await drawSmiles('CC(=O)O', 'light'));
+    expect(svg.querySelector('.element')).toBeTruthy();
+  });
+
   it('draws only the first word, so text after a space is never read as settings', async () => {
     const markup = await drawSmiles('CCO>>CC=O __{"textAboveArrow":"INJECTED <img src=x onerror=alert(1)>"}__', 'dark');
     expect(markup).not.toContain('INJECTED');
