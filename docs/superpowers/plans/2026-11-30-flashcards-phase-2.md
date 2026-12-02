@@ -6773,6 +6773,21 @@ Again.
 
 ### Task 13: Review on the Study page, with what's kept on the device
 
+> **Forward (Phase 2, Task 8's close):** Task 8's review (Standards F1, Spec M1) checked `grade()`
+> against the store as built. It already counts a grade as kept only once `addUnsaved` resolves, and
+> shows any refusal, `SupersededError` included, with the card left where it is. Two comments were
+> wrong: they called an upgrade an older tab holds a refusal. A version-1 tab that never gives way
+> makes every store call wait, never reject, so Study stays on "Loading decks…" under the "close
+> other tabs" notice and Review deals no card until that tab closes; nothing can be graded meanwhile.
+> - `ReviewStorage.test.tsx`'s mock comment and `useReview.ts`'s `reasonOf` comment now say "storage
+>   full, evicted, or a newer version took the database", and that the held upgrade waits.
+> - `ReviewStorage.test.tsx` gains a test: with a version-1 connection open and no `blocking`
+>   handler, Study shows "Loading decks…" and the notice, a key press deals and keeps nothing, and
+>   once that tab closes the first card shows, with "Nothing kept on this device yet." and no record.
+>   Added after the listing run; run once at Task 8's close against Phase 1's Study, where it fails
+>   only at the Progress line (Step 2's Expected).
+> - Consumes adds `watchForTrouble`, `NOTICE_TEXT` and idb's `openDB`.
+
 > **Forward (Phase 2, Task 7's close):** Task 7's review found that a review from a clock set back
 > was graded after the last one live, and before it on the next replay of the same log, since
 > replay sorts by time (Task 7's review, Standards F3, Spec M3; fixed in 1ec3cb5).
@@ -6867,8 +6882,9 @@ or, from Phase 7, saved to GitHub.
   Task 0a's `APP_REPO`, `sameRepo`; Phase 1's `CardView` (with `grades`, and `onOnlineVoices`,
   which Study passes once the stored settings are read), `PRACTICE_GRADES`, `REVIEW_GRADES`,
   `typeable`, `StudyChoices`, `getPracticeChoices`, `savePracticeChoices`, `usePractice`, `itemId`,
-  `askPersistentStorage`, `notify`, `FakeGitHub` (`fetch`, `requests`), `e2e/fake-github.ts`'s
-  `fakeGitHub(page, repos)`.
+  `askPersistentStorage`, `notify`, `watchForTrouble`, `NOTICE_TEXT`, `FakeGitHub` (`fetch`,
+  `requests`), `e2e/fake-github.ts`'s `fakeGitHub(page, repos)`; idb's `openDB` (the upgrade test's
+  older tab).
 - Produces:
   - `src/store`: `interface ReviewChoices { ticked: string[]; unticked: string[] }` (meta
     `'review'`), `getReviewChoices(): Promise<ReviewChoices | null>`, `saveReviewChoices(c)`;
@@ -7145,14 +7161,17 @@ or, from Phase 7, saved to GitHub.
   });
   ```
 
-  `src/ui/study/ReviewStorage.test.tsx` (council R5):
+  `src/ui/study/ReviewStorage.test.tsx` (council R5; Task 8's review, Standards F1: an upgrade an
+  older tab holds):
 
   ```tsx
   import { act, render, screen } from '@testing-library/react';
+  import { openDB } from 'idb';
   import { beforeEach, describe, expect, it, vi } from 'vitest';
   import { parseDeck } from '../../format';
-  import { putDeck, resetDb, type LoadedDeck } from '../../store';
+  import { listUnsaved, putDeck, resetDb, type LoadedDeck } from '../../store';
   import { App } from '../App';
+  import { NOTICE_TEXT, notify, watchForTrouble } from '../notices';
 
   // Only this test's deck: the bundled ones would join a Review of every deck.
   vi.mock('../library/builtin', async (importOriginal) => {
@@ -7160,7 +7179,8 @@ or, from Phase 7, saved to GitHub.
     return { ...actual, withBuiltinDecks: (stored: LoadedDeck[]) => stored };
   });
 
-  // The device refuses to store a grade (storage full, evicted, blocked): addUnsaved fails once.
+  // The device refuses to store a grade (storage full, evicted, or a newer version took the database):
+  // addUnsaved fails once. An upgrade an older tab holds is no refusal: it waits (the last test).
   const failing = vi.hoisted(() => ({ next: false }));
   vi.mock('../../store', async (importOriginal) => {
     const store = await importOriginal<typeof import('../../store')>();
@@ -7201,6 +7221,41 @@ or, from Phase 7, saved to GitHub.
       });
       expect(await screen.findByText('Card 2 · 1 left')).toBeTruthy();
       expect(screen.queryByRole('alert')).toBeNull();
+    });
+  });
+
+  describe('an upgrade an older tab holds (Task 8\'s review, Standards F1)', () => {
+    it('deals no card while it waits, keeps nothing, and starts once that tab closes', async () => {
+      // A Phase 1 tab still open, with no blocking handler: it never gives way, and every store call
+      // waits for it (none rejects), so nothing can be graded and nothing is shown as kept.
+      await resetDb();
+      const v1 = await openDB('flashcards', 1, {
+        upgrade(db) {
+          db.createObjectStore('decks', { keyPath: 'id' });
+          db.createObjectStore('media', { keyPath: 'url' });
+          db.createObjectStore('meta');
+        },
+      });
+      await v1.put('decks', deck);
+      notify(null);
+      const stopWatching = watchForTrouble();
+      try {
+        render(<App />);
+        expect((await screen.findByRole('alert')).textContent).toContain(NOTICE_TEXT['close-other-tabs']);
+        expect(screen.getByText('Loading decks…')).toBeTruthy();
+        await act(async () => {
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: '3' }));
+        });
+        expect(screen.queryByText(/^Card \d/)).toBeNull();
+        v1.close();
+        expect(await screen.findByText('Card 1 · 2 left')).toBeTruthy();
+        expect(screen.getByText('Nothing kept on this device yet.')).toBeTruthy();
+        expect(await listUnsaved(deck.id)).toEqual([]);
+      } finally {
+        v1.close();
+        stopWatching();
+        notify(null);
+      }
     });
   });
   ```
@@ -7357,7 +7412,9 @@ or, from Phase 7, saved to GitHub.
   most of the others on `Unable to find an element with the text: Card 2 · 1 left` or `Card 1 · 1
   left` (Practice doesn't take key 3); `TypeError: reviewDeckIds is not a function`,
   `reviewChoicesFor is not a function` and `getStudyMode is not a function`; `ReviewStorage.test.tsx`
-  on `Unable to find role="alert"`. Two pass already: S26, which pins Practice, and "shows the first
+  on `Unable to find role="alert"`, and its upgrade test on `Unable to find an element with the text:
+  Nothing kept on this device yet.` (Practice waits, then deals the card, with no Progress line; run
+  so at Task 8's close). Two pass already: S26, which pins Practice, and "shows the first
   card from the device at once", whose counter Practice shows too. `make e2e ARGS=e2e/review.spec.ts`:
   FAIL at the "Study mode" link, and at "Nothing to review today".
 - [ ] **Step 3: Write the code.** Add to `src/store/settings.ts`, after `savePracticeChoices`:
@@ -7721,7 +7778,11 @@ or, from Phase 7, saved to GitHub.
     return state;
   }
 
-  /** The browser's own words for a refusal (a DOMException: storage full, evicted or blocked). */
+  /**
+   * The words for a refusal: the browser's (a DOMException: storage full or evicted), or the store's
+   * when a newer version took the database (SupersededError). An upgrade an older tab holds never
+   * refuses: every store call waits until that tab closes.
+   */
   function reasonOf(error: unknown): string {
     return typeof error === 'object' && error !== null && 'message' in error ? String(error.message) : String(error);
   }

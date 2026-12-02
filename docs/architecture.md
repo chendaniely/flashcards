@@ -287,14 +287,16 @@ export function savePracticeChoices(choices: PracticeChoices): Promise<void>;
 export type DbTrouble = 'blocking' | 'blocked' | 'failed';
 export function onDbTrouble(listener: (trouble: DbTrouble) => void): () => void;
 export function askPersistentStorage(): Promise<boolean>;  // council R22
-// reviews.ts, built (Task 8): DB_VERSION 2 adds the stores `unsaved` (UnsavedRecord { id?, deckId, event }: an auto-increment id,
+// Built (Task 8): db.ts's version 2 adds the stores `unsaved` (UnsavedRecord { id?, deckId, event }: an auto-increment id,
 // indexed by deckId) and `logs` (LogRecord { deckId, events, sha, problems }, keyed by deckId); the meta store gains 'mine' (a sorted
-// string[] of repoKeys), and, planned (Task 13), 'review' and 'mode'. Until Phase 7 commits, nothing deletes an unsaved event.
+// string[] of repoKeys), and, planned (Task 13), 'review' and 'mode'. reviews.ts reads and writes them. Until Phase 7 commits,
+// nothing deletes an unsaved event.
 export function addUnsaved(deckId: string, e: LogEvent): Promise<void>;     // each grade, before the card moves on
+// While an older tab holds version 1 open and never gives way, addUnsaved waits, neither resolving nor rejecting, until that tab closes (as every store call does).
 export function listUnsaved(deckId: string): Promise<LogEvent[]>;           // in the order added
 export function putLog(deckId: string, events: LogEvent[], sha: string | null, problems?: Issue[]): Promise<void>; // the committed log as last read, its unreadable lines named (start council reliability 3)
 export function getLog(deckId: string): Promise<{ events: LogEvent[]; sha: string | null; problems: Issue[] } | undefined>;
-export function progressDeckIds(): Promise<string[]>;                      // every deck id with unsaved events or a cached log
+export function progressDeckIds(): Promise<string[]>;                      // every deck id with unsaved events or a cached log, both read in one transaction
 export function isMine(ref: RepoRef): Promise<boolean>;                    // the Library's "This repo's progress is mine", by repoKey (any case, branch or folder); no until answered, and a record that isn't a list counts as none (S55)
 export function setMine(ref: RepoRef, mine: boolean): Promise<void>;
 // Phase 2 (Task 8a): a Remove's mark is kept in the saved repo list (SavedRepo: RepoRef with removing: true) until the
