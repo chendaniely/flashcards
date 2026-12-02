@@ -31,7 +31,7 @@ fake-indexeddb 6.2.8, Playwright 1.65.1, idb 8.0.4 (all pinned by Phase 1); new 
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 0b: Phase 1's cleanup Minors: required flags, the report without decks, values in src/format, the barrels, open.
+**Now:** Task 0c: Deck HTML keeps only the classes the app draws with, open.
 
 ***
 
@@ -1103,6 +1103,13 @@ their forward look).
 
 ### Task 0b: Phase 1's cleanup Minors: required flags, the report without decks, values in src/format, the barrels
 
+> **Built differently (Task 0b, commits 363a4cd, 1044919, 7b232fb):** the listing stays as planned. The
+> build ran `git mv` before the test edits, so the RED came from `make lint` (TS2305, TS2532, TS2741),
+> not from `values.test.ts`'s failed import. The Library's lines were indented differently from the
+> quotes, so its edits were adapted. The reviews added two fixes: `docs/architecture.md`'s diagram
+> gained `REN --> FMT` and `STU --> FMT`, and `getDeck` and `listDecks` read a deck stored without
+> `flagged` as `[]` (Standards M1).
+
 > **Forward (Phase 2 start):** cut from the old Task 0 by the start council's simplicity 1: the
 > end council's Minors that no id or path needs, reviewed apart from `ref.ts`. It touches nothing in
 > `src/github/` and not the sanitising (in `src/render/markdown.ts` only the line that imports
@@ -1156,8 +1163,8 @@ Six Minors the end council sent to Phase 2, all mechanical, in one green step:
     names.
   - `itemId` is exported from `usePractice.ts`; the Library's `DeckList` takes `onRemove?`.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
-- [ ] **Step 1: Write the failing tests.** The classify tests move with their file (the spec's *Code layout* gives `src/format` "values"; simplicity 6): `git mv src/render/classify.test.ts src/format/values.test.ts`,
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 1: Write the failing tests.** The classify tests move with their file (the spec's *Code layout* gives `src/format` "values"; simplicity 6): `git mv src/render/classify.test.ts src/format/values.test.ts`,
 
   then in it replace `import { classifyValue, mediaRefs, resolveUrl, valueBody } from './classify';` with `import { classifyValue, mediaRefs, resolveUrl, valueBody } from './values';`. In `src/recipes.test.ts`, replace
 
@@ -1272,14 +1279,14 @@ Six Minors the end council sent to Phase 2, all mechanical, in one green step:
     fetchedAt: '2026-11-30T00:00:00Z',
   ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/format/values.test.ts`. Expected:
+- [x] **Step 2: Run them; watch them fail.** `make test ARGS=src/format/values.test.ts`. Expected:
   FAIL, `Error: Failed to resolve import "./values" from "src/format/values.test.ts". Does the file
   exist?`, until the next step moves the module. Then `make lint`: FAIL, with
   `src/recipes.test.ts(6,10): error TS2305: Module '"./format"' has no exported member
   'classifyValue'.` (and `'valueBody'`), `src/ui/library/refresh.test.ts(78,12): error TS2532: Object
   is possibly 'undefined'.` (`flagged` is optional yet) and `src/ui/library/refreshes.test.ts(8,7):
   error TS2741: Property 'decks' is missing in type …`. The other edits pass on the old code too.
-- [ ] **Step 3: Write the code.** The module's file moves first: `git mv src/render/classify.ts src/format/values.ts` (its content is unchanged: it was pure). Its importers:
+- [x] **Step 3: Write the code.** The module's file moves first: `git mv src/render/classify.ts src/format/values.ts` (its content is unchanged: it was pure). Its importers:
 
   | File | Replace | With |
   |---|---|---|
@@ -1598,8 +1605,8 @@ Six Minors the end council sent to Phase 2, all mechanical, in one green step:
             again={state.againIds.includes(itemId(item))}
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests. Then `grep -rn "studiedSides\|render/classify\|from './classify'\|report\.decks" src e2e` should find nothing; fix any comment it finds.
-- [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+- [x] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests. Then `grep -rn "studiedSides\|render/classify\|from './classify'\|report\.decks" src e2e` should find nothing; fix any comment it finds.
+- [x] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
   refactor: 🤖 flags always kept, no decks in a refresh's report, values in src/format, slimmer barrels
@@ -1620,7 +1627,7 @@ Six Minors the end council sent to Phase 2, all mechanical, in one green step:
 
   Then `git add src/format/values.ts src/format/values.test.ts src/render/markdown.ts src/render/SideValue.tsx src/render/deckMedia.ts src/render/index.ts src/format/index.ts src/format/settings.ts src/format/validate.ts src/study/typing.ts src/store/types.ts src/ui/library/refresh.ts src/ui/library/LibraryPage.tsx src/ui/study/usePractice.ts src/ui/study/StudyPage.tsx src/recipes.test.ts src/ui/library/refresh.test.ts src/ui/library/refreshes.test.ts src/store/store.test.ts src/study/practice.test.ts src/ui/study/StudyPage.test.tsx src/ui/AppData.test.tsx src/ui/start.test.tsx src/render/render.test.tsx e2e/containment.spec.ts` (the moves' old paths are staged by `git mv`), `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
-- [ ] **Step 6: Review, look forward, close.**
+- [x] **Step 6: Review, look forward, close.**
 
   Tier 2: Matt Pocock's `code-review` from `TASK_BASE`, its two axes in two subagents, given this task, the end council's simplicity findings 4, 5, 6, 7 and 11 (`docs/superpowers/plans/2026-11-30-flashcards-phase-1-end-council.md`), its scenario rows and the spec; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Say at dispatch: "Tier 2; two-axis code-review."
 
