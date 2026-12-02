@@ -343,7 +343,8 @@ which it also writes back.
   progress is mine", unticked until the learner ticks it (this app's own repo never offers it).
   Only for a repo ticked so does the app read its committed logs (public repos need no token), on
   every refresh of it and as Review starts, and cache them on the device with their unreadable lines
-  named; Review then uses the cached log plus the reviews kept on the device. Every other repo's
+  named; Review then uses the cached log plus the reviews kept on the device. Unticking forgets the
+  logs cached for it, so none counts, or exports as the learner's, once the answer is no. Every other repo's
   committed log is never read, so a student studying Dan's public repo never inherits his schedule
   unless the student says the repo is theirs. Phase 7 confirms the answer with the signed-in check
   above before it commits, and never gives or replaces it (agent's ruling at Phase 2's start,

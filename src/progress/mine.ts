@@ -1,5 +1,5 @@
 import type { Issue } from '../format';
-import { APP_REPO, entryKey, fileKey, listTree, NotFoundError, readText, sameRepo, type RepoRef } from '../github';
+import { APP_REPO, deckPathOf, deckRepoOf, entryKey, fileKey, listTree, NotFoundError, readText, sameRepo, type RepoRef } from '../github';
 import { getLog, isMine, listUnsaved, progressDeckIds, putLog, type LoadedDeck } from '../store';
 import { eventLine, logPath, mergeLogs, readLog } from './log';
 import type { LogEvent } from './types';
@@ -71,21 +71,36 @@ export async function refreshLogs(decks: DeckPlace[]): Promise<void> {
   }
 }
 
-/** Everything the device holds for a deck id, on the device or not: its cached committed log merged with its unsaved events (export, and progress left behind). */
-export async function loadReviewLog(deckId: string): Promise<LogEvent[]> {
-  const cached = await getLog(deckId);
-  return mergeLogs(cached?.events ?? [], await listUnsaved(deckId));
+/** A deck's place read from its store id alone: progress whose deck is no longer on the device has nothing else. */
+function placeOf(deckId: string): DeckPlace {
+  return { id: deckId, repo: deckRepoOf(deckId), path: deckPathOf(deckId) };
 }
 
 /**
- * Each deck's events for Review (and Phase 6's reminders): for a deck whose log is mine, its cached
- * committed log merged with its unsaved events; for any other, its unsaved events alone, so a log
- * cached while the learner said "mine" stops counting once they say it isn't. Reads the device only,
- * so it works offline.
+ * The learner's events for a deck, the one rule every reader here follows: while its repo is ticked
+ * "mine", its cached committed log merged with its unsaved events; otherwise its unsaved events
+ * alone, so a log cached while the learner said "mine" never counts once they say it isn't (S55;
+ * Task 9's review, standards I1).
+ */
+async function learnerEvents(deck: DeckPlace): Promise<LogEvent[]> {
+  const unsaved = await listUnsaved(deck.id);
+  if (!(await logIsMine(deck))) return unsaved;
+  return mergeLogs((await getLog(deck.id))?.events ?? [], unsaved);
+}
+
+/** A deck id's events as the learner's, its deck on the device or not (export, and progress left behind): learnerEvents, the repo read from the id. */
+export async function loadReviewLog(deckId: string): Promise<LogEvent[]> {
+  return learnerEvents(placeOf(deckId));
+}
+
+/**
+ * Each deck's events for Review (and Phase 6's reminders), by learnerEvents: for a deck whose log is
+ * mine, its cached committed log merged with its unsaved events; for any other, its unsaved events
+ * alone. Reads the device only, so it works offline.
  */
 export async function loadReviewLogs(decks: DeckPlace[]): Promise<Map<string, LogEvent[]>> {
   const logs = new Map<string, LogEvent[]>();
-  for (const deck of decks) logs.set(deck.id, (await logIsMine(deck)) ? await loadReviewLog(deck.id) : await listUnsaved(deck.id));
+  for (const deck of decks) logs.set(deck.id, await learnerEvents(deck));
   return logs;
 }
 
@@ -132,16 +147,19 @@ export function logCollisions(decks: DeckPlace[]): Map<string, string[]> {
 }
 
 /**
- * Progress the device holds for decks it no longer has (removed, or gone from GitHub at a refresh),
- * with each one's review count, so the Library can offer to export it (council R8).
+ * Progress left behind: the reviews kept on this device only (progressOf's `kept`) for decks it no
+ * longer has (removed, or gone from GitHub at a refresh), so the Library can offer to export them
+ * (council R8). A committed log isn't left behind: it is in its repo, and one cached for a repo not
+ * ticked was never the learner's (Task 9's review, standards I1). A deck with no review kept here
+ * isn't listed.
  */
 export async function orphanedProgress(decks: DeckPlace[]): Promise<{ deckId: string; reviews: number }[]> {
   const present = new Set(decks.map((deck) => deck.id));
   const orphans: { deckId: string; reviews: number }[] = [];
   for (const deckId of await progressDeckIds()) {
     if (present.has(deckId)) continue;
-    const events = await loadReviewLog(deckId);
-    orphans.push({ deckId, reviews: events.filter((e) => e.event === 'review').length });
+    const { kept } = await progressOf(placeOf(deckId));
+    if (kept > 0) orphans.push({ deckId, reviews: kept });
   }
   return orphans;
 }

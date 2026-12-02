@@ -48,6 +48,19 @@ export function deckPathOf(id: string): string {
   return id.slice(id.indexOf(':') + 1);
 }
 
+/**
+ * A repo deck id's repo and branch, as written in it: "owner/repo@main:hsk1/ch3.txt" → owner, repo
+ * and "main"; null for a deck kept on this device only ("local:…"). No owner or repo name holds a
+ * "/", "@" or ":", and no branch a ":" (safeBranch), so the id alone says it: progress whose deck is
+ * no longer on the device has nothing else to go on (Task 9's review, standards I1).
+ */
+export function deckRepoOf(id: string): { owner: string; repo: string; branch: string } | null {
+  const match = /^([^/@:]+)\/([^/@:]+)@([^:]+):/.exec(id);
+  if (!match) return null;
+  const [, owner = '', repo = '', branch = ''] = match;
+  return { owner, repo, branch };
+}
+
 /** A Library entry's key: its repo in any case, its branch and its folder as typed. Two entries with one key are one entry. */
 export function entryKey(ref: RepoRef): string {
   return `${repoKey(ref)}@${ref.branch ?? ''}:${ref.folder ?? ''}`;

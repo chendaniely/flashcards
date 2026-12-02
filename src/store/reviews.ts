@@ -1,12 +1,13 @@
 import type { Issue } from '../format';
-import { repoKey, type RepoRef } from '../github';
+import { inRepo, repoKey, type RepoRef } from '../github';
 import type { LogEvent } from '../progress/types';
 import { openDb } from './db';
 
 // Reviews kept on the device, each deck's committed log as last read, and the repos the learner has
 // said hold their own progress. Until sign-in (Phase 7) nothing here is committed: every review stays
-// in `unsaved` for good, and a log is cached only for a repo answered "This repo's progress is mine"
-// (S55: no other repo's log is ever read as the learner's).
+// in `unsaved` for good, and a log is cached only for a repo answered "This repo's progress is mine",
+// and forgotten when the answer goes back to no (S55: no other repo's log is ever read as the
+// learner's; Task 9's review, standards I1).
 
 /** Keeps one event for a deck on the device. */
 export async function addUnsaved(deckId: string, e: LogEvent): Promise<void> {
@@ -63,13 +64,26 @@ export async function isMine(ref: RepoRef): Promise<boolean> {
   return (await mineKeys()).includes(repoKey(ref));
 }
 
-/** Keeps the learner's answer for a repo, by repoKey, so every spelling of it gets the same one. */
+/**
+ * Keeps the learner's answer for a repo, by repoKey, so every spelling of it gets the same one. An
+ * answer of no forgets the repo's cached logs, every branch and spelling, in the same transaction,
+ * so the answer and the cache never disagree: a log read while the learner said "mine" leaves
+ * nothing behind once they say it isn't (S55; Task 9's review, standards I1). Reviews kept on the
+ * device stay.
+ */
 export async function setMine(ref: RepoRef, mine: boolean): Promise<void> {
   const db = await openDb();
-  const tx = db.transaction('meta', 'readwrite');
-  const saved: unknown = await tx.store.get('mine');
+  const tx = db.transaction(['meta', 'logs'], 'readwrite');
+  const meta = tx.objectStore('meta');
+  const saved: unknown = await meta.get('mine');
   const key = repoKey(ref);
   const others = Array.isArray(saved) ? saved.filter((k): k is string => typeof k === 'string' && k !== key) : [];
-  await tx.store.put((mine ? [...others, key] : others).sort(), 'mine');
+  await meta.put((mine ? [...others, key] : others).sort(), 'mine');
+  if (!mine) {
+    const logs = tx.objectStore('logs');
+    for (const deckId of await logs.getAllKeys()) {
+      if (inRepo(deckId, ref) !== null) await logs.delete(deckId);
+    }
+  }
   await tx.done;
 }

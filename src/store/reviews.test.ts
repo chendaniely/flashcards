@@ -83,6 +83,24 @@ describe('"This repo\'s progress is mine" (S55: no repo is, until the learner sa
     expect(await isMine({ owner: 'Deck-Owner', repo: 'Other' })).toBe(true);
   });
 
+  it("forgets the repo's cached logs when the answer is no, every branch and spelling, and nothing else (S55; Task 9's review, standards I1)", async () => {
+    const logged = [review('2026-11-20T09:00:00.000Z', 'x')];
+    await setMine({ owner: 'Deck-Owner', repo: 'Decks' }, true);
+    await putLog('Deck-Owner/Decks@main:a.txt', logged, 'sha-1');
+    await putLog('deck-owner/decks@dev:b.txt', logged, 'sha-2');
+    await putLog('deck-owner/decks-2@main:a.txt', logged, 'sha-3');
+    await putLog('local:a.txt', logged, 'sha-4');
+    await addUnsaved('Deck-Owner/Decks@main:a.txt', review('2026-12-01T09:00:00.000Z', 'x'));
+    await setMine({ owner: 'deck-owner', repo: 'DECKS' }, true);
+    expect(await getLog('Deck-Owner/Decks@main:a.txt')).toBeDefined();
+    await setMine({ owner: 'deck-owner', repo: 'DECKS' }, false);
+    expect(await getLog('Deck-Owner/Decks@main:a.txt')).toBeUndefined();
+    expect(await getLog('deck-owner/decks@dev:b.txt')).toBeUndefined();
+    expect(await getLog('deck-owner/decks-2@main:a.txt')).toBeDefined();
+    expect(await getLog('local:a.txt')).toBeDefined();
+    expect(await listUnsaved('Deck-Owner/Decks@main:a.txt')).toHaveLength(1);
+  });
+
   it('counts a record that is not a list of repos as none, and the next answer replaces it (fails closed)', async () => {
     await (await openDb()).put('meta', { 'deck-owner/decks': true } as unknown as string[], 'mine');
     expect(await isMine({ owner: 'deck-owner', repo: 'decks' })).toBe(false);

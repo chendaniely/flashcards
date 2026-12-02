@@ -4,7 +4,7 @@ import { addUnsaved, getLog, putLog, setMine, type LoadedDeck } from '../store';
 import { resetDb } from '../store/db';
 import { FakeGitHub } from '../test/fake-github';
 import { writeLog } from './log';
-import { loadReviewLogs, logCollisions, logIsMine, orphanedProgress, progressOf, refreshLogs } from './mine';
+import { loadReviewLog, loadReviewLogs, logCollisions, logIsMine, orphanedProgress, progressOf, refreshLogs } from './mine';
 import type { LogEvent } from './types';
 
 const review = (time: string, key: string): LogEvent => ({ time, key, event: 'review', direction: 'Hanzi>English', grade: 'good' });
@@ -58,6 +58,26 @@ describe('whose log counts, without a token (S55; Phase 2 Q&A, decided without D
     expect((await loadReviewLogs([own])).get(own.id)?.map((e) => e.key)).toEqual(['你好', '谢谢']);
     await setMine(ownRepo, false);
     expect((await loadReviewLogs([own])).get(own.id)?.map((e) => e.key)).toEqual(['谢谢']);
+  });
+
+  it("S55: ticked, then unticked, leaves no committed history on the device and nothing to export as the learner's (Task 9's review, standards I1)", async () => {
+    await setMine(ownRepo, true);
+    await refreshLogs([own]);
+    await addUnsaved(own.id, review('2026-12-01T09:00:00.000Z', '谢谢'));
+    await setMine(ownRepo, false);
+    expect(await getLog(own.id)).toBeUndefined();
+    expect((await loadReviewLog(own.id)).map((e) => e.key)).toEqual(['谢谢']);
+    expect(await orphanedProgress([])).toEqual([{ deckId: own.id, reviews: 1 }]);
+  });
+
+  it('a log cached for a repo not ticked is never counted as the learner\'s, whether its deck is here or not', async () => {
+    await putLog(course.id, committed, 'sha-1');
+    await addUnsaved(course.id, review('2026-12-01T09:05:00.000Z', '你好'));
+    expect(await loadReviewLog(course.id)).toEqual([review('2026-12-01T09:05:00.000Z', '你好')]);
+    await setMine(ownRepo, true);
+    await putLog(own.id, committed, 'sha-1');
+    expect((await loadReviewLog(own.id)).map((e) => e.key)).toEqual(['你好']);
+    expect(await loadReviewLog(local.id)).toEqual([]);
   });
 });
 
@@ -158,14 +178,24 @@ describe('decks whose logs would be one file (council R7)', () => {
 });
 
 describe('progress for decks no longer on the device (council R8)', () => {
-  it('lists each, with its review count, and none of the decks still here', async () => {
+  it('lists each, with the reviews kept on this device only, and none of the decks still here', async () => {
     await addUnsaved(own.id, review('2026-12-01T09:00:00.000Z', '谢谢'));
-    await putLog(course.id, committed, 'sha-1');
+    await putLog(course.id, committed, 'sha-1'); // a repo never ticked: its cached log is not the learner's (Task 9's review, standards I1)
     await addUnsaved(course.id, review('2026-12-01T09:01:00.000Z', '你好'));
     await addUnsaved(local.id, review('2026-12-01T09:02:00.000Z', '再见'));
     expect(await orphanedProgress([local])).toEqual([
-      { deckId: course.id, reviews: 2 },
+      { deckId: course.id, reviews: 1 },
       { deckId: own.id, reviews: 1 },
     ]);
+  });
+
+  it("a repo still ticked counts only the reviews its cached log doesn't hold, and a deck with none kept isn't listed", async () => {
+    await setMine(ownRepo, true);
+    await putLog(own.id, committed, 'sha-1');
+    await addUnsaved(own.id, committed[0] as LogEvent); // already in the repo's log
+    await addUnsaved(own.id, review('2026-12-01T09:00:00.000Z', '谢谢'));
+    const other = loaded(ownRepo, 'hsk1/ch4.txt');
+    await putLog(other.id, committed, 'sha-2'); // safe in the repo's log: nothing is left behind
+    expect(await orphanedProgress([])).toEqual([{ deckId: own.id, reviews: 1 }]);
   });
 });

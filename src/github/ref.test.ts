@@ -3,6 +3,7 @@ import {
   decodePath,
   deckId,
   deckPathOf,
+  deckRepoOf,
   encodePath,
   entryKey,
   isRepoMedia,
@@ -35,6 +36,12 @@ describe('one home for repo ids, keys and paths (phase 1 end council, simplicity
     expect(localDeckId('words.csv')).toBe('local:words.csv');
     expect(deckPathOf('Learner/chinese@feature/x:hsk1/ch3.txt')).toBe('hsk1/ch3.txt');
     expect(deckPathOf('local:words.csv')).toBe('words.csv');
+  });
+
+  it("reads a deck id's repo and branch back, as written; none for a deck on this device only (Task 9's review, standards I1)", () => {
+    expect(deckRepoOf(deckId({ owner: 'Learner', repo: 'chinese.v2' }, 'feature/x', 'a@b:c/ch3.txt'))).toEqual({ owner: 'Learner', repo: 'chinese.v2', branch: 'feature/x' });
+    expect(deckRepoOf(localDeckId('words.csv'))).toBeNull();
+    expect(deckRepoOf(localDeckId('a/b@main:c.csv'))).toBeNull();
   });
 
   it('keys a Library entry by its repo in any case, and its branch and folder as typed', () => {

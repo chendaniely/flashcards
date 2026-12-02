@@ -254,6 +254,7 @@ export function localMediaKey(deckId: string, path: string): string;           /
 export function mediaPrefixes(repo: RepoRef): string[];                        // a repo's media key ranges, as written: its branch, or every branch when it names none
 export function isRepoMedia(key: string, repo: RepoRef): boolean;              // a media key in mediaPrefixes' ranges, the owner and repo read in any case (sameRepo), the branch and path as written
 export function inRepo(id: string, ref: Pick<RepoRef, 'owner' | 'repo'>): { branch: string; path: string } | null;  // built (Task 8a): a store id's branch and path when it is one of the repo's decks, the repo in any case (sameRepo); null for "local:…" or another repo. From the id alone, so Remove reads no deck
+export function deckRepoOf(id: string): { owner: string; repo: string; branch: string } | null;  // built (Task 9's review): a repo deck id's repo and branch as written; null for "local:…". From the id alone, for progress whose deck is gone
 export function fileKey(ref: Pick<RepoRef, 'owner' | 'repo'>, branch: string, path: string): string;  // built (Task 9): a file's identity in a checkout, `repoKey@branch:path` with the path in lower case (a Mac or Windows checkout holds Ch3 and ch3 as one file): logCollisions' key (council R7)
 // Phase 7 (moved from Phase 2, phase 2 Q&A item 3): the token, private repos and commits
 export function signIn(login: string, token: string): Promise<{ login: string; classic: boolean }>;  // checks GET /user; held in memory keyed by owner; classic: X-OAuth-Scopes present
@@ -342,7 +343,7 @@ export function putLog(deckId: string, events: LogEvent[], sha: string | null, p
 export function getLog(deckId: string): Promise<{ events: LogEvent[]; sha: string | null; problems: Issue[] } | undefined>;
 export function progressDeckIds(): Promise<string[]>;                      // every deck id with unsaved events or a cached log, both read in one transaction
 export function isMine(ref: RepoRef): Promise<boolean>;                    // the Library's "This repo's progress is mine", by repoKey (any case, branch or folder); no until answered, and a record that isn't a list counts as none (S55)
-export function setMine(ref: RepoRef, mine: boolean): Promise<void>;
+export function setMine(ref: RepoRef, mine: boolean): Promise<void>;     // no also forgets the repo's cached logs (every branch and spelling, inRepo) in the same transaction, so the answer and the cache never disagree; unsaved reviews stay (Task 9's review, standards I1)
 // Phase 2 (Task 13): Review's own decks, ReviewChoices { ticked: string[]; unticked: string[] } (meta 'review';
 // getReviewChoices, saveReviewChoices), and Study's last mode, StudyMode = 'review' | 'practice' (meta 'mode'; getStudyMode, saveStudyMode)
 // Phase 7 (moved from Phase 2): deleting what a save committed, and the public-repo answer
@@ -476,15 +477,15 @@ export function keysWithHistory(events: LogEvent[]): Set<string>;      // the ke
 export type DeckPlace = Pick<LoadedDeck, 'id' | 'repo' | 'path'>;     // where a deck is: every function below takes one
 export function logIsMine(deck: DeckPlace): Promise<boolean>;          // the repo is ticked mine and isn't APP_REPO; reads the device only
 export function refreshLogs(decks: DeckPlace[]): Promise<void>;        // best effort, no token (listTree, readText): the committed logs of decks whose log is mine, one tree per repo and branch, a log read only when its sha changed; cached with its unreadable lines named (reliability 3); a log a full tree no longer lists empties the cached copy; offline, refused or out of requests, the cache stays
-// Each deck's events for Review and reminders, from the device only (works offline): for a deck whose log is
-// mine, the cached committed log merged with its unsaved events; for any other, its unsaved events alone, so a
-// log cached while the repo was ticked stops counting once it isn't.
-export function loadReviewLogs(decks: DeckPlace[]): Promise<Map<string, LogEvent[]>>;
-export function loadReviewLog(deckId: string): Promise<LogEvent[]>;    // everything the device holds for a deck id, mine or not: cached log merged with unsaved events (export, progress left behind)
+// The learner's events for a deck, one rule for every reader, from the device only (works offline): while its repo
+// is ticked mine, the cached committed log merged with its unsaved events; otherwise its unsaved events alone, so a
+// log cached while the repo was ticked never counts once it isn't (and unticking forgets it, setMine).
+export function loadReviewLogs(decks: DeckPlace[]): Promise<Map<string, LogEvent[]>>;  // Review and reminders
+export function loadReviewLog(deckId: string): Promise<LogEvent[]>;    // the same rule for a deck id, its deck on the device or not, the repo read from the id (deckRepoOf): export, progress left behind
 export interface DeckProgressState { mine: boolean; inRepo: number; kept: number; problems: Issue[] } // inRepo: reviews in the cached log (0 unless mine); kept: unsaved reviews not already in it; problems: the cached log's unreadable lines (none unless mine)
 export function progressOf(deck: DeckPlace): Promise<DeckProgressState>;
 export function logCollisions(decks: DeckPlace[]): Map<string, string[]>;      // by deck id, the paths of the other decks whose log is the same file (fileKey: repo and path in any case), so ch3.txt and ch3.md collide; this app's decks and local ones never (council R7)
-export function orphanedProgress(decks: DeckPlace[]): Promise<{ deckId: string; reviews: number }[]>; // progress the device holds (progressDeckIds) for deck ids not given, with each one's review count (council R8)
+export function orphanedProgress(decks: DeckPlace[]): Promise<{ deckId: string; reviews: number }[]>; // progress left behind: for deck ids the device holds progress for (progressDeckIds) and not given, the reviews kept on this device only (progressOf's kept); a committed log isn't counted, and a deck with none kept isn't listed (council R8; Task 9's review, standards I1)
 // Planned (Phase 2, Tasks 9a onward):
 // transfer.ts: export and import by hand (Phase 2). The progress file holds every deck's log, each after a
 // `#deck<TAB><deck id>` line (docs/deck-format.md). A deck whose committed log has lines it can't read isn't exported.
