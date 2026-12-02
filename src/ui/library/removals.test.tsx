@@ -63,11 +63,16 @@ describe('a Remove the app closed during (rereview 4a, Minor 2)', () => {
     expect(await ids()).toEqual([kept.id, gone.id, unlisted.id, pasted.id].sort());
   });
 
-  it('keeps the decks of a marked entry another listed entry still covers, and clears the mark', async () => {
-    await saveRepos([{ owner: 'learner', repo: 'kept' }, { owner: 'Learner', repo: 'Kept', folder: 'x' }]);
-    await markRemoval({ owner: 'Learner', repo: 'Kept', folder: 'x' });
-    await finishRemovals();
-    expect(await ids()).toContain(kept.id);
+  it('keeps the decks and media of a marked entry another listed entry still covers, and clears the mark', async () => {
+    // Spec I1: the mark, in another spelling and on main, covers kept's deck, which the listed learner/kept covers too.
+    const keptMedia = mediaKey({ owner: 'learner', repo: 'kept', branch: 'main' }, 'm.svg', 'k1');
+    await putDeck({ ...kept, media: { 'm.svg': 'k1' } });
+    await putMedia(keptMedia, new Blob(['<svg xmlns="http://www.w3.org/2000/svg"/>']));
+    await markRemoval({ owner: 'Learner', repo: 'Kept', branch: 'main' });
+    expect(await listRepos()).toEqual([{ owner: 'learner', repo: 'kept' }, { owner: 'learner', repo: 'gone', folder: 'hsk1' }]);
+    expect(await finishRemovals()).toBe(1);
+    expect(await ids()).toEqual([kept.id, gone.id, unlisted.id, pasted.id].sort());
+    expect(await getMedia(keptMedia)).toBeDefined();
     expect(await listRemovals()).toEqual([]);
   });
 
