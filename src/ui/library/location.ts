@@ -17,5 +17,5 @@ export function inFolder(ref: RepoRef, path: string): boolean {
 
 /** True when a Library entry covers a stored deck: the same repo in any case, its branch (any, when the entry names none), inside its folder. */
 export function covers(ref: RepoRef, loaded: Pick<LoadedDeck, 'repo' | 'path'>): boolean {
-  return loaded.repo !== null && sameRepo(ref, loaded.repo) && (!ref.branch || loaded.repo.branch === ref.branch) && inFolder(ref, loaded.path);
+  return !!loaded.repo && sameRepo(ref, loaded.repo) && (!ref.branch || loaded.repo.branch === ref.branch) && inFolder(ref, loaded.path);
 }

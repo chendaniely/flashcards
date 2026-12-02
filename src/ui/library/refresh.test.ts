@@ -4,7 +4,7 @@ import { RateLimitError, RequestTimeoutError } from '../../github';
 import { getDeck, getMedia, getSkipped, listDecks, mediaKey, putMedia, resetDb } from '../../store';
 import { FakeGitHub, type FakeFile } from '../../test/fake-github';
 import { builtinDecks } from './builtin';
-import { deckLocation } from './location';
+import { covers, deckLocation } from './location';
 import { errorMessage } from './messages';
 import { forgetRepo, isDeckCandidate, MAX_DECK_BYTES, refreshRepo } from './refresh';
 
@@ -449,6 +449,12 @@ describe('helpers', () => {
       url: 'https://raw.githubusercontent.com/learner/decks/feature/new/hsk%201/a.txt',
       branch: 'feature/new',
     });
+  });
+
+  it("Task 0a standards M1: a stored deck with no repo field is no entry's, and reading it doesn't throw", () => {
+    // IndexedDB records aren't type-checked when read; the Library calls covers while it draws.
+    expect(covers({ owner: 'learner', repo: 'decks' }, { path: 'a.txt' } as never)).toBe(false);
+    expect(covers({ owner: 'learner', repo: 'decks' }, { repo: null, path: 'a.txt' })).toBe(false);
   });
 
   it('says what went wrong in a sentence', () => {
