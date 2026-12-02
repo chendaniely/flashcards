@@ -2000,6 +2000,12 @@ git log -1 --format='%(trailers)'
 
 > **Forward (Phase 1 end):** `openDraft` is given a `LoadedDeck`, whose `flagged` Phase 2's Task 0 makes required: `openDeck` and `reopen` pass `flagged: []`, since the editor reads without checking and the draft keeps no flags. Phase 2's Task 0 also narrows `mediaKey` to a repo deck's `mediaKey(repo, path, sha)`, which is how `saveDraft` already calls it. Phase 1's Task 8 Minor (a header-less table deck loses a new name on Save, unseen by `readsBack`) is on this plan's phase-end list, as this task's save is where it bites.
 
+> **Forward (Phase 2, Task 0a):** the save test's media check named the key with
+> `mediaKey(saved?.repo ?? null, …)`, a nullable repo that `mediaKey(repo: RepoRef, …)` refuses at
+> `tsc` (Task 0a's review, spec Important 2). It names the deck's repo instead,
+> `{ owner: OWNER, repo: 'decks', branch: 'main' }`, the repo the saved id `deck-owner/decks@main:…`
+> is in.
+
 Tier 1 because it adds tests to `src/github/`, and a wrong save would lose a deck's edits or a log's history.
 
 Listing run: at Phase 5's start (consumes code from Phases 1–4).
@@ -2304,7 +2310,7 @@ describe('saving an upload (S42)', () => {
     expect(file(DECK_PATH)).toContain(`![tea](${prepared.upload.link})`);
     const saved = await getDeck('deck-owner/decks@main:hsk1/chapter-3.txt');
     expect(saved?.media?.[prepared.upload.path]).toBe(prepared.upload.sha);
-    const stored = await getMedia(mediaKey(saved?.repo ?? null, prepared.upload.path, prepared.upload.sha));
+    const stored = await getMedia(mediaKey({ owner: OWNER, repo: 'decks', branch: 'main' }, prepared.upload.path, prepared.upload.sha));
     expect(stored?.type).toBe('image/png');
   });
 

@@ -2271,6 +2271,12 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 > - The unit test's `vi.mock('../../github')` keeps the real module under its four stand-ins: the store and `src/render/deckMedia` now take Task 0's path and id helpers from `src/github`, and a factory that returned only the four would leave them undefined.
 > - The Guide's photo-prompt paragraph is quoted as Phase 1 left it (ruling R3: Paste reads the deck from the answer's code block).
 
+> **Forward (Phase 2, Task 0a):** `ImportPanel.tsx` named its own `repoName` ("owner/repo@branch"), a
+> hand-built copy that shadowed `src/github`'s `repoName` with another shape, and compared this app's
+> repo by hand in one case (Task 0a spec Minor 4; end council simplicity 2). The label is now
+> `repoLabel`, built on `src/github`'s `repoName`; the datalist's value is `repoName(r)`; and
+> `isAppRepo` is `sameRepo(ref, APP_REPO)`, in any case, as the Library refuses this app's repo.
+
 Listing run: at Phase 3's start (consumes code from Phases 1–2). On 2026-11-30 against Phase 1's post-council build, with `src/github` mocked in the unit test:
 - `importActions.test.ts`: 13 passed;
 - `e2e/import.spec.ts` on the built site: 4 of 6 passed. They covered the preview and "Study on this device" (with the Study page showing the deck ticked), the `.xlsx` row flagged, the signed-out message, and the page's lazy chunk (`ImportExportPanels-<hash>.js`) loading only when the page opens;
@@ -2302,7 +2308,8 @@ The tier is 2 because this task changes nothing in `src/github`. It commits thro
     - The Guide's photo-prompt paragraph, as Phase 1's ruling R3 left it.
   - Phase 2's Task 0 (one home for ids, keys and paths):
     - `localDeckId(fileName: string): string` (`src/github`), the id of a deck on this device only, `local:<fileName>`;
-    - `localMediaKey(deckId: string, path: string): string` (`src/store`), the media key of a device-only deck's file, with `path` taken from the deck's root (`mediaKey` takes a repo only).
+    - `localMediaKey(deckId: string, path: string): string` (`src/store`), the media key of a device-only deck's file, with `path` taken from the deck's root (`mediaKey` takes a repo only);
+    - `repoName(ref): string` ("owner/repo" as written, a label) and `sameRepo(a, b): boolean` (one repo, in any case), both `src/github`.
   - Phase 2:
     - `signedIn(): string | null`, `canWrite(ref): Promise<boolean>`, `ConflictError`;
     - `commitFiles(ref, changes: FileChange[], message): Promise<{ commitSha: string; shas: Record<string, string> }>`, where `expectedSha: null` means the file must not exist yet and a string means the blob sha it must still have;
@@ -2811,7 +2818,7 @@ export function IssueList({ issues, label }: { issues: Issue[]; label: string })
 // a deck repo. Values are shown as plain text here; the study screen renders them.
 import { useState, type ChangeEvent } from 'react';
 import { IMPORT_EXTENSIONS, readImport, type ImportResult } from '../../convert';
-import { APP_REPO, canWrite, signedIn, type RepoRef } from '../../github';
+import { APP_REPO, canWrite, repoName, sameRepo, signedIn, type RepoRef } from '../../github';
 import { listRepos } from '../../store';
 import { useAppData } from '../AppData';
 import { href } from '../router';
@@ -2820,10 +2827,11 @@ import { IssueList } from './IssueList';
 
 const PREVIEW_CARDS = 5;
 // This app's own repo: its decks are bundled with the site, so imports aren't saved there.
-const isAppRepo = (ref: RepoRef) => ref.owner === APP_REPO.owner && ref.repo === APP_REPO.repo;
+const isAppRepo = (ref: RepoRef) => sameRepo(ref, APP_REPO);
 const short = (text: string) => (text.length > 80 ? `${text.slice(0, 79)}…` : text);
 const saved = (paths: string[]) => (paths.length > 0 ? ` after saving ${paths.length} files` : '');
-const repoName = (ref: RepoRef) => `${ref.owner}/${ref.repo}${ref.branch ? `@${ref.branch}` : ''}`;
+// "owner/repo@branch", a label for people: src/github's repoName and the branch (Phase 2, Task 0a).
+const repoLabel = (ref: RepoRef) => `${repoName(ref)}${ref.branch ? `@${ref.branch}` : ''}`;
 
 export function ImportPanel() {
   const { reloadDecks } = useAppData();
@@ -2908,7 +2916,7 @@ export function ImportPanel() {
     }
   }
 
-  const where = savedTo ? repoName(savedTo) : 'the repo';
+  const where = savedTo ? repoLabel(savedTo) : 'the repo';
   return (
     <div className="import">
       <label>
@@ -2992,7 +3000,7 @@ export function ImportPanel() {
               </label>
               <datalist id="import-repos">
                 {known.map((r) => (
-                  <option key={repoName(r)} value={`${r.owner}/${r.repo}`} />
+                  <option key={repoLabel(r)} value={repoName(r)} />
                 ))}
               </datalist>
               <label>

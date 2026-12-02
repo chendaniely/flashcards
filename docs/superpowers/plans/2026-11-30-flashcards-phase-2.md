@@ -31,7 +31,7 @@ fake-indexeddb 6.2.8, Playwright 1.65.1, idb 8.0.4 (all pinned by Phase 1); new 
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 0a: One home for repo ids, keys and paths, open.
+**Now:** Task 0b: Phase 1's cleanup Minors: required flags, the report without decks, values in src/format, the barrels, open.
 
 ***
 
@@ -193,6 +193,40 @@ merged (289d798), each edit applied exactly as quoted: step 2's failure as quote
 of 6; step 7's two failures as quoted; after step 8 the suite 442 of 442, `tsc --noEmit` and ESLint
 clean. The browser tests and the UTC and New York runs ran after Task 0c (below), not here.
 
+**Built differently:** the build (7d35620, 21288f0) as listed, apart from three drifts: `repo.ts`
+keeps one blank line where its two consts went (the listing leaves two); `refreshes.ts`'s comment
+names `entryKey`, since the change made its "repoKey" wrong; and `docs/architecture.md` changed in
+both build commits (the implementer contract), with a solid `ST → GH` edge. Commit 21288f0's body
+leaves out its behaviour changes (`covers` and `forgetRepo`'s spare check read the repo in any case;
+raw URLs, local media, the folder field and `parseRepoInput` refuse a backslash, control characters
+and, for the folder, an empty segment) and two of its files (`docs/architecture.md`, `refreshes.ts`);
+it stays unamended (standards M6). The Tier 1 review's fixes, beyond the listing: `fetchDeckMedia`
+works a ref's key out from the deck again and, when the ref's key disagrees, reads, fetches and keeps
+nothing (standards I1, f3d50a1); Add refuses a repo the Library holds under another spelling, and
+`forgetMedia` (through a new `isRepoMedia`) and `forgetSkipped` read stored keys in any case, as
+`covers` and the spare check do (standards I2, spec Minor 1; 14f8db6); the architecture doc's
+`repoName` line (I3, spec Important 1; 472066a); `covers` reads a record with no `repo` as no
+entry's (M1, 813d42f); `forgetSkipped(ref)`'s own test (spec Minor 2, 06039c9); the barrel's header
+(M3, 1ecb615); the Library's labels call `repoName` (M4, b011edf); and a branch with a ":" is refused
+through a new `safeBranch`, the form's sentence naming the colon (M5, 7f1b1db). A repo deck's media
+path that `decodePath` now refuses (a backslash or a control character) loads from its raw URL while
+online and isn't kept, as a climbing path did in Phase 1 (standards M7). The listing stays as planned.
+
+**Ruling:** clearing a repo reads its stored keys in any case, as `sameRepo` does, rather than making
+`covers` and the spare check exact (standards I2): end council simplicity 2's one rule and Task 8a's
+listing (`inRepo`, its mixed-case `finishRemovals` test) read a repo in any case, and Add's refusal
+keeps new data to one spelling, so the rule matters only for a list kept from Phase 1. Costs if
+wrong: `forgetMedia` and Task 8a's `pruneMedia` read every media key (keys only) instead of deleting
+a range, and a Phase 1 list holding two spellings shows a deck under both entries until the last goes.
+
+**Ruling:** `fetchDeckMedia` refuses a ref whose key isn't the deck's own before it reads the device
+copy, not only before it writes, so a deck never shows another repo's file (standards I1 asked for
+the write). Costs if wrong: nothing today, since `SideValue` builds the ref and the deck in one render.
+
+**Ruling:** standards M2 and spec Minor 2's remaining wiring tests (raw URLs and local media refusing
+`%5C` and `%09`, the folder field refusing `a//b`, a first showing not reading its file again) go to
+the phase-end list: each rule is unit-tested in `ref.test.ts`, and only the wiring is unpinned.
+
 Phase 1 builds `owner/repo@branch:` by hand in four places and percent-encodes it in a fifth, keys
 Library entries a sixth way, compares repos twice (once in each case rule), and encodes and decodes
 paths with three copies and three segment rules (simplicity 2). This task gives them one home,
@@ -240,8 +274,8 @@ their forward look).
     `isBuiltin(loaded: Pick<LoadedDeck, 'id'>)`; `repoPrefix` moves from `location.ts` to
     `src/github`; `src/github` no longer exports `rawPrefix` (`raw.ts` keeps it for its own test).
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
-- [ ] **Step 1: Write the failing test,** `src/github/ref.test.ts`:
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 1: Write the failing test,** `src/github/ref.test.ts`:
 
   ```ts
   import { describe, expect, it } from 'vitest';
@@ -310,9 +344,9 @@ their forward look).
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/github/ref.test.ts`. Expected: FAIL,
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/github/ref.test.ts`. Expected: FAIL,
   `Error: Failed to resolve import "./ref" from "src/github/ref.test.ts". Does the file exist?`
-- [ ] **Step 3: Write the code.** `src/github/ref.ts`:
+- [x] **Step 3: Write the code.** `src/github/ref.ts`:
 
   ```ts
   // One home for what names a repo, a deck and a file (phase 1 end council, simplicity 2): store ids,
@@ -426,8 +460,8 @@ their forward look).
   export { decodePath, deckId, deckPathOf, encodePath, entryKey, localDeckId, localMediaKey, mediaKey, mediaPrefixes, repoApiPath, repoKey, repoName, repoPrefix, safeSegments, sameRepo } from './ref';
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
-- [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+- [x] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [x] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
   feat(github): 🤖 one home for repo ids, deck ids, media keys and paths
@@ -447,7 +481,7 @@ their forward look).
 
   Then `git add src/github/ref.ts src/github/ref.test.ts src/github/index.ts`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
-- [ ] **Step 6: Write the failing tests for the moves.** In `src/store/store.test.ts`, in its import list from `'.'`, replace
+- [x] **Step 6: Write the failing tests for the moves.** In `src/store/store.test.ts`, in its import list from `'.'`, replace
 
   ```ts
     hasMedia,
@@ -535,12 +569,12 @@ their forward look).
       const kept = async () => (await Promise.all(keys.map(async (media) => (await getMedia(media)) !== undefined))).map((has, index) => (has ? keys[index] : null)).filter(Boolean);
   ```
 
-- [ ] **Step 7: Run them; watch them fail.** `make test ARGS=src/store/store.test.ts`. Expected:
+- [x] **Step 7: Run them; watch them fail.** `make test ARGS=src/store/store.test.ts`. Expected:
   FAIL, `TypeError: localMediaKey is not a function` and `TypeError: Cannot read properties of
   undefined (reading 'type')` (putMedia gives nothing back yet): 2 failed, 12 passed. The
   `refresh.test.ts` edits pass on the old code too (31 of 31): `getMedia` answers what `hasMedia`
   did.
-- [ ] **Step 8: Write the code.** `src/github/raw.ts` builds its URLs with `ref.ts`'s encoder and reads a path back with its decoder: replace
+- [x] **Step 8: Write the code.** `src/github/raw.ts` builds its URLs with `ref.ts`'s encoder and reads a path back with its decoder: replace
 
   ```ts
   import type { RepoRef } from './types';
@@ -988,8 +1022,8 @@ their forward look).
   | `    await stopRefresh(repoKey(ref));` | `    await stopRefresh(entryKey(ref));` |
   | `        const key = repoKey(ref);` | `        const key = entryKey(ref);` |
 
-- [ ] **Step 9: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests. Then `grep -rn "hasMedia\|rawPrefix\|mediaKey(null\|encodeSegments\|repoKey(known)" src e2e` should find `rawPrefix` in `src/github/raw.ts` and `read.test.ts` only; fix any comment it finds besides.
-- [ ] **Step 10: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+- [x] **Step 9: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests. Then `grep -rn "hasMedia\|rawPrefix\|mediaKey(null\|encodeSegments\|repoKey(known)" src e2e` should find `rawPrefix` in `src/github/raw.ts` and `read.test.ts` only; fix any comment it finds besides.
+- [x] **Step 10: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
   refactor(github): 🤖 build every id, key and path in one place
@@ -1010,7 +1044,7 @@ their forward look).
 
   Then `git add src/github/raw.ts src/github/repo.ts src/github/index.ts src/store/media.ts src/store/skipped.ts src/store/index.ts src/render/deckMedia.ts src/ui/library/location.ts src/ui/library/builtin.ts src/ui/library/refresh.ts src/ui/library/LibraryPage.tsx src/store/store.test.ts src/ui/library/refresh.test.ts`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
-- [ ] **Step 11: Review, look forward, close.**
+- [x] **Step 11: Review, look forward, close.**
 
   Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `TASK_BASE`, its two axes (Standards, Spec) in two subagents, given this task, the end council's simplicity findings 2 and 10 (`docs/superpowers/plans/2026-11-30-flashcards-phase-1-end-council.md`) and the start council's simplicity 1, 2 and 9, its scenario rows and the spec; plus the security checklist below; at most one re-review (superpowers' `re-review-prompt.md`). Say at dispatch: "Tier 1; two-axis code-review plus the security checklist; one re-review at most."
 
@@ -1031,8 +1065,10 @@ their forward look).
   Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Grep the docs for every name this task renamed or removed (`hasMedia`, `rawPrefix` from the barrel, `mediaKey(null`, `repoPrefix` in `location.ts`, `repoPath`, `encodeSegments`, `forgetSkipped(owner, repo)`), and for "not yet", "planned", "unverified" where it touched.
 
   Forward: Task 8 keys the "mine" answer with `repoKey`; Task 8a's Remove and refresh use `entryKey`,
-  `covers` and `mediaPrefixes`; Task 9 builds log keys with `sameRepo`, `deckId` and `repoName`;
-  Tasks 13 and 14 take `repoName` and `deckPathOf` from `src/github`; Phase 7's Task 4 quotes
+  `covers`, `deckId`, `deckPathOf`, `repoPrefix`, `mediaKey`, `sameRepo` and (since the close)
+  `isRepoMedia`; Task 9 builds log keys with `repoKey`, `sameRepo`, `entryKey`, `deckId` and
+  `localDeckId`, and adds `fileKey`; Task 9a takes `deckPathOf`; Task 13 takes `sameRepo`; Task 14
+  takes `repoName` and `deckPathOf` from `src/github`; Phase 7's Task 4 quotes
   `defaultBranch` with `repoApiPath(ref)`, and its tasks build API paths with `repoApiPath`,
   `encodePath` and `repoKey`; Phases 3–5 use `localMediaKey`, and Phase 6 `entryKey` (all sent to
   their forward look). Check each listing still matches what was built.
@@ -3456,6 +3492,15 @@ committed by hand. `putLog` is called only for a repo answered "This repo's prog
 >   reliability 10's `asyncUtilTimeout`, and step 12 runs the full suite ten times. **R9:** the close
 >   message says `Tier: 1`.
 
+> **Forward (Phase 2, Task 0a):** Task 0a's review made clearing a repo read stored keys in any case,
+> as `sameRepo`, `covers` and this task's `inRepo` do (standards I2): `forgetMedia` matches keys with
+> `src/github`'s `isRepoMedia(key, repo)` and `forgetSkipped` compares in lower case, and Add refuses
+> a second spelling of a listed repo. `pruneMedia` (step 8) follows the same rule, scanning the media
+> keys with `isRepoMedia` rather than deleting `mediaPrefixes`' ranges, so it prunes a repo's
+> unnamed media in every spelling; `pruneRepo`'s kept set already names every spelling's decks (it
+> reads ids through `inRepo`). `media.ts` already imports `isRepoMedia`. Consumes names it in place
+> of `mediaPrefixes`, which nothing here uses now.
+
 **Tier:** 1 (raised from 2 by Phase 1's retro: it stores, merges or deletes a learner's data) ·
 **Scenarios:** none of its own; S61 (a refresh costs only the decks) and S12 (offline study of what
 was shown) must still hold, and S43's new deck in a repo the Library doesn't list stays ·
@@ -3501,7 +3546,7 @@ stored with no entry to remove them (rereview 4a, Minor 2). Three green steps, e
 
 **Interfaces:**
 - Consumes: Task 0a's `repoKey`, `entryKey`, `deckId`, `deckPathOf`, `repoPrefix`, `mediaKey`,
-  `mediaPrefixes`, `sameRepo`; Task 0b's `RefreshReport` (no `decks`) and `LoadedDeck.flagged`; Task
+  `isRepoMedia`, `sameRepo`; Task 0b's `RefreshReport` (no `decks`) and `LoadedDeck.flagged`; Task
   8's meta line (`'mine'`, `string[]`); Phase 1's `refreshRepo(ref, signal?)`, `forgetRepo(ref,
   remaining?)`, `covers`, `inFolder`, `deckLocation`, `getDeck`, `putDeck`, `removeDeck`, `listRepos`,
   `saveRepos`, `forgetMedia`, `runRefresh`, `stopRefresh`, AppData's start-up list.
@@ -4311,20 +4356,20 @@ stored with no entry to remove them (rereview 4a, Minor 2). Three green steps, e
 
   ```ts
   /**
-   * Deletes the repo's media on every branch, except the keys in `keep` and a file kept under no SHA
-   * (named before a refresh saw it): a full refresh's pruning (phase 1 end council, reliability 6).
-   * Reads keys only. Returns how many files it deleted.
+   * Deletes the repo's media on every branch, the repo in any case (isRepoMedia, as forgetMedia),
+   * except the keys in `keep` and a file kept under no SHA (named before a refresh saw it): a full
+   * refresh's pruning (phase 1 end council, reliability 6). Reads keys only, in one transaction.
+   * Returns how many files it deleted.
    */
   export async function pruneMedia(repo: RepoRef, keep: Set<string>): Promise<number> {
-    const db = await openDb();
+    const tx = (await openDb()).transaction('media', 'readwrite');
     let removed = 0;
-    for (const prefix of mediaPrefixes({ owner: repo.owner, repo: repo.repo })) {
-      for (const key of await db.getAllKeys('media', IDBKeyRange.bound(prefix, `${prefix}\uffff`))) {
-        if (keep.has(key) || !key.includes('#')) continue;
-        await db.delete('media', key);
-        removed += 1;
-      }
+    for (const key of await tx.store.getAllKeys()) {
+      if (!isRepoMedia(key, { owner: repo.owner, repo: repo.repo }) || keep.has(key) || !key.includes('#')) continue;
+      await tx.store.delete(key);
+      removed += 1;
     }
+    await tx.done;
     return removed;
   }
   ```
@@ -4737,6 +4782,10 @@ stored with no entry to remove them (rereview 4a, Minor 2). Three green steps, e
 > - **Collision keys** come from `src/github/ref.ts` (`fileKey`, added here; simplicity 2), not a
 >   hand-built lower-cased id.
 > - **Tier 1** (reliability 9, security 5): it decides which logs are trusted and replayed.
+
+> **Forward (Phase 2, Task 0a):** Task 0a's review fixes import `repoName` (the Library's labels,
+> standards M4) and `safeBranch` (a branch with a ":" refused, M5) into `LibraryPage.tsx`, so step
+> 3's replacement of its `src/github` import quotes the line with both.
 
 **Tier:** 1 (it decides which committed logs are read and replayed as the learner's; start council
 reliability 9, security 5) · **Scenarios:** S55 (without a token: a repo not ticked "mine", and this
@@ -5205,13 +5254,13 @@ Phase 7's write check confirms the answer.
   In `src/ui/library/LibraryPage.tsx`, replace
 
   ```tsx
-  import { APP_REPO, entryKey, localDeckId, safeSegments, sameRepo, type RepoRef } from '../../github';
+  import { APP_REPO, entryKey, localDeckId, repoName, safeBranch, safeSegments, sameRepo, type RepoRef } from '../../github';
   ```
 
   with
 
   ```tsx
-  import { APP_REPO, entryKey, localDeckId, repoKey, safeSegments, sameRepo, type RepoRef } from '../../github';
+  import { APP_REPO, entryKey, localDeckId, repoKey, repoName, safeBranch, safeSegments, sameRepo, type RepoRef } from '../../github';
   import { refreshLogs } from '../../progress';
   ```
 
@@ -9082,3 +9131,8 @@ Read the skill's `references/phase-end.md` before step 1.
 | Phase 2 start council, goal 13 | Minor | src/ui/library/LibraryPage.tsx | open: a corrected paste is a new deck and starts with no history; the Paste note says so, and that exporting the old deck's progress and importing it into the new one carries it over |
 | Phase 2 start council, security 12 | Minor | Makefile | open: `make add` pins only the package named; the age rule for the packages it pulls in is unenforced (npm's `--before`, or a check of each new lockfile entry's publish time) |
 | Phase 2 start council, goal 15; Phase 2 Q&A item 1 | Minor | (by what they find) | open: Dan's S13 check on his phones and his by-ear check of 一行字 (Phase 1's Q&A, *Waiting on Dan*); each thing they find becomes a fix here, or a Later row |
+| Task 0a (standards M2, spec Minor 2) | Minor | src/github/read.test.ts, src/render/render.test.tsx, src/ui/library/LibraryPage.test.tsx | open: the wiring of rules `ref.test.ts` pins alone: `repoPathFromRawUrl` and local media refusing `%5C` and `%09`; the Add form's folder field refusing `a//b`; a first showing not reading its file again after `putMedia` |
+| Phase 1 Task 22, carried to Task 0a | Minor | src/store/skipped.ts | open: skipped-file memos carry no parser version, so a file a later parser accepts stays hidden until it changes |
+| Phase 1 Tasks 10 and 15, carried to Task 0a | Minor | src/render/deckMedia.ts | open: `holdMedia` has no test of its own; Task 15's M4 blob-by-SHA helper; Task 15's Standards M1–M3, M5–M8, M10 and M11 that fall in `deckMedia.ts` (`task-15-review-standards.md`) |
+| Phase 1 Task 22, carried to Task 0a | Minor | src/ui/library/builtin.ts | open: a bundled deck's relative media points at nothing served; no bundled deck has media yet |
+| Phase 1 Task 13, carried to Task 0a | Minor | src/github/read.test.ts | open: a test that a `%2F` slashed branch passes (the real-API half is Phase 7's `make verify-github`) |
