@@ -196,7 +196,9 @@ council, decided without Dan).
 ### The spec
 
 `docs/deck-format.md`, versioned, states every rule above with an example, and is what scripts in
-R, Python or anything else write to (D1). A test reads every example in it and checks it parses.
+R, Python or anything else write to (D1). Tests read every example in it and check it parses:
+`src/format/spec-examples.test.ts` the decks, and `src/progress/log.test.ts` the review log's,
+which it also writes back.
 
 ## Deck repos, tokens and security (D3)
 
@@ -293,9 +295,11 @@ R, Python or anything else write to (D1). A test reads every example in it and c
   uses only the prompt side and the first shown side) or the new key, grade, the typed answer if
   any. A `rename-side` line has an empty key, then the old and new side names; a tab, a line break
   or a backslash inside a field is escaped (`\t`, `\n`, `\\`). `docs/deck-format.md` gives the
-  layout in full. A field that starts with `=`, `+`, `-` or `@` is written with a backslash before it, so a spreadsheet
-  shows it as text, and readers drop that backslash (agent's ruling at Phase 2's start, decided
-  without Dan; start council security 13). Schedules
+  layout in full. A field whose first character other than a space is `=`, `+`, `-`, `@` or `"`
+  is written with a backslash before it, so a spreadsheet shows it as text, and readers drop that
+  backslash at the start of a field only (agent's ruling at Phase 2's start, decided without Dan;
+  start council security 13; `"` and the spaces added by Task 6's review, as a spreadsheet drops a
+  leading `"` before it looks). Schedules
   are replayed from the log, so the log is the only progress saved. Two decks whose logs would share
   a path (`ch3.txt` and `ch3.md` both give `ch3.reviews.tsv`) are flagged, and Review studies
   neither until one is renamed (agent's ruling after the kickoff council, decided without Dan).
@@ -309,7 +313,8 @@ R, Python or anything else write to (D1). A test reads every example in it and c
   builder check). Renaming a side in a text editor starts over the directions that prompt with it
   or reveal it first, and the Library says how many cards' history no longer matches. After a
   `rename` or `rename-side`, a review logged under the old name joins the new one until a rename
-  gives the old name to a card again; a card added by hand under the old name shares that history
+  gives the old name to another card (an old side name, until a `rename-side` onto that name); a
+  card added by hand under the old name shares that history
   until then; the names still aliased count as names with history, which the editor won't rename a
   card onto (agent's ruling at Phase 2's start, decided without Dan; start council reliability 5).
 - **Whose log counts** (agent's call after the builder check): a committed `.reviews.tsv` is
@@ -451,7 +456,7 @@ site.
 | S12 | The app loaded once and a deck's cards shown, then the network cut | it opens and studies the cached decks; relative media and full-URL images already shown appear; media not yet shown, and audio at a full URL, are missing until the network is back | Phase 1, Tasks 14, 15, 22, 25 | `e2e/offline.spec.ts` ("S12: loaded once, then offline …", "F4: the cross-site image cache …"); `src/render/render.test.tsx` ("S12: media the device keeps is shown from it …", "S12: a kept [sound:] file …") | built (proven in a browser: relative media shown and not shown offline, and a recipe deck offline; the full-URL image kept offline is not proven in a browser, only its cache settings ("F4: …"); Phase 2 adds that browser test) |
 | S13 | Opening the site on an Android phone and an iPhone | it offers to install, and runs from the home screen | Phase 1, Task 25 and phase end | manual check, recorded at phase end | planned (installable build done; Dan's phone check comes after the merge, at phase end step 9, with his own deck studied offline in the installed app) |
 | S14 | The Guide page | four recipes, each with "Study this"; the photo prompt with a copy button; a link to the spec | Phase 1, Tasks 20, 21, 24 | `e2e/guide.spec.ts` | built |
-| S15 | Every example in `docs/deck-format.md` | each parses as the spec says | Phase 1, Tasks 2, 7 | `src/format/spec-examples.test.ts` | built |
+| S15 | Every example in `docs/deck-format.md` | each parses as the spec says | Phase 1, Tasks 2, 7 | `src/format/spec-examples.test.ts`; the review log's example, `src/progress/log.test.ts` (Phase 2, Task 6) | built |
 | S16 | A merge to `main` | CI is green and the Pages URL serves that build | Phase 1, Task 1 and phase end | CI's deploy job; live-URL check at phase end | planned |
 | S17 | Signing in with a login and token from a password manager | the token is in memory only: not in any browser storage, URL or log; Forget and closing the tab clear it | Phase 7, Tasks 3, 6 (moved from Phase 2, Dan's phase 2 Q&A item 3) | `src/github/token.test.ts`, `e2e/signin.spec.ts` | planned |
 | S18 | Any request to a host other than `api.github.com` while a token is held | refused before it is sent | Phase 7, Task 3 (moved from Phase 2) | `src/github/client.test.ts` | planned |

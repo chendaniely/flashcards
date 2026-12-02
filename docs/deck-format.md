@@ -3,7 +3,8 @@
 **Version 2** (2026-12-02). This page is the contract for deck files: what the flashcards app
 reads and writes, and what a script in R, Python or anything else should write. A later version
 only adds rules; a file that follows version 1 always reads the same way. Every example below
-that names a file is read by a test (`src/format/spec-examples.test.ts`), so the examples and the
+that names a file is read by a test (`src/format/spec-examples.test.ts`), and the review log's
+example is read and written back by another (`src/progress/log.test.ts`), so the examples and the
 app can't drift apart.
 
 ## A deck
@@ -340,9 +341,11 @@ skipped.
 ## Review logs
 
 Progress is a plain-text log beside its deck: `hsk1/chapter-3.txt` → `hsk1/chapter-3.reviews.tsv`
-(the deck's file name with `.reviews.tsv` for its extension). The app reads, merges and writes it;
-a person or a script can read it too. UTF-8, one line per event, fields separated by a tab, no
-header line:
+(the deck's file name with `.reviews.tsv` for its extension). A file whose name ends `.reviews.tsv`
+is a log: the app never reads it as a deck. The app reads, merges and writes it; a person or a
+script can read it too. UTF-8, one line per event, fields separated by a tab, no header line. A
+byte-order mark at the start is ignored, and a line may end in LF, CRLF or CR alone; a blank line
+is skipped:
 
 | Event | Fields |
 |---|---|
@@ -350,11 +353,15 @@ header line:
 | a key renamed | time, old key, `rename`, new key |
 | a side renamed | time, nothing, `rename-side`, old side name, new side name |
 
-- **time:** UTC, ISO 8601, as `2026-12-01T09:30:00.000Z`. By hand, seconds and milliseconds may be
-  left out; the app writes every time back in the long form.
+- **time:** UTC, ISO 8601, ending in `Z`, as `2026-12-01T09:30:00.000Z`. By hand, the seconds and
+  milliseconds may be left out, and the milliseconds written with fewer than three digits (`.5` is
+  `.500`); the app writes every time back in the long form. A time with more than three digits
+  after the seconds, or one that doesn't exist (February 30, `T24:00`, month 13, a year before
+  0100), is a line the app can't read: it is named, never moved to another moment.
 - **key:** the card's key: its value on the key side, or the key sides' values joined with ` · `
   (`行 · xíng`).
-- **direction:** written in full, `Prompt>Shown,Shown`, for people reading the log. The app uses
+- **direction:** written in full, `Prompt>Shown,Shown`, for people reading the log; one with no
+  prompt or no `>` is a line the app can't read. The app uses
   only the prompt side and the first side shown: a direction's history belongs to the card's key,
   its prompt side and its first revealed side, so adding sides, or changing the sides revealed
   after the first, starts nothing over; changing the first revealed side starts it over.
@@ -362,11 +369,14 @@ header line:
 - **typed answer:** `Side: answer`, several joined by `; `.
 - **renames:** after a `rename` or `rename-side`, the old name's history belongs to the new one,
   and so does a review logged later under the old name (by a device that hadn't seen the rename, or
-  for a card added by hand under that name), until a rename gives the old name to another card.
+  for a card added by hand under that name), until a rename gives the old name to another card; an
+  old side name's, until a `rename-side` onto that name.
 - A tab, a line break or a backslash inside a field is written `\t`, `\n` or `\\` (a carriage
-  return `\r`). A field that starts with `=`, `+`, `-` or `@` is written with a backslash before it
-  (`\=SUM(A1:A3)`), so a spreadsheet opening the file shows it as text and never runs it as a
-  formula; readers drop that backslash.
+  return `\r`); any other backslash is kept as written. A field whose first character other than a
+  space is `=`, `+`, `-`, `@` or `"` is written with a backslash before it (`\=SUM(A1:A3)`,
+  `\"=1+1"`), so a spreadsheet opening the file shows it as text and never runs it as a formula
+  (a spreadsheet drops a leading `"` before it looks); readers drop that backslash at the start of
+  a field, and only there.
 
 ```tsv
 2026-12-01T09:30:00.000Z	你好	review	Hanzi>English,Pinyin,Audio	good
@@ -379,7 +389,7 @@ header line:
 Two logs merge by union: each distinct line once, in time order (lines with the same time by their
 text). The app never writes a log back without a line it can't read: it names the line, and an
 export of that deck's progress is refused until the line is fixed. Until the app can sign in to
-GitHub (a later version), it reads a committed log only from a repo the learner has marked as
+GitHub (a later version of the app), it reads a committed log only from a repo the learner has marked as
 theirs ("This repo's progress is mine", in the Library), keeps every review on the device, and
 exports a deck's progress as this same file, to commit beside the deck by hand; anyone else's
 progress stays on their device and exports the same way.

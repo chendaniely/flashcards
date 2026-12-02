@@ -395,13 +395,13 @@ export type LogEvent =
 export type ReviewEvent = Extract<LogEvent, { event: 'review' }>;
 // A direction's history is tied to (card key, prompt side, first revealed side): later reveals may change freely
 // (council G9, revising builder-check B2). Replay keeps an old→new alias after a rename (council R9), until a
-// rename gives the old name to a card again (start council reliability 5).
+// rename gives the old name to another card; an old side name's, until a rename-side onto it (start council reliability 5).
 export function logPath(deckPath: string): string;                     // "a/b.txt" → "a/b.reviews.tsv"
-export function readLog(text: string): { events: LogEvent[]; problems: Issue[] }; // one scan: the readable lines (times as toISOString()), and each line it can't read, 1-based
+export function readLog(text: string): { events: LogEvent[]; problems: Issue[] }; // one scan: the readable lines (times as toISOString()), and each line it can't read, 1-based; a BOM dropped, CRLF and CR read as LF; a time that doesn't exist named, never moved
 export function parseLog(text: string): LogEvent[];                    // readLog's events
 export function logProblems(text: string): Issue[];                    // readLog's problems
 export function eventLine(e: LogEvent): string;                        // one event's line, no line break: the identity mergeLogs and import dedupe by
-export function writeLog(events: LogEvent[]): string;                  // in the order given, a line break after each; \t, \n, \r and \ escaped; a field starting =, +, - or @ gets a backslash; readers drop it (start council security 13)
+export function writeLog(events: LogEvent[]): string;                  // in the order given, a line break after each; \t, \n, \r and \ escaped; a field whose first non-space character is =, +, -, @ or " gets a backslash; readers drop it at a field's start only (start council security 13)
 export function mergeLogs(a: LogEvent[], b: LogEvent[]): LogEvent[];   // union, exact duplicates dropped, by time, then line text: either device's merge is the same file
 // Planned (Phase 2, Tasks 7 onward):
 export function directionId(d: Direction): string;                     // prompt and first revealed side: "English>Hanzi"
