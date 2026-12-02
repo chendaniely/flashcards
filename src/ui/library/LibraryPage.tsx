@@ -16,6 +16,13 @@ import { runRefresh, stopRefresh, useRefreshStatus } from './refreshes';
 
 const repoLabel = (ref: RepoRef) => `${repoName(ref)}${ref.branch ? ` @ ${ref.branch}` : ''}${ref.folder ? ` · ${ref.folder}/` : ''}`;
 const time = (date: Date) => date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+/** A copy of a set of keys with `key` in it or not: for a state update built on the latest state. */
+const withKey = (keys: ReadonlySet<string>, key: string, has: boolean): ReadonlySet<string> => {
+  const next = new Set(keys);
+  if (has) next.add(key);
+  else next.delete(key);
+  return next;
+};
 
 /** "owner/repo", or a github.com address, possibly with /tree/<branch>/<folder>. Refuses . and .. anywhere. */
 export function parseRepoInput(text: string): (Pick<RepoRef, 'owner' | 'repo'> & { branch?: string; folder?: string }) | null {
@@ -255,6 +262,8 @@ export function LibraryPage() {
   const local = decks.filter((loaded) => loaded.repo === null);
   // The repos whose progress the learner says is theirs, by repoKey (S55; the Phase 2 Q&A's ruling).
   const [mine, setMineKeys] = useState<ReadonlySet<string>>(() => new Set());
+  // The repos whose last change to that box the device refused to keep, by repoKey.
+  const [unkept, setUnkept] = useState<ReadonlySet<string>>(() => new Set());
 
   useEffect(() => {
     let cancelled = false;
@@ -283,17 +292,27 @@ export function LibraryPage() {
     };
   }, [repos]);
 
-  /** "This repo's progress is mine": kept per repo; ticking reads the repo's review logs now (start council goal 2). */
+  /**
+   * "This repo's progress is mine": kept per repo; ticking reads this entry's review logs now (start
+   * council goal 2). The box follows the click at once, then shows the answer read back from the
+   * device once setMine settles, kept or refused, so it never says what the device didn't keep: an
+   * untick refused stays ticked, and says so (S55; Task 9's review, standards I2, spec I1).
+   */
   const changeMine = async (ref: RepoRef, next: boolean) => {
-    const others = [...mine].filter((key) => key !== repoKey(ref));
-    setMineKeys(new Set(next ? [...others, repoKey(ref)] : others));
+    const key = repoKey(ref);
+    setMineKeys((keys) => withKey(keys, key, next));
+    let kept = true;
     try {
       await setMine(ref, next);
     } catch {
+      kept = false;
       notify('storage-failed');
-      return;
     }
-    if (next) await refreshLogs(await placesOf(ref));
+    // Unreadable now too: the answer as the write left it, the new one if it was kept, else the old one.
+    const saved = await isMine(ref).catch(() => (kept ? next : !next));
+    setMineKeys((keys) => withKey(keys, key, saved));
+    setUnkept((keys) => withKey(keys, key, !kept));
+    if (kept && saved) await refreshLogs(await placesOf(ref));
   };
 
   /**
@@ -452,6 +471,11 @@ export function LibraryPage() {
                 </small>
               </span>
             </label>
+            {unkept.has(repoKey(ref)) && (
+              <p className="note error" role="alert">
+                That change wasn't kept: this browser refused to save it, so the box shows the answer the device still holds.
+              </p>
+            )}
             {state && !state.busy && state.error && (
               <p className="note error" role="alert">
                 {state.error}

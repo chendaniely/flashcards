@@ -383,7 +383,9 @@ export function errorMessage(error: unknown): string;
 // LibraryPage.tsx's Remove (built, Task 8a): markRemoval, stopRefresh and wait, listRepos, forgetRepo, clearRemoval ("Removing a repo", above)
 // LibraryPage.tsx's refresh report (built, Task 8a): a large repo's says how many files and MB, with "Read them all" (refreshRepo with { all: true })
 // LibraryPage.tsx's "This repo's progress is mine" (built, Task 9): a checkbox on each repo entry, unticked until the learner ticks it, kept per repo by repoKey (isMine, setMine);
-// ticking it reads the repo's review logs at once (refreshLogs(placesOf(entry))), and every refresh of the entry reads them after its decks, unless Remove stopped it. Storage refused: the storage-failed notice
+// ticking it reads this entry's review logs at once (refreshLogs(placesOf(entry))), and every refresh of the entry reads them after its decks, unless Remove stopped it.
+// Once setMine settles, kept or refused, the box shows the answer read back from the store (isMine), never the click: a change refused stays as it was, with
+// "That change wasn't kept" under the box and the storage-failed notice (Task 9's review, standards I2, spec I1)
 // Phase 2: each deck's progress line, and progress left behind by removed decks (Task 14)
 ```
 

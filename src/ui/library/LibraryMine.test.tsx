@@ -2,10 +2,16 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeLog, type LogEvent } from '../../progress';
-import { getDeck, getLog, isMine, resetDb } from '../../store';
+import { getDeck, getLog, isMine, resetDb, setMine } from '../../store';
 import { FakeGitHub } from '../../test/fake-github';
 import { App } from '../App';
 import { forgetRefreshes } from './refreshes';
+
+// The store as it is, its writes spied on so a test can have one refused (restoreMocks puts each back).
+vi.mock('../../store', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../store')>();
+  return { ...actual, setMine: vi.fn(actual.setMine) };
+});
 
 const review = (time: string, key: string): LogEvent => ({ time, key, event: 'review', direction: 'A>B', grade: 'good' });
 const ID = 'learner/own@main:a.txt';
@@ -42,4 +48,36 @@ describe("This repo's progress is mine (S55; start council goal 2)", () => {
     await userEvent.click(within(entry).getByRole('button', { name: 'Refresh' }));
     await waitFor(async () => expect((await getLog(ID))?.events).toHaveLength(2));
   });
+
+  it("shows the answer the device kept: a refused untick leaves the box ticked, saying the change wasn't kept (Task 9's review, standards I2, spec I1)", async () => {
+    render(<App />);
+    const entry = await addOwn();
+    const box = within(entry).getByRole('checkbox', { name: /This repo's progress is mine/ }) as HTMLInputElement;
+    vi.mocked(setMine).mockRejectedValueOnce(new DOMException('refused', 'QuotaExceededError'));
+    await userEvent.click(box);
+    expect(await within(entry).findByText(/That change wasn't kept/)).toBeTruthy();
+    expect(box.checked).toBe(false);
+    expect(await getLog(ID)).toBeUndefined();
+
+    await userEvent.click(box);
+    await waitFor(async () => expect(await getLog(ID)).toBeTruthy());
+    expect(box.checked).toBe(true);
+    expect(within(entry).queryByText(/That change wasn't kept/)).toBeNull();
+
+    vi.mocked(setMine).mockRejectedValueOnce(new DOMException('refused', 'QuotaExceededError'));
+    await userEvent.click(box);
+    expect(await within(entry).findByText(/That change wasn't kept/)).toBeTruthy();
+    expect(box.checked).toBe(true);
+    expect(await isMine({ owner: 'learner', repo: 'own' })).toBe(true);
+  });
 });
+
+/** Adds learner/own in the Library and waits for its first refresh to report. */
+async function addOwn(): Promise<HTMLElement> {
+  await userEvent.type(await screen.findByLabelText('Repo'), 'learner/own');
+  await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+  const entry = await screen.findByRole('article', { name: 'learner/own decks' });
+  await waitFor(async () => expect(await getDeck(ID)).toBeTruthy());
+  await within(entry).findByRole('status');
+  return entry;
+}
