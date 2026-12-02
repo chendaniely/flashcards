@@ -197,7 +197,7 @@ export function rawUrl(ref: RepoRef & { branch: string }, path: string): string;
 export function repoPathFromRawUrl(url: string, ref: RepoRef & { branch: string }): string | null;  // null outside the branch, or where decodePath refuses: a climbing path, a malformed %, a backslash or control character
 // ref.ts (Phase 2, Task 0a): the one home for repo ids, deck ids, entry keys, media keys and path encoding; pure, no requests.
 // Owner and repo stay as written in ids (GitHub's answer, or the learner's typing); repoKey, sameRepo and entryKey read them in any case, as GitHub does.
-export function repoName(ref: Pick<RepoRef, 'owner' | 'repo'>): string;       // "owner/repo" as written: a label for people, never a key
+export function repoName(ref: Pick<RepoRef, 'owner' | 'repo'>): string;       // "owner/repo" as written: a label, and the head of store ids (repoPrefix, deckId) and memo keys; never the key of an answer kept per repo (that is repoKey)
 export function repoKey(ref: Pick<RepoRef, 'owner' | 'repo'>): string;        // "owner/repo" in lower case: the key for answers kept per repo
 export function sameRepo(a: RepoRef, b: RepoRef): boolean;                     // one repo, in any case
 export function repoApiPath(ref: Pick<RepoRef, 'owner' | 'repo'>): string;    // "/repos/owner/repo", each name percent-encoded
