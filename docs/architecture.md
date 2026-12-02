@@ -396,6 +396,7 @@ export type ReviewEvent = Extract<LogEvent, { event: 'review' }>;
 // A direction's history is tied to (card key, prompt side, first revealed side): later reveals may change freely
 // (council G9, revising builder-check B2). Replay keeps an old→new alias after a rename (council R9), until a
 // rename gives the old name to another card; an old side name's, until a rename-side onto it (start council reliability 5).
+// A rename from an old name moves no history: the old name then means the rename's new name (docs/deck-format.md).
 export function logPath(deckPath: string): string;                     // "a/b.txt" → "a/b.reviews.tsv"
 export function readLog(text: string): { events: LogEvent[]; problems: Issue[] }; // one scan: the readable lines (times as toISOString()), and each line it can't read, 1-based; a BOM dropped, CRLF and CR read as LF; a time that doesn't exist named, never moved
 export function parseLog(text: string): LogEvent[];                    // readLog's events
@@ -404,7 +405,9 @@ export function eventLine(e: LogEvent): string;                        // one ev
 export function writeLog(events: LogEvent[]): string;                  // in the order given, a line break after each; \t, \n, \r and \ escaped; a field whose first character other than white space is =, +, -, @ or " gets a backslash; readers drop it at a field's start only (start council security 13)
 export function mergeLogs(a: LogEvent[], b: LogEvent[]): LogEvent[];   // union, exact duplicates dropped, by time, then line text: either device's merge is the same file
 // replay.ts, built (Task 7): each direction's schedule through ts-fsrs 6.0.0 (FSRS-7, no fuzz).
-export type Scheduler = ReturnType<typeof definition.create>;          // ts-fsrs's DefaultScheduler preset, built synchronously so replay() stays synchronous
+// Scheduler: the type of ts-fsrs's scheduler as defineScheduler({ model: FSRS7Model, chrono: dateChrono }), with
+// DefaultScheduler's seven middlewares, creates it: DefaultScheduler's preset, built synchronously so replay() stays
+// synchronous. replay.ts exports it, and the barrel doesn't: a caller of schedulerFor names it as ReturnType<typeof schedulerFor>.
 export type FsrsCard = ReturnType<Scheduler['newCard']>;               // dueAt, lastReviewAt, state, stability, difficulty, reps, lapses, …
 export interface ScheduleState { cardKey: string; direction: string; due: Date; card: FsrsCard; firstReview: string; lastReview: string } // direction: its directionId; times as ISO strings; lastReview: the time the last review counted at
 export function schedulerFor(retention: number): Scheduler;           // the scheduler for a target retention (0.9 = 90%), made again only when the retention changes: one is kept; a test holds it to DefaultScheduler(): its config, model and every hook, card for card

@@ -314,6 +314,8 @@ which it also writes back.
   or reveal it first, and the Library says how many cards' history no longer matches. After a
   `rename` or `rename-side`, a review logged under the old name joins the new one until a rename
   gives the old name to another card (an old side name, until a `rename-side` onto that name); a
+  rename from an old name moves no history, and from then on the old name means the rename's new
+  name (`docs/deck-format.md`; agent's ruling at Task 7's review, decided without Dan); a
   card added by hand under the old name shares that history
   until then; the names still aliased count as names with history, which the editor won't rename a
   card onto (agent's ruling at Phase 2's start, decided without Dan; start council reliability 5).

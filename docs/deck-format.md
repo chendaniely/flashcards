@@ -370,7 +370,11 @@ is skipped:
 - **renames:** after a `rename` or `rename-side`, the old name's history belongs to the new one,
   and so does a review logged later under the old name (by a device that hadn't seen the rename, or
   for a card added by hand under that name), until a rename gives the old name to another card; an
-  old side name's, until a `rename-side` onto that name.
+  old side name's, until a `rename-side` onto that name. A rename *from* an old name (a device that
+  hadn't seen the first rename renames the card again) moves no history: the card the old name was
+  sent to keeps its reviews, and from then on the old name means the rename's new name. After `a`
+  renamed to `b` and then `a` renamed to `c`, `b` keeps the reviews logged under `a` so far, and a
+  review logged later under `a` joins `c`. A `rename-side` from an old side name does the same.
 - A tab, a line break or a backslash inside a field is written `\t`, `\n` or `\\` (a carriage
   return `\r`); any other backslash is kept as written. A field whose first character other than
   white space (a space, a no-break space, …) is `=`, `+`, `-`, `@` or `"` is written with a
