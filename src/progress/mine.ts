@@ -43,7 +43,13 @@ async function mineByBranch(decks: DeckPlace[]): Promise<{ repo: RepoRef; decks:
  * refused or out of requests, the cache stays as it was. Never reads a log that isn't mine (S55).
  */
 export async function refreshLogs(decks: DeckPlace[]): Promise<void> {
-  for (const { repo, decks: group } of await mineByBranch(decks)) {
+  let groups: Awaited<ReturnType<typeof mineByBranch>>;
+  try {
+    groups = await mineByBranch(decks);
+  } catch {
+    return; // The store refused the "mine" answers: nothing is read, and the caller goes on (Task 9's review, standards M1).
+  }
+  for (const { repo, decks: group } of groups) {
     try {
       const { files, truncated } = await listTree(repo);
       const listed = new Map(files.map((file) => [file.path, file]));

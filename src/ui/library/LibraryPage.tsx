@@ -319,7 +319,7 @@ export function LibraryPage() {
     // Best effort: GitHub's answer for the repo, which a refresh with no branch typed has read already.
     const parent = await forkOf(ref).catch(() => null);
     if (parent) setForks((known) => new Map(known).set(key, repoName(parent)));
-    await refreshLogs(await placesOf(ref));
+    await refreshLogs(await placesOf(ref).catch(() => []));
   };
 
   /**
@@ -333,8 +333,9 @@ export function LibraryPage() {
         await first?.();
         const report = await refreshRepo(ref, signal, { all });
         // The review logs beside the decks, when the repo's progress is the learner's (start council
-        // goal 2): best effort, so it never fails the refresh.
-        if (!signal.aborted) await refreshLogs(await placesOf(ref));
+        // goal 2): best effort, so it never fails the refresh nor loses its report, the store refusing
+        // included (Task 9's review, standards M1).
+        if (!signal.aborted) await refreshLogs(await placesOf(ref).catch(() => []));
         return report;
       },
       reloadDecks,

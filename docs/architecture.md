@@ -384,7 +384,7 @@ export function errorMessage(error: unknown): string;
 // LibraryPage.tsx's Remove (built, Task 8a): markRemoval, stopRefresh and wait, listRepos, forgetRepo, clearRemoval ("Removing a repo", above)
 // LibraryPage.tsx's refresh report (built, Task 8a): a large repo's says how many files and MB, with "Read them all" (refreshRepo with { all: true })
 // LibraryPage.tsx's "This repo's progress is mine" (built, Task 9): a checkbox on each repo entry, unticked until the learner ticks it, kept per repo by repoKey (isMine, setMine);
-// ticking it reads this entry's review logs at once (refreshLogs(placesOf(entry))), and every refresh of the entry reads them after its decks, unless Remove stopped it.
+// ticking it reads this entry's review logs at once (refreshLogs(placesOf(entry))), and every refresh of the entry reads them after its decks, unless Remove stopped it; best effort, so a store refusing there (placesOf, isMine) fails neither the refresh nor its report, nor a tick (standards M1).
 // Once setMine settles, kept or refused, the box shows the answer read back from the store (isMine), never the click: a change refused stays as it was, with
 // "That change wasn't kept" under the box and the storage-failed notice (Task 9's review, standards I2, spec I1).
 // A tick kept on a repo GitHub reports as a fork (forkOf) shows "This repo is a fork of owner/repo; its review logs may be that owner's." under the box while it stays ticked: a warning, never a refusal (Phase 2 Q&A R18)
@@ -480,7 +480,7 @@ export function keysWithHistory(events: LogEvent[]): Set<string>;      // the ke
 // the signed-in owner's write access (canCommitLog), and never gives or replaces it.
 export type DeckPlace = Pick<LoadedDeck, 'id' | 'repo' | 'path'>;     // where a deck is: every function below takes one
 export function logIsMine(deck: DeckPlace): Promise<boolean>;          // the repo is ticked mine and isn't APP_REPO; reads the device only
-export function refreshLogs(decks: DeckPlace[]): Promise<void>;        // best effort, no token (listTree, readText): the committed logs of decks whose log is mine, one tree per repo and branch, a log read only when its sha changed; cached with its unreadable lines named (reliability 3); a log a full tree no longer lists empties the cached copy; offline, refused or out of requests, the cache stays; a log over 10 MB by the tree's size is never read: the copy read before stays, the log named as too large (Phase 2 Q&A R17)
+export function refreshLogs(decks: DeckPlace[]): Promise<void>;        // best effort, no token (listTree, readText): the committed logs of decks whose log is mine, one tree per repo and branch, a log read only when its sha changed; cached with its unreadable lines named (reliability 3); a log a full tree no longer lists empties the cached copy; offline, refused or out of requests, the cache stays; a log over 10 MB by the tree's size is never read: the copy read before stays, the log named as too large (Phase 2 Q&A R17); never rejects, the store refusing included: it then reads nothing (Task 9's review, standards M1)
 // The learner's events for a deck, one rule for every reader, from the device only (works offline): while its repo
 // is ticked mine, the cached committed log merged with its unsaved events; otherwise its unsaved events alone, so a
 // log cached while the repo was ticked never counts once it isn't (and unticking forgets it, setMine).

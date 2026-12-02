@@ -2,15 +2,15 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeLog, type LogEvent } from '../../progress';
-import { getDeck, getLog, isMine, resetDb, setMine } from '../../store';
+import { getDeck, getLog, isMine, listDeckIds, resetDb, setMine } from '../../store';
 import { FakeGitHub } from '../../test/fake-github';
 import { App } from '../App';
 import { forgetRefreshes } from './refreshes';
 
-// The store as it is, its writes spied on so a test can have one refused (restoreMocks puts each back).
+// The store as it is, a few of its calls spied on so a test can have one refused (restoreMocks puts each back).
 vi.mock('../../store', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../store')>();
-  return { ...actual, setMine: vi.fn(actual.setMine) };
+  return { ...actual, isMine: vi.fn(actual.isMine), listDeckIds: vi.fn(actual.listDeckIds), setMine: vi.fn(actual.setMine) };
 });
 
 const review = (time: string, key: string): LogEvent => ({ time, key, event: 'review', direction: 'A>B', grade: 'good' });
@@ -96,7 +96,41 @@ describe("This repo's progress is mine (S55; start council goal 2)", () => {
     const notes = await addOwn('learner/notes');
     await userEvent.click(within(notes).getByRole('checkbox', { name: /This repo's progress is mine/ }));
     await waitFor(async () => expect(await isMine({ owner: 'learner', repo: 'notes' })).toBe(true));
+    // The tick's log read is the tree's second listing (the refresh's was the first): wait for it, so no request outlives the test.
+    await waitFor(() => expect(fake.requests.filter((request) => request === '/repos/learner/notes/git/trees/main?recursive=1')).toHaveLength(2));
     expect(within(notes).queryByText(/is a fork of/)).toBeNull();
+  });
+});
+
+describe("the logs read after a refresh are best effort (Task 9's review, standards M1)", () => {
+  it('a store refusing as they are read fails neither the refresh, nor its report, nor a tick', async () => {
+    render(<App />);
+    const entry = await addOwn();
+    const refused = () => Promise.reject(new DOMException('closed', 'InvalidStateError'));
+    const realIsMine = vi.mocked(isMine).getMockImplementation() ?? isMine;
+    const realListDeckIds = vi.mocked(listDeckIds).getMockImplementation() ?? listDeckIds;
+
+    // refreshLogs' isMine refused, after a refresh that read two deck files.
+    vi.mocked(isMine).mockImplementation(refused);
+    fake.setFile('learner', 'own', 'a.txt', '#columns:A|B\nx|z\n');
+    fake.setFile('learner', 'own', 'b.txt', '#columns:A|B\nq|r\n');
+    await userEvent.click(within(entry).getByRole('button', { name: 'Refresh' }));
+    expect(await within(entry).findByText('Read 2 changed deck files.')).toBeTruthy();
+    expect(within(entry).queryByRole('alert')).toBeNull();
+
+    // placesOf's listing of every deck id refused, after a refresh that changed nothing (so nothing is pruned).
+    vi.mocked(isMine).mockImplementation(realIsMine);
+    vi.mocked(listDeckIds).mockImplementation((prefix?: string) => (prefix === undefined ? refused() : realListDeckIds(prefix)));
+    await userEvent.click(within(entry).getByRole('button', { name: 'Refresh' }));
+    expect(await within(entry).findByText('Read 0 changed deck files.')).toBeTruthy();
+    expect(within(entry).queryByRole('alert')).toBeNull();
+
+    // A tick kept while placesOf is refused: kept and shown, and nothing rejects unhandled.
+    const box = within(entry).getByRole('checkbox', { name: /This repo's progress is mine/ }) as HTMLInputElement;
+    await userEvent.click(box);
+    await waitFor(async () => expect(await realIsMine({ owner: 'learner', repo: 'own' })).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(box.checked).toBe(true);
   });
 });
 
