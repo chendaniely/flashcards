@@ -4789,6 +4789,8 @@ git log -1 --format='%(trailers)'
 
 ### Task 10: Starting a new deck
 
+> **Forward (Phase 2 Task 0a re-review, O1):** `ensureInLibrary` must refuse or merge a second spelling of a repo the Library already holds, through `ref.ts`'s `sameRepo`, as Phase 2's Add does; today's listing compares exact case.
+
 > **Forward (Phase 2 start):** a new deck's format, repo, folder and file name are chosen, and the
 > deck is saved on the device and downloaded, with no sign-in; choosing among repos the token can
 > write to (`canWrite`) and the commit come with Phase 7's Task 11 (S43's commit part).

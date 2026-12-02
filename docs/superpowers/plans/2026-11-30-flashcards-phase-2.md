@@ -1099,6 +1099,8 @@ their forward look).
 
 ***
 
+> **Re-review (after Task 0a's close, 2026-12-02):** the scoped Tier 1 re-review of 21288f0..961d5f3 found all 16 findings addressed (standards M2 and spec Minor 2 in part, the rest of their tests on the phase-end list), no new Critical or Important; the security checklist fine (logging not applicable). The close ran before this re-review, out of order; its `Rounds:` line says "no re-review yet". Two Minors outside the fix diff go to the phase-end list (O1, O2).
+
 ### Task 0b: Phase 1's cleanup Minors: required flags, the report without decks, values in src/format, the barrels
 
 > **Forward (Phase 2 start):** cut from the old Task 0 by the start council's simplicity 1: the
@@ -9123,6 +9125,8 @@ Read the skill's `references/phase-end.md` before step 1.
 
 ## Phase-end list
 
+- Minor (Task 0a re-review O1): Phase 5's `ensureInLibrary` (exact case) and Phase 6's `restoreBackup` can still add a second spelling of a repo the Library holds; route both through `sameRepo` (forward notes on both plans).
+- Minor (Task 0a re-review O2): two Phase 1 entries that differ only in case share an `entryKey`; neither orphans data.
 - Minor, from Phase 1's live check (step 9): the page has no `<link rel="icon">`, so browsers ask `/favicon.ico` at the origin root and get a 404; add one pointing at the app's own icon.
 
 | Source task | Severity | File | Status |

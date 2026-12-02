@@ -2327,6 +2327,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ### Task 5: Back up and restore progress through the clipboard
 
+> **Forward (Phase 2 Task 0a re-review, O1):** `restoreBackup` must refuse or merge a second spelling of a repo the Library already holds, through `ref.ts`'s `sameRepo`, as Phase 2's Add does; today's listing compares exact case.
+
 > **Forward (Phase 2 start):** Phase 2 now exports every deck's progress in one progress file
 > (`exportAllProgress` and `importAllProgress`, Phase 2's Task 9a; its layout is in
 > `docs/deck-format.md`), and before Phase 7 nothing is committed to GitHub, so "reviews not yet
