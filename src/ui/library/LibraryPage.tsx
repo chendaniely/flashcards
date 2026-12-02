@@ -149,6 +149,9 @@ function Skipped({ files }: { files: RefreshReport['skipped'] }) {
 
 /** What a refresh did, in a sentence or two. */
 function reportText(report: RefreshReport): string {
+  if (report.large) {
+    return `This repo holds ${report.large.files} files that could be decks, ${(report.large.bytes / 1_000_000).toFixed(1)} MB in all, so none was read yet. Remove it and add it again with a folder, or read them all.`;
+  }
   const parts = [`Read ${report.fetched} changed deck ${report.fetched === 1 ? 'file' : 'files'}.`];
   if (report.limited) {
     parts.push(`GitHub's hourly limit for this device is used up with ${report.limited.unread} deck ${report.limited.unread === 1 ? 'file' : 'files'} still to read: Refresh again after ${time(report.limited.resetAt)}.`);
@@ -263,13 +266,16 @@ export function LibraryPage() {
     };
   }, []);
 
-  /** Refreshes an entry; `first` (Add's save of the list) runs inside it, so Remove can stop that too. */
-  const refresh = (ref: RepoRef, first?: () => Promise<void>) =>
+  /**
+   * Refreshes an entry; `first` (Add's save of the list) runs inside it, so Remove can stop that too.
+   * `all` reads a large repo whole (reliability 7).
+   */
+  const refresh = (ref: RepoRef, first?: () => Promise<void>, all = false) =>
     runRefresh(
       entryKey(ref),
       async (signal) => {
         await first?.();
-        return refreshRepo(ref, signal);
+        return refreshRepo(ref, signal, { all });
       },
       reloadDecks,
     );
@@ -410,6 +416,14 @@ export function LibraryPage() {
             {state && !state.busy && state.report && (
               <p className="note" role="status">
                 {reportText(state.report)}
+                {state.report.large && (
+                  <>
+                    {' '}
+                    <button type="button" className="btn small" onClick={() => void refresh(ref, undefined, true)}>
+                      Read them all
+                    </button>
+                  </>
+                )}
               </p>
             )}
             <DeckList decks={decksOf(ref)} />

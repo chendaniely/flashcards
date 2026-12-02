@@ -3,8 +3,8 @@
 // the SHAs of the media files it names, and a card fetches one the first time it shows it
 // (council G8). The hourly limit stops a refresh partway, keeping what it read.
 import { formatOf, mediaRefs, parseDeck, resolveUrl, type Deck } from '../../format';
-import { deckId, deckPathOf, defaultBranch, FileTooLargeError, inRepo, listTree, NotFoundError, RateLimitError, readText, repoPathFromRawUrl, repoPrefix, sameRepo, StatusError, type RepoRef } from '../../github';
-import { clearRemoval, forgetMedia, forgetSkipped, getDeck, getSkipped, listDeckIds, listRemovals, listRepos, putDeck, removeDeck, saveSkipped, type LoadedDeck } from '../../store';
+import { deckId, deckPathOf, defaultBranch, FileTooLargeError, inRepo, listTree, mediaKey, NotFoundError, RateLimitError, readText, repoPathFromRawUrl, repoPrefix, sameRepo, StatusError, type RepoRef } from '../../github';
+import { clearRemoval, forgetMedia, forgetSkipped, getDeck, getSkipped, listDeckIds, listRemovals, listRepos, pruneMedia, putDeck, removeDeck, saveSkipped, type LoadedDeck } from '../../store';
 import { covers, deckLocation, inFolder } from './location';
 
 export interface SkippedFile {
@@ -23,10 +23,27 @@ export interface RefreshReport {
   limited?: { resetAt: Date; unread: number };
   /** GitHub listed only part of a very large repo: no deck was removed (council R19). */
   truncated: boolean;
+  /**
+   * Set when a whole repo, refreshed with none of its decks stored yet, holds more than
+   * LARGE_REPO_BYTES of deck files: nothing was read, and the Library suggests a folder, or Read them
+   * all (phase 1 end council, reliability 7).
+   */
+  large?: { files: number; bytes: number };
+}
+
+/** What a refresh may be told: `all` reads a large repo whole. */
+export interface RefreshOptions {
+  all?: boolean;
 }
 
 /** Deck files larger than this are skipped, with the reason (council S16). */
 export const MAX_DECK_BYTES = 2_000_000;
+/**
+ * Past this many bytes of deck files, a whole repo's first refresh asks for a folder before reading:
+ * a parsed deck can take tens of MB (reliability 7). Bytes only, not a file count, so a vocab repo
+ * of many small chapters reads at once (start council simplicity 5).
+ */
+export const LARGE_REPO_BYTES = 10_000_000;
 
 /** A file the Library tries to read as a deck: a deck extension, and not a review log. */
 export function isDeckCandidate(path: string): boolean {
@@ -64,9 +81,11 @@ function fileOwnFailure(error: unknown): boolean {
 /**
  * Reads the repo's decks into the store; drops decks deleted from the repo (unless the list was
  * partial). Once `signal` aborts (the Library removed the repo), it rejects before its next read or
- * write, so nothing it reads comes back after the repo is forgotten (council reliability 5).
+ * write, so nothing it reads comes back after the repo is forgotten (council reliability 5). A
+ * whole repo too large to read unasked reads nothing (`large`), unless `opts.all`; a full refresh
+ * that changed a deck prunes the repo's media no deck names (pruneRepo).
  */
-export async function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<RefreshReport> {
+export async function refreshRepo(ref: RepoRef, signal?: AbortSignal, opts: RefreshOptions = {}): Promise<RefreshReport> {
   const stopIfAborted = () => signal?.throwIfAborted();
   const branch = ref.branch ?? (await defaultBranch(ref));
   const pinned = { ...ref, branch };
@@ -79,6 +98,14 @@ export async function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<R
   const stored = new Set((await listDeckIds(prefix)).filter((id) => inFolder(ref, deckPathOf(id))));
   const report: RefreshReport = { skipped: [], fetched: 0, truncated };
   const candidates = files.filter((candidate) => isDeckCandidate(candidate.path) && inFolder(ref, candidate.path));
+  // A whole repo read for the first time that holds many MB of deck files (a course repo's data,
+  // say) asks for a folder before reading any (reliability 7).
+  const bytes = candidates.reduce((sum, file) => sum + (Number.isFinite(file.size) ? file.size : 0), 0);
+  if (!opts.all && !ref.folder && stored.size === 0 && bytes > LARGE_REPO_BYTES) {
+    return { ...report, large: { files: candidates.length, bytes } };
+  }
+  // Whether this refresh wrote or deleted a deck: only then can media have lost its last deck.
+  let changed = false;
   const memos = await getSkipped(prefix);
   const before = JSON.stringify(memos);
   const remember = () => {
@@ -146,6 +173,7 @@ export async function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<R
     if (readNow || !same(media, loaded.media ?? {})) {
       stopIfAborted();
       await putDeck({ ...loaded, media });
+      changed = true;
     }
   }
   // Decks deleted from the repo since the last refresh; with a partial list, none is removed.
@@ -153,12 +181,33 @@ export async function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<R
     for (const gone of stored) {
       stopIfAborted();
       await removeDeck(gone);
+      changed = true;
     }
     const listed = new Set(candidates.map((candidate) => candidate.path));
     for (const path of Object.keys(memos)) if (!listed.has(path) && inFolder(ref, path)) delete memos[path];
+    if (changed) await pruneRepo(ref, stopIfAborted);
   }
   await remember();
   return report;
+}
+
+/**
+ * After a full refresh that wrote or deleted a deck (reliability 6): the repo's media that no deck
+ * the device keeps names goes, on every branch, so old copies of changed files stop piling up; a
+ * file kept under no SHA stays. The repo's decks are read one at a time for the media they name.
+ * The decks of a renamed default branch stay until the entry is removed (start council simplicity
+ * 4: the spec's Later, S68).
+ */
+async function pruneRepo(ref: RepoRef, stopIfAborted: () => void): Promise<void> {
+  const named = new Set<string>();
+  for (const id of await listDeckIds()) {
+    if (inRepo(id, ref) === null) continue;
+    const loaded = await getDeck(id);
+    if (!loaded?.repo) continue;
+    for (const [path, sha] of Object.entries(loaded.media ?? {})) named.add(mediaKey(loaded.repo, path, sha));
+  }
+  stopIfAborted();
+  await pruneMedia(ref, named);
 }
 
 /**

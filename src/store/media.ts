@@ -64,3 +64,21 @@ export async function forgetMedia(repo: RepoRef): Promise<void> {
   for (const key of await tx.store.getAllKeys()) if (isRepoMedia(key, repo)) await tx.store.delete(key);
   await tx.done;
 }
+
+/**
+ * Deletes the repo's media on every branch, the repo in any case (isRepoMedia, as forgetMedia),
+ * except the keys in `keep` and a file kept under no SHA (named before a refresh saw it): a full
+ * refresh's pruning (phase 1 end council, reliability 6). Reads keys only, in one transaction.
+ * Returns how many files it deleted.
+ */
+export async function pruneMedia(repo: RepoRef, keep: Set<string>): Promise<number> {
+  const tx = (await openDb()).transaction('media', 'readwrite');
+  let removed = 0;
+  for (const key of await tx.store.getAllKeys()) {
+    if (!isRepoMedia(key, { owner: repo.owner, repo: repo.repo }) || keep.has(key) || !key.includes('#')) continue;
+    await tx.store.delete(key);
+    removed += 1;
+  }
+  await tx.done;
+  return removed;
+}

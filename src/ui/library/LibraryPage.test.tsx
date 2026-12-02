@@ -41,6 +41,25 @@ describe('parseRepoInput', () => {
 });
 
 describe('Add', () => {
+  it('reliability 7: a whole repo of more than 10 MB of deck files asks for a folder first, and Read them all reads it', async () => {
+    const files = Array.from({ length: 7 }, (_, i) => ({ path: `f${i}.csv`, text: 'a,b\n1,2\n' }));
+    const fake = new FakeGitHub({ repos: [{ owner: 'learner', repo: 'course', branch: 'main', files }] });
+    // GitHub's first tree says each file is 1.5 MB: 10.5 MB in all.
+    fake.answer('/repos/learner/course/git/trees/main', {
+      status: 200,
+      body: { truncated: false, tree: files.map(({ path }) => ({ path, type: 'blob', sha: fake.sha('learner', 'course', path), size: 1_500_000 })) },
+    });
+    vi.stubGlobal('fetch', fake.fetch);
+    render(<App />);
+    await userEvent.type(await screen.findByLabelText('Repo'), 'learner/course');
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    const entry = await screen.findByRole('article', { name: 'learner/course decks' });
+    expect((await within(entry).findByRole('status')).textContent).toMatch(/^This repo holds 7 files that could be decks, 10\.5 MB in all, so none was read yet\./);
+    expect(await listDecks()).toEqual([]);
+    await userEvent.click(within(entry).getByRole('button', { name: 'Read them all' }));
+    await waitFor(async () => expect(await listDecks()).toHaveLength(7));
+  });
+
   it('F4: refuses this app\'s own repo with a sentence, since its decks are bundled', async () => {
     render(<App />);
     await userEvent.type(await screen.findByLabelText('Repo'), 'https://github.com/chendaniely/Flashcards');

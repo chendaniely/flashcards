@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseDeck, validateDeck } from '../../format';
 import { RateLimitError, RequestTimeoutError } from '../../github';
-import { getDeck, getMedia, getSkipped, listDecks, mediaKey, putMedia, resetDb } from '../../store';
+import { getDeck, getMedia, getSkipped, listDecks, mediaKey, putDeck, putMedia, resetDb } from '../../store';
 import { FakeGitHub, type FakeFile } from '../../test/fake-github';
 import { builtinDecks } from './builtin';
 import { covers, deckLocation } from './location';
@@ -421,6 +421,91 @@ describe('refreshRepo stopped, and forgetRepo (council reliability 5, 6)', () =>
     expect(await ids()).toEqual([]);
     expect(await Promise.all(media.map(getMedia))).toEqual([undefined, undefined]);
     expect(await memos()).toEqual([]);
+  });
+});
+
+describe('a refresh bounded, and pruned (end council reliability 6, 7; start council reliability 6, simplicity 5)', () => {
+  /** The next tree GitHub gives says each of these files is `size` bytes: a large repo, without large fixtures. */
+  const sized = (fake: FakeGitHub, repo: string, paths: string[], size: number) =>
+    fake.answer(`/repos/learner/${repo}/git/trees/main`, {
+      status: 200,
+      body: { truncated: false, tree: paths.map((path) => ({ path, type: 'blob', sha: fake.sha('learner', repo, path), size })) },
+    });
+
+  it('reliability 7: a whole repo with more than 10 MB of deck files asks for a folder before reading any; many small ones do not', async () => {
+    const files = Array.from({ length: 7 }, (_, i) => ({ path: `data/f${i}.csv`, text: 'a,b\n1,2\n' }));
+    const fake = github('course', files);
+    const big = () => sized(fake, 'course', files.map((file) => file.path), 1_500_000);
+    big();
+    const report = await refreshRepo({ owner: 'learner', repo: 'course' });
+    expect(report.large).toEqual({ files: 7, bytes: 10_500_000 });
+    expect(report.fetched).toBe(0);
+    expect(fake.requests.some((request) => request.includes('/contents/'))).toBe(false);
+    expect(await listDecks()).toEqual([]);
+    // Read them all reads every file; with decks stored, a refresh asks nothing; a folder never asks.
+    big();
+    expect((await refreshRepo({ owner: 'learner', repo: 'course' }, undefined, { all: true })).fetched).toBe(7);
+    big();
+    expect((await refreshRepo({ owner: 'learner', repo: 'course' })).large).toBeUndefined();
+    big();
+    expect((await refreshRepo({ owner: 'learner', repo: 'course', folder: 'data' })).large).toBeUndefined();
+    // Simplicity 5: 45 small chapters are read at once, however many files.
+    github('vocab', Array.from({ length: 45 }, (_, i) => ({ path: `hsk${i}.txt`, text: '#columns:A|B\nx|y\n' })));
+    expect((await refreshRepo({ owner: 'learner', repo: 'vocab' })).fetched).toBe(45);
+  });
+
+  it("reliability 6: a full refresh that changed a deck deletes the repo's media no stored deck names, on any branch", async () => {
+    const fake = github('moved', [{ path: 'a.txt', text: '#columns:A|B\nx|![pic](m/new.svg)\n' }, { path: 'm/new.svg', text: SVG }]);
+    const ref = { owner: 'learner', repo: 'moved' };
+    const old = parseDeck('#columns:A|B\nx|y\n', 'a.txt');
+    if (!old.ok) throw new Error('fixture does not read');
+    const copy = (branch: string, sha: string, media: Record<string, string>) => ({
+      id: `learner/moved@${branch}:a.txt`, repo: { ...ref, branch }, path: 'a.txt', url: `https://raw.githubusercontent.com/learner/moved/${branch}/a.txt`,
+      sha, media, deck: old.deck, flagged: [], fetchedAt: '2026-11-01T00:00:00.000Z',
+    });
+    // An old copy on main, which the refresh rewrites, and a deck kept from another branch.
+    await putDeck(copy('main', 'old', { 'm/old.svg': 'o1' }));
+    await putDeck(copy('dev', 'd', { 'm/dev.svg': 'd1' }));
+    const keys = {
+      oldCopy: mediaKey({ ...ref, branch: 'main' }, 'm/old.svg', 'o1'),
+      stale: mediaKey({ ...ref, branch: 'main' }, 'm/new.svg', 'stale'),
+      current: mediaKey({ ...ref, branch: 'main' }, 'm/new.svg', fake.sha('learner', 'moved', 'm/new.svg') ?? ''),
+      noSha: mediaKey({ ...ref, branch: 'main' }, 'm/typed.svg', null),
+      otherBranch: mediaKey({ ...ref, branch: 'dev' }, 'm/dev.svg', 'd1'),
+      otherRepo: mediaKey({ owner: 'learner', repo: 'other', branch: 'main' }, 'm/x.svg', 's'),
+    };
+    for (const key of Object.values(keys)) await putMedia(key, new Blob([SVG]));
+    await refreshRepo(ref);
+    expect((await listDecks()).map((loaded) => loaded.id)).toEqual(['learner/moved@dev:a.txt', 'learner/moved@main:a.txt']);
+    const kept: string[] = [];
+    for (const [name, key] of Object.entries(keys)) if (await getMedia(key)) kept.push(name);
+    expect(kept).toEqual(['current', 'noSha', 'otherBranch', 'otherRepo']);
+  });
+
+  it('a partial refresh, or one that changed nothing, deletes no media', async () => {
+    const fake = github('still', [{ path: 'a.txt', text: '#columns:A|B\nx|y\n' }]);
+    const ref = { owner: 'learner', repo: 'still' };
+    await refreshRepo(ref);
+    const stale = mediaKey({ ...ref, branch: 'main' }, 'm/old.svg', 'o1');
+    await putMedia(stale, new Blob([SVG]));
+    await refreshRepo(ref);
+    fake.setFile('learner', 'still', 'a.txt', '#columns:A|B\nx|z\n');
+    fake.answer('/repos/learner/still/git/trees/main', { status: 200, body: { truncated: true, tree: [] } });
+    await refreshRepo(ref);
+    expect(await getMedia(stale)).toBeDefined();
+  });
+
+  it("start council reliability 6: a refresh reads only its own repo's decks, by id", async () => {
+    github('mine', [{ path: 'a.txt', text: '#columns:A|B\nx|y\n' }]);
+    const other = parseDeck('#columns:A|B\nx|y\n', 'b.txt');
+    if (!other.ok) throw new Error('fixture does not read');
+    await putDeck({ id: 'learner/other@main:b.txt', repo: { owner: 'learner', repo: 'other', branch: 'main' }, path: 'b.txt', url: 'https://example.org/b.txt', sha: 'b', deck: other.deck, flagged: [], fetchedAt: '2026-11-01T00:00:00.000Z' });
+    await refreshRepo({ owner: 'learner', repo: 'mine' });
+    const getAll = vi.spyOn(IDBObjectStore.prototype, 'getAll');
+    const get = vi.spyOn(IDBObjectStore.prototype, 'get');
+    await refreshRepo({ owner: 'learner', repo: 'mine' });
+    expect(getAll.mock.contexts.filter((store) => (store as IDBObjectStore).name === 'decks')).toEqual([]);
+    expect(get.mock.calls.filter((_call, i) => (get.mock.contexts[i] as IDBObjectStore).name === 'decks').map(([key]) => key)).toEqual(['learner/mine@main:a.txt']);
   });
 });
 

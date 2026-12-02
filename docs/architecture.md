@@ -63,10 +63,12 @@ sequenceDiagram
   participant P as src/progress
   Note over L,G: built, Phase 1 (refreshRepo). Below it, planned: Review, the logs of repos marked mine and export (Phase 2); committing (Phase 7).
   L->>G: listTree(repo): the whole branch, one request
-  G-->>L: files and shas (truncated: nothing is deleted)
+  G-->>L: files, sizes and shas (truncated: nothing is deleted)
+  Note over L,G: a whole repo with none of its decks stored and over 10 MB of deck files reads none: the Library suggests a folder, or "Read them all" (Task 8a)
   L->>G: readText(path), only for deck files whose sha changed
   G-->>L: deck text, sha (the hourly limit stops here: what was read is kept, and when it resets is shown)
   L->>S: putDeck(parsed deck, media shas); a file that does not read is remembered by sha (getSkipped, saveSkipped)
+  L->>S: a full refresh that wrote or deleted a deck: pruneMedia(repo, the media keys its stored decks name), on every branch (Task 8a)
   Note over L,S: media is not fetched at refresh: SideValue (src/render) reads it through src/github on its first show and keeps it with putMedia
   opt Phase 2: the repo is ticked "This repo's progress is mine" (after each refresh of it, and in the background as Review starts)
     P->>G: listTree, then readText(the deck's .reviews.tsv) only for a log whose sha changed; no token
@@ -330,8 +332,7 @@ export function getLog(deckId: string): Promise<{ events: LogEvent[]; sha: strin
 export function progressDeckIds(): Promise<string[]>;                      // every deck id with unsaved events or a cached log, both read in one transaction
 export function isMine(ref: RepoRef): Promise<boolean>;                    // the Library's "This repo's progress is mine", by repoKey (any case, branch or folder); no until answered, and a record that isn't a list counts as none (S55)
 export function setMine(ref: RepoRef, mine: boolean): Promise<void>;
-// Phase 2 (Task 8a, planned): a full refresh's prune
-export function pruneMedia(repo: RepoRef, keep: Set<string>): Promise<number>; // a full refresh's media no stored deck names
+export function pruneMedia(repo: RepoRef, keep: Set<string>): Promise<number>; // built (Task 8a): a full refresh's prune: deletes the repo's media on every branch, the repo in any case (isRepoMedia), except the keys in keep and a file kept under no SHA; reads keys only, one transaction; returns how many went
 // Phase 2 (Task 13): Review's own decks, ReviewChoices { ticked: string[]; unticked: string[] } (meta 'review';
 // getReviewChoices, saveReviewChoices), and Study's last mode, StudyMode = 'review' | 'practice' (meta 'mode'; getStudyMode, saveStudyMode)
 // Phase 7 (moved from Phase 2): deleting what a save committed, and the public-repo answer
@@ -354,7 +355,10 @@ export function covers(ref: RepoRef, loaded: Pick<LoadedDeck, 'repo' | 'path'>):
 // and covers, forgetRepo, forgetSkipped and forgetMedia read them in any case, so a repo spelled two ways in a Phase 1 list is cleared by its last Remove
 // refresh.ts: a repo's deck files into the store, only those whose SHA changed, never media (council G8); a file's own failure (gone, not a file, too large, won't decode or won't read as a deck) is skipped with its reason, while GitHub failing or refusing (5xx, 401, 403, 429), the network or the hourly limit stops it once; Remove stops it (signal) and forgets the entry's decks and media
 // Refresh, Remove and finishing a Remove read deck ids (listDeckIds, inRepo), never every deck: a refresh loads a stored deck only when its file comes up, one at a time (Task 8a; start council reliability 6)
-export function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<RefreshReport>;  // RefreshReport: the skipped files (no decks: they are in the store) and why, how many were read, and whether the hourly limit or a partial list stopped it
+export function refreshRepo(ref: RepoRef, signal?: AbortSignal, opts?: RefreshOptions): Promise<RefreshReport>;  // RefreshReport: the skipped files (no decks: they are in the store) and why, how many were read, whether the hourly limit or a partial list stopped it, and large
+export interface RefreshOptions { all?: boolean }   // built (Task 8a): all reads a large repo whole (the Library's "Read them all")
+export const LARGE_REPO_BYTES: number;              // built (Task 8a): 10_000_000. A whole repo (no folder) with none of its decks stored and more than this many bytes of deck files reads none: RefreshReport.large = { files, bytes }, and the Library suggests a folder (reliability 7). Bytes only, not a file count (start council simplicity 5)
+// built (Task 8a): a full refresh (not truncated, not limited, not stopped) that wrote or deleted a deck then prunes the repo's media no stored deck of the repo names, on any branch (pruneMedia; reliability 6); a file kept under no SHA stays. A renamed default branch's old decks stay until the entry is removed (the spec's Later, S68)
 export function placesOf(ref: RepoRef): Promise<Pick<LoadedDeck, 'id' | 'repo' | 'path'>[]>;  // built (Task 8a): the stored decks an entry covers, from their ids alone; the repo in the entry's spelling, with the deck's branch
 export function forgetRepo(ref: RepoRef, remaining?: RepoRef[]): Promise<void>;  // the entry's decks (placesOf) no remaining entry covers; its repo's media and memos unless a remaining entry names the repo
 export function finishRemovals(): Promise<number>;  // built (Task 8a): each Remove the app closed during (a mark in the repos record): forgetRepo(mark, listRepos()), then clearRemoval; run as the app starts, before the decks are listed. Removal-based: a repo deck no mark names stays (S43)
@@ -365,8 +369,7 @@ export function LibraryPage(): JSX.Element;
 // messages.ts: GitHub's errors as sentences
 export function errorMessage(error: unknown): string;
 // LibraryPage.tsx's Remove (built, Task 8a): markRemoval, stopRefresh and wait, listRepos, forgetRepo, clearRemoval ("Removing a repo", above)
-// Phase 2 (Task 8a, planned): a whole repo over 10 MB of deck files asks for a folder, with "Read them all"; a full refresh prunes media no stored deck names
-// Phase 2 (Task 8a, planned): refreshRepo(ref, signal?, opts?: { all?: boolean }), RefreshReport.large?
+// LibraryPage.tsx's refresh report (built, Task 8a): a large repo's says how many files and MB, with "Read them all" (refreshRepo with { all: true })
 // Phase 2: each repo entry's "This repo's progress is mine" (setMine), with its logs read when ticked and after each refresh (Task 9); each deck's progress line, and progress left behind by removed decks (Task 14)
 ```
 
