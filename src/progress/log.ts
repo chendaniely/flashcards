@@ -93,8 +93,10 @@ function readLine(line: string): LogEvent | string {
 export function readLog(text: string): { events: LogEvent[]; problems: Issue[] } {
   const events: LogEvent[] = [];
   const problems: Issue[] = [];
-  text.split('\n').forEach((raw, i) => {
-    const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
+  // As src/format reads a deck (table.ts, blocks.ts): a leading byte-order mark dropped, and CRLF or a CR
+  // alone read as a line break, so a spreadsheet's or an old Mac's line ends never make one bad line of
+  // the whole log (standards I2).
+  text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n').forEach((line, i) => {
     if (line.trim() === '') return;
     const read = readLine(line);
     if (typeof read === 'string') problems.push({ line: i + 1, message: read });

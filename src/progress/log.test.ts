@@ -67,8 +67,24 @@ describe('the review log layout (S21)', () => {
     expect(parseLog(text)).toEqual(events);
   });
 
+  it('reads past a byte-order mark, and reads CR-only and CR CR LF line ends line by line, as src/format reads decks (standards I2)', () => {
+    const good = '2026-12-01T09:30:00.000Z\tk\treview\tA>B\tgood';
+    const again = '2026-12-01T09:31:00.000Z\tk\treview\tA>B\tagain';
+    const both: LogEvent[] = [
+      { time: '2026-12-01T09:30:00.000Z', key: 'k', event: 'review', direction: 'A>B', grade: 'good' },
+      { time: '2026-12-01T09:31:00.000Z', key: 'k', event: 'review', direction: 'A>B', grade: 'again' },
+    ];
+    expect(readLog(`\uFEFF${good}\n${again}\n`)).toEqual({ events: both, problems: [] });
+    expect(readLog(`${good}\r${again}\r`)).toEqual({ events: both, problems: [] });
+    expect(readLog(`${good}\r\r\n${again}\r\r\n`)).toEqual({ events: both, problems: [] });
+    expect(readLog(`${good}\rnot a log line\r${again}`)).toEqual({
+      events: both,
+      problems: [{ line: 2, message: '"not a log line" is not a UTC time like 2026-12-01T09:30:00.000Z.' }],
+    });
+  });
+
   it('puts a backslash before a field whose first character other than a space is =, +, -, @ or ", so no spreadsheet runs it (standards I1)', () => {
-    const hostile = ['"=1+1"', ' "=1+3"', ' =1+1', ' @SUM(A1)', '"-2'];
+    const hostile = ['"=1+1"', ' "=1+3"', ' =1+1', '\u00a0@SUM(A1)', '"-2'];
     const events: LogEvent[] = hostile.map((key, i) => ({
       time: `2026-12-01T09:3${String(i)}:00.000Z`, key, event: 'review', direction: 'A>B', grade: 'good', typed: key,
     }));
