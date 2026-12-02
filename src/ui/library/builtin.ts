@@ -3,13 +3,14 @@
 // parsed once, in memory, and merged into the deck list: never written to the device's store, so
 // they show and study whatever the store does (council simplicity 1, reliability 4).
 import { parseDeck } from '../../format';
-import { APP_REPO } from '../../github';
+import { APP_REPO, deckId, repoPrefix } from '../../github';
 import type { LoadedDeck } from '../../store';
 import type { SkippedFile } from './refresh';
 
 const FILES = import.meta.glob('/decks/**/*.{txt,tsv,csv,md}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
-const PREFIX = `${APP_REPO.owner}/${APP_REPO.repo}@${APP_REPO.branch}:`;
+const BRANCH = APP_REPO.branch ?? 'main';
+const PREFIX = repoPrefix(APP_REPO, BRANCH);
 
 /** A bundled file's text, by its path from the repo's root ("decks/chinese/…"). */
 export function builtinFile(path: string): string | undefined {
@@ -18,7 +19,7 @@ export function builtinFile(path: string): string | undefined {
 
 /** The id of a bundled deck. */
 export function builtinId(path: string): string {
-  return `${PREFIX}${path}`;
+  return deckId(APP_REPO, BRANCH, path);
 }
 
 let parsed: { decks: LoadedDeck[]; skipped: SkippedFile[] } | null = null;
@@ -54,7 +55,7 @@ function parseBuiltins(): { decks: LoadedDeck[]; skipped: SkippedFile[] } {
 }
 
 /** True for a deck that came bundled with the app. */
-export function isBuiltin(loaded: LoadedDeck): boolean {
+export function isBuiltin(loaded: Pick<LoadedDeck, 'id'>): boolean {
   return loaded.id.startsWith(PREFIX);
 }
 

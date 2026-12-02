@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseDeck, validateDeck } from '../../format';
 import { RateLimitError, RequestTimeoutError } from '../../github';
-import { getDeck, getSkipped, hasMedia, listDecks, mediaKey, putMedia, resetDb } from '../../store';
+import { getDeck, getMedia, getSkipped, listDecks, mediaKey, putMedia, resetDb } from '../../store';
 import { FakeGitHub, type FakeFile } from '../../test/fake-github';
 import { builtinDecks } from './builtin';
 import { deckLocation } from './location';
@@ -53,7 +53,7 @@ describe('refreshRepo', () => {
     const stored = await getDeck('learner/chinese@main:hsk1/chapter-1.txt');
     expect(stored?.url).toBe('https://raw.githubusercontent.com/learner/chinese/main/hsk1/chapter-1.txt');
     expect(stored?.media).toEqual({ 'hsk1/media/cat.svg': fake.sha('learner', 'chinese', 'hsk1/media/cat.svg') });
-    expect(await hasMedia(`learner/chinese@main:hsk1/media/cat.svg#${stored?.media?.['hsk1/media/cat.svg']}`)).toBe(false);
+    expect(await getMedia(`learner/chinese@main:hsk1/media/cat.svg#${stored?.media?.['hsk1/media/cat.svg']}`)).toBeUndefined();
   });
 
   it('goal F1: a text file whose first row names one side, a LICENSE.txt say, is skipped with that reason', async () => {
@@ -371,7 +371,7 @@ describe('refreshRepo stopped, and forgetRepo (council reliability 5, 6)', () =>
     const key = (repo: string, branch: string, path: string) => mediaKey({ owner: 'learner', repo, branch }, path, 'sha');
     const keys = [key('gone', 'main', 'm/a.svg'), key('gone', 'dev', 'm/b.svg'), key('gone-too', 'main', 'm/c.svg'), key('kept', 'main', 'm/d.svg'), key('kept', 'dev', 'm/e.svg')];
     for (const media of keys) await putMedia(media, new Blob([SVG]));
-    const kept = async () => (await Promise.all(keys.map(hasMedia))).map((has, index) => (has ? keys[index] : null)).filter(Boolean);
+    const kept = async () => (await Promise.all(keys.map(async (media) => (await getMedia(media)) !== undefined))).map((has, index) => (has ? keys[index] : null)).filter(Boolean);
     await forgetRepo({ owner: 'learner', repo: 'kept', folder: 'x' }, [{ owner: 'learner', repo: 'kept' }]);
     expect(await kept()).toEqual(keys);
     await forgetRepo({ owner: 'learner', repo: 'kept', branch: 'dev' });

@@ -3,10 +3,10 @@
 // the SHAs of the media files it names, and a card fetches one the first time it shows it
 // (council G8). The hourly limit stops a refresh partway, keeping what it read.
 import { formatOf, parseDeck, type Deck } from '../../format';
-import { FileTooLargeError, listTree, NotFoundError, RateLimitError, readText, repoPathFromRawUrl, StatusError, type RepoRef } from '../../github';
+import { defaultBranch, FileTooLargeError, listTree, NotFoundError, RateLimitError, readText, repoPathFromRawUrl, repoPrefix, sameRepo, StatusError, type RepoRef } from '../../github';
 import { mediaRefs, resolveUrl } from '../../render/classify';
 import { forgetMedia, forgetSkipped, getSkipped, listDecks, putDeck, removeDeck, saveSkipped, type LoadedDeck } from '../../store';
-import { covers, deckLocation, inFolder, repoPrefix } from './location';
+import { covers, deckLocation, inFolder } from './location';
 
 export interface SkippedFile {
   path: string;
@@ -69,7 +69,7 @@ function fileOwnFailure(error: unknown): boolean {
  */
 export async function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<RefreshReport> {
   const stopIfAborted = () => signal?.throwIfAborted();
-  const { branch } = await deckLocation(ref, '');
+  const branch = ref.branch ?? (await defaultBranch(ref));
   const pinned = { ...ref, branch };
   // The whole branch, one request: a deck's media may sit beside its folder ("../shared/x.mp3").
   const { files, truncated } = await listTree({ ...pinned, folder: undefined });
@@ -172,14 +172,14 @@ export async function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<R
 /**
  * Removes a repo's decks from the device when the Library forgets the entry, except those one of the
  * `remaining` entries covers (the same repo with another folder, say). The repo's media (by key
- * range) and skipped-file memos go too, unless a remaining entry names the same repo (council
- * reliability 5, 6).
+ * range) and skipped-file memos go too, unless a remaining entry names the same repo, in any case
+ * (council reliability 5, 6).
  */
 export async function forgetRepo(ref: RepoRef, remaining: RepoRef[] = []): Promise<void> {
   for (const loaded of await listDecks()) {
     if (covers(ref, loaded) && !remaining.some((other) => covers(other, loaded))) await removeDeck(loaded.id);
   }
-  if (remaining.some((other) => other.owner === ref.owner && other.repo === ref.repo)) return;
+  if (remaining.some((other) => sameRepo(other, ref))) return;
   await forgetMedia(ref);
-  await forgetSkipped(ref.owner, ref.repo);
+  await forgetSkipped(ref);
 }

@@ -1,6 +1,7 @@
 // Reading public deck repos: the default branch, the file list, and file contents.
 import { requestJson } from './client';
 import { FileTooLargeError, NotFoundError, StatusError } from './errors';
+import { encodePath, repoApiPath, repoKey } from './ref';
 import type { RepoFile, RepoRef } from './types';
 
 /** This app's own repo, whose decks/ folder the Library always lists (bundled with the app). */
@@ -9,17 +10,14 @@ export const APP_REPO: RepoRef = { owner: 'chendaniely', repo: 'flashcards', bra
 /** The largest file the app reads, deck or media. */
 export const MAX_FILE_BYTES = 10_000_000;
 
-const repoPath = (ref: RepoRef): string => `/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}`;
-const encodePath = (path: string): string => path.split('/').map(encodeURIComponent).join('/');
-
 const branches = new Map<string, Promise<string>>();
 
 /** The repo's default branch, asked once per repo per session. */
 export function defaultBranch(ref: RepoRef): Promise<string> {
-  const key = `${ref.owner}/${ref.repo}`.toLowerCase();
+  const key = repoKey(ref);
   let branch = branches.get(key);
   if (!branch) {
-    branch = requestJson<{ default_branch: string }>(repoPath(ref)).then((repo) => repo.default_branch);
+    branch = requestJson<{ default_branch: string }>(repoApiPath(ref)).then((repo) => repo.default_branch);
     branch.catch(() => branches.delete(key));
     branches.set(key, branch);
   }
@@ -35,7 +33,7 @@ export async function listTree(ref: RepoRef): Promise<{ files: RepoFile[]; trunc
   const branch = ref.branch ?? (await defaultBranch(ref));
   let tree: { tree: { path: string; type: string; sha: string; size?: number }[]; truncated?: boolean };
   try {
-    tree = await requestJson(`${repoPath(ref)}/git/trees/${encodeURIComponent(branch)}?recursive=1`);
+    tree = await requestJson(`${repoApiPath(ref)}/git/trees/${encodeURIComponent(branch)}?recursive=1`);
   } catch (error) {
     // GitHub answers 409 for a repo with no commits yet.
     if (error instanceof StatusError && error.status === 409) return { files: [], truncated: false };
@@ -68,7 +66,7 @@ function fromBase64(base64: string): Uint8Array {
 export async function readBytes(ref: RepoRef, path: string): Promise<{ bytes: Uint8Array; sha: string }> {
   const query = ref.branch ? `?ref=${encodeURIComponent(ref.branch)}` : '';
   const file = await requestJson<{ type?: string; sha: string; size?: number; encoding?: string; content?: string }>(
-    `${repoPath(ref)}/contents/${encodePath(path)}${query}`,
+    `${repoApiPath(ref)}/contents/${encodePath(path)}${query}`,
   );
   if (Array.isArray(file) || file.type !== 'file') throw new NotFoundError(`${path} isn't a file.`);
   // The size cap fails closed: a file that doesn't say how large it is is refused.
@@ -77,7 +75,7 @@ export async function readBytes(ref: RepoRef, path: string): Promise<{ bytes: Ui
   let bytes: Uint8Array;
   if (file.encoding === 'base64' && file.content !== undefined) bytes = fromBase64(file.content);
   else {
-    const blob = await requestJson<{ content: string }>(`${repoPath(ref)}/git/blobs/${encodeURIComponent(file.sha)}`);
+    const blob = await requestJson<{ content: string }>(`${repoApiPath(ref)}/git/blobs/${encodeURIComponent(file.sha)}`);
     bytes = fromBase64(blob.content);
   }
   if (bytes.length > MAX_FILE_BYTES) throw new FileTooLargeError(path, bytes.length);

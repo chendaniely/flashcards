@@ -1,5 +1,6 @@
 // What a refresh remembers about deck-extension files that did not read as decks, by git SHA, so an
 // unchanged README or a flagged deck is not fetched again. One record per repo branch in the meta store.
+import { repoName, type RepoRef } from '../github';
 import { openDb } from './db';
 
 export interface SkippedMemo {
@@ -20,9 +21,9 @@ export async function saveSkipped(prefix: string, memos: SkippedMemos): Promise<
 }
 
 /** Forgets a repo's memos on every branch, when the Library forgets the repo. */
-export async function forgetSkipped(owner: string, repo: string): Promise<void> {
+export async function forgetSkipped(ref: Pick<RepoRef, 'owner' | 'repo'>): Promise<void> {
   const db = await openDb();
   for (const stored of await db.getAllKeys('meta')) {
-    if (typeof stored === 'string' && stored.startsWith(`skipped:${owner}/${repo}@`)) await db.delete('meta', stored);
+    if (typeof stored === 'string' && stored.startsWith(`skipped:${repoName(ref)}@`)) await db.delete('meta', stored);
   }
 }

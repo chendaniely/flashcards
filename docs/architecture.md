@@ -44,8 +44,9 @@ flowchart LR
   UI -. "Export, Import progress (Phase 2)" .-> FILES
   REN -- "img (a full https address)" --> SW
   REN -- "audio (online only)" --> MEDIA
-  REN -- "a deck's own media, first show (readBytes),<br/>one fetch per file while it's on the way" --> GH
+  REN -- "a deck's own media, first show (readBytes),<br/>one fetch per file while it's on the way;<br/>its media keys and paths (ref.ts)" --> GH
   REN -- "keeps and reads media" --> ST
+  ST -- "media keys and their ranges, memo prefixes<br/>(ref.ts: names only, no requests)" --> GH
 ```
 
 ## Studying and saving progress
@@ -191,10 +192,9 @@ export function listTree(ref: RepoRef): Promise<{ files: RepoFile[]; truncated: 
 export function listFiles(ref: RepoRef): Promise<RepoFile[]>;          // listTree's files, dropping truncated: never decide a deletion from it
 export function readText(ref: RepoRef, path: string): Promise<{ text: string; sha: string }>;
 export function readBytes(ref: RepoRef, path: string): Promise<{ bytes: Uint8Array; sha: string }>;  // contents API, blobs API over 1 MB; a file with no size or over MAX_FILE_BYTES is refused
-// raw.ts: names only, never fetched
-export function rawPrefix(ref: RepoRef & { branch: string }): string;
+// raw.ts: names only, never fetched; paths encoded and read back with ref.ts's encodePath and decodePath (rawPrefix stays in raw.ts, for its own test)
 export function rawUrl(ref: RepoRef & { branch: string }, path: string): string;
-export function repoPathFromRawUrl(url: string, ref: RepoRef & { branch: string }): string | null;  // null outside the branch, for a climbing path, or a malformed %
+export function repoPathFromRawUrl(url: string, ref: RepoRef & { branch: string }): string | null;  // null outside the branch, or where decodePath refuses: a climbing path, a malformed %, a backslash or control character
 // ref.ts (Phase 2, Task 0a): the one home for repo ids, deck ids, entry keys, media keys and path encoding; pure, no requests.
 // Owner and repo stay as written in ids (GitHub's answer, or the learner's typing); repoKey, sameRepo and entryKey read them in any case, as GitHub does.
 export function repoName(ref: Pick<RepoRef, 'owner' | 'repo'>): string;       // "owner/repo" as written: a label for people, never a key
@@ -250,21 +250,21 @@ export function getDeck(id: string): Promise<LoadedDeck | undefined>;
 export function listDecks(): Promise<LoadedDeck[]>;
 export function removeDeck(id: string): Promise<void>;
 // Media is keyed by where it came from, not by URL alone (council S3): `${owner}/${repo}@${branch}:${path}#${blobSha}`,
-// or `local:${deckId}:${path}` for imported decks; each part is percent-encoded. Only allowlisted types are stored,
+// or `local:${deckId}:${path}` for imported decks; each part is percent-encoded. The keys are built by src/github's
+// mediaKey and localMediaKey (ref.ts), re-exported here for the store's callers. Only allowlisted types are stored,
 // checked by content (S5): one list, MEDIA_TYPES, and sniffMediaType reads a file's type from its bytes.
-export function mediaKey(repo: RepoRef | null, path: string, sha: string | null, deckId?: string): string;
+export { localMediaKey, mediaKey } from '../github';
 export const MEDIA_TYPES: readonly ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/svg+xml', 'audio/mpeg', 'audio/mp4', 'audio/ogg', 'audio/wav'];
 export function sniffMediaType(bytes: Uint8Array): (typeof MEDIA_TYPES)[number] | null;
 export class MediaTypeError extends Error {}            // putMedia throws it for anything off the list
-export function putMedia(key: string, blob: Blob): Promise<void>;
-export function getMedia(key: string): Promise<Blob | undefined>;
-export function hasMedia(key: string): Promise<boolean>;
-export function forgetMedia(repo: RepoRef): Promise<void>;              // deletes a repo's media by key range: the ref's branch, or every branch when it names none
+export function putMedia(key: string, blob: Blob): Promise<Blob>;       // gives the file back typed by its bytes, so a first showing doesn't read it again
+export function getMedia(key: string): Promise<Blob | undefined>;       // undefined: not kept
+export function forgetMedia(repo: RepoRef): Promise<void>;              // deletes a repo's media by key range (src/github's mediaPrefixes): the ref's branch, or every branch when it names none
 // What a refresh remembers about files that did not read as decks, by blob sha (meta store key `skipped:${owner}/${repo}@${branch}:`; no DB version bump).
 export type SkippedMemos = Record<string, { sha: string; reason: string }>;
 export function getSkipped(prefix: string): Promise<SkippedMemos>;       // prefix: "owner/repo@branch:"
 export function saveSkipped(prefix: string, memos: SkippedMemos): Promise<void>;
-export function forgetSkipped(owner: string, repo: string): Promise<void>;  // every branch of the repo
+export function forgetSkipped(ref: Pick<RepoRef, 'owner' | 'repo'>): Promise<void>;  // every branch of the repo, its prefix src/github's repoName
 export function listRepos(): Promise<RepoRef[]>;
 export function saveRepos(repos: RepoRef[]): Promise<void>;
 export interface Settings { newPerDay: number; retention: number; autoplay: boolean; allowOnlineVoices: boolean | null; theme: 'system' | 'light' | 'dark'; autoSave: boolean }
@@ -309,7 +309,9 @@ UI modules get a line each (kickoff council Y7); the names listed are the ones a
 
 ```ts
 // location.ts: one id and URL for a repo deck however it was opened, so Phase 5's editor's ids match; which Library entry covers a deck
-export function deckLocation(ref: RepoRef, path: string): Promise<{ id: string; url: string; branch: string }>;  // id `${owner}/${repo}@${branch}:${path}`, url its raw URL
+export function deckLocation(ref: RepoRef, path: string): Promise<{ id: string; url: string; branch: string }>;  // id src/github's deckId, `${owner}/${repo}@${branch}:${path}`; url its raw URL
+export function covers(ref: RepoRef, loaded: Pick<LoadedDeck, 'repo' | 'path'>): boolean;  // the same repo in any case (sameRepo), its branch (any, when the entry names none), inside its folder
+// LibraryPage.tsx keys each entry by src/github's entryKey (the repo in any case), so one repo typed twice is one entry; refreshes.ts runs one refresh per entryKey
 // refresh.ts: a repo's deck files into the store, only those whose SHA changed, never media (council G8); a file's own failure (gone, not a file, too large, won't decode or won't read as a deck) is skipped with its reason, while GitHub failing or refusing (5xx, 401, 403, 429), the network or the hourly limit stops it once; Remove stops it (signal) and forgets the entry's decks and media
 export function refreshRepo(ref: RepoRef, signal?: AbortSignal): Promise<RefreshReport>;  // RefreshReport: the decks, the skipped files and why, how many were read, and whether the hourly limit or a partial list stopped it
 // builtin.ts: this repo's decks/ folder, bundled into the app's JavaScript at build, parsed once in memory and never stored

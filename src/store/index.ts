@@ -3,7 +3,9 @@ export type { LoadedDeck } from './types';
 export type { PracticeChoices, Settings } from './settings';
 export { DB_NAME, DB_VERSION, onDbTrouble, openDb, resetDb, SupersededError, type DbTrouble } from './db';
 export { getDeck, listDecks, putDeck, removeDeck } from './decks';
-export { forgetMedia, getMedia, hasMedia, MEDIA_TYPES, mediaKey, MediaTypeError, putMedia, sniffMediaType } from './media';
+export { forgetMedia, getMedia, MEDIA_TYPES, MediaTypeError, putMedia, sniffMediaType } from './media';
+// Media keys are built with every other id, in src/github/ref.ts; the store's callers take them from here.
+export { localMediaKey, mediaKey } from '../github';
 export { forgetSkipped, getSkipped, saveSkipped, type SkippedMemos } from './skipped';
 export { askPersistentStorage } from './persist';
 export { DEFAULT_SETTINGS, getPracticeChoices, getSettings, listRepos, savePracticeChoices, saveRepos, saveSettings } from './settings';

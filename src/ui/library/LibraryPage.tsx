@@ -2,7 +2,7 @@
 // with its decks, their flagged cards, and the files that were skipped (and why).
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { isHeaderLine, nameFromFile, parseDeck, validateDeck } from '../../format';
-import { APP_REPO, type RepoRef } from '../../github';
+import { APP_REPO, entryKey, localDeckId, safeSegments, sameRepo, type RepoRef } from '../../github';
 import { localDeckUrl } from '../../render';
 import { getDeck, listRepos, putDeck, removeDeck, saveRepos, type LoadedDeck } from '../../store';
 import { useAppData } from '../AppData';
@@ -12,7 +12,6 @@ import { covers } from './location';
 import { forgetRepo, refreshRepo, type RefreshReport } from './refresh';
 import { runRefresh, stopRefresh, useRefreshStatus } from './refreshes';
 
-const repoKey = (ref: RepoRef) => `${ref.owner}/${ref.repo}@${ref.branch ?? ''}:${ref.folder ?? ''}`;
 const repoLabel = (ref: RepoRef) => `${ref.owner}/${ref.repo}${ref.branch ? ` @ ${ref.branch}` : ''}${ref.folder ? ` · ${ref.folder}/` : ''}`;
 const time = (date: Date) => date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
@@ -22,8 +21,9 @@ export function parseRepoInput(text: string): (Pick<RepoRef, 'owner' | 'repo'> &
   const match = /^([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]+)(?:\/tree\/([^/]+)(?:\/(.+))?)?$/.exec(trimmed);
   if (!match) return null;
   const [, owner, repo, branch, folder] = match;
-  const dotted = (part: string | undefined) => part !== undefined && part.split('/').some((segment) => segment === '.' || segment === '..' || segment === '');
-  if (trimmed.includes('\\') || repo === '.' || repo === '..' || dotted(branch) || dotted(folder)) return null;
+  // One segment rule for everything a learner types (simplicity 2); the owner and repo patterns admit no backslash.
+  const unsafe = (part: string | undefined) => part !== undefined && !safeSegments(part);
+  if (repo === '.' || repo === '..' || unsafe(branch) || unsafe(folder)) return null;
   return { owner, repo, ...(branch ? { branch } : {}), ...(folder ? { folder } : {}) };
 }
 
@@ -74,7 +74,7 @@ function slug(name: string): string {
 /** The first of name(1), name(2), … that no deck on this device has. */
 async function firstFree(name: (n: number) => string): Promise<string> {
   for (let n = 1; ; n += 1) {
-    if (!(await getDeck(`local:${name(n)}`))) return name(n);
+    if (!(await getDeck(localDeckId(name(n))))) return name(n);
   }
 }
 
@@ -182,7 +182,7 @@ function PasteDeck({ onSaved }: { onSaved(deck: LoadedDeck): Promise<void> }) {
     // A deck with no name of its own is named after the file it gets.
     if (fileName !== first) result = parseDeck(deckText, fileName);
     if (!result.ok) return;
-    const id = `local:${fileName}`;
+    const id = localDeckId(fileName);
     await onSaved({ id, repo: null, path: fileName, url: localDeckUrl(id, fileName), sha: null, deck: result.deck, flagged: result.flagged, fetchedAt: new Date().toISOString() });
   };
   return (
@@ -259,7 +259,7 @@ export function LibraryPage() {
   /** Refreshes an entry; `first` (Add's save of the list) runs inside it, so Remove can stop that too. */
   const refresh = (ref: RepoRef, first?: () => Promise<void>) =>
     runRefresh(
-      repoKey(ref),
+      entryKey(ref),
       async (signal) => {
         await first?.();
         return refreshRepo(ref, signal);
@@ -271,21 +271,21 @@ export function LibraryPage() {
     event.preventDefault();
     const parsed = parseRepoInput(input.repo);
     const folder = input.folder.trim().replace(/^\/+|\/+$/g, '');
-    if (!parsed || folder.includes('\\') || folder.split('/').some((segment) => segment === '.' || segment === '..')) {
+    if (!parsed || (folder !== '' && !safeSegments(folder))) {
       setFormError('Write the repo as owner/repo, or paste its github.com address.');
       return;
     }
     const typedBranch = input.branch.trim();
-    if (typedBranch && ([...typedBranch].some((char) => char === '\\' || char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) || typedBranch.split('/').some((segment) => segment === '.' || segment === '..' || segment === ''))) {
+    if (typedBranch && !safeSegments(typedBranch)) {
       setFormError('Write the branch as a name like main, without . .. or backslashes.');
       return;
     }
     const ref: RepoRef = { ...parsed, ...(typedBranch ? { branch: typedBranch } : {}), ...(folder ? { folder } : {}) };
-    if (`${parsed.owner}/${parsed.repo}`.toLowerCase() === `${APP_REPO.owner}/${APP_REPO.repo}`.toLowerCase()) {
+    if (sameRepo(parsed, APP_REPO)) {
       setFormError("That is this app's own repo, and its decks are already here, built in.");
       return;
     }
-    if (reposNow.current.some((known) => repoKey(known) === repoKey(ref))) {
+    if (reposNow.current.some((known) => entryKey(known) === entryKey(ref))) {
       setFormError(`${repoLabel(ref)} is in the Library already.`);
       return;
     }
@@ -297,7 +297,7 @@ export function LibraryPage() {
   };
 
   const remove = async (ref: RepoRef) => {
-    const next = reposNow.current.filter((known) => repoKey(known) !== repoKey(ref));
+    const next = reposNow.current.filter((known) => entryKey(known) !== entryKey(ref));
     setRepos(next);
     await saveRepos(next);
     // A refresh of this entry stops before its next write, and Remove waits for it, so no deck it
@@ -305,7 +305,7 @@ export function LibraryPage() {
     // wait: one added meanwhile keeps its decks, and one removed meanwhile isn't saved back. The
     // stored list, since this page may have been left and opened again by then (Add saves before
     // it reads); this page's own list when storage is refused (rereview 4a, Minor 1).
-    await stopRefresh(repoKey(ref));
+    await stopRefresh(entryKey(ref));
     const remaining = await listRepos().catch(() => reposNow.current);
     await forgetRepo(ref, remaining);
     await reloadDecks();
@@ -381,7 +381,7 @@ export function LibraryPage() {
       )}
 
       {(repos ?? []).map((ref) => {
-        const key = repoKey(ref);
+        const key = entryKey(ref);
         const state = status[key];
         return (
           <article className="panel repo" key={key} aria-label={`${repoLabel(ref)} decks`}>

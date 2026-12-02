@@ -10,9 +10,9 @@ import {
   getMedia,
   getPracticeChoices,
   getSettings,
-  hasMedia,
   listDecks,
   listRepos,
+  localMediaKey,
   mediaKey,
   MediaTypeError,
   onDbTrouble,
@@ -76,7 +76,7 @@ describe('media', () => {
   it('S3: keys a file by repo, branch, path and blob sha, or by local deck', () => {
     expect(mediaKey({ owner: 'learner', repo: 'decks', branch: 'main' }, 'hsk1/audio/nihao.mp3', 'abc123')).toBe('learner/decks@main:hsk1/audio/nihao.mp3#abc123');
     expect(mediaKey({ owner: 'learner', repo: 'decks', branch: 'main' }, 'hsk1/audio/nihao.mp3', null)).toBe('learner/decks@main:hsk1/audio/nihao.mp3');
-    expect(mediaKey(null, 'media/cat.png', null, 'local:pasted.txt')).toBe('local:local:pasted.txt:media/cat.png');
+    expect(localMediaKey('local:pasted.txt', 'media/cat.png')).toBe('local:local:pasted.txt:media/cat.png');
   });
 
   it('S3: two different files never share a key', () => {
@@ -89,17 +89,17 @@ describe('media', () => {
 
   it('keeps a file by its key and gives back a Blob typed by its bytes', async () => {
     const key = mediaKey({ owner: 'learner', repo: 'decks', branch: 'main' }, 'audio/nihao.mp3', 'abc123');
-    expect(await hasMedia(key)).toBe(false);
-    await putMedia(key, new Blob([MP3], { type: 'text/html' }));
+    expect(await getMedia(key)).toBeUndefined();
+    // Given back typed, so a first showing needn't read it again (simplicity 10).
+    expect((await putMedia(key, new Blob([MP3], { type: 'text/html' }))).type).toBe('audio/mpeg');
     const blob = await getMedia(key);
     expect(blob?.type).toBe('audio/mpeg');
     expect([...new Uint8Array(await blob!.arrayBuffer())]).toEqual([...MP3]);
-    expect(await hasMedia(key)).toBe(true);
   });
 
   it('S5: refuses anything that is not a picture or sound on the list, whatever it claims', async () => {
     await expect(putMedia('k', new Blob(['<html><script>alert(1)</script>'], { type: 'image/png' }))).rejects.toBeInstanceOf(MediaTypeError);
-    expect(await hasMedia('k')).toBe(false);
+    expect(await getMedia('k')).toBeUndefined();
   });
 
   it('S5: knows each allowed type by its bytes', () => {
