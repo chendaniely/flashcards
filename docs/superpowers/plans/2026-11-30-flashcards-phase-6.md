@@ -2327,6 +2327,22 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ### Task 5: Back up and restore progress through the clipboard
 
+> **Forward (Phase 2 Task 8a):** hard constraints (Task 8a's standards M4 and re-review N1):
+> - **A deck restored to the device only must never be deleted by a refresh, a prune, a Remove or a
+>   finished Remove.**
+>   - The risk: `restoreLocal` stores such a deck under the backup's id, with `repo: null`. If that
+>     id is in a repo's space (`owner/repo@branch:path`), a refresh of that repo drops the deck as
+>     gone, and Remove deletes it by id (`inRepo`, `placesOf`). A Phase 5 device-only deck can carry
+>     such an id, if Phase 5 chose a mark over `localDeckId`.
+>   - Restore it into Phase 5's device-only space (`localDeckId`, or Phase 5 Task 10's mark), keeping
+>     its progress with it.
+>   - Test that a refresh and a Remove of that repo keep it.
+> - **Restore never writes an element into the repos record that this build can't read.**
+>   - Why it matters: `listRepos` skips such an element, every write keeps it, and while one is
+>     there no Remove the app closed during is finished (Task 8a's standards M2).
+>   - Check each restored entry as Add does (`parseRepoInput`'s rules: an owner and a repo, a safe
+>     branch and folder), and report the rest as problems.
+
 > **Forward (Phase 2 Task 0a re-review, O1):** `restoreBackup` must refuse or merge a second spelling of a repo the Library already holds, through `ref.ts`'s `sameRepo`, as Phase 2's Add does; today's listing compares exact case.
 
 > **Forward (Phase 2 start):** Phase 2 now exports every deck's progress in one progress file

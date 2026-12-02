@@ -208,10 +208,21 @@ which it also writes back.
   Phase 1, "Paste a deck to study on this device" takes a deck's text, such as the photo prompt's
   answer, checks it as it would a file, and keeps it on the device (agent's ruling after the kickoff
   council, decided without Dan), each paste under its own name: the deck's, else `pasted-N`, so a
-  second paste never replaces the first (phase 1 end council, goal F8).
+  second paste never replaces the first (phase 1 end council, goal F8). A whole repo (no folder)
+  whose refresh would newly read more than 10 MB of deck files reads none of them. Only files not
+  yet on the device count, each 2 MB or less and not already found not to be a deck. The Library
+  says how many files and MB, suggests adding a folder instead, and offers "Read them all"; a
+  folder never asks. This is the bound on memory, since the app loads every deck at each start
+  (agent's ruling at Phase 2's start, from the phase 1 end council's reliability 7 and the start
+  council's simplicity 5, decided without Dan;
+  [phase 2 Q&A](../plans/2026-11-30-flashcards-phase-2-qa.md) R14).
 - **Offline:** the app shell installs with the page (service worker). Decks, the media beside them
   and progress are kept in IndexedDB. Refresh fetches decks only; relative media is fetched the
-  first time a card shows it, then kept for offline use. When GitHub's hourly limit stops a refresh,
+  first time a card shows it, then kept for offline use. A full refresh that wrote or deleted a deck
+  then deletes the repo's kept media that no deck on the device names, on every branch, so old
+  copies of changed files don't pile up. A partial, limited or stopped refresh deletes none, and a
+  file kept under no SHA stays (agent's ruling at Phase 2's start, from the phase 1 end council's
+  reliability 6, decided without Dan; phase 2 Q&A R15). When GitHub's hourly limit stops a refresh,
   the Library says when it can resume. So studying needs no network once a deck's media has been
   shown. Media at a full URL works offline only once shown (images) or not at all (audio), and the
   Guide and About say so (agent's ruling after the kickoff council, decided without Dan).

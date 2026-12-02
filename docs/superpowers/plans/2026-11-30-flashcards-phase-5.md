@@ -2053,6 +2053,24 @@ git log -1 --format='%(trailers)'
 
 ### Task 5: Opening and saving: one commit, refused if the deck changed
 
+> **Forward (Phase 2 Task 8a):** Task 10's hard constraint holds for every save to the device here.
+> Until Phase 7 commits it, an edit that Save writes to the device exists only there. It must never
+> be deleted by a refresh, a prune, a Remove or a finished Remove, nor lost under GitHub's copy.
+>
+> As Phase 2 builds them:
+> - a refresh reads a stored deck again once GitHub's SHA differs from its `sha`, and writes
+>   GitHub's text over it;
+> - every full refresh rebuilds a deck's `media` from GitHub's tree, which has none of its uploads,
+>   and the prune then deletes the uploads' SHA-keyed files;
+> - Remove deletes the deck by id.
+>
+> Keep a saved edit where none of these reach it (Task 10's device-only id space or mark), with its
+> uploads under keys the prune keeps. Test that a refresh and a Remove of its repo keep both the edit
+> and its uploads.
+>
+> The *Editing and saving a deck* diagram's two `;` are now a comma and "and": mermaid 11 ends a
+> message's text at a `;`, and it rejected the diagram.
+
 > **Forward (Phase 2 start):** until Phase 7, Save writes the deck to the device (its `rename` and
 > `rename-side` lines as the deck's unsaved events) and downloads the file; it opens decks the
 > device keeps, needs no sign-in or `canWrite`, and makes no save-if-unchanged check. The commit
@@ -2816,7 +2834,7 @@ sequenceDiagram
   participant G as src/github
   participant S as src/store
   E->>G: canWrite(repo), readText(deck) → text, sha
-  Note over E,S: edits in the grid or the card view, kept on the device (keepDraft);<br/>uploads wait in the draft, stored under a key without sha for the preview
+  Note over E,S: edits in the grid or the card view, kept on the device (keepDraft),<br/>uploads wait in the draft, stored under a key without sha for the preview
   E->>E: validateDeck, readsBack
   E->>P: refreshLogs, loadReviewLogs → renameEvents (refused onto a name with history)
   E->>P: commitWithLogs(deck @ its sha + new uploads, log + renames)
@@ -2824,7 +2842,7 @@ sequenceDiagram
   alt the deck changed on GitHub (ConflictError.path is the deck)
     G-->>E: ConflictError, at once
     E->>G: readText(deck) → their version
-    Note over E: both versions shown: use GitHub's; mine stays to copy
+    Note over E: both versions shown: use GitHub's, and mine stays to copy
   else saved
     G-->>P: commitSha, shas
     P->>S: putLog(log)
@@ -4897,6 +4915,30 @@ git log -1 --format='%(trailers)'
 ***
 
 ### Task 10: Starting a new deck
+
+> **Forward (Phase 2 Task 8a):** a hard constraint (Task 8a's standards M4 and re-review N1; Critical
+> once such a deck exists): **a deck that exists only on the device must never be deleted by a
+> refresh, a prune, a Remove or a finished Remove.**
+>
+> As Phase 2 builds them, all four find a repo's decks by id alone:
+> - a refresh drops a stored deck under `owner/repo@branch:` whose file GitHub's full tree doesn't
+>   list, then prunes the repo's SHA-keyed media that no stored deck names;
+> - Remove, and a Remove finished at start-up, delete every deck the entry covers (`inRepo`,
+>   `placesOf`).
+>
+> This task's new deck is saved under its repo's id, its repo is added to the Library on the first
+> save (the ruling below), and nothing commits it until Phase 7. So the next refresh of that entry
+> deletes it, with its uploads. Therefore:
+> - **Give a device-only deck its own id space.** That can be `localDeckId` (`local:…`), which
+>   Phase 1's pasted decks already use and which `inRepo`, `listDeckIds(repoPrefix(…))` and
+>   `isRepoMedia` never match. Or it can be an explicit "device only" mark on `LoadedDeck` that
+>   `refreshRepo`'s `stored` set, `placesOf` and the prune all honour.
+> - **Keep its uploads where the prune and `forgetMedia` don't reach,** such as `localMediaKey`, or
+>   a key with no SHA.
+> - **Test** that a full refresh of its repo keeps the deck and its uploads, and so does a Remove of
+>   its repo's entry, both in the Library and finished at start-up.
+> - **A Remove made while the repos record holds an element the app can't read** must spare that
+>   repo's device-only decks, or refuse (re-review N1).
 
 > **Forward (Phase 2 Task 0a re-review, O1):** `ensureInLibrary` must refuse or merge a second spelling of a repo the Library already holds, through `ref.ts`'s `sameRepo`, as Phase 2's Add does; today's listing compares exact case.
 

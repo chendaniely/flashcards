@@ -31,7 +31,7 @@ fake-indexeddb 6.2.8, Playwright 1.65.1, idb 8.0.4 (all pinned by Phase 1); new 
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 8a: Storage that's bounded: the folder prompt, pruning media, finishing a Remove, open.
+**Now:** Task 9: Whose log counts without a token: the "mine" answer, logs read from public repos, colliding logs, progress left behind, open.
 
 ***
 
@@ -3672,6 +3672,52 @@ committed by hand. `putLog` is called only for a repo answered "This repo's prog
 
 ### Task 8a: Storage that's bounded: the folder prompt, pruning media, finishing a Remove
 
+> **Built differently (Task 8a, commits ea5ceb0, fc7d9c4, 1cd92c7; fix round 519866f, f63ac56,
+> 5b9e911, 99fd7bb, 97f212e):** the listing stays as planned. The three build commits are the
+> listing, with `docs/architecture.md` in both build commits as the contract asks (Steps 5 and 10's
+> `git add` leave it out), and a new "Removing a repo" sequence diagram there. The Tier 1 review
+> changed:
+> - **The 10 MB check counts only what a refresh would newly read** (519866f; standards I1, spec M4
+>   and M5). Step 8's `refresh.ts` edit asked only when `stored.size === 0` and summed every
+>   candidate, so a whole repo added after a folder entry of it, or after a deck saved for it, read
+>   every file unasked. As built, it sums the candidates of 2 MB or less that aren't stored and
+>   aren't remembered at their SHA as no deck, asks when that is over `LARGE_REPO_BYTES` on a
+>   whole-repo entry, and `large` counts those files. So this task's intro bullet and Step 10's
+>   message ("the first refresh of a whole repo"), and Step 8's comments on `RefreshReport.large`
+>   ("none of its decks stored yet") and `LARGE_REPO_BYTES` ("a whole repo's first refresh")
+>   describe the listing: as built, any refresh of a whole repo with more than 10 MB still to read
+>   asks. Leaving out the memo'd files is the implementer's call (the re-review found no bypass).
+>   `refresh.test.ts` gains two tests.
+> - **The prune's guards are tested past a write** (f63ac56; standards I2, spec M1). Step 6's
+>   partial-refresh test answered a truncated tree with no files, so no deck was rewritten. It now
+>   lists `a.txt` at its new SHA, and two tests cover a limited and a stopped refresh. Each failed
+>   when its guard was broken on purpose.
+> - **Finishing a Remove spares what a listed entry covers, tested** (5b9e911; spec I1). Step 1's
+>   test marked `{ Learner/Kept, folder: 'x' }`, which covers no stored deck. It now marks
+>   `{ Learner/Kept, branch: 'main' }`, whose deck names a media file, and checks that both stay.
+> - **The repos record is read element by element** (99fd7bb; standards M2). Step 3's `settings.ts`
+>   edit (`asRepos`) read it all or nothing, so one element the app can't read listed no entry, and
+>   the next Add wrote the record over. As built (`isRepo`, `elementsOf`), `listRepos` skips such an
+>   element, every write keeps it, and `listRemovals` gives no mark while one is there. So the
+>   intro's "A record that isn't a list of repos holds no mark", as built, reads "a record holding an
+>   element the app can't read finishes nothing". The Library's own Remove still deletes against
+>   the readable entries only (the implementer's call; re-review N1, Minor, on the phase-end list,
+>   with Forward notes on Phases 5 and 6). There are new tests in `removals.test.tsx` and
+>   `LibraryPage.test.tsx`.
+> - **`docs/architecture.md`** (97f212e; spec I2, spec M6, standards M7):
+>   - it now names the prune's deck reads;
+>   - `refresh.ts` is a participant in the Remove diagram;
+>   - `pruneMedia` sits beside `forgetMedia`;
+>   - both sequence diagrams parse. Mermaid 11 ends a message's text at a `;`, so neither had
+>     parsed: the progress diagram since before this task, and the new Remove diagram since its
+>     build.
+>
+> The full suite has 550 tests.
+
+> **Rulings (Task 8a's close, decided without Dan):** the folder prompt (R14), the media prune (R15)
+> and finishing a Remove by key (R16). Each is logged on the phase Q&A page with why and what it
+> costs if wrong, and R14 and R15 are in the spec's *Deck repos*.
+
 > **Forward (Phase 2 start):** rewritten by the re-plan, from the start council and the listing run
 > (`.superpowers/sdd/2026-11-30-flashcards-phase-2/listing-run.md`):
 > - **Summaries go to Later** (simplicity 3; the spec's S67): they don't lower memory while every
@@ -3770,8 +3816,8 @@ stored with no entry to remove them (rereview 4a, Minor 2). Three green steps, e
     number }`; `LARGE_REPO_BYTES = 10_000_000`. The Library's button "Read them all".
   - `useAppData().decks` stays `LoadedDeck[]` (no summaries, no `loadDecks`).
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
-- [ ] **Step 1: Write the failing tests: finishing a Remove, by key** (rereview 4a, Minor 2; start
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 1: Write the failing tests: finishing a Remove, by key** (rereview 4a, Minor 2; start
   council reliability 6, simplicity 7). `src/ui/library/removals.test.tsx`:
 
   ```tsx
@@ -3926,11 +3972,11 @@ stored with no entry to remove them (rereview 4a, Minor 2). Three green steps, e
 
   ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/ui/library/removals.test.tsx`, then
+- [x] **Step 2: Run them; watch them fail.** `make test ARGS=src/ui/library/removals.test.tsx`, then
   `make test ARGS=src/ui/library/LibraryPage.test.tsx`. Expected: FAIL, `TypeError: markRemoval is not
   a function` (and `finishRemovals`, `inRepo`), and in the Library, `TypeError: listRemovals is not a
   function`.
-- [ ] **Step 3: Write the code.** The id reader joins Task 0a's other id names in `src/github/ref.ts`:
+- [x] **Step 3: Write the code.** The id reader joins Task 0a's other id names in `src/github/ref.ts`:
 
   Add to the end of `src/github/ref.ts`:
 
@@ -4377,8 +4423,8 @@ stored with no entry to remove them (rereview 4a, Minor 2). Three green steps, e
       Promise.all([getSettings(), listed]).then(
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
-- [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+- [x] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [x] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
   fix(library): 🤖 a Remove the app closed during is finished at its next start, reading no deck
@@ -4402,7 +4448,7 @@ stored with no entry to remove them (rereview 4a, Minor 2). Three green steps, e
 
   Then `git add src/github/ref.ts src/github/index.ts src/store/db.ts src/store/settings.ts src/store/decks.ts src/store/index.ts src/ui/library/refresh.ts src/ui/library/LibraryPage.tsx src/ui/AppData.tsx src/ui/library/removals.test.tsx src/ui/library/LibraryPage.test.tsx`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
-- [ ] **Step 6: Write the failing tests: a large repo, and what a full refresh prunes** (end council
+- [x] **Step 6: Write the failing tests: a large repo, and what a full refresh prunes** (end council
   reliability 6, 7; start council reliability 6, simplicity 5). GitHub's tree says how large each
   file is, so a canned tree makes a large repo out of small files:
 
@@ -4548,14 +4594,14 @@ stored with no entry to remove them (rereview 4a, Minor 2). Three green steps, e
 
   ```
 
-- [ ] **Step 7: Run them; watch them fail.** `make test ARGS=src/ui/library/refresh.test.ts`, then
+- [x] **Step 7: Run them; watch them fail.** `make test ARGS=src/ui/library/refresh.test.ts`, then
   `make test ARGS=src/ui/library/LibraryPage.test.tsx`. Expected: FAIL, `AssertionError: expected
   undefined to deeply equal { files: 7, bytes: 10500000 }` and `AssertionError: expected [ 'oldCopy',
   'stale', 'current', …(3) ] to deeply equal [ 'current', 'noSha', …(2) ]`, and in the Library
   `AssertionError: expected 'Read 7 changed deck files.' to match /^This repo holds 7 files that
   could b…/`. "A partial refresh, or one that changed nothing, deletes no media" and "a refresh reads
   only its own repo's decks, by id" pass already: they guard what step 8 must not break.
-- [ ] **Step 8: Write the code.** A prune that reads media keys only:
+- [x] **Step 8: Write the code.** A prune that reads media keys only:
 
   Add to the end of `src/store/media.ts`:
 
@@ -4838,8 +4884,8 @@ stored with no entry to remove them (rereview 4a, Minor 2). Three green steps, e
                   )}
   ```
 
-- [ ] **Step 9: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
-- [ ] **Step 10: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+- [x] **Step 9: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [x] **Step 10: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
   fix(library): 🤖 a large repo asks for a folder, and a full refresh prunes media no deck names
@@ -4862,7 +4908,7 @@ stored with no entry to remove them (rereview 4a, Minor 2). Three green steps, e
 
   Then `git add src/store/media.ts src/store/index.ts src/ui/library/refresh.ts src/ui/library/LibraryPage.tsx src/ui/library/refresh.test.ts src/ui/library/LibraryPage.test.tsx`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
-- [ ] **Step 11: The StudyPage guard** (listing run R5; start council reliability 10). No new test:
+- [x] **Step 11: The StudyPage guard** (listing run R5; start council reliability 10). No new test:
   the ten runs in step 12 are its check. Testing Library's waits get 5 s, as each test has 20 s:
 
   In `src/test/setup.ts`, replace
@@ -4910,11 +4956,11 @@ stored with no entry to remove them (rereview 4a, Minor 2). Three green steps, e
   }
   ```
 
-- [ ] **Step 12: Run the full suite ten times.** `for run in 1 2 3 4 5 6 7 8 9 10; do make test || break; done`:
+- [x] **Step 12: Run the full suite ten times.** `for run in 1 2 3 4 5 6 7 8 9 10; do make test || break; done`:
   ten green runs, each with the same count; note the count and any failure in the commit body. A
   failure here is the flake back: load `superpowers:systematic-debugging` before any fix.
-- [ ] **Step 13: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
-- [ ] **Step 14: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+- [x] **Step 13: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [x] **Step 14: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
   test(study): 🤖 page tests wait up to 5 s, and Practice's opener waits for the card
@@ -4932,7 +4978,7 @@ stored with no entry to remove them (rereview 4a, Minor 2). Three green steps, e
 
   Then `git add src/test/setup.ts src/ui/study/StudyPage.test.tsx`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
-- [ ] **Step 15: Review, look forward, close.**
+- [x] **Step 15: Review, look forward, close.**
 
   Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `TASK_BASE`, its two axes (Standards, Spec) in two subagents, given this task, the end council's reliability 6, 7 and 8, the start council's reliability 6 and simplicity 3–7, its scenario rows and the spec; plus the security checklist (secrets, permissions, network exposure, failing closed, injection, logging), one line per item, failing closed read as "no path loses, or silently drops, a learner's reviews, decks or media, whatever the tab, the network or storage does"; at most one re-review (superpowers' `re-review-prompt.md`). Say at dispatch: "Tier 1; two-axis code-review plus the security checklist; one re-review at most." The review also checks that deleting fails closed: finishing a Remove deletes only what a mark covers and no listed entry covers, never a deck no mark names (S43's new deck, test), and nothing on a record that isn't a list of repos (test); a partial (truncated), limited, unchanged or aborted refresh prunes nothing (tests); a file kept under no SHA stays.
 
@@ -9466,3 +9512,19 @@ Read the skill's `references/phase-end.md` before step 1.
 | Phase 1 Tasks 10 and 15, carried to Task 0a | Minor | src/render/deckMedia.ts | open: `holdMedia` has no test of its own; Task 15's M4 blob-by-SHA helper; Task 15's Standards M1–M3, M5–M8, M10 and M11 that fall in `deckMedia.ts` (`task-15-review-standards.md`) |
 | Phase 1 Task 22, carried to Task 0a | Minor | src/ui/library/builtin.ts | open: a bundled deck's relative media points at nothing served; no bundled deck has media yet |
 | Phase 1 Task 13, carried to Task 0a | Minor | src/github/read.test.ts | open: a test that a `%2F` slashed branch passes (the real-API half is Phase 7's `make verify-github`) |
+| Task 8a (standards M1, spec M9) | Minor | src/ui/library/refresh.ts, src/store/media.ts | open: the prune builds its kept set with one transaction per deck and deletes in another. A second refresh of the repo meanwhile (another entry of it, or another tab) that comes to name new media, with a card showing and keeping that file, loses the file: it is missing offline until it is shown online again (S12). Run the prune in one readwrite transaction over `decks` and `media` |
+| Task 8a (standards M6) | Minor | src/ui/AppData.tsx | open: a `finishRemovals` that rejects is swallowed (`.then(listDecks, listDecks)`), with no notice and no log, so a bug there repeats at every start with its marks kept; `notify` or `console.warn` the error's name, and still list the decks |
+| Task 8a (re-review N1) | Minor | src/ui/library/LibraryPage.tsx, src/store/settings.ts | open: the Library's Remove deletes against the readable entries only, so the decks and media that only an element the app can't read covers go. They are copies of GitHub's and can be fetched again; progress stays. This becomes Critical once a deck can exist only on the device: the Forward notes on Phase 5's Tasks 5 and 10 and Phase 6's Task 5 make sparing such decks a hard constraint |
+| Task 8a (re-review N2) | Minor | src/ui/library/refresh.ts | open: `finishRemovals` reads the record twice (`listRemovals`, then `listRepos`), so it misses an element written between the reads or during its loop; take the marks and the listed entries from one read |
+| Task 8a (re-review N3) | Minor | src/store/settings.ts, src/ui/library/LibraryPage.tsx | open: an element the app can't read blocks every finish for good, and nothing in this build can take it out (it isn't listed, so it has no Remove); a Remove the app closed during then keeps its decks, unlisted. Show such an element in the Library as "an entry this version can't read", with a Remove |
+| Task 8a (re-review N4, spec M3) | Minor | src/ui/library/refresh.ts; the spec's S67 | open: decks already stored can grow past the 10 MB bound without a prompt (a stored id counts nothing), and a refresh that changes a deck reads each of the repo's stored decks, one at a time, for the prune. Record both beside S67, whose summaries would take away the second |
+| Task 8a (re-review N5, standards M5) | Minor | src/ui/library/LibraryPage.tsx | open: the large report reads "This repo holds N files … so none was read yet", but N counts only the files still to read ("N more files that could be decks, X MB, weren't read"). It lives only in memory, so after a reload a too-large entry shows "No decks yet." with nothing saying why. This could go to Task 14, which edits the Library |
+| Task 8a (standards M3) | Minor | src/ui/library/refresh.ts, src/store/media.ts | open: Remove's media step works per repo. With no listed entry naming the repo, `forgetRepo` deletes all of its media, including files that kept decks of the repo still name (an S43 deck outside the entry's folder, another branch's copy). Prune with the remaining decks' keys (`pruneMedia`) in place of `forgetMedia` |
+| Task 8a (standards M8) | Minor | src/ui/library/LibraryPage.tsx, src/ui/library/refresh.ts | open: `refresh(ref, undefined, true)` passes a bare flag (use an options object); `refreshRepo` is about 100 lines with a mutable `changed` flag; `placesOf` writes out `Pick<LoadedDeck, 'id' \| 'repo' \| 'path'>` twice |
+| Task 8a (spec M2) | Minor | src/ui/library/refresh.test.ts | open: the prune test shows no unnamed key pruned on another branch or in another spelling; add `mediaKey({ ...ref, branch: 'dev' }, 'm/gone.svg', 'g1')` and a key spelled `Learner/Moved`, both expected to be pruned |
+| Task 8a (spec M8) | Minor | the spec's *Scenarios* | open: no scenario row describes the folder prompt (S67's Situation relies on "Read them all") or the media prune; a new row alters no approved scenario |
+| Phase 1 wave 4a, carried to Task 8a | Minor | src/ui/study/StudyPage.tsx | open: all-deck Practice waits for the store, so a blocked upgrade (Task 8's two-tab case) leaves Study on "Loading decks…" behind the notice. Start on the bundled decks after a short wait, and restart when the store answers only if nothing was graded |
+| Phase 1 Task 14, carried to Task 8a | Minor | src/store/media.ts | open: the MP3 frame-sync check also matches AAC and MP2, and only ID3 is tested |
+| Phase 1 Task 19, carried to Task 8a | Minor | src/ui/study/StudyPage.test.tsx | open: the page tests don't show S08's other deck starting from its first side, or S09's Pinyin out of play and its random start |
+| Phase 1 Task 22, carried to Tasks 0b and 8a | Minor | src/ui/library/refresh.ts | open: files without a deck extension aren't listed as skipped |
+| Phase 1 Task 23, carried to Tasks 0b and 8a | Minor | src/ui/library/LibraryPage.tsx | open: Remove on "On this device" (`DeckList`'s `onRemove`) has no failure path |
