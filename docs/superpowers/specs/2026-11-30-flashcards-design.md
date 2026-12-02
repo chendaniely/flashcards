@@ -61,7 +61,10 @@ computing outside the browser (D6).
   Security Policy goes in a `<meta>` tag (D3, D6). Its sources name the app's own path (the Pages
   URL above, from Vite's `base`), not `'self'`, which on github.io covers every Pages site on the
   account. `base-uri` and `frame-src` are `'none'`. `style-src` is split, and style attributes come
-  only from the app's own code: deck HTML is cleaned of them, and KaTeX's output goes in after the
+  only from the app's own code: deck HTML is cleaned of them, and of every class but the app's own
+  drawing's (`hljs…`, `name_`, `language-…`, `math-display`) and of `aria-live` and the alert, status,
+  dialog and other live-region roles, so a deck can't dress itself as the app's buttons or notices
+  (council security F5); KaTeX's output goes in after the
   cleaning (agent's ruling after the kickoff council, decided without Dan). Two more allowances,
   each a planning call: `worker-src blob:` for the spreadsheet code's workers (Phase 3), and
   `'wasm-unsafe-eval'` so `sql.js` can compile, never `'unsafe-eval'` (Phase 4).
@@ -241,7 +244,8 @@ R, Python or anything else write to (D1). A test reads every example in it and c
   HTML; KaTeX runs with `trust: false`; every library is bundled at a pinned version, with no
   runtime CDN; the `<meta>` policy allows scripts only from the site and requests only to GitHub,
   while images and audio may load from any `https` address (Q&A 5). The policy's sources are the
-  app's own path, not the whole github.io host, and deck HTML can't carry style attributes
+  app's own path, not the whole github.io host, and deck HTML can't carry style attributes,
+  classes other than the renderers', or live-region attributes and roles
   (*Constraints*; agent's ruling after the kickoff council, decided without Dan). Dependabot
   watches the libraries. The token, request and sanitising code is reviewed at Tier 1.
 

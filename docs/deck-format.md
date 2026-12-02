@@ -84,8 +84,9 @@ work offline. Put sounds beside the deck to study them anywhere.
 event attribute, are removed before anything is shown. Only a link (`<a>`, or `[text](url)`) keeps
 a link target (`href`), and it opens in a new tab; a `#fragment` link shows as its text. `style`, `autoplay`
 and `popover` are dropped: a sound plays as Settings' autoplay says. A `class` keeps only the names
-the app's own drawing gives (`hljs…` and `language-…` on code, `math-display` on a formula), so
-deck HTML can't wear the app's buttons or notices.
+the app's own drawing gives (the code highlighter's names, `language-…` and `math-display`), and
+`aria-live` and its kin, the `<output>` element and the alert, status, dialog and other live-region
+roles are dropped, so deck HTML can't pass for the app's buttons or notices.
 
 Leading and trailing spaces and blank lines around a value are dropped, in both formats.
 
