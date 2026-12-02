@@ -3,8 +3,12 @@
 // fetch with the fake (src/test/fake-github.ts); without one, fetch rejects, and the test fails
 // even when the code under test swallows the error (council security F8).
 import 'fake-indexeddb/auto';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach, beforeEach, expect } from 'vitest';
+
+// findBy and waitFor give up after 5 s, not Testing Library's 1 s: page tests run many times slower
+// with six suites at once, which is why each test has 20 s (start council reliability 10).
+configure({ asyncUtilTimeout: 5000 });
 
 let unstubbed: string[] = [];
 

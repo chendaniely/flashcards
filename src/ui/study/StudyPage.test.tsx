@@ -38,6 +38,9 @@ async function openStudy() {
   // Deck order and the Hanzi side first, so the test knows which card shows.
   await userEvent.click(screen.getByRole('radio', { name: 'Deck order' }));
   await userEvent.selectOptions(screen.getByLabelText('Start each card from'), 'Hanzi');
+  // The session restarts with each choice: wait for its card, so no test reads the page between
+  // (listing run R5).
+  await screen.findByRole('article');
 }
 
 const card = () => screen.getByRole('article');
