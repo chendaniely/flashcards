@@ -33,8 +33,8 @@ const FORMULA = katex.renderToString(String.raw`\kern{-1000em}\rule{9999em}{9999
 const ONE_LINE = (text: string) => text.replace(/\s*\n\s*/g, ' ').trim();
 
 /** Seeds one deck whose prompt is the attack, opens Study on it, and returns once the card shows. */
-async function studyAttackDeck(page: Page) {
-  const prompt = ONE_LINE(`${SVG} ${MATHML} $\\kern{-1000em}\\rule{9999em}{9999em}$`);
+async function studyAttackDeck(page: Page, attack?: string) {
+  const prompt = attack ?? ONE_LINE(`${SVG} ${MATHML} $\\kern{-1000em}\\rule{9999em}{9999em}$`);
   const parsed = parseDeck(`#deck:Attack\n#columns:Front|Back\n${prompt}|safe\n`, 'attack.txt');
   if (!parsed.ok) throw new Error(parsed.errors[0].message);
   const loaded = { id: 'attack', repo: null, path: 'attack.txt', url: 'https://example.org/attack.txt', sha: null, deck: parsed.deck, flagged: parsed.flagged, fetchedAt: '2026-11-30T00:00:00Z' };
@@ -122,4 +122,21 @@ test('raw SVG, MathML and formulas the sanitiser missed paint nothing outside th
     expect.objectContaining({ inHeader: true }),
   ]);
   for (const contain of result.contain) expect(contain).toContain('paint');
+});
+
+test("a deck's own header, nav and aria-current link doesn't get the app's selected-tab style (security F5)", async ({ page }) => {
+  await studyAttackDeck(page, '<header><nav><a href="https://example.org/" aria-current="page">Sign in again</a></nav></header>');
+  const styles = await page.evaluate(() => {
+    const link = document.querySelector('article a[aria-current]')!;
+    const nav = link.closest('nav')!;
+    const appLink = document.querySelector('header.bar nav a[aria-current="page"]')!;
+    return {
+      deckLink: getComputedStyle(link).backgroundColor,
+      deckNav: getComputedStyle(nav).display,
+      appLink: getComputedStyle(appLink).backgroundColor,
+    };
+  });
+  expect(styles.appLink).not.toBe('rgba(0, 0, 0, 0)');
+  expect(styles.deckLink).toBe('rgba(0, 0, 0, 0)');
+  expect(styles.deckNav).toBe('block');
 });
