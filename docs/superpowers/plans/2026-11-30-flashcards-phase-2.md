@@ -10490,6 +10490,8 @@ Read the skill's `references/phase-end.md` before step 1.
 
 ## Phase-end list
 
+- Minor, from Phase 1's live check (step 9): the page has no `<link rel="icon">`, so browsers ask `/favicon.ico` at the origin root and get a 404; add one pointing at the app's own icon.
+
 | Source task | Severity | File | Status |
 |---|---|---|---|
 | Phase 1 end council (S12; phase 1 step 5) | Minor | e2e/offline.spec.ts | open: a browser test that a full-URL image shown once is shown offline (S12's full-URL part is still unproven; no Phase 2 task touches the file) |

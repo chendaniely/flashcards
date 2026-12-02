@@ -1,0 +1,19 @@
+# Phase 2 Q&A
+
+Questions put to Dan during Phase 2, with his answers and his reasons in his own words, and every
+ruling made without him that changed the spec, one of his decisions or a scenario.
+
+## Asked
+
+| # | Asked | Question | Dan's answer | His words | What changes |
+|---|---|---|---|---|---|
+| 1 | 2026-12-01, after Phase 1's merge | Scenario: Phase 1 live and merged; Phase 2 planned, its start a four-lens council on its plan against the built code, then the build task by task on `phase-2`, pushed under the same standing OK as Phase 1. Options: start Phase 2 now (recommended), after his phone checks, or stop for today. | **Start Phase 2 now** | Chose the recommended option, with no further words. | Phase 2 starts at once; its branch `phase-2` is pushed under the standing push OK until its merge (AGENTS.md, *Pushing*); Dan's S13 and by-ear checks happen when convenient, and what they find becomes a Phase 2 fix. |
+
+## Decided without Dan
+
+None yet.
+
+## Waiting on Dan
+
+- From Phase 1 (its Q&A page): S13 on his phones, the by-ear check of 一行字, and the required status
+  checks on `main`'s ruleset.
