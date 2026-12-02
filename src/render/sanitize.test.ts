@@ -1,7 +1,9 @@
 // S07: a hostile deck. Nothing in it may run: no script, no event attribute, no javascript: link,
 // and KaTeX's \href stays text.
 import { describe, expect, it, vi } from 'vitest';
-import { renderMarkdown } from './markdown';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { RENDERER_CLASS, renderMarkdown } from './markdown';
 
 const DECK = 'https://raw.githubusercontent.com/someone/decks/main/evil.txt';
 
@@ -238,5 +240,34 @@ describe('security F5: deck HTML cannot speak as an app notice to a screen reade
     expect(spans[3].getAttribute('aria-live')).toBeNull();
     expect(spans[4].getAttribute('aria-label')).toBe('x');
     expect(box.textContent).toContain('abcde');
+  });
+});
+
+describe('security F5: the renderer allowlist and the app\'s own classes', () => {
+  it('no class the app styles or sets in src/ui matches the allowlist, bar the highlighter colours and math-display', () => {
+    const names = new Set<string>();
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) walk(path);
+        else if (entry.name.endsWith('.css')) {
+          for (const match of readFileSync(path, 'utf8').matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)) names.add(match[1]);
+        } else if (entry.name.endsWith('.tsx') && !entry.name.endsWith('.test.tsx')) {
+          for (const attr of readFileSync(path, 'utf8').matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\}|\{'([^']*)'\})/g)) {
+            for (const name of (attr[1] ?? attr[2] ?? attr[3]).split(/\s+/)) if (/^[a-z][\w-]*$/i.test(name)) names.add(name);
+          }
+        }
+      }
+    };
+    walk(join(process.cwd(), 'src/ui'));
+    expect(names.size).toBeGreaterThan(40);
+    const clashes = [...names].filter((name) => RENDERER_CLASS.test(name) && !name.startsWith('hljs-') && name !== 'math-display');
+    expect(clashes).toEqual([]);
+  });
+
+  it('drops a class on SVG and MathML elements a deck writes', () => {
+    const box = render('<svg width="10" height="10"><text class="btn">t</text></svg><math><mi class="notice">x</mi></math>');
+    expect(box.querySelector('text')?.getAttribute('class')).toBeNull();
+    expect(box.querySelector('mi')?.getAttribute('class')).toBeNull();
   });
 });

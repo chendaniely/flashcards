@@ -170,7 +170,7 @@ purify.addHook('uponSanitizeAttribute', (_node, event) => {
 // sub-scope's trailing-underscore name (class_, inherited__), a code block's language-…, and a
 // display formula's math-display. A deck's own class could dress its HTML as the app's buttons or
 // notices inside a card (council security F5).
-const RENDERER_CLASS = /^(hljs(-[\w-]+)?|[a-z]+_+|language-[\w+#.-]+|math-display)$/;
+export const RENDERER_CLASS = /^(hljs(-[\w-]+)?|[a-z]+_+|language-[\w+#.-]+|math-display)$/;
 // Only while a deck's HTML is cleaned (slots is set): cleanSvg's SMILES drawing keeps its own classes.
 purify.addHook('uponSanitizeAttribute', (_node, event) => {
   if (!slots) return;
