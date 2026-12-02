@@ -2,3 +2,4 @@
 // log counts, and exporting and importing it (Phase 2; committing it, Phase 7).
 export type { LogEvent, ReviewEvent } from './types';
 export { eventLine, logPath, logProblems, mergeLogs, parseLog, readLog, writeLog } from './log';
+export { applyReview, directionId, directionIdOf, keysWithHistory, replay, schedulerFor, stateKey, unmatchedHistory, type FsrsCard, type ScheduleState } from './replay';

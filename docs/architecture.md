@@ -18,7 +18,7 @@ flowchart LR
     FMT["src/format: read and write decks,<br/>and what kind a value is (values.ts: the classifier, resolveUrl)<br/>(Phase 1, built)"]
     REN["src/render: cleaned Markdown, KaTeX,<br/>code, SMILES, Hanzi grid, speech<br/>(Phase 1, built)"]
     STU["src/study<br/>(built in Phase 1: practice and typed answers;<br/>Phase 2: FSRS review)"]
-    PRO["src/progress: the review log<br/>(built in Phase 2: its layout, reading,<br/>writing and merging, log.ts;<br/>Phase 2: replay, export and import;<br/>Phase 7: committing it)"]
+    PRO["src/progress: the review log<br/>(built in Phase 2: its layout, reading,<br/>writing and merging, log.ts; replay<br/>through FSRS (ts-fsrs), replay.ts;<br/>Phase 2: export and import;<br/>Phase 7: committing it)"]
     CON["src/convert: CSV, xlsx, Anki text,<br/>.apkg via sql.js WASM (Phase 3–4)"]:::planned
     GH["src/github: the only network code<br/>(built in Phase 1: public reads;<br/>built in Phase 2: one home for ids and paths;<br/>Phase 7: the token and commits)"]
     ST[("src/store: IndexedDB<br/>(built in Phase 1: decks, media, settings,<br/>Practice's choices, the repo list;<br/>Phase 2: unsaved reviews, cached logs,<br/>the 'mine' answers, Review's choices)")]
@@ -384,7 +384,7 @@ export const REVIEW_GRADES: GradeButton[];
 export function CardView(props: CardViewProps): JSX.Element;   // { item, deck, card, revealed, typedSides, autoplay, allowOnlineVoices, onOnlineVoices?(allow), again, grades, onReveal(all), onGrade(grade, typed?) }
 ```
 
-### `src/progress` (Phase 2: the log's layout, reading, writing and merging built in `log.ts`, Task 6; Phase 7 commits)
+### `src/progress` (Phase 2: the log's layout, reading, writing and merging built in `log.ts`, Task 6; replay through FSRS built in `replay.ts`, Task 7; Phase 7 commits)
 
 ```ts
 // types.ts and log.ts, built (Task 6): the layout is docs/deck-format.md's "Review logs".
@@ -403,10 +403,19 @@ export function logProblems(text: string): Issue[];                    // readLo
 export function eventLine(e: LogEvent): string;                        // one event's line, no line break: the identity mergeLogs and import dedupe by
 export function writeLog(events: LogEvent[]): string;                  // in the order given, a line break after each; \t, \n, \r and \ escaped; a field whose first character other than white space is =, +, -, @ or " gets a backslash; readers drop it at a field's start only (start council security 13)
 export function mergeLogs(a: LogEvent[], b: LogEvent[]): LogEvent[];   // union, exact duplicates dropped, by time, then line text: either device's merge is the same file
-// Planned (Phase 2, Tasks 7 onward):
+// replay.ts, built (Task 7): each direction's schedule through ts-fsrs 6.0.0 (FSRS-7, no fuzz).
+export type Scheduler = ReturnType<typeof definition.create>;          // ts-fsrs's DefaultScheduler preset, built synchronously so replay() stays synchronous
+export type FsrsCard = ReturnType<Scheduler['newCard']>;               // dueAt, lastReviewAt, state, stability, difficulty, reps, lapses, …
+export interface ScheduleState { cardKey: string; direction: string; due: Date; card: FsrsCard; firstReview: string; lastReview: string } // direction: its directionId; times as ISO strings
+export function schedulerFor(retention: number): Scheduler;           // one per target retention (0.9 = 90%); a test holds it to DefaultScheduler(), card for card
+export function applyReview(prev: ScheduleState | undefined, key: string, direction: string, grade: Grade, time: string, retention: number): ScheduleState; // one graded review (prev undefined: the first); a time before prev.lastReview, from a clock set back, counts as at the last one, so it never throws
+export function stateKey(cardKey: string, direction: string): string;  // replay()'s key: `${cardKey}␟${direction}` (U+241F)
 export function directionId(d: Direction): string;                     // prompt and first revealed side: "English>Hanzi"
-export function replay(events: LogEvent[], now: Date, retention: number): Map<string, ScheduleState>; // key `${cardKey}␟${directionId}`; a review dated before a direction's last one counts as at its last one
-export function keysWithHistory(events: LogEvent[]): Set<string>;      // the names still aliased included
+export function directionIdOf(logged: string): string;                 // the same, as the log writes it: "Hanzi>English,Pinyin" → "Hanzi>English"
+export function replay(events: LogEvent[], now: Date, retention: number): Map<string, ScheduleState>; // keyed by stateKey; events dated after now wait; a rename onto a name with history merges the two, never overwrites
+export function unmatchedHistory(deck: Deck, events: LogEvent[]): number; // the Library's "history no longer matches" count: cards whose key, or a direction's prompt or first revealed side, changed outside the editor
+export function keysWithHistory(events: LogEvent[]): Set<string>;      // the keys with history, every rename applied, and the old keys a rename still sends to another: Phase 5's editor refuses a rename or a new card onto one
+// Planned (Phase 2, Tasks 9 onward):
 export function logCollisions(decks: DeckPlace[]): Map<string, string[]>;      // decks whose logs would share a path (council R7)
 // Whose log counts, Phase 2 (no token): a repo the learner ticked "This repo's progress is mine", never this app's own.
 // Phase 7 confirms the answer with the signed-in owner's write access (canCommitLog), and never gives or replaces it.
@@ -451,4 +460,4 @@ export function ankiGuid(deckName: string, key: string): string;        // stabl
 
 ### Shared by several phases, defined in Phase 2
 
-`ScheduleState` is `{ cardKey, direction, due, card, firstReview, lastReview }`, where `direction` is a direction's id (`directionId`). `src/ui/download.ts` exports `downloadBlob(name: string, blob: Blob)`, used by Phases 2, 3 and 5. The exact signatures of Phase 2's names are in Phase 2's plan; `commitWithLogs` and the rest of saving to GitHub are in Phase 7's plan (`docs/superpowers/plans/2026-11-30-flashcards-phase-7.md`), moved there with the token work (phase 2 Q&A item 3).
+`ScheduleState` (built, Task 7, in `src/progress/replay.ts`) is `{ cardKey, direction, due, card, firstReview, lastReview }`, where `direction` is a direction's id (`directionId`). `src/ui/download.ts` exports `downloadBlob(name: string, blob: Blob)`, used by Phases 2, 3 and 5. The exact signatures of Phase 2's names are in Phase 2's plan; `commitWithLogs` and the rest of saving to GitHub are in Phase 7's plan (`docs/superpowers/plans/2026-11-30-flashcards-phase-7.md`), moved there with the token work (phase 2 Q&A item 3).
