@@ -131,7 +131,7 @@ const marked = new Marked(
   { gfm: true, breaks: true, extensions: [blockMath, inlineMath] },
 );
 
-/** Tags removed outright (their text stays as plain text, except for style, iframe and the like): forms, frames, embeds, styles, dialogs, image maps, SVG references and MathML's mpadded. */
+/** Tags removed outright (their text stays as plain text, except for style, iframe and the like): forms, frames, embeds, styles, dialogs, output (an implicit live region), image maps, SVG references and MathML's mpadded. */
 const FORBID_TAGS = [
   'style', 'form', 'input', 'button', 'textarea', 'select', 'option', 'iframe', 'frame', 'object', 'embed', 'link',
   'meta', 'base', 'use', 'image', 'feImage', 'foreignObject', 'dialog', 'map', 'area', 'mpadded', 'output',

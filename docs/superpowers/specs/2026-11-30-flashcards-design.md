@@ -62,8 +62,8 @@ computing outside the browser (D6).
   URL above, from Vite's `base`), not `'self'`, which on github.io covers every Pages site on the
   account. `base-uri` and `frame-src` are `'none'`. `style-src` is split, and style attributes come
   only from the app's own code: deck HTML is cleaned of them, and of every class but the app's own
-  drawing's (`hljs…`, `name_`, `language-…`, `math-display`) and of `aria-live` and the alert, status,
-  dialog and other live-region roles, so a deck can't dress itself as the app's buttons or notices
+  drawing's (`hljs…`, `name_`, `language-…`, `math-display`) and of `aria-live` and the dialog and
+  live-region roles, so a deck can't dress itself as the app's buttons or notices
   (council security F5); KaTeX's output goes in after the
   cleaning (agent's ruling after the kickoff council, decided without Dan). Two more allowances,
   each a planning call: `worker-src blob:` for the spreadsheet code's workers (Phase 3), and
@@ -441,7 +441,7 @@ site.
 | S04 | A CSV whose first row names the sides, with no `#` lines | a deck named after the file, keyed on the first side | Phase 1, Task 5 | `src/format/table.test.ts` | built |
 | S05 | A file with no side names; a deck with an empty or duplicate key | a clear message with the line. The Library lists the first file as skipped, with the reason, and the deck as flagged, with the message; Practice still studies the deck, and Review leaves out only the cards with a bad key and says which | Phase 1, Tasks 4, 7, 22, 23; Phase 2, Tasks 0b (flags always stored), 12, 13 (Review's half) | `src/format/errors.test.ts`; the Library's test with a duplicate-key deck, and Review's, named with the tasks | partly built (the checks and the routing, Task 7; the Library, with the line, Task 23 and the phase-end fix wave; Review's half is Phase 2) |
 | S06 | Sides with `tts:`, `[sound:]`, an image, `smiles:`, 1–6 Hanzi, a formula, a code block, and a relative URL | each drawn as its kind; the relative URL resolves against the deck file | Phase 1, Tasks 9, 10, 12, 15, 20, 21 | `src/render/render.test.tsx`, `src/render/smiles.test.ts`, `src/recipes.test.ts` | built (every kind drawn, Task 15; in real decks, Tasks 20 and 21) |
-| S07 | A deck containing `<script>`, an `onerror` attribute, a `javascript:` link and a KaTeX `\href` | nothing runs; the dangerous parts are removed | Phase 1, Tasks 3, 10, 18 | `src/render/sanitize.test.ts` | built (policy, URLs and the sanitiser; containment is Task 18) |
+| S07 | A deck containing `<script>`, an `onerror` attribute, a `javascript:` link and a KaTeX `\href` | nothing runs; the dangerous parts are removed | Phase 1, Tasks 3, 10, 18; Phase 2, Task 0c | `src/render/sanitize.test.ts` | built (policy, URLs, the sanitiser and its class and live-region rules; containment is Task 18) |
 | S08 | Practice across two decks, starting from a side only one deck has | that deck's cards start from the named side, the other's from its first side, and the settings say so | Phase 1, Tasks 17, 19 | `src/study/practice.test.ts` | built (Tasks 17 and 19) |
 | S09 | Practice with random start side, Pinyin out of play, reveal one at a time, an Again | sides drawn only from those in play; the Again card returns three cards later | Phase 1, Tasks 17, 19 | `src/study/practice.test.ts` | built (Tasks 17 and 19) |
 | S10 | Typing `cha2` for 茶's Pinyin, then `cha4`, then `tea` | `chá` shown; suggestions Good, Hard, Again (in Practice, Got it for the first two, the close answer included, and Again for `tea`); Dan's grade wins | Phase 1, Tasks 16, 19 | `src/study/typing.test.ts`, `src/ui/study/StudyPage.test.tsx` | built (Tasks 16 and 19) |

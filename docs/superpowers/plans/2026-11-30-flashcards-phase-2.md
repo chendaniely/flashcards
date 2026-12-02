@@ -31,7 +31,7 @@ fake-indexeddb 6.2.8, Playwright 1.65.1, idb 8.0.4 (all pinned by Phase 1); new 
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 0c: Deck HTML keeps only the classes the app draws with, open.
+**Now:** Task 6: The review log: layout, reading, writing, merging, open.
 
 ***
 
@@ -1697,8 +1697,8 @@ sub-scope's `name_`, a code block's `language-…`, and a display formula's `mat
 - Produces: no new name; `renderMarkdown`'s output keeps a `class` only as `hljs`, `hljs-…`, a
   trailing-underscore name, `language-…` or `math-display`.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
-- [ ] **Step 1: Write the failing test.** Add to the end of `src/render/sanitize.test.ts`:
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 1: Write the failing test.** Add to the end of `src/render/sanitize.test.ts`:
 
   ```ts
   describe('security F5: deck HTML keeps only the classes the app draws with', () => {
@@ -1720,9 +1720,9 @@ sub-scope's `name_`, a code block's `language-…`, and a display formula's `mat
   ```
 
   (`markdown.test.ts` already pins a display formula's `div.math-display`.)
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/render/sanitize.test.ts`. Expected:
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/render/sanitize.test.ts`. Expected:
   FAIL, `expected 'btn primary' to be null`, and `expected 'language-r btn' to be 'language-r'`.
-- [ ] **Step 3: Write the code.** In `src/render/markdown.ts`, replace
+- [x] **Step 3: Write the code.** In `src/render/markdown.ts`, replace
 
   ```ts
   // After DOMPurify has removed every dangerous attribute: resolve each URL attribute against the
@@ -1760,8 +1760,8 @@ sub-scope's `name_`, a code block's `language-…`, and a display formula's `mat
   deck HTML can't wear the app's buttons or notices.
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
-- [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+- [x] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [x] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
   fix(render): 🤖 deck HTML keeps only the classes the app's own drawing gives
@@ -1779,7 +1779,7 @@ sub-scope's `name_`, a code block's `language-…`, and a display formula's `mat
 
   Then `git add src/render/markdown.ts src/render/sanitize.test.ts docs/deck-format.md`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
-- [ ] **Step 6: Review, look forward, close.**
+- [x] **Step 6: Review, look forward, close.**
 
   Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `TASK_BASE`, its two axes (Standards, Spec) in two subagents, given this task, the end council's security F5 (`docs/superpowers/plans/2026-11-30-flashcards-phase-1-end-council.md`), its scenario rows and the spec; plus the security checklist below; at most one re-review (superpowers' `re-review-prompt.md`). Say at dispatch: "Tier 1; two-axis code-review plus the security checklist; one re-review at most."
 
@@ -9143,6 +9143,8 @@ Read the skill's `references/phase-end.md` before step 1.
 | Phase 2 start council, security 12 | Minor | Makefile | open: `make add` pins only the package named; the age rule for the packages it pulls in is unenforced (npm's `--before`, or a check of each new lockfile entry's publish time) |
 | Phase 2 start council, goal 15; Phase 2 Q&A item 1 | Minor | (by what they find) | open: Dan's S13 check on his phones and his by-ear check of 一行字 (Phase 1's Q&A, *Waiting on Dan*); each thing they find becomes a fix here, or a Later row |
 | Task 0a (standards M2, spec Minor 2) | Minor | src/github/read.test.ts, src/render/render.test.tsx, src/ui/library/LibraryPage.test.tsx | open: the wiring of rules `ref.test.ts` pins alone: `repoPathFromRawUrl` and local media refusing `%5C` and `%09`; the Add form's folder field refusing `a//b`; a first showing not reading its file again after `putMedia` |
+| Task 0c (spec Minor 2) | Minor | src/render/markdown.ts | open: a deck can hand-write `hljs-*` or `x_` classes, which the allowlist keeps; harmless while no app CSS keys on them |
+| Task 0c (re-review) | Minor | src/render/markdown.ts | open: the class and role filter is gated on the render-state variable `slots`, not an explicit flag |
 | Phase 1 Task 22, carried to Task 0a | Minor | src/store/skipped.ts | open: skipped-file memos carry no parser version, so a file a later parser accepts stays hidden until it changes |
 | Phase 1 Tasks 10 and 15, carried to Task 0a | Minor | src/render/deckMedia.ts | open: `holdMedia` has no test of its own; Task 15's M4 blob-by-SHA helper; Task 15's Standards M1–M3, M5–M8, M10 and M11 that fall in `deckMedia.ts` (`task-15-review-standards.md`) |
 | Phase 1 Task 22, carried to Task 0a | Minor | src/ui/library/builtin.ts | open: a bundled deck's relative media points at nothing served; no bundled deck has media yet |
