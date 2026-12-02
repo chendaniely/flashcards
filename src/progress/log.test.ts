@@ -167,6 +167,38 @@ describe('the review log layout (S21)', () => {
     expect(events.map((e) => (e.event === 'review' ? e.key : e.event))).toEqual(['你好', '茶', '=SUM(A1:A3)', 'rename', 'rename-side']);
   });
 
+  it('writes the example in docs/deck-format.md back as the same text (spec M7)', () => {
+    const example = /^```tsv\n([\s\S]*?)^```$/m.exec(readFileSync('docs/deck-format.md', 'utf8'))?.[1] ?? '';
+    expect(example).not.toBe('');
+    expect(writeLog(parseLog(example))).toBe(example);
+  });
+
+  it('names a line with the wrong number of fields for its event, an empty key or new name, or a rename-side with a key (spec M7)', () => {
+    const t = '2026-12-01T09:30:00.000Z';
+    const lines = [
+      `${t}\tk\treview\tA>B`,
+      `${t}\tk\treview\tA>B\tgood\tB: x\textra`,
+      `${t}\t\treview\tA>B\tgood`,
+      `${t}\tk\trename`,
+      `${t}\tk\trename\tk2\textra`,
+      `${t}\tk\trename\t`,
+      `${t}\t\trename\tk2`,
+      `${t}\tk\trename-side\tA\tB`,
+      `${t}\t\trename-side\tA`,
+      `${t}\t\trename-side\tA\tB\tC`,
+      `${t}\t\trename-side\t\tB`,
+    ];
+    const review = 'A review line has 5 or 6 fields.';
+    const rename = 'A rename line is: time, old key, rename, new key.';
+    const side = 'A rename-side line is: time, an empty key, rename-side, old side, new side.';
+    expect(readLog(lines.join('\n'))).toEqual({
+      events: [],
+      problems: [review, review, 'A review line needs a key.', rename, rename, rename, rename, side, side, side, side].map(
+        (message, i) => ({ line: i + 1, message }),
+      ),
+    });
+  });
+
   it('leaves out lines it cannot read, and names each one', () => {
     const text = [
       '2026-12-01T09:30:00.000Z\tk\treview\tA>B\tgood',
