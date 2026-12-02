@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { Grade } from '../study/types';
 import type { Deck } from '../format';
 import { applyReview, directionId, directionIdOf, keysWithHistory, replay, schedulerFor, stateKey, unmatchedCards, unmatchedHistory, type ScheduleState } from './replay';
+import { mergeLogs } from './log';
 import type { LogEvent } from './types';
 
 const DAY = 86_400_000;
@@ -123,10 +124,29 @@ describe('replay', () => {
     expect(states.get(stateKey('k', 'A>B'))?.card.reps).toBe(1);
   });
 
-  it('gives the same schedule from either device\'s merge (S22)', () => {
-    const laptop = [review(at(0), 'a', 'A>B', 'good'), review(at(3), 'a', 'A>B', 'good')];
-    const phone = [review(at(0), 'a', 'A>B', 'good'), review(at(1), 'b', 'A>B', 'again'), review(at(2), 'b', 'A>B', 'good')];
-    expect(replay([...laptop, ...phone], later, 0.9)).toEqual(replay([...phone, ...laptop], later, 0.9));
+  it('gives the same schedule from either device\'s merge, renames included (S22; Task 7\'s review, Spec M4)', () => {
+    // The laptop renames a key and then a side; the phone, which hasn't seen either, goes on reviewing
+    // under the old names, once at the very time of the rename.
+    const laptop: LogEvent[] = [
+      review(at(0), 'a', 'A>B', 'good'),
+      { time: at(2), key: 'a', event: 'rename', newKey: 'c' },
+      review(at(3), 'c', 'A>B', 'good'),
+      { time: at(4), key: '', event: 'rename-side', from: 'B', to: 'Meaning' },
+    ];
+    const phone: LogEvent[] = [
+      review(at(0), 'a', 'A>B', 'good'),
+      review(at(1), 'b', 'A>B', 'again'),
+      review(at(2), 'a', 'A>B', 'good'),
+      review(at(2), 'b', 'A>B', 'good'),
+      review(at(5), 'a', 'A>B,C', 'hard'),
+    ];
+    const merged = replay(mergeLogs(laptop, phone), later, 0.9);
+    expect(replay(mergeLogs(phone, laptop), later, 0.9)).toEqual(merged);
+    expect(replay([...laptop, ...phone], later, 0.9)).toEqual(merged);
+    expect(replay([...phone, ...laptop].reverse(), later, 0.9)).toEqual(merged);
+    expect([...merged.keys()].sort()).toEqual([stateKey('b', 'A>Meaning'), stateKey('c', 'A>Meaning')].sort());
+    expect(merged.get(stateKey('c', 'A>Meaning'))?.card.reps).toBe(4);
+    expect(merged.get(stateKey('b', 'A>Meaning'))?.card.reps).toBe(2);
   });
 });
 
