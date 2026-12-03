@@ -363,7 +363,9 @@ is skipped:
   milliseconds may be left out, and the milliseconds written with fewer than three digits (`.5` is
   `.500`); the app writes every time back in the long form. A time with more than three digits
   after the seconds, or one that doesn't exist (February 30, `T24:00`, month 13, a year before
-  0100), is a line the app can't read: it is named, never moved to another moment.
+  0100), is a line the app can't read: it is named, never moved to another moment. A review the
+  device dates at or before its direction's last one (a clock set back) is logged 1 ms after that
+  one, the time it counted at, so the log replays it in the order it was made.
 - **key:** the card's key: its value on the key side, or the key sides' values joined with ` · `
   (`行 · xíng`).
 - **direction:** written in full, `Prompt>Shown,Shown`, for people reading the log; one with no

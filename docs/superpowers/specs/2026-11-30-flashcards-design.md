@@ -278,9 +278,9 @@ which it also writes back.
 - **Review** is scheduled: the cards due today across the ticked decks, then new cards up to a
   daily limit (20 by default). Each direction is scheduled on its own, as Anki schedules each card
   type. Review keeps its own ticked decks, apart from Practice's: by default every deck with review
-  history, plus the decks the learner ticks, less those unticked; with no history anywhere and
-  nothing ticked, every deck from a repo or a paste; the bundled recipe decks only when no other
-  deck is on the device. New cards are dealt in turn across the ticked decks, each deck's in order,
+  history, plus the decks the learner ticks, less those unticked; before any choice is kept and with
+  no history anywhere, every deck from a repo or a paste; the bundled recipe decks only when no other
+  deck is on the device. Once a choice is kept, unticking every deck leaves none. New cards are dealt in turn across the ticked decks, each deck's in order,
   and a card's directions are kept apart in the queue (agent's ruling at Phase 2's start, decided
   without Dan; start council goal 4, 5 and 12). Study opens on the mode used last (Review or
   Practice) when the address names none; the Guide's "Study this" still opens Practice (agent's
@@ -312,7 +312,9 @@ which it also writes back.
   `"` is written with a backslash before it, so a spreadsheet shows it as text, and readers drop
   that backslash at the start of a field only (agent's ruling at Phase 2's start, decided without
   Dan; start council security 13; `"`, the white space and the start-only drop added at Task 6's
-  close, decided without Dan, as a spreadsheet drops a leading `"` before it looks). Schedules
+  close, decided without Dan, as a spreadsheet drops a leading `"` before it looks). A review the
+  device dates at or before its direction's last one (a clock set back) counts, and is logged,
+  1 ms after that one, so a replay of the log puts it where it was graded (Q&A R13). Schedules
   are replayed from the log, so the log is the only progress saved. Two decks whose logs would share
   a path (`ch3.txt` and `ch3.md` both give `ch3.reviews.tsv`) are flagged, and Review studies
   neither until one is renamed (agent's ruling after the kickoff council, decided without Dan).

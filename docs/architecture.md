@@ -73,15 +73,16 @@ sequenceDiagram
   L->>S: putDeck(parsed deck, media shas), and a file that does not read is remembered by sha (getSkipped, saveSkipped)
   L->>S: a full refresh that wrote or deleted a deck: pruneMedia(repo, the media keys its stored decks name), on every branch (Task 8a)
   Note over L,S: media is not fetched at refresh: SideValue (src/render) reads it through src/github on its first show and keeps it with putMedia
-  opt built, Task 9: the repo is ticked "This repo's progress is mine" (when ticked, and after each refresh of it), and built, Task 13: in the background as Review starts, once its first card shows from the device
+  opt built, Task 9: the repo is ticked "This repo's progress is mine" (when ticked, and after each refresh of it)
     L->>P: refreshLogs(placesOf(entry)): the entry's stored decks, from their ids. A repo not ticked, or this app's own, is never read
     P->>G: listTree, one per repo and branch, then readText(the deck's .reviews.tsv) only for a log whose sha changed, with no token
     P->>S: putLog(deck, readable events, sha, unreadable lines named, read now). A log a full tree doesn't list is a read with nothing in it. Offline or refused, the cache stays, marked stale if the tree showed a newer log it couldn't read (R20)
   end
-  R->>S: getDeck(id), the cached log (repos marked mine only), unsaved events
+  R->>P: loadReviewLogs(every deck on the device) (built, Task 13): the cached log (repos marked mine only) merged with the unsaved events, from the device only; read once as Review opens, to pick Review's decks (those with history) and to build its first queue
   R->>P: buildReview (built, Task 12): replay(log + unsaved) → the due directions, then new ones dealt in turn across the decks, a card's directions kept apart; the first card shows from the device at once
+  R->>P: refreshLogs(Review's decks) in the background, once the first card shows (built, Task 13): as the Library's above, for decks whose repo is ticked mine; then loadReviewLogs again, and the queue is rebuilt only while nothing is graded, and only if it changed
   R->>S: addUnsaved(review event, at the time it counted), before the card moves on (built, Task 13); refused, the card stays and Review says why
-  Note over R,P: built, Task 13: the background refreshLogs rebuilds the queue only while nothing is graded; the Progress region counts the reviews kept on this device (progressOf), or says they are in the repo's log
+  Note over R,P: built, Task 13: the Progress region counts the reviews of Review's decks kept on this device (progressOf), or says they are in the repo's log
   alt Phase 2: no token
     L->>P: Export: a deck's log (cached log + unsaved), with when the repo's log was read and a warning while it isn't current (R20), or every deck's in one progress file
     L->>P: Import: a deck's log, or a progress file from Settings. Each deck's events it lacks are kept in one write (addUnsavedEvents), nothing replaced
@@ -471,6 +472,7 @@ export interface ShownCard { index: number; item: StudyItem }        // the card
 // The device's logs are read once as Review opens (Task 13's review, standards M4): StudyPage's Review reads them to pick its decks and offers that read, once, through takeLogs,
 // to its first session's queue; a later session (new ticks, a restart) reads its own, with the grades kept since
 export function useReview(decks: LoadedDeck[], settings: Settings, takeLogs?: () => Map<string, LogEvent[]> | null): { review: ReviewState; kept: KeptState; item: StudyItem | undefined; grade(g: Grade, typed?: Record<string, string>, shown?: ShownCard): void; reveal(all: boolean): void };
+export interface ReviewState { loading: boolean; queue: StudyItem[]; index: number; revealed: number; graded: number; problem: string | null; waiting: boolean; failed: string | null }  // graded: this session's; problem: why the last grade wasn't kept (the card stays); waiting: a key pressed while it was being kept; failed: the device's progress couldn't be read. Phase 7's Task 10 reads loading, queue, index and graded
 export interface KeptState { kept: number; mine: boolean; others: boolean; inRepo: boolean; unreadable: string[] }  // from progressOf: reviews kept on this device only; whether some are a repo ticked mine's (export saves them to the repo) or others' (export keeps a copy); none kept and the history in the repo's log; a sentence per deck whose repo log has lines the app can't read (reliability 3), a log over 10 MB in its own words, past 100 lines "and more from line N"
 // ReviewSession.tsx, built (Task 13): the screen: "Left out of Review" (reviewable's notes, and the unreadable lines), the session in SessionShell with REVIEW_GRADES, "Review done" or "Nothing to review today",
 // and the Progress region: "N reviews kept on this device." with what Export does, "In the repo's log.", or "Nothing from these decks is kept on this device yet.", never "saved" (start council goal 1), and the counts are Review's decks', never the device's. Phase 7 adds Save and auto save there
