@@ -31,7 +31,7 @@ fake-indexeddb 6.2.8, Playwright 1.65.1, idb 8.0.4 (all pinned by Phase 1); new 
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Phase end, step 1: The final whole-branch review.
+**Now:** Phase end, step 2: The rest of the ledger copied into the plan.
 
 ***
 
@@ -10105,7 +10105,7 @@ with the trailer `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-2.md 
 (`**Now:** Phase end, step K: <title>.`). The first unticked box is where a resumed session starts.
 Read the skill's `references/phase-end.md` before step 1.
 
-- [ ] **1. The final whole-branch review:** Matt Pocock's two-axis `code-review` from
+- [x] **1. The final whole-branch review:** Matt Pocock's two-axis `code-review` from
   `git merge-base main HEAD`, with the security checklist over Tasks 0a, 0c, 6, 8, 8a, 9 and 9a
   (secrets, permissions, network exposure, failing closed, injection, logging; failing closed read
   as "no path loses, or silently drops, a learner's reviews, decks or media, and no log of a repo
@@ -10151,6 +10151,8 @@ Read the skill's `references/phase-end.md` before step 1.
   `merged` entry comes with Phase 3's start.
 
 ***
+
+> **Step 1 done** (2026-12-03): the final review on both axes, the most capable model, from c49a840 (Standards: 0 Critical, 2 Important, 17 Minor; Spec: 0 Critical, 2 Important, 7 Minor; Standards M1, speed with heavy history, rated up to Important). One fix wave, 47723ad..1f859dc (9 commits, each code fix test-first): N1 for every in-app reload; the Guide names Review; downloads revoked after 40 s for iOS, with Export, a hand commit and Import added to Dan's phone check; each deck replayed once per load (the Library's count 219 → 29 ms, a queue 470 → 274 ms); the Tier 1 line extended to `resolveUrl` (R22, decided without Dan); Pages drawn solid; Review's choices failing closed; a browser test of Export then Import; Q&A rows R23–R25. One scoped re-review: all seven fixed, none regressed; N1's app-reload edge (Important) and two Minors go to step 4 (rows below).
 
 ## Phase-end list
 
@@ -10249,7 +10251,9 @@ Read the skill's `references/phase-end.md` before step 1.
 | Task 13 (spec M13) | Minor | src/ui/study/useReview.ts | open: a throw before `addUnsaved` (from `reviewEvent`, `directionId` or `afterGrade`) lets go of the busy flag but rejects the promise behind `void grade(…)`: an unhandled rejection, no alert, and a card that won't grade (start council reliability 9). Put the whole block before the card moves in the `try` whose `catch` sets `problem` |
 | Phase 1 Task 19, carried to Task 13 | Minor | src/ui/study/SessionShell.tsx | open: autoplay's `interacted` flag resets whenever the session key changes, so after a settings change the first card's prompt speaks late. It is now held once, in `SessionShell`, for both modes |
 | Phase 2 Q&A item 2, found by Task 13's spec review | Minor | docs/superpowers/plans/2026-11-30-flashcards-phase-2-qa.md | open: item 2's "Built in Phase 2's sign-in task" is stale since item 3 moved sign-in to Phase 7 |
-| Task 14 (re-review N1) | Important, must fix before the PR | src/ui/progress/DeckProgress.tsx; the spec's *Saving before Phase 7*; docs/architecture.md | open, parked at Task 14's Tier 1 cap: the "couldn't check" mark is the deck object, compared by identity, so any `reloadDecks` clears it: a Refresh offline (as the Export's own note advises), another entry's refresh or tick, a paste, a Remove, or leaving the page. The line then says "Commit it as … in place of the one there" again beside the "Couldn't reach GitHub" status, though the spec and `architecture.md` say the Library stops naming the file. Every Export while GitHub is unreachable still says it couldn't check. Fix: keep the mark by deck id outside `DeckProgress`, as `refreshes.ts` keeps statuses, cleared only when a later `refreshLogs` doesn't name the deck, with a test (an offline Export, then an offline Refresh, and no "Commit it as"); or the docs say the mark lasts until the decks reload. The final review's fix wave decides |
+| Task 14 (re-review N1) | Important, must fix before the PR | src/ui/progress/DeckProgress.tsx; the spec's *Saving before Phase 7*; docs/architecture.md | fixed in the final review's fix wave (c22f569) for every in-app reload; the app-reload edge is the row below |
+| Final fix-wave re-review (N1 after an app reload) | Important | src/ui/progress/DeckProgress.tsx and the unchecked marks; the spec's R20 sentence (about :379); docs/architecture.md:575 | open: the "couldn't check" mark is memory-only, so after an app reload the line names the file to commit in place again with only the read time; fix in step 4: keep the mark on the device (meta store, by deck id) until a check succeeds, with a test |
+| Final fix-wave re-review (D, E) | Minor | the Phase 3, 5 and 6 plans; the Phase 2 Q&A page | the old Tier 1 line quoted in later plans; R22's Commits cell without its SHA (2677b9b) |
 | Task 14 (standards M3) | Minor | src/progress/mine.ts; Q&A R20 | open: a truncated tree that leaves a changed log out keeps the copy current, so the Export offers it silently as the file to commit; leave `current` false (marked stale, events unchanged), or say in R20 that a truncated tree is trusted. GitHub truncates only past 100,000 entries or 7 MB |
 | Task 14 (standards M4) | Minor | src/ui/progress/DeckProgress.tsx | open: two tabs: when another tab marks the copy stale, this tab's line still says "Commit it as …" until a click (the Export itself warns); re-read on `visibilitychange` or `focus`, or on a `BroadcastChannel` message from `putLog` |
 | Task 14 (standards M5, the rest) | Minor | src/ui/progress/DeckProgress.tsx, src/ui/settings/SettingsPage.tsx, src/ui/library/refresh.ts | open: a refusal note is the browser's text alone, with no sentence saying what wasn't kept (e.g. "Nothing was imported: this device refused to keep it (…)"), where Review's and the Library's say so; `refresh.ts` keeps two inline copies of `reasonOf`'s rule |
