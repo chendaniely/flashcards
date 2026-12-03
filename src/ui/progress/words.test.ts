@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { importAllProgress } from '../../progress';
+import { importAllProgress, writeLog, type LogEvent } from '../../progress';
+import { resetDb } from '../../store';
 import { importNote, lineList } from './words';
 
 const at = (line: number) => ({ line, message: 'x' });
@@ -28,6 +29,16 @@ describe("importNote: what an import says it left out (Task 9a's and Task 13's c
     const tooLarge = { line: 0, message: "This log is over 10 MB, the most this app reads, so it isn't read." };
     expect(importNote('Imported 0 events.', [tooLarge])).toBe("Imported 0 events. This log is over 10 MB, the most this app reads, so it isn't read.");
     expect(importNote('Imported 0 events.', [tooLarge, at(4)])).toBe("Imported 0 events. 1 line couldn't be read (line 4). This log is over 10 MB, the most this app reads, so it isn't read.");
+  });
+
+  it("says a #deck line naming no deck id in its own words, its section skipped, not as a line it couldn't read (Task 14's review, spec I3)", async () => {
+    await resetDb();
+    const review = (time: string, key: string): LogEvent => ({ time, key, event: 'review', direction: 'English>Hanzi', grade: 'good' });
+    const text = `#deck\tlocal:words.txt\n${writeLog([review('2026-12-01T09:00:00.000Z', '茶')])}#deck\tnot a deck id\n${writeLog([review('2026-12-01T09:00:00.000Z', '你好')])}`;
+    const { added, decks, problems } = await importAllProgress(text);
+    expect(importNote(`Imported ${added} event for ${decks} deck.`, problems)).toBe(
+      "Imported 1 event for 1 deck. The #deck line at line 3 names no deck id this app makes (owner/repo@branch:path, or local: and a file name), so that deck's section was skipped: none of its lines were imported.",
+    );
   });
 
   it("says a file that isn't a progress file in its own words, not as a line it couldn't read", async () => {

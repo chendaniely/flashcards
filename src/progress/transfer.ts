@@ -85,11 +85,12 @@ const NOTES = new Set([TOO_LARGE_FOR_DECK, NOTHING_FOR_DECK, OTHER_DECKS_TOO, NO
 /**
  * An import's problem that is a note in its own words, not a line it couldn't read: a file or a deck
  * over its size limit (on line 0, or at the deck's #deck line), another deck's sections left for
- * Settings' Import, or a file that isn't a progress file. The import messages show each as given,
- * never as "line 0" (Task 9a's and Task 13's closes, for Task 14).
+ * Settings' Import, a file that isn't a progress file, or a #deck line naming no deck id, its section
+ * skipped. The import messages show each as given, never as "line 0" (Task 9a's and Task 13's closes,
+ * for Task 14; Task 14's review, spec I3).
  */
 export function isImportNote(problem: Issue): boolean {
-  return problem.line === 0 || NOTES.has(problem.message);
+  return problem.line === 0 || NOTES.has(problem.message) || problem.message === notADeckId(problem.line);
 }
 
 /** A text's size as UTF-8, in bytes, counted without encoding it: one byte a unit below U+0080, two below U+0800 or a surrogate pair's half, three otherwise. */
@@ -149,7 +150,9 @@ async function addNew(deckId: string, events: LogEvent[]): Promise<number | 'too
 }
 
 const DECK_LINE = '#deck\t';
-const NOT_A_DECK_ID = "This #deck line names no deck id this app makes (owner/repo@branch:path, or local: and a file name), so its lines aren't imported.";
+/** A #deck line naming no deck id the app makes: its whole section is skipped, so the note says so at its line, as given (Task 14's review, spec I3). */
+const notADeckId = (line: number): string =>
+  `The #deck line at line ${line} names no deck id this app makes (owner/repo@branch:path, or local: and a file name), so that deck's section was skipped: none of its lines were imported.`;
 
 /**
  * The progress file: every deck the device holds progress for, by id, each deck's log after a
@@ -217,7 +220,7 @@ function readProgressFile(lines: string[], ids: Map<string, string>): { decks: G
         events = gathered.events;
       } else {
         events = 'skipped';
-        problems.add({ line: index + 1, message: NOT_A_DECK_ID });
+        problems.add({ line: index + 1, message: notADeckId(index + 1) });
       }
     } else if (line.trim() === '' || events === 'skipped') {
       // A blank line belongs to no event, and the lines of a #deck line naming no deck are named with it.

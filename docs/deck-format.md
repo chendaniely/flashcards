@@ -422,7 +422,8 @@ The app's Settings page exports every deck's progress in one file, for a backup 
 and imports it back, merging as above. Each deck's log lines follow a line of `#deck`, a tab, and the
 deck's id: `owner/repo@branch:path` for a deck from a repo, `local:<file name>` for one kept on the
 device only. The id is written as a field is, its escapes and its backslash before a formula sign
-included. A `#deck` line naming anything else is named, and its lines aren't imported. An id
+included. A `#deck` line naming anything else is named at its line, and its whole section is
+skipped: none of the lines under it is imported, and the import says so in those words. An id
 finds its deck with the owner and repo in any case, as GitHub reads them, and the branch and path
 as written. A byte-order mark, line ends and blank lines are read as in a log. Several sections
 may name one deck: they are read as one. The app reads no progress file over 50 MB, and keeps none

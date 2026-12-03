@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { addUnsaved, addUnsavedEvents, listUnsaved, progressDeckIds, putDeck, putLog, resetDb, setMine, type LoadedDeck } from '../store';
 import { readLog, writeLog } from './log';
 import { loadReviewLogs, orphanedProgress, progressOf } from './mine';
-import { exportAllProgress, exportLog, importAllProgress, importProgress, LogFormatError, readTime } from './transfer';
+import { exportAllProgress, exportLog, importAllProgress, importProgress, isImportNote, LogFormatError, readTime } from './transfer';
 import type { LogEvent } from './types';
 
 // The store as it is, its reads and writes of reviews spied on so a test can count the work an import does.
@@ -178,13 +178,13 @@ describe('the progress file: every deck at once (start council reliability 4)', 
         `#deck\tlocal:a\\\\tb\\nc.txt\n${writeLog([review('2026-12-02T09:00:00.000Z', '谢谢')])}`,
     );
     await resetDb();
-    const named = "This #deck line names no deck id this app makes (owner/repo@branch:path, or local: and a file name), so its lines aren't imported.";
+    const named = (line: number) =>
+      `The #deck line at line ${line} names no deck id this app makes (owner/repo@branch:path, or local: and a file name), so that deck's section was skipped: none of its lines were imported.`;
     const others = `#deck\t${hostile}\n#deck\t\n#deck\tsomeone/decks@main:../x.txt\n${writeLog([review('2026-12-03T09:00:00.000Z', 'x')])}`;
-    expect(await importAllProgress(text + others)).toEqual({
-      added: 1,
-      decks: 1,
-      problems: [1, 5, 6, 7].map((line) => ({ line, message: named })),
-    });
+    const { problems, ...counts } = await importAllProgress(text + others);
+    expect(counts).toEqual({ added: 1, decks: 1 });
+    expect(problems).toEqual([1, 5, 6, 7].map((line) => ({ line, message: named(line) })));
+    expect(problems.every(isImportNote)).toBe(true); // shown as given, never as a line it couldn't read (Task 14's review, spec I3)
     expect(await listUnsaved(odd)).toEqual([review('2026-12-02T09:00:00.000Z', '谢谢')]);
     expect(await progressDeckIds()).toEqual([odd]);
   });

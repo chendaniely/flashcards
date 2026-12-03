@@ -382,7 +382,9 @@ which it also writes back.
   progress" downloads one progress file holding every deck's progress the device keeps, each deck's
   log lines after a `#deck` line naming it, and its "Import progress" reads one back, merging the
   same way (`docs/deck-format.md` gives the layout; agent's ruling at Phase 2's start, decided
-  without Dan; start council reliability 4). An import reads no progress file over 50 MB and no
+  without Dan; start council reliability 4). Either import says, at its line, a `#deck` line naming
+  no deck id the app makes, and that the section under it was skipped, never as a line it
+  couldn't read (Task 14's review, spec I3). An import reads no progress file over 50 MB and no
   deck's own log over 10 MB, and keeps none of a deck's reviews from a file when they would make
   that deck's log over 10 MB, naming each (Phase 2 Q&A R19, decided without Dan). The app never
   writes a log back without a line it can't read: the Export of a deck whose committed log has such
