@@ -85,6 +85,15 @@ describe('the progress file: every deck at once (start council reliability 4)', 
     expect(await exportAllProgress()).toBe(text);
   });
 
+  it("drops a byte-order mark at the start, as a log's reader does, in a file of one deck or several (Task 9a's review, standards I3, spec I1)", async () => {
+    const one = `#deck\t${course.id}\n${writeLog([review('2026-12-01T09:00:00.000Z', '你好')])}`;
+    expect(await importAllProgress(`\uFEFF${one}`)).toEqual({ added: 1, decks: 1, problems: [] });
+    await resetDb();
+    const two = `${one}#deck\t${own.id}\r\n${writeLog([review('2026-12-02T09:00:00.000Z', '谢谢')])}`;
+    expect(await importAllProgress(`\uFEFF${two}`)).toEqual({ added: 2, decks: 2, problems: [] });
+    expect(await listUnsaved(course.id)).toEqual([review('2026-12-01T09:00:00.000Z', '你好')]);
+  });
+
   it("names a line it can't read by its line in the file, and refuses a deck's own log", async () => {
     const text = `#deck\t${course.id}\n${writeLog([review('2026-12-01T09:00:00.000Z', '你好')])}oops\n`;
     expect(await importAllProgress(text)).toEqual({ added: 1, decks: 1, problems: [{ line: 3, message: '"oops" is not a UTC time like 2026-12-01T09:30:00.000Z.' }] });

@@ -96,7 +96,9 @@ export async function exportAllProgress(): Promise<string> {
  * re-review, N5).
  */
 export async function importAllProgress(text: string): Promise<{ added: number; decks: number; problems: Issue[] }> {
-  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  // As readLog reads a log: a leading byte-order mark dropped, and CRLF or a CR alone read as a line
+  // break, so a file an editor or spreadsheet saved again still reads (Task 9a's review, standards I3).
+  const lines = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
   if (!lines.some((line) => line.startsWith(DECK_LINE))) {
     return { added: 0, decks: 0, problems: [{ line: 1, message: "This isn't a progress file: it names no deck. A deck's own log is imported from that deck in the Library." }] };
   }
