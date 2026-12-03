@@ -10,6 +10,7 @@ import {
   getDeck,
   getMedia,
   getPracticeChoices,
+  getReviewChoices,
   getSettings,
   getSkipped,
   listDecks,
@@ -25,6 +26,7 @@ import {
   resetDb,
   savePracticeChoices,
   saveRepos,
+  saveReviewChoices,
   saveSettings,
   saveSkipped,
   sniffMediaType,
@@ -227,6 +229,17 @@ describe('settings and repos', () => {
     const choices = { deckIds: ['hsk'], start: { kind: 'side', side: 'Hanzi' }, hidden: ['Example'], order: 'deck', reveal: 'all', typed: ['Pinyin'] } as const;
     await savePracticeChoices({ ...choices, deckIds: [...choices.deckIds], hidden: [...choices.hidden], typed: [...choices.typed] });
     expect(await getPracticeChoices()).toEqual(choices);
+  });
+
+  it("keeps Review's choices, none at first; a record not of their shape reads as none, never throwing later (fails closed; final review, standards M9)", async () => {
+    expect(await getReviewChoices()).toBeNull();
+    await saveReviewChoices({ ticked: ['a'], unticked: ['b'] });
+    expect(await getReviewChoices()).toEqual({ ticked: ['a'], unticked: ['b'] });
+    // Another version's record, then a rollback: Review's render would throw at choices.ticked.includes on every visit.
+    for (const record of [{ ticked: 'a', unticked: [] }, { ticked: ['a'] }, { ticked: ['a'], unticked: [2] }, ['a'], 'review', null]) {
+      await (await openDb()).put('meta', record as unknown as string[], 'review');
+      expect(await getReviewChoices()).toBeNull();
+    }
   });
 
   it('keeps the Library repo list, empty at first', async () => {

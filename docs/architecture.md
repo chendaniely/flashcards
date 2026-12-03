@@ -353,7 +353,7 @@ export function isMine(ref: RepoRef): Promise<boolean>;                    // th
 export function setMine(ref: RepoRef, mine: boolean): Promise<void>;     // no also forgets the repo's cached logs (every branch and spelling, inRepo) in the same transaction (a read already under way may cache one again, which no reader counts, since each asks the answer: Task 9's re-review, N2); unsaved reviews stay (Task 9's review, standards I1)
 // Built (Task 13, settings.ts): Review's own decks, kept apart from Practice's (start council goal 4), and Study's last mode (goal 9); no DB version bump
 export interface ReviewChoices { ticked: string[]; unticked: string[] }    // meta 'review': the decks ticked when the learner last chose, and every other deck then on the device
-export function getReviewChoices(): Promise<ReviewChoices | null>;         // null before any choice
+export function getReviewChoices(): Promise<ReviewChoices | null>;         // null before any choice, and for a record not of that shape (both lists of strings), so Review never throws on it (fails closed; final review, standards M9)
 export function saveReviewChoices(choices: ReviewChoices): Promise<void>;
 export type StudyMode = 'review' | 'practice';                             // meta 'mode'
 export function getStudyMode(): Promise<StudyMode | null>;                 // null before any mode was chosen

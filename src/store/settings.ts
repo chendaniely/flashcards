@@ -69,9 +69,18 @@ export interface ReviewChoices {
   unticked: string[];
 }
 
-/** Review's deck choices, or null before any were made. */
+const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+/**
+ * Review's deck choices, or null before any were made. A record not of their shape (another
+ * version's, then a rollback) reads as none, as listRepos and mineKeys read theirs, so Review never
+ * throws on it at every visit (fails closed; final review, standards M9).
+ */
 export async function getReviewChoices(): Promise<ReviewChoices | null> {
-  return ((await (await openDb()).get('meta', 'review')) as ReviewChoices | undefined) ?? null;
+  const record: unknown = await (await openDb()).get('meta', 'review');
+  if (typeof record !== 'object' || record === null) return null;
+  const { ticked, unticked } = record as Partial<Record<keyof ReviewChoices, unknown>>;
+  return isStrings(ticked) && isStrings(unticked) ? { ticked, unticked } : null;
 }
 
 export async function saveReviewChoices(choices: ReviewChoices): Promise<void> {
