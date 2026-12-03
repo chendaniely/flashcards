@@ -370,10 +370,13 @@ which it also writes back.
   screen says how many reviews are kept on the device only, never "saved": "In the repo's log" for
   a deck of a repo ticked as the learner's whose reviews its committed log already holds, else "N
   reviews kept on this device", with how to export them (start council goal 1). A deck's Export
-  downloads its log (for a repo ticked as the learner's, named as the file to commit beside the
-  deck, replacing the one there, once the app has read that log and seen no newer one it couldn't
-  read; until then it says when the log was last read, or that it never was, and warns that the
-  file may leave out what the repo's log holds: Phase 2 Q&A R20, decided without Dan); Import
+  downloads its log (for a repo ticked as the learner's, the Library always says when the app last
+  read the repo's log, or that it never did, and the Export reads it again first; the file is named
+  as the one to commit beside the deck, replacing the one there, once the app has read that log and
+  seen no newer one it couldn't read; until then it says when the log was last read, or that it
+  never was, and warns that the file may leave out what the repo's log holds; when GitHub can't be
+  reached to check it, the Export and the Library say the log wasn't checked since that read time,
+  and no longer name the file as the one to commit: Phase 2 Q&A R20, decided without Dan); Import
   merges a log into a deck by union, and from a progress file takes only that deck's lines, naming
   the rest as Settings' to import. Settings' "Export
   progress" downloads one progress file holding every deck's progress the device keeps, each deck's

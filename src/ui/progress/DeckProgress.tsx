@@ -3,7 +3,7 @@
 // deck's; how many cards' history no longer matches the deck; and, behind it, the log exported or
 // imported as .tsv.
 import { useEffect, useState, type ChangeEvent } from 'react';
-import { exportLog, importProgress, loadReviewLogs, logCollisions, logPath, progressOf, refreshLogs, unmatchedHistory, type DeckProgressState } from '../../progress';
+import { exportLog, importProgress, loadReviewLogs, logCollisions, logPath, progressOf, readTime, refreshLogs, unmatchedHistory, type DeckProgressState } from '../../progress';
 import { MAX_FILE_BYTES, repoName } from '../../github';
 import type { LoadedDeck } from '../../store';
 import { useAppData } from '../AppData';
@@ -28,11 +28,27 @@ export function progressFileName(deckPath: string): string {
 /** A refusal's words: an Error's message (a DOMException from a store that refused included), else the value. */
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
+/**
+ * Where the export goes. For a repo ticked mine, always when this device last read the repo's log, or
+ * that it never has; and the file to commit in place of the repo's log only while the copy is current
+ * and the last Export didn't fail to reach GitHub (R20; Task 14's review, standards I1, spec I1).
+ */
+function whereItGoes(deck: LoadedDeck, info: Info, unchecked: boolean): string {
+  if (!(info.mine && deck.repo)) return 'Keep it, or import it on another device.';
+  if (info.readAt === null) return "This device hasn't read the repo's latest log: Export reads it first, and says if it can't.";
+  const read = `This device last read the repo's log ${readTime(info.readAt)}.`;
+  if (!info.current) return `${read} It has changed since: Export reads it again first, and says if it can't.`;
+  if (unchecked) return `${read} Export couldn't reach GitHub to check it since, so the file may leave out reviews committed there after that: replace the repo's log with it only if none were.`;
+  return `${read} Commit it as ${logPath(deck.path)} in ${repoName(deck.repo)}${deck.repo.branch ? ` (branch ${deck.repo.branch})` : ''}, in place of the one there.`;
+}
+
 export function DeckProgress({ deck }: { deck: LoadedDeck }) {
   const { decks } = useAppData();
   const [info, setInfo] = useState<Info | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [round, setRound] = useState(0);
+  // The deck whose last Export couldn't reach GitHub to check its log: a new deck object (a refresh) clears it.
+  const [unchecked, setUnchecked] = useState<LoadedDeck | null>(null);
   const sharing = logCollisions(decks).get(deck.id);
 
   useEffect(() => {
@@ -46,12 +62,21 @@ export function DeckProgress({ deck }: { deck: LoadedDeck }) {
 
   const exportIt = async () => {
     try {
-      // A ticked repo's log is read again first, so the file holds what the repo's log holds now;
-      // offline or refused, exportLog's warning says the file isn't yet the one to commit (R20).
-      await refreshLogs([deck]);
-      const { text, warning } = await exportLog(deck.id);
+      // A ticked repo's log is read again first, so the file holds what the repo's log holds now. When
+      // the log has changed and couldn't be read, exportLog's warning says the file isn't yet the one to
+      // commit; when GitHub couldn't be reached at all, the copy is as last read, and that is said, with
+      // when (R20; Task 14's review, standards I1).
+      const missed = (await refreshLogs([deck])).includes(deck.id);
+      const { text, readAt, warning } = await exportLog(deck.id);
       downloadBlob(progressFileName(deck.path), new Blob([text], { type: 'text/tab-separated-values;charset=utf-8' }));
-      setNote(warning);
+      const unverified = missed && warning === null ? readAt : null;
+      setUnchecked(unverified === null ? null : deck);
+      setNote(
+        warning ??
+          (unverified === null
+            ? null
+            : `Couldn't reach GitHub to check ${logPath(deck.path)} (last read ${readTime(unverified)}), so this file may leave out reviews committed there since. Replace the repo's log with it only if none were; else refresh the repo, then export again.`),
+      );
     } catch (error) {
       setNote(reasonOf(error));
     }
@@ -78,12 +103,7 @@ export function DeckProgress({ deck }: { deck: LoadedDeck }) {
   };
 
   if (info === null || (info.inRepo === 0 && info.kept === 0 && info.problems.length === 0)) return null;
-  // The file to commit in place of the repo's log only while this device's copy of it is current (R20).
-  const where = !(info.mine && deck.repo)
-    ? 'Keep it, or import it on another device.'
-    : info.current
-      ? `Commit it as ${logPath(deck.path)} in ${repoName(deck.repo)}${deck.repo.branch ? ` (branch ${deck.repo.branch})` : ''}, in place of the one there.`
-      : "This device hasn't read the repo's latest log: Export reads it first, and says if it can't.";
+  const where = whereItGoes(deck, info, unchecked === deck);
   return (
     <details className="deck-progress" aria-label={`Progress: ${deck.deck.settings.deck}`}>
       <summary className="note">{progressWords(info)}</summary>

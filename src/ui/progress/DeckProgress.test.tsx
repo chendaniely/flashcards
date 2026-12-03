@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseDeck } from '../../format';
-import { writeLog, type LogEvent } from '../../progress';
+import { readTime, writeLog, type LogEvent } from '../../progress';
 import { addUnsaved, listUnsaved, putDeck, putLog, resetDb, setMine, type LoadedDeck } from '../../store';
 import { FakeGitHub } from '../../test/fake-github';
 import { AppDataProvider } from '../AppData';
@@ -87,6 +87,45 @@ describe("a deck's progress in the Library (S25; start council goals 1 and 14)",
     expect(await saved[1]?.blob.text()).toBe(writeLog([review('2026-11-20T09:00:00.000Z', '你好'), review('2026-12-01T09:00:00.000Z', '茶')]));
     expect(await within(group).findByText(/Commit it as hsk\/words\.reviews\.tsv in a-course\/decks \(branch main\), in place of the one there\./)).toBeTruthy();
     expect(within(group).queryByRole('status')).toBeNull();
+  });
+
+  it("a copy read before shows when; an Export that can't reach GitHub says the log wasn't checked, and the line stops saying to commit it in place (R20; Task 14's review, standards I1, spec I1)", async () => {
+    const READ = '2026-11-20T10:00:00.000Z';
+    await setMine(repo, true);
+    await putLog(deck.id, [review('2026-11-20T09:00:00.000Z', '你好')], 'a'.repeat(40), [], { readAt: READ });
+    await addUnsaved(deck.id, review('2026-12-01T09:00:00.000Z', '茶'));
+    const saved = downloads();
+    show(<DeckProgress deck={deck} />);
+    const group = await progress();
+    const where = () => within(group).getByText(/^Export gives this deck's log\./).textContent;
+    expect(where()).toContain(`This device last read the repo's log ${readTime(READ)}. Commit it as hsk/words.reviews.tsv in a-course/decks (branch main), in place of the one there.`);
+    await userEvent.click(within(group).getByText('1 review kept on this device; export to save them to the repo.'));
+    await userEvent.click(within(group).getByRole('button', { name: 'Export progress' }));
+    expect((await within(group).findByRole('status')).textContent).toBe(
+      `Couldn't reach GitHub to check hsk/words.reviews.tsv (last read ${readTime(READ)}), so this file may leave out reviews committed there since. Replace the repo's log with it only if none were; else refresh the repo, then export again.`,
+    );
+    expect(saved.map((file) => file.name)).toEqual(['words.reviews.tsv']);
+    await waitFor(() => expect(where()).toContain(`This device last read the repo's log ${readTime(READ)}. Export couldn't reach GitHub to check it since`));
+    expect(where()).not.toContain('Commit it as');
+    expect(where()).not.toContain('in place of the one there');
+  });
+
+  it("a copy the repo's log has changed since shows when it was read, and its Export warns with the time (R20; Task 14's review, spec I1)", async () => {
+    const READ = '2026-11-20T10:00:00.000Z';
+    await setMine(repo, true);
+    await putLog(deck.id, [review('2026-11-20T09:00:00.000Z', '你好')], 'a'.repeat(40), [], { readAt: READ, stale: true });
+    await addUnsaved(deck.id, review('2026-12-01T09:00:00.000Z', '茶'));
+    downloads();
+    show(<DeckProgress deck={deck} />);
+    const group = await progress();
+    const where = within(group).getByText(/^Export gives this deck's log\./).textContent;
+    expect(where).toContain(`This device last read the repo's log ${readTime(READ)}. It has changed since: Export reads it again first, and says if it can't.`);
+    expect(where).not.toContain('Commit it as');
+    await userEvent.click(within(group).getByText('1 review kept on this device; export to save them to the repo.'));
+    await userEvent.click(within(group).getByRole('button', { name: 'Export progress' }));
+    expect((await within(group).findByRole('status')).textContent).toBe(
+      `hsk/words.reviews.tsv has changed in the repo since this device read it (${readTime(READ)}), so this file may leave out reviews it holds. Refresh the repo, then export again before you commit this file in its place.`,
+    );
   });
 
   it("says when the repo's log has lines it can't read, and refuses to export, naming them (reliability 3)", async () => {

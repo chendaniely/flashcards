@@ -409,9 +409,12 @@ none of a log's lines that would make the deck's log over 10 MB. Until the app c
 GitHub (a later version of the app), it reads a committed log only from a repo the learner has marked as
 theirs ("This repo's progress is mine", in the Library), keeps every review on the device, and
 exports a deck's progress as this same file, to commit beside the deck by hand; anyone else's
-progress stays on their device and exports the same way. For a repo marked as theirs, the export
-is the file to commit in place of the repo's log only once the app has read that log and seen no
-newer one it couldn't read; until then it says when it last read the log, or that it never has.
+progress stays on their device and exports the same way. For a repo marked as theirs, the Library
+says when the app last read the repo's log, or that it never has, and the export reads the log
+again first. The export is the file to commit in place of the repo's log only once the app has
+read that log and seen no newer one it couldn't read; until then it says when it last read the
+log, or that it never has. When GitHub can't be reached to check the log, the export says so,
+with when the log was last read: the file can replace it only if nothing was committed since.
 
 ### A progress file
 

@@ -46,23 +46,33 @@ async function mineByBranch(decks: DeckPlace[]): Promise<{ repo: RepoRef; decks:
  * requests), the repo's later logs aren't read: each one the tree shows changed is marked stale
  * instead, while the loop's other rules still settle the rest, a log a full tree no longer lists
  * included (Task 9a's re-review, P12 and P13; Task 14's review, standards M1 and M2). Best effort: the
- * tree unreachable, the cache stays as it was. Never reads a log that isn't mine (S55).
+ * tree unreachable (offline, a 403 or 429 limit, a 404, a 5xx), the cache stays as it was. Never reads a
+ * log that isn't mine (S55).
+ *
+ * Returns the ids of the decks it couldn't check: those of a repo whose tree it couldn't list, or whose
+ * cache the store refused partway (every deck given when the store refused the "mine" answers). Their
+ * copies stay as last read, so a caller that exports one says the log wasn't checked, with when it was
+ * last read (R20; Task 14's review, standards I1). Never rejects.
  */
-export async function refreshLogs(decks: DeckPlace[]): Promise<void> {
+export async function refreshLogs(decks: DeckPlace[]): Promise<string[]> {
   let groups: Awaited<ReturnType<typeof mineByBranch>>;
   try {
     groups = await mineByBranch(decks);
   } catch {
-    return; // The store refused the "mine" answers: nothing is read, and the caller goes on (Task 9's review, standards M1).
+    // The store refused the "mine" answers: nothing is read, and the caller goes on (Task 9's review, standards M1).
+    return decks.map((deck) => deck.id);
   }
+  const unchecked: string[] = [];
   for (const { repo, decks: group } of groups) {
+    let next = 0; // the first of the group's decks not yet settled
     try {
       const { files, truncated } = await listTree(repo);
       const listed = new Map(files.map((file) => [file.path, file]));
       // Set once a read fails other than by a 404: the rest are likely to fail too, and each try spends one
       // of 60 requests an hour, so each later changed log is marked stale rather than read.
       let failed = false;
-      for (const deck of group) {
+      for (const [index, deck] of group.entries()) {
+        next = index;
         const path = logPath(deck.path);
         const file = listed.get(path);
         const cached = await getLog(deck.id);
@@ -99,11 +109,14 @@ export async function refreshLogs(decks: DeckPlace[]): Promise<void> {
         const { events, problems } = readLog(read.text);
         await putLog(deck.id, events, read.sha, problems);
       }
+      next = group.length;
     } catch {
-      // The tree unreachable (offline, refused or out of requests), or the store refusing: Review goes on
-      // with the cached copy.
+      // The tree unreachable (offline, refused, out of requests, gone), or the store refusing: Review goes
+      // on with the cached copy, and the decks not settled are named as not checked.
+      unchecked.push(...group.slice(next).map((deck) => deck.id));
     }
   }
+  return unchecked;
 }
 
 /** Marks a cached copy stale: the tree shows a newer log the app didn't read (R20). A deck never read already warns, and a copy marked stays so. */

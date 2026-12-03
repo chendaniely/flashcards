@@ -32,6 +32,11 @@ export class LogFormatError extends Error {
   }
 }
 
+/** When a log was read, as the learner's device shows a date and time: "Nov 30, 2026, 12:00 PM" (Phase 2 Q&A R20). */
+export function readTime(iso: string): string {
+  return new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+}
+
 /** A deck's export: its `.reviews.tsv` text, and for a repo ticked "mine", how current the repo's log in it is (Phase 2 Q&A R20). */
 export interface LogExport {
   /** The `.reviews.tsv` file's text. */
@@ -61,7 +66,7 @@ export async function exportLog(deckId: string): Promise<LogExport> {
   if (problems.length > 0) throw new LogFormatError(logPath(path), problems);
   const text = writeLog(mergeLogs(await loadReviewLog(deckId), [])); // in time order, each line once, as a merge writes a log (standards M2)
   if (!mine || current) return { text, readAt, warning: null };
-  const why = readAt === null ? "hasn't been read from the repo yet" : 'has changed in the repo since this device read it';
+  const why = readAt === null ? "hasn't been read from the repo yet" : `has changed in the repo since this device read it (${readTime(readAt)})`;
   return {
     text,
     readAt,

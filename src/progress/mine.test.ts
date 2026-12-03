@@ -175,7 +175,7 @@ describe('refreshLogs (start council goal 2)', () => {
   it('keeps the cached copy offline, quietly', async () => {
     await putLog(own.id, committed, 'old');
     vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => { throw new TypeError('Failed to fetch'); }));
-    await expect(refreshLogs([own])).resolves.toBeUndefined();
+    await expect(refreshLogs([own])).resolves.toEqual([own.id]);
     expect(await getLog(own.id)).toEqual({ events: committed, sha: 'old', problems: [], readAt: NOW, stale: false });
   });
 
@@ -186,7 +186,8 @@ describe('refreshLogs (start council goal 2)', () => {
     vi.setSystemTime(new Date(LATER));
     // The tree answers and the read of the changed log doesn't: offline just after the list, or out of requests.
     vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input, init) => (String(input).includes('/git/trees/') ? gh.fetch(input, init) : Promise.reject(new TypeError('Failed to fetch')))));
-    await expect(refreshLogs([own])).resolves.toBeUndefined();
+    // Checked: the tree showed the log changed, and the copy is marked stale, so nothing is left unknown.
+    await expect(refreshLogs([own])).resolves.toEqual([]);
     expect(await getLog(own.id)).toEqual({ events: committed, sha: before, problems: [], readAt: NOW, stale: true });
     expect(await progressOf(own)).toMatchObject({ readAt: NOW, current: false });
     vi.stubGlobal('fetch', gh.fetch);
@@ -220,6 +221,21 @@ describe('refreshLogs (start council goal 2)', () => {
     await refreshLogs([own, ch4]);
     expect(await current()).toEqual([false, false]);
     expect((await getLog(ch4.id))?.events.map((e) => e.key)).toEqual(['茶']);
+  });
+
+  const TREE = '/repos/deck-owner/decks/git/trees/main';
+  it.each<[string, () => void]>([
+    ['offline before the tree', () => vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => { throw new TypeError('Failed to fetch'); }))],
+    ['a 403 for the hourly limit', () => gh.answer(TREE, { status: 403, body: { message: 'API rate limit exceeded' }, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1764666000' } })],
+    ['a 429 with retry-after', () => gh.answer(TREE, { status: 429, body: { message: 'You have exceeded a secondary rate limit.' }, headers: { 'retry-after': '60' } })],
+    ['a 404: the repo renamed, deleted or made private', () => gh.answer(TREE, { status: 404, body: { message: 'Not Found' } })],
+    ['a 500', () => gh.answer(TREE, { status: 500, body: { message: 'Server Error' } })],
+  ])("R20: a tree it couldn't list (%s) leaves the copy as read, and names the deck as not checked (Task 14's review, standards I1)", async (_, fail) => {
+    expect(await refreshLogs([own, course])).toEqual([]);
+    gh.setFile('deck-owner', 'decks', LOG, writeLog([...committed, review('2026-12-02T09:00:00.000Z', '再见')]));
+    fail();
+    expect(await refreshLogs([own, course])).toEqual([own.id]);
+    expect(await progressOf(own)).toMatchObject({ readAt: NOW, current: true });
   });
 
   it("R20: after a failed read the repo's other logs are still settled: one the full tree no longer lists is emptied as a read finds it, an unchanged one stays current (Task 14's review, standards M1)", async () => {

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { addUnsaved, addUnsavedEvents, listUnsaved, progressDeckIds, putDeck, putLog, resetDb, setMine, type LoadedDeck } from '../store';
 import { readLog, writeLog } from './log';
 import { loadReviewLogs, orphanedProgress, progressOf } from './mine';
-import { exportAllProgress, exportLog, importAllProgress, importProgress, LogFormatError } from './transfer';
+import { exportAllProgress, exportLog, importAllProgress, importProgress, LogFormatError, readTime } from './transfer';
 import type { LogEvent } from './types';
 
 // The store as it is, its reads and writes of reviews spied on so a test can count the work an import does.
@@ -110,7 +110,7 @@ describe("a deck's progress as its log file (S25)", () => {
     expect(await exportLog(own.id)).toEqual({
       text: writeLog([review('2026-11-20T09:00:00.000Z', '你好'), review('2026-12-01T09:00:00.000Z', '谢谢')]),
       readAt: '2026-11-30T12:00:00.000Z',
-      warning: "hsk1/ch3.reviews.tsv has changed in the repo since this device read it, so this file may leave out reviews it holds. Refresh the repo, then export again before you commit this file in its place.",
+      warning: `hsk1/ch3.reviews.tsv has changed in the repo since this device read it (${readTime('2026-11-30T12:00:00.000Z')}), so this file may leave out reviews it holds. Refresh the repo, then export again before you commit this file in its place.`,
     });
     expect(await progressOf(own)).toMatchObject({ mine: true, readAt: '2026-11-30T12:00:00.000Z', current: false });
     await putLog(own.id, [review('2026-11-20T09:00:00.000Z', '你好')], 'sha-2', [], { readAt: '2026-12-02T08:00:00.000Z' });
