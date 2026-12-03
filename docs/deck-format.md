@@ -91,6 +91,10 @@ roles are dropped, so deck HTML can't pass for the app's buttons or notices.
 
 Leading and trailing spaces and blank lines around a value are dropped, in both formats.
 
+**A typed answer** (when the study settings type a side) matches the value when it matches any of
+its `;`-separated parts, ignoring case, spaces, punctuation, words in parentheses and a leading
+"to": `eat` matches `to eat`, and `row` matches `row; line (of text)`.
+
 ## The table format
 
 One card per line, with Anki's text-import header lines (Anki 2.1.54 and later) and the app's own.

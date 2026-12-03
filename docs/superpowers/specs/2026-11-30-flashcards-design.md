@@ -287,7 +287,9 @@ which it also writes back.
   ruling at Phase 2's start, decided without Dan; start council goal 9).
 - **Answering** (Q&A 8): recall, reveal and grade by default. For short text sides (one line, no
   media) typing can be switched on in the study settings. Tone numbers convert (`cha2` → chá); an
-  exact answer suggests Good, a close one (a wrong tone, a one-letter slip) Hard, anything else
+  exact answer suggests Good (any `;`-separated part of the side counts, its words in parentheses
+  and a leading "to" optional: `eat` for "to eat"; phase 1 end council, goal F6), a close one (a
+  wrong tone, a one-letter slip) Hard, anything else
   Again; Dan can override. Audio, diagrams, steps and code stay flip-only.
 - **Grades** in Review: Again, Hard, Good, Easy, on keys 1 to 4 (agent's call, logged with Q&A 7).
 - **Audio** plays when it appears, if Settings' autoplay is on (agent's call). `tts:` uses
