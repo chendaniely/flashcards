@@ -260,7 +260,8 @@ which it also writes back.
   app's own path, not the whole github.io host, and deck HTML can't carry style attributes,
   classes other than the renderers', or live-region attributes and roles
   (*Constraints*; agent's ruling after the kickoff council, decided without Dan). Dependabot
-  watches the libraries. The token, request and sanitising code is reviewed at Tier 1.
+  watches the libraries. The token, request and sanitising code, with the URL rule the sanitiser
+  applies (`resolveUrl` in `src/format/values.ts`; Phase 2 Q&A R22), is reviewed at Tier 1.
 
 ## Studying and progress (D4)
 
