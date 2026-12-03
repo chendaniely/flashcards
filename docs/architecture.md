@@ -38,7 +38,7 @@ flowchart LR
   STU --> FMT
   UI -.-> CON
   STU -- "Review's queue: replay, applyReview,<br/>logCollisions (review.ts)" --> PRO
-  UI -- "the Library: refreshLogs when a repo is<br/>ticked mine, and after each refresh of it;<br/>Review: loadReviewLogs and progressOf, then<br/>refreshLogs in the background as it starts" --> PRO
+  UI -- "the Library: refreshLogs when a repo is<br/>ticked mine, after each refresh of it, and<br/>before a deck's Export (exportLog, importProgress);<br/>each deck's line: progressOf, loadReviewLogs,<br/>logCollisions, unmatchedHistory, orphanedProgress;<br/>Settings: exportAllProgress, importAllProgress;<br/>Review: loadReviewLogs and progressOf, then<br/>refreshLogs in the background as it starts" --> PRO
   PRO -- "listTree, readText: the logs of<br/>repos marked mine, no token" --> GH
   PRO -- "the mine answers, cached logs,<br/>reviews kept on the device" --> ST
   UI --> ST
