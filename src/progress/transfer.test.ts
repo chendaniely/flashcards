@@ -1,12 +1,18 @@
 import { readFileSync } from 'node:fs';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { addUnsaved, listUnsaved, progressDeckIds, putDeck, putLog, resetDb, setMine, type LoadedDeck } from '../store';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { addUnsaved, addUnsavedEvents, listUnsaved, progressDeckIds, putDeck, putLog, resetDb, setMine, type LoadedDeck } from '../store';
 import { readLog, writeLog } from './log';
 import { loadReviewLogs, orphanedProgress } from './mine';
 import { exportAllProgress, exportLog, importAllProgress, importProgress, LogFormatError } from './transfer';
 import type { LogEvent } from './types';
 
-const review = (time: string, key: string): LogEvent => ({ time, key, event: 'review', direction: 'Hanzi>English', grade: 'good' });
+// The store as it is, its reads and writes of reviews spied on so a test can count the work an import does.
+vi.mock('../store', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../store')>();
+  return { ...actual, addUnsavedEvents: vi.fn(actual.addUnsavedEvents), listUnsaved: vi.fn(actual.listUnsaved) };
+});
+
+const review =(time: string, key: string): LogEvent => ({ time, key, event: 'review', direction: 'Hanzi>English', grade: 'good' });
 const deck = (owner: string, path: string): LoadedDeck => ({
   id: `${owner}/decks@main:${path}`, repo: { owner, repo: 'decks', branch: 'main' }, path, url: `https://example.test/${path}`, sha: null, flagged: [], fetchedAt: '2026-11-30T00:00:00.000Z',
   deck: { format: 'table', settings: { deck: 'd', sides: ['Hanzi', 'English'], key: ['Hanzi'], directions: [{ prompt: 'Hanzi', reveal: ['English'] }] }, cards: [] },
@@ -26,6 +32,22 @@ describe("a deck's progress as its log file (S25)", () => {
     const fromOtherDevice = writeLog([kept[0] as LogEvent, review('2026-12-03T09:00:00.000Z', '再见')]) + 'garbage\n';
     expect(await importProgress(course, fromOtherDevice)).toEqual({ added: 1, problems: [{ line: 3, message: '"garbage" is not a UTC time like 2026-12-01T09:30:00.000Z.' }] });
     expect((await loadReviewLogs([course])).get(course.id)?.map((e) => e.key)).toEqual(['你好', '谢谢', '再见']);
+  });
+
+  it("keeps none of a deck's own log over 10 MB, or one that would make the deck's log so, and skips what a ticked repo's log already holds (Phase 2 Q&A R17, R19; Task 9a's review, spec M4)", async () => {
+    expect(await importProgress(course, writeLog([review('2026-12-01T09:00:00.000Z', 'k'.repeat(10_000_000))]))).toEqual({
+      added: 0,
+      problems: [{ line: 0, message: "This log is over 10 MB, the most this app reads, so it isn't read." }],
+    });
+    await addUnsaved(course.id, review('2026-12-01T09:00:00.000Z', 'k'.repeat(6_000_000)));
+    expect(await importProgress(course, writeLog([review('2026-12-02T09:00:00.000Z', 'j'.repeat(5_000_000))]))).toEqual({
+      added: 0,
+      problems: [{ line: 0, message: "This deck's reviews here would make its log over 10 MB, the most this app reads, so none of them is imported." }],
+    });
+    await setMine(own.repo!, true);
+    await putLog(own.id, [review('2026-11-20T09:00:00.000Z', '你好')], 'sha-1');
+    expect(await importProgress(own, writeLog([review('2026-11-20T09:00:00.000Z', '你好')]))).toEqual({ added: 0, problems: [] });
+    expect(await listUnsaved(own.id)).toEqual([]);
   });
 
   it('security 13: a key starting with a formula sign exports with a backslash, and imports back as it was', async () => {
@@ -136,6 +158,31 @@ describe('the progress file: every deck at once (start council reliability 4)', 
       { deckId: 'Someone/Else@main:x.txt', reviews: 2 },
       { deckId: 'a-course/decks@Main:hsk1/ch3.txt', reviews: 1 },
     ]);
+  });
+
+  it('gathers each deck once and merges it once, however many sections name it: work that grows with the file, never its square (Phase 2 Q&A R19)', async () => {
+    const minute = (n: number) => new Date(Date.UTC(2026, 11, 1, 9, n)).toISOString();
+    const text = Array.from({ length: 2_000 }, (_, n) => `#deck\t${course.id}\n${writeLog([review(minute(n), '你好')])}`).join('');
+    expect(await importAllProgress(text)).toEqual({ added: 2_000, decks: 1, problems: [] });
+    expect(listUnsaved).toHaveBeenCalledTimes(1);
+    expect(addUnsavedEvents).toHaveBeenCalledTimes(1);
+    expect(await listUnsaved(course.id)).toHaveLength(2_000);
+  });
+
+  it("reads no progress file over 50 MB, and takes none of a deck's reviews that would make its log over 10 MB (Phase 2 Q&A R17, R19)", async () => {
+    expect(await importAllProgress(`#deck\t${course.id}\n${' '.repeat(50_000_000)}\n`)).toEqual({
+      added: 0,
+      decks: 0,
+      problems: [{ line: 0, message: "This progress file is over 50 MB, the most this app reads, so it isn't read." }],
+    });
+    await addUnsaved(course.id, review('2026-12-01T09:00:00.000Z', 'k'.repeat(6_000_000)));
+    const text = `#deck\t${course.id}\n${writeLog([review('2026-12-02T09:00:00.000Z', 'j'.repeat(5_000_000))])}#deck\t${own.id}\n${writeLog([review('2026-12-02T09:00:00.000Z', '你好')])}`;
+    expect(await importAllProgress(text)).toEqual({
+      added: 1,
+      decks: 2,
+      problems: [{ line: 1, message: "This deck's reviews here would make its log over 10 MB, the most this app reads, so none of them is imported." }],
+    });
+    expect(await listUnsaved(course.id)).toHaveLength(1);
   });
 
   it("names a line it can't read by its line in the file, and refuses a deck's own log", async () => {

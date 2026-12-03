@@ -371,11 +371,14 @@ which it also writes back.
   progress" downloads one progress file holding every deck's progress the device keeps, each deck's
   log lines after a `#deck` line naming it, and its "Import progress" reads one back, merging the
   same way (`docs/deck-format.md` gives the layout; agent's ruling at Phase 2's start, decided
-  without Dan; start council reliability 4). The app never writes a log back without a line it
-  can't read: the Export of a deck whose committed log has such lines is refused, naming them, until
-  they are fixed, since the learner commits that file in its place, and so is one whose committed
-  log is over 10 MB (agent's ruling at Phase 2's start, decided without Dan; start council
-  reliability 3; Task 9's re-review, N5).
+  without Dan; start council reliability 4). An import reads no progress file over 50 MB and no
+  deck's own log over 10 MB, and keeps none of a deck's reviews from a file when they would make
+  that deck's log over 10 MB, naming each (Phase 2 Q&A R19, decided without Dan). The app never
+  writes a log back without a line it can't read: the Export of a deck whose committed log has such
+  lines is refused, naming them, until they are fixed, and so is the Export of a deck whose
+  committed log is over 10 MB, until it is smaller: the learner commits that file in its place
+  (agent's ruling at Phase 2's start, decided without Dan; start council reliability 3; Task 9's
+  re-review, N5).
 - **Public repos** (Phase 7): progress committed to a public repo is public (Q&A 6). Before the first log
   commit to a public repo, the app asks once for that repo: commit the log, or keep it on this
   device. It remembers the answer, and About says so (agent's ruling after the kickoff council,

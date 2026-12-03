@@ -83,6 +83,7 @@ sequenceDiagram
   R->>S: addUnsaved(review event), before the card moves on
   alt Phase 2: no token
     L->>P: Export: a deck's log (cached log + unsaved), or every deck's in one progress file
+    L->>P: Import: a deck's log, or a progress file from Settings; each deck's events it lacks kept in one write (addUnsavedEvents), nothing replaced
     Note over L,P: the learner commits a deck's log by hand beside the deck, and the next refresh reads it back, and its reviews count as in the repo's log
   else Phase 7: signed in with write access
     P->>G: commit log (expected sha)
@@ -341,6 +342,7 @@ export function askPersistentStorage(): Promise<boolean>;  // council R22
 // nothing deletes an unsaved event.
 export function addUnsaved(deckId: string, e: LogEvent): Promise<void>;     // each grade, before the card moves on
 // While an older tab holds version 1 open and never gives way, addUnsaved waits, neither resolving nor rejecting, until that tab closes (as every store call does).
+export function addUnsavedEvents(deckId: string, events: LogEvent[]): Promise<void>; // built (Task 9a's fix round, Phase 2 Q&A R19): an import's events for one deck, in one write, in the order given
 export function listUnsaved(deckId: string): Promise<LogEvent[]>;           // in the order added
 export function putLog(deckId: string, events: LogEvent[], sha: string | null, problems?: Issue[]): Promise<void>; // the committed log as last read, its unreadable lines named (start council reliability 3)
 export function getLog(deckId: string): Promise<{ events: LogEvent[]; sha: string | null; problems: Issue[] } | undefined>;
@@ -503,10 +505,12 @@ export function orphanedProgress(decks: DeckPlace[]): Promise<{ deckId: string; 
 // only when isDeckId takes it (docs/deck-format.md, "A progress file"; Task 9a's review, standards I5).
 // Writes go through writeLog and escapeField, so a field or id starting with a formula sign carries its backslash (security 13).
 // Import only adds: an event the deck already has (by eventLine, against loadReviewLog) is skipped, and nothing is replaced or deleted.
+// Each deck is read once and written once (addUnsavedEvents), however many sections name it; none of a deck's events is kept
+// when they would make its log over 10 MB (R17's limit), and no progress file over 50 MB is read (Phase 2 Q&A R19).
 export function exportLog(deckId: string): Promise<string>;           // loadReviewLog as a .reviews.tsv; refused with LogFormatError while progressOf names problems (a repo ticked mine whose cached log has lines it can't read, or is over 10 MB), so a copy cached for a repo not ticked refuses nothing (reliability 3; Task 9's re-review, N5)
-export function importProgress(deck: DeckPlace, text: string): Promise<{ added: number; problems: Issue[] }>; // readLog, then each event the deck lacks kept with addUnsaved
+export function importProgress(deck: DeckPlace, text: string): Promise<{ added: number; problems: Issue[] }>; // readLog, then the events the deck lacks kept in one write; a log over 10 MB isn't read (R17, R19)
 export function exportAllProgress(): Promise<string>;                  // every id in progressDeckIds with events (loadReviewLog), in id order: a backup, not a file to commit, so a deck whose log has unreadable lines gives its readable ones
-export function importAllProgress(text: string): Promise<{ added: number; decks: number; problems: Issue[] }>; // one pass, one problemTally for the whole file, each problem by its line in the file (a line before the first #deck line too, and a #deck line naming no deck id, its lines left out); a BOM dropped, CRLF and CR read as LF; a file with no #deck line is refused, naming a deck's own log; each id lands on the deck this device has by deckKey (a stored deck's id, else the id its progress is kept under), else the file's first spelling (standards I4); decks: the distinct decks it names
+export function importAllProgress(text: string): Promise<{ added: number; decks: number; problems: Issue[] }>; // one pass, one problemTally for the whole file, each problem by its line in the file (a line before the first #deck line too, and a #deck line naming no deck id, its lines left out); a BOM dropped, CRLF and CR read as LF; a file with no #deck line is refused, naming a deck's own log; each id lands on the deck this device has by deckKey (a stored deck's id, else the id its progress is kept under), else the file's first spelling (standards I4); each deck's sections gathered, then merged once; after the tally's issues, each deck its events would take over 10 MB, named at its first #deck line; a file over 50 MB not read (R19); decks: the distinct decks it names
 export class LogFormatError extends Error { problems: Issue[] }          // (path, problems): an export refused over lines the app can't read, naming the first 100 and where the rest start, or a log over 10 MB in its own sentence; Phase 7's saving reuses it
 // Phase 7 (moved from Phase 2): one read-merge-commit-retry path for every write that touches logs (council Y9),
 // which Phase 7's save of the editor's decks uses too; saving, and auto save

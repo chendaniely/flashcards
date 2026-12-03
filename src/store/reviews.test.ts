@@ -2,7 +2,7 @@ import { openDB } from 'idb';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { LogEvent } from '../progress/types';
 import { openDb, resetDb, SupersededError } from './db';
-import { addUnsaved, getLog, isMine, listUnsaved, progressDeckIds, putLog, setMine } from './reviews';
+import { addUnsaved, addUnsavedEvents, getLog, isMine, listUnsaved, progressDeckIds, putLog, setMine } from './reviews';
 
 const review = (time: string, key: string): LogEvent => ({ time, key, event: 'review', direction: 'A>B', grade: 'good' });
 
@@ -18,6 +18,14 @@ describe('unsaved reviews', () => {
     expect((await listUnsaved('deck-1')).map((e) => e.key)).toEqual(['b', 'a']);
     expect((await listUnsaved('deck-2')).map((e) => e.key)).toEqual(['x']);
     expect(await listUnsaved('deck-3')).toEqual([]);
+  });
+
+  it("are added in one write, in the order given, after a deck's earlier ones (Phase 2 Q&A R19)", async () => {
+    await addUnsaved('deck-1', review('2026-12-01T09:05:00.000Z', 'z'));
+    await addUnsavedEvents('deck-1', [review('2026-12-01T09:02:00.000Z', 'b'), review('2026-12-01T09:01:00.000Z', 'a')]);
+    await addUnsavedEvents('deck-2', []);
+    expect((await listUnsaved('deck-1')).map((e) => e.key)).toEqual(['z', 'b', 'a']);
+    expect(await progressDeckIds()).toEqual(['deck-1']);
   });
 
   it('keep every kind of event as it was given', async () => {

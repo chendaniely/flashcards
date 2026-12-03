@@ -14,6 +14,13 @@ export async function addUnsaved(deckId: string, e: LogEvent): Promise<void> {
   await (await openDb()).add('unsaved', { deckId, event: e });
 }
 
+/** Keeps a deck's events on the device in one write, in the order given: an import's, merged once a deck (Phase 2 Q&A R19). */
+export async function addUnsavedEvents(deckId: string, events: LogEvent[]): Promise<void> {
+  const tx = (await openDb()).transaction('unsaved', 'readwrite');
+  // Every add is asked for at once, in order (ids rise as they are asked), and one that fails fails them all.
+  await Promise.all([...events.map((e) => tx.store.add({ deckId, event: e })), tx.done]);
+}
+
 /** A deck's events kept on the device, in the order they were added. */
 export async function listUnsaved(deckId: string): Promise<LogEvent[]> {
   const records = await (await openDb()).getAllFromIndex('unsaved', 'deckId', deckId);

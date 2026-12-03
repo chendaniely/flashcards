@@ -3,9 +3,9 @@
 // another device (start council reliability 4). Logs are written as Task 6's writer writes them, so a
 // field whose first character other than white space is =, +, -, @ or " carries a backslash and opens
 // as text in a spreadsheet (security 13); so does a deck id in a progress file's #deck line.
-import { deckKey, deckPathOf, deckRepoOf, isDeckId } from '../github';
+import { deckKey, deckPathOf, deckRepoOf, isDeckId, MAX_FILE_BYTES } from '../github';
 import type { Issue } from '../format';
-import { addUnsaved, listDeckIds, progressDeckIds } from '../store';
+import { addUnsavedEvents, listDeckIds, progressDeckIds } from '../store';
 import { escapeField, eventLine, logPath, MAX_LOG_PROBLEMS, problemTally, readLog, readLogLine, unescapeField, writeLog } from './log';
 import { loadReviewLog, progressOf, type DeckPlace } from './mine';
 import type { LogEvent } from './types';
@@ -46,27 +46,59 @@ export async function exportLog(deckId: string): Promise<string> {
   return writeLog(await loadReviewLog(deckId));
 }
 
-/**
- * Merges a `.reviews.tsv` into a deck's progress: each event this device doesn't have yet is kept
- * with its reviews. Unreadable lines are skipped and returned.
- */
-export async function importProgress(deck: DeckPlace, text: string): Promise<{ added: number; problems: Issue[] }> {
-  const { events, problems } = readLog(text);
-  return { added: await addNew(deck.id, events), problems };
+/** The most a progress file holds that the app reads: five decks' logs at the most a log holds (Phase 2 Q&A R19). */
+const MAX_PROGRESS_FILE_BYTES = 50_000_000;
+const TOO_LARGE_FOR_DECK = "This deck's reviews here would make its log over 10 MB, the most this app reads, so none of them is imported.";
+
+/** A text's size as UTF-8, in bytes, counted without encoding it: one byte a unit below U+0080, two below U+0800 or a surrogate pair's half, three otherwise. */
+function utf8Bytes(text: string): number {
+  let bytes = text.length;
+  for (let i = 0; i < text.length; i += 1) {
+    const unit = text.charCodeAt(i);
+    if (unit >= 0x800 && (unit < 0xd800 || unit > 0xdfff)) bytes += 2;
+    else if (unit >= 0x80) bytes += 1;
+  }
+  return bytes;
 }
 
-/** Keeps the events a deck doesn't have yet; returns how many. */
-async function addNew(deckId: string, events: LogEvent[]): Promise<number> {
+/** True when a text is over max bytes as UTF-8, counted only when its length leaves it in doubt. */
+function isOver(text: string, max: number): boolean {
+  return text.length > max || (text.length * 3 > max && utf8Bytes(text) > max);
+}
+
+/**
+ * Merges a `.reviews.tsv` into a deck's progress: each event this device doesn't have yet is kept
+ * with its reviews. Unreadable lines are skipped and returned. A log over 10 MB isn't read, and none
+ * of a log's events is kept when they would make the deck's log so (Phase 2 Q&A R17, R19).
+ */
+export async function importProgress(deck: DeckPlace, text: string): Promise<{ added: number; problems: Issue[] }> {
+  if (isOver(text, MAX_FILE_BYTES)) return { added: 0, problems: [{ line: 0, message: "This log is over 10 MB, the most this app reads, so it isn't read." }] };
+  const { events, problems } = readLog(text);
+  const added = await addNew(deck.id, events);
+  return added === 'too large' ? { added: 0, problems: [{ line: 0, message: TOO_LARGE_FOR_DECK }, ...problems] } : { added, problems };
+}
+
+/**
+ * Keeps the events a deck doesn't have yet (by eventLine, against loadReviewLog), in one write, and
+ * returns how many: one read and one write a deck, however many events (Phase 2 Q&A R19). None is kept
+ * when they would make the deck's log, each distinct line once, over 10 MB (R17's limit).
+ */
+async function addNew(deckId: string, events: LogEvent[]): Promise<number | 'too large'> {
+  if (events.length === 0) return 0;
   const known = new Set((await loadReviewLog(deckId)).map(eventLine));
-  let added = 0;
+  const fresh: LogEvent[] = [];
   for (const e of events) {
     const line = eventLine(e);
     if (known.has(line)) continue;
     known.add(line);
-    await addUnsaved(deckId, e);
-    added += 1;
+    fresh.push(e);
   }
-  return added;
+  if (fresh.length === 0) return 0;
+  let bytes = 0;
+  for (const line of known) bytes += utf8Bytes(line) + 1;
+  if (bytes > MAX_FILE_BYTES) return 'too large';
+  await addUnsavedEvents(deckId, fresh);
+  return fresh.length;
 }
 
 const DECK_LINE = '#deck\t';
@@ -107,9 +139,14 @@ async function idsOnDevice(): Promise<Map<string, string>> {
  * with one problemTally for the whole file: a line before the first #deck line, a #deck line naming no
  * deck id the app makes (isDeckId: its lines are left out), and a log line this app can't read, are
  * named by their line in the file, the first 100 of them, and the rest counted (Task 9's re-review, N5;
- * Task 9a's review, standards I5).
+ * Task 9a's review, standards I5). Each deck's events are gathered from every section naming it, then
+ * merged once (addNew); after the tally's issues, each deck whose log they would take over 10 MB is
+ * named at its first #deck line, none of its events kept. A file over 50 MB isn't read (Phase 2 Q&A R19).
  */
 export async function importAllProgress(text: string): Promise<{ added: number; decks: number; problems: Issue[] }> {
+  if (isOver(text, MAX_PROGRESS_FILE_BYTES)) {
+    return { added: 0, decks: 0, problems: [{ line: 0, message: "This progress file is over 50 MB, the most this app reads, so it isn't read." }] };
+  }
   // As readLog reads a log: a leading byte-order mark dropped, and CRLF or a CR alone read as a line
   // break, so a file an editor or spreadsheet saved again still reads (Task 9a's review, standards I3).
   const lines = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
@@ -117,10 +154,11 @@ export async function importAllProgress(text: string): Promise<{ added: number; 
     return { added: 0, decks: 0, problems: [{ line: 1, message: "This isn't a progress file: it names no deck. A deck's own log is imported from that deck in the Library." }] };
   }
   const ids = await idsOnDevice();
-  const sections: { deckId: string; events: LogEvent[] }[] = [];
+  // Each deck's events from every section naming it, in file order, and the line of the first.
+  const decks = new Map<string, { line: number; events: LogEvent[] }>();
   const problems = problemTally();
-  // The section the next log line belongs to: 'skipped' after a #deck line naming no deck id.
-  let section: { deckId: string; events: LogEvent[] } | 'skipped' | undefined;
+  // Where the next log line's event goes: 'skipped' after a #deck line naming no deck id.
+  let events: LogEvent[] | 'skipped' | undefined;
   lines.forEach((line, index) => {
     if (line.startsWith(DECK_LINE)) {
       const deckId = unescapeField(line.slice(DECK_LINE.length));
@@ -128,23 +166,30 @@ export async function importAllProgress(text: string): Promise<{ added: number; 
         // The id this device has the deck by, or the file's first spelling of one it doesn't have.
         const key = deckKey(deckId);
         if (!ids.has(key)) ids.set(key, deckId);
-        section = { deckId: ids.get(key) ?? deckId, events: [] };
-        sections.push(section);
+        const id = ids.get(key) ?? deckId;
+        const gathered = decks.get(id) ?? { line: index + 1, events: [] };
+        decks.set(id, gathered);
+        events = gathered.events;
       } else {
-        section = 'skipped';
+        events = 'skipped';
         problems.add({ line: index + 1, message: NOT_A_DECK_ID });
       }
-    } else if (line.trim() === '' || section === 'skipped') {
+    } else if (line.trim() === '' || events === 'skipped') {
       // A blank line belongs to no event, and the lines of a #deck line naming no deck are named with it.
-    } else if (section === undefined) {
+    } else if (events === undefined) {
       problems.add({ line: index + 1, message: 'A progress file starts with a #deck line naming the deck its lines belong to.' });
     } else {
       const read = readLogLine(line);
       if (typeof read === 'string') problems.add({ line: index + 1, message: read });
-      else section.events.push(read);
+      else events.push(read);
     }
   });
   let added = 0;
-  for (const section of sections) added += await addNew(section.deckId, section.events);
-  return { added, decks: new Set(sections.map((section) => section.deckId)).size, problems: problems.issues() };
+  const tooLarge: Issue[] = [];
+  for (const [deckId, gathered] of decks) {
+    const kept = await addNew(deckId, gathered.events);
+    if (kept === 'too large') tooLarge.push({ line: gathered.line, message: TOO_LARGE_FOR_DECK });
+    else added += kept;
+  }
+  return { added, decks: decks.size, problems: [...problems.issues(), ...tooLarge] };
 }

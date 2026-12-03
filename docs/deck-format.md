@@ -393,10 +393,11 @@ is skipped:
 
 Two logs merge by union: each distinct line once, in time order (lines with the same time by their
 text). The app never writes a log back without a line it can't read: it names the line (the first
-100 such lines by number, then how many more), and an export of that deck's progress is refused
-until the line is fixed. A log over 10 MB isn't read: the app names it as too large and keeps the
-copy it read before, and an export of that deck's progress is refused until it is smaller; at
-about 60 bytes a review, 10 MB is years of daily study for one deck. Until the app can sign in to
+100 such lines by number, then how many more), and that deck's own export (its log, from the
+Library) is refused until the line is fixed. A log over 10 MB isn't read: the app names it as too
+large and keeps the copy it read before, and that deck's own export is refused until it is
+smaller; at about 60 bytes a review, 10 MB is years of daily study for one deck. An import keeps
+none of a log's lines that would make the deck's log over 10 MB. Until the app can sign in to
 GitHub (a later version of the app), it reads a committed log only from a repo the learner has marked as
 theirs ("This repo's progress is mine", in the Library), keeps every review on the device, and
 exports a deck's progress as this same file, to commit beside the deck by hand; anyone else's
@@ -410,8 +411,12 @@ deck's id: `owner/repo@branch:path` for a deck from a repo, `local:<file name>` 
 device only. The id is written as a field is, its escapes and its backslash before a formula sign
 included. A `#deck` line naming anything else is named, and its lines aren't imported. An id
 finds its deck with the owner and repo in any case, as GitHub reads them, and the branch and path
-as written. A byte-order mark, line ends and blank lines are read as in a log. It is not a file to commit: a
-deck's own log is exported from that deck in the Library.
+as written. A byte-order mark, line ends and blank lines are read as in a log. Several sections
+may name one deck: they are read as one. The app reads no progress file over 50 MB, and keeps none
+of a deck's lines from one when they would make that deck's log over 10 MB; it names either. It is
+not a file to commit: a deck's own log is exported from that deck in the Library. It holds what
+the device has, so a deck whose committed log has lines the app can't read gives its readable
+lines, and the rest stay in the repo.
 
 ```tsv progress-file decks=2 events=3
 #deck	learner/chinese@main:hsk1/chapter-3.txt
