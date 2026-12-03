@@ -13,8 +13,9 @@ vi.mock('../library/builtin', async (importOriginal) => {
 });
 
 // The device refuses to store a grade (storage full, evicted, or a newer version took the database):
-// addUnsaved fails once. An upgrade an older tab holds is no refusal: it waits (the last test).
-const failing = vi.hoisted(() => ({ next: false }));
+// addUnsaved fails once. An upgrade an older tab holds is no refusal: it waits (the last test). A slow
+// store: addUnsaved waits for `hold` once, then keeps the grade.
+const failing = vi.hoisted(() => ({ next: false, hold: null as Promise<void> | null }));
 vi.mock('../../store', async (importOriginal) => {
   const store = await importOriginal<typeof import('../../store')>();
   return {
@@ -24,6 +25,9 @@ vi.mock('../../store', async (importOriginal) => {
         failing.next = false;
         throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
       }
+      const hold = failing.hold;
+      failing.hold = null;
+      if (hold) await hold;
       return store.addUnsaved(...args);
     },
   };
@@ -54,6 +58,28 @@ describe('a grade the device can\'t keep (council R5)', () => {
     });
     expect(await screen.findByText('Card 2 · 1 left')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('a key pressed while the last grade is still being kept (Task 13\'s review, standards M1)', () => {
+  it('says so, the card stays until the grade is kept, and the grade is kept once', async () => {
+    render(<App />);
+    await screen.findByText('Card 1 · 2 left');
+    let release: () => void = () => undefined;
+    failing.hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    for (let i = 0; i < 2; i += 1) {
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: '3' }));
+      });
+    }
+    expect(screen.getByText("Still keeping your grade on this device. The next card shows once it's kept.")).toBeTruthy();
+    expect(screen.getByText('Card 1 · 2 left')).toBeTruthy();
+    release();
+    expect(await screen.findByText('Card 2 · 1 left')).toBeTruthy();
+    expect(screen.queryByText(/^Still keeping/)).toBeNull();
+    expect(await listUnsaved(deck.id)).toHaveLength(1);
   });
 });
 

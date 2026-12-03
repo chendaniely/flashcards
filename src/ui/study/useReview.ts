@@ -20,6 +20,8 @@ export interface ReviewState {
   graded: number;
   /** Why the last grade couldn't be kept on the device; the card stays until it can. */
   problem: string | null;
+  /** A key was pressed while the last grade was still being kept: said until it is kept or refused (Task 13's review, standards M1). */
+  waiting: boolean;
   /** Why the device's progress couldn't be read; nothing is shown to grade. */
   failed: string | null;
 }
@@ -88,7 +90,7 @@ function reasonOf(error: unknown): string {
 export function useReview(decks: LoadedDeck[], settings: Settings) {
   // The decks and settings the session started with: a change starts a new session (a new key).
   const [session] = useState(() => ({ decks, settings }));
-  const [review, setReview] = useState<ReviewState>({ loading: true, queue: [], index: 0, revealed: 0, graded: 0, problem: null, failed: null });
+  const [review, setReview] = useState<ReviewState>({ loading: true, queue: [], index: 0, revealed: 0, graded: 0, problem: null, waiting: false, failed: null });
   // The latest state, read by handlers that run before React re-renders (a key pressed while the
   // last grade is still being stored): every change goes through update().
   const current = useRef(review);
@@ -152,15 +154,20 @@ export function useReview(decks: LoadedDeck[], settings: Settings) {
     };
   }, [session, recount]);
 
-  // A key pressed while the last grade is still being stored is let go: the card hasn't moved yet.
   const grade = async (g: Grade, typed?: Record<string, string>, shown?: ShownCard) => {
     const r = current.current;
     const item = r.queue[r.index];
-    if (!item || busy.current) return;
+    if (!item) return;
     // A grade for a card no longer showing is dropped: a key the card read after its grade was kept,
     // before the next card was drawn, never grades that card unseen, nor with this one's typed answers
     // (Task 13's review, standards I1). The index moves on each grade; the item, when a rebuild deals anew.
     if (shown !== undefined && (shown.index !== r.index || shown.item !== item)) return;
+    // A key pressed while this card's grade is still being stored is let go, and said, not silent: the
+    // card stays until its grade is kept (standards M1).
+    if (busy.current) {
+      if (!r.waiting) update({ ...r, waiting: true });
+      return;
+    }
     busy.current = true;
     try {
       const event = reviewEvent(item, g, new Date(), typed);
@@ -172,12 +179,12 @@ export function useReview(decks: LoadedDeck[], settings: Settings) {
         // when the clock was set back, so a reload replays it where this session graded it (Task 7).
         await addUnsaved(item.deckId, { ...event, time: state.lastReview });
       } catch (error) {
-        update({ ...current.current, problem: `This review couldn't be kept on the device, so the card stays: ${reasonOf(error)}` });
+        update({ ...current.current, problem: `This review couldn't be kept on the device, so the card stays: ${reasonOf(error)}`, waiting: false });
         return;
       }
       deckStates.set(id, state);
       schedules.current.set(item.deckId, deckStates);
-      update({ ...current.current, queue, index: r.index + 1, revealed: 0, graded: r.graded + 1, problem: null });
+      update({ ...current.current, queue, index: r.index + 1, revealed: 0, graded: r.graded + 1, problem: null, waiting: false });
     } finally {
       // Whatever went wrong after the grade was kept, the next key is heard (start council reliability 8).
       busy.current = false;

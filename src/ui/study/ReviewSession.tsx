@@ -82,6 +82,7 @@ export function ReviewSession({ decks, all, choices, settings, onOnlineVoices }:
       onGrade={grade}
       above={leftOut}
       problem={review.problem}
+      status={review.waiting ? "Still keeping your grade on this device. The next card shows once it's kept." : null}
       done={
         <div className="card done">
           <h2>Review done</h2>

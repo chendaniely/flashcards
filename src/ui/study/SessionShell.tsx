@@ -37,6 +37,8 @@ export interface SessionShellProps {
   above?: ReactNode;
   /** Under the progress line: why the last grade wasn't kept (Review). */
   problem?: string | null;
+  /** Under the progress line: what the session is still doing, such as keeping a grade (Review). */
+  status?: string | null;
   /** Shown in the card's place once the queue is done. */
   done: ReactNode;
   /** Below the card (Review's Progress region). */
@@ -62,6 +64,7 @@ export function SessionShell(props: SessionShellProps) {
         <i style={{ width: `${length === 0 ? 0 : (100 * index) / length}%` }} />
       </div>
       {props.problem && <p className="note error" role="alert">{props.problem}</p>}
+      {props.status && <p className="note" role="status">{props.status}</p>}
       {item && deck && card ? (
         <CardView
           key={index}
