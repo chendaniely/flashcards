@@ -221,6 +221,37 @@ describe('refreshLogs (start council goal 2)', () => {
     expect(await current()).toEqual([false, false]);
     expect((await getLog(ch4.id))?.events.map((e) => e.key)).toEqual(['茶']);
   });
+
+  it("R20: after a failed read the repo's other logs are still settled: one the full tree no longer lists is emptied as a read finds it, an unchanged one stays current (Task 14's review, standards M1)", async () => {
+    const ch4 = loaded(ownRepo, 'hsk1/ch4.txt');
+    const ch5 = loaded(ownRepo, 'hsk1/ch5.txt');
+    gh.setFile('deck-owner', 'decks', 'hsk1/ch4.reviews.tsv', writeLog([review('2026-12-01T09:00:00.000Z', '茶')]));
+    gh.setFile('deck-owner', 'decks', 'hsk1/ch5.reviews.tsv', writeLog([review('2026-12-01T09:00:00.000Z', '谢谢')]));
+    await refreshLogs([own, ch4, ch5]);
+    gh.setFile('deck-owner', 'decks', LOG, writeLog([...committed, review('2026-12-02T09:00:00.000Z', '再见')]));
+    gh.setFile('deck-owner', 'decks', 'hsk1/ch4.reviews.tsv', null);
+    vi.setSystemTime(new Date(LATER));
+    // Offline just after the tree: the first log's read fails.
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input, init) => (String(input).includes('/git/trees/') ? gh.fetch(input, init) : Promise.reject(new TypeError('Failed to fetch')))));
+    await refreshLogs([own, ch4, ch5]);
+    expect(await progressOf(own)).toMatchObject({ current: false });
+    expect(await getLog(ch4.id)).toEqual({ events: [], sha: null, problems: [], readAt: LATER, stale: false });
+    expect(await getLog(ch5.id)).toMatchObject({ readAt: NOW, stale: false });
+  });
+
+  it("R20: a changed log whose read answers 404 is marked stale, and the repo's other changed logs are still read (Task 14's review, standards M2)", async () => {
+    const ch4 = loaded(ownRepo, 'hsk1/ch4.txt');
+    await refreshLogs([own, ch4]);
+    gh.setFile('deck-owner', 'decks', LOG, writeLog([...committed, review('2026-12-02T09:00:00.000Z', '再见')]));
+    gh.setFile('deck-owner', 'decks', 'hsk1/ch4.reviews.tsv', writeLog([review('2026-12-02T09:00:00.000Z', '茶')]));
+    // Gone between the tree and the read, or a log the contents API won't give as a file (a symlink).
+    gh.answer(`/repos/deck-owner/decks/contents/${LOG}`, { status: 404, body: { message: 'Not Found' } });
+    await refreshLogs([own, ch4]);
+    expect(await getLog(own.id)).toMatchObject({ events: committed, stale: true });
+    expect(await progressOf(own)).toMatchObject({ current: false });
+    expect((await getLog(ch4.id))?.events.map((e) => e.key)).toEqual(['茶']);
+    expect(await progressOf(ch4)).toMatchObject({ current: true });
+  });
 });
 
 describe('loadReviewLogs: the device only', () => {

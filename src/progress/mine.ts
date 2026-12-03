@@ -1,5 +1,5 @@
 import type { Issue } from '../format';
-import { APP_REPO, deckPathOf, deckRepoOf, entryKey, fileKey, listTree, MAX_FILE_BYTES, NotFoundError, readText, sameRepo, type RepoFile, type RepoRef } from '../github';
+import { APP_REPO, deckPathOf, deckRepoOf, entryKey, fileKey, listTree, MAX_FILE_BYTES, NotFoundError, readText, sameRepo, type RepoRef } from '../github';
 import { getLog, isMine, listUnsaved, progressDeckIds, putLog, type LoadedDeck } from '../store';
 import { eventLine, logPath, mergeLogs, readLog } from './log';
 import type { LogEvent } from './types';
@@ -41,11 +41,12 @@ async function mineByBranch(decks: DeckPlace[]): Promise<{ repo: RepoRef; decks:
  * 3: never all or nothing), the first 100 named and the rest counted (readLog). A log over 10 MB is
  * never read: the record keeps the copy read before and names the log as too large (Phase 2 Q&A R17;
  * Task 9's review, standards I3). Each record keeps when it was read, and is marked stale when the tree
- * shows a newer log than the copy and the app couldn't read it (over 10 MB, or the read failed), until
- * a read (R20). A failed read ends the repo's run, so it marks stale every later deck of the repo whose
- * log the tree shows changed too (Task 9a's re-review, P12 and P13). Best effort: offline, refused or
- * out of requests, the cache stays as it was, but for those marks. Never reads a log that isn't mine
- * (S55).
+ * shows a newer log than the copy and the app couldn't read it (over 10 MB, or the read failed, a 404
+ * included), until a read (R20). Once a read fails for any other reason (offline, refused, out of
+ * requests), the repo's later logs aren't read: each one the tree shows changed is marked stale
+ * instead, while the loop's other rules still settle the rest, a log a full tree no longer lists
+ * included (Task 9a's re-review, P12 and P13; Task 14's review, standards M1 and M2). Best effort: the
+ * tree unreachable, the cache stays as it was. Never reads a log that isn't mine (S55).
  */
 export async function refreshLogs(decks: DeckPlace[]): Promise<void> {
   let groups: Awaited<ReturnType<typeof mineByBranch>>;
@@ -58,7 +59,10 @@ export async function refreshLogs(decks: DeckPlace[]): Promise<void> {
     try {
       const { files, truncated } = await listTree(repo);
       const listed = new Map(files.map((file) => [file.path, file]));
-      for (const [index, deck] of group.entries()) {
+      // Set once a read fails other than by a 404: the rest are likely to fail too, and each try spends one
+      // of 60 requests an hour, so each later changed log is marked stale rather than read.
+      let failed = false;
+      for (const deck of group) {
         const path = logPath(deck.path);
         const file = listed.get(path);
         const cached = await getLog(deck.id);
@@ -77,37 +81,35 @@ export async function refreshLogs(decks: DeckPlace[]): Promise<void> {
           await putLog(deck.id, cached?.events ?? [], cached?.sha ?? null, tooLarge, { readAt: cached?.readAt ?? null, stale: true });
           continue;
         }
-        let read: { text: string; sha: string };
-        try {
-          read = await readText(repo, path);
-        } catch (error) {
-          if (error instanceof NotFoundError) continue; // gone between the tree and the read
-          // The tree shows a newer log than the copy, and it couldn't be read; nor will the group's later
-          // logs this run. Each copy the tree shows changed is stale, so its export says so rather than
-          // offering itself as the file to commit in its place (R20; Task 9a's re-review, P12 and P13).
-          await markUnread(group.slice(index), listed);
-          throw error;
+        // The tree shows a newer log than the copy. Not read after a failed read; else read, and if that
+        // fails (a 404 too: gone since the tree, or not a file), the copy is stale, so its export says so
+        // rather than offering itself as the file to commit in its place (R20).
+        let read: { text: string; sha: string } | null = null;
+        if (!failed) {
+          try {
+            read = await readText(repo, path);
+          } catch (error) {
+            if (!(error instanceof NotFoundError)) failed = true;
+          }
+        }
+        if (read === null) {
+          await markStale(deck.id, cached);
+          continue;
         }
         const { events, problems } = readLog(read.text);
         await putLog(deck.id, events, read.sha, problems);
       }
     } catch {
-      // Offline, refused or out of requests: Review goes on with the cached copy.
+      // The tree unreachable (offline, refused or out of requests), or the store refusing: Review goes on
+      // with the cached copy.
     }
   }
 }
 
-/**
- * Marks stale each deck's cached copy whose log the tree lists with another sha: logs this run won't
- * read, after a read failed (R20). A deck never read already warns, and a copy marked stays so.
- */
-async function markUnread(decks: DeckPlace[], listed: Map<string, RepoFile>): Promise<void> {
-  for (const deck of decks) {
-    const cached = await getLog(deck.id);
-    const file = listed.get(logPath(deck.path));
-    if (cached === undefined || file === undefined || cached.sha === file.sha || cached.stale) continue;
-    await putLog(deck.id, cached.events, cached.sha, cached.problems, { readAt: cached.readAt, stale: true });
-  }
+/** Marks a cached copy stale: the tree shows a newer log the app didn't read (R20). A deck never read already warns, and a copy marked stays so. */
+async function markStale(deckId: string, cached: Awaited<ReturnType<typeof getLog>>): Promise<void> {
+  if (cached === undefined || cached.stale) return;
+  await putLog(deckId, cached.events, cached.sha, cached.problems, { readAt: cached.readAt, stale: true });
 }
 
 /** A deck's place read from its store id alone: progress whose deck is no longer on the device has nothing else. */
