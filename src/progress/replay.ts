@@ -262,7 +262,7 @@ export function replay(events: LogEvent[], now: Date, retention: number): Map<st
  * How many cards have history that matches nothing in the deck: their key, or a direction's prompt
  * or first revealed side, was changed outside the editor.
  */
-export function unmatchedCards(states: Map<string, ScheduleState>, keys: Set<string>, directions: Set<string>): number {
+export function unmatchedCards(states: Map<string, Pick<ScheduleState, 'cardKey' | 'direction'>>, keys: Set<string>, directions: Set<string>): number {
   const unmatched = new Set<string>();
   for (const s of states.values()) {
     if (!keys.has(s.cardKey) || !directions.has(s.direction)) unmatched.add(s.cardKey);
@@ -272,11 +272,16 @@ export function unmatchedCards(states: Map<string, ScheduleState>, keys: Set<str
 
 const LAST_DAY = new Date('9999-12-31T23:59:59.999Z'); // every event, however far its clock ran ahead
 
-/** unmatchedCards for a deck and its log: the Library's "history no longer matches" count. */
+/**
+ * unmatchedCards for a deck and its log: the Library's "history no longer matches" count. It needs
+ * each history's key and direction only, so it sorts the log into histories and never replays them
+ * through FSRS: a replay's states are the same histories, scheduled (final review, standards M1).
+ */
 export function unmatchedHistory(deck: Deck, events: LogEvent[]): number {
   const keys = new Set(deck.cards.map((card) => cardKey(deck, card)));
   const directions = new Set(deck.settings.directions.map(directionId));
-  return unmatchedCards(replay(events, LAST_DAY, 0.9), keys, directions);
+  const found = new Map([...histories(events, LAST_DAY.toISOString()).groups].map(([id, g]) => [id, { cardKey: g.key, direction: `${g.prompt}>${g.first}` }]));
+  return unmatchedCards(found, keys, directions);
 }
 
 /**

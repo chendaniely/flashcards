@@ -38,7 +38,7 @@ flowchart LR
   STU --> FMT
   UI -.-> CON
   STU -- "Review's queue: replay, applyReview,<br/>logCollisions (review.ts)" --> PRO
-  UI -- "the Library: refreshLogs when a repo is<br/>ticked mine, after each refresh of it, and<br/>before a deck's Export (exportLog, importProgress);<br/>each deck's line: progressOf, loadReviewLogs,<br/>logCollisions, unmatchedHistory, orphanedProgress,<br/>an Export's unchecked marks (markUnchecked);<br/>Settings: exportAllProgress, importAllProgress;<br/>Review: loadReviewLogs and progressOf, then<br/>refreshLogs in the background as it starts" --> PRO
+  UI -- "the Library: refreshLogs when a repo is<br/>ticked mine, after each refresh of it, and<br/>before a deck's Export (exportLog, importProgress);<br/>each deck's line, once per load: progressWithEvents,<br/>logCollisions, unmatchedHistory, orphanedProgress,<br/>an Export's unchecked marks (markUnchecked);<br/>Settings: exportAllProgress, importAllProgress;<br/>Review: loadReviewLogs and progressOf, then<br/>refreshLogs in the background as it starts" --> PRO
   PRO -- "listTree, readText: the logs of<br/>repos marked mine, no token" --> GH
   PRO -- "the mine answers, cached logs,<br/>reviews kept on the device" --> ST
   UI --> ST
@@ -79,7 +79,7 @@ sequenceDiagram
     P->>S: putLog(deck, readable events, sha, unreadable lines named, read now). A log a full tree doesn't list is a read with nothing in it. Offline or refused, the cache stays, marked stale if the tree showed a newer log it couldn't read, a 404 included (R20). After a read fails otherwise, the repo's later changed logs aren't read but marked stale, and the rest are settled as before (Task 14)
   end
   R->>P: loadReviewLogs(every deck on the device) (built, Task 13): the cached log (repos marked mine only) merged with the unsaved events, from the device only, read once as Review opens, to pick Review's decks (those with history) and to build its first queue
-  R->>P: buildReview (built, Task 12): replay(log + unsaved) → the due directions, then new ones dealt in turn across the decks, a card's directions kept apart, the first card shows from the device at once
+  R->>P: buildReview (built, Task 12): replay(log + unsaved), once a deck, the states handed to buildReview → the due directions, then new ones dealt in turn across the decks, a card's directions kept apart, the first card shows from the device at once
   R->>P: refreshLogs(Review's decks) in the background, once the first card shows (built, Task 13): as the Library's above, for decks whose repo is ticked mine, then loadReviewLogs again, and the queue is rebuilt only while nothing is graded, and only if it changed
   R->>S: addUnsaved(review event, at the time it counted), before the card moves on (built, Task 13), refused, the card stays and Review says why
   Note over R,P: built, Task 13: the Progress region counts the reviews of Review's decks kept on this device (progressOf), or says they are in the repo's log
@@ -419,7 +419,7 @@ export type Grade = 'again' | 'hard' | 'good' | 'easy';                         
 export function typeable(value: string): boolean;                              // one short text line: Markdown or Hanzi
 export function checkTyped(typed: string, expected: string): { suggestion: Suggestion; shown: string };
 // Phase 2, built (Task 12): review.ts, Review's queue and what it leaves out. "Today" is the device's local day; the log's times are UTC.
-export function buildReview(decks: LoadedDeck[], logs: Map<string, LogEvent[]>, now: Date, s: Settings): StudyItem[];  // every direction due before the next local midnight, soonest first; then new directions up to s.newPerDay less those first reviewed today, dealt in turn across the decks (start council goal 5; each deck's every first direction in deck order, then its second ones); then a card's directions kept apart, three other cards between them where the queue has them (goal 12). A flagged deck loses only its clashing cards and directions; any other problem leaves it out
+export function buildReview(decks: LoadedDeck[], logs: Map<string, LogEvent[]>, now: Date, s: Settings, states?: Map<string, Map<string, ScheduleState>>): StudyItem[];  // states: each deck's schedules the caller replayed from the same logs, so a queue build replays each deck at most once (useReview passes them; final review, standards M1); every direction due before the next local midnight, soonest first; then new directions up to s.newPerDay less those first reviewed today, dealt in turn across the decks (start council goal 5; each deck's every first direction in deck order, then its second ones); then a card's directions kept apart, three other cards between them where the queue has them (goal 12). A flagged deck loses only its clashing cards and directions; any other problem leaves it out
 export function reviewable(ticked: LoadedDeck[], all: DeckPlace[]): { decks: LoadedDeck[]; notes: string[] };  // the ticked decks Review studies, less any whose log would be one file with another deck's on the device (logCollisions, council R7) or with a problem left once the clashes are out; one sentence per deck, group of cards, or group of directions sharing a start that it leaves out, and why (an empty key named by its card's number)
 export function clashingKeys(deck: Deck): Set<string>;          // keys empty or held by more than one card: every card holding one is left out of Review (council G1)
 export function clashingDirections(deck: Deck): Set<string>;    // directionIds two or more directions share (S57): each of those directions is left out of Review
@@ -467,7 +467,15 @@ export function lineList(problems: Issue[]): string;            // "line 3", "li
 export function unreadableNote(name: string, problems: Issue[]): string;  // Review's "Left out of Review" sentence for a deck's repo log (moved from useReview.ts); a log over 10 MB (line 0) in its own words
 export function repoLogNote(problems: Issue[]): string;         // the Library's sentence for the same, never "line 0"
 export function importNote(imported: string, problems: Issue[]): string; // an import's message: what it imported, how many lines it couldn't read (lineList; past 100, "more than 100"), then each isImportNote in its own words
-// progress/DeckProgress.tsx, built (Task 14): in each DeckList row, nothing until the deck has history; then a <details> named "Progress: <deck>" whose summary is progressWords,
+// progress/reads.ts, built (the final review's fix wave; standards M1): a deck's line read once per Library load and shared by every row that shows the deck (an entry and its folder's
+// entry can both list it): readInfo is progressWithEvents (one read of the device) and unmatchedHistory (one pass over the history, no FSRS replay); LibraryPage provides one
+// ProgressReads each time it opens, keyed by deck object, so each reload of the decks (new objects) reads afresh; outside the Library (no provider) each line reads its own
+export interface Info extends DeckProgressState { unmatched: number }
+export function readInfo(deck: LoadedDeck): Promise<Info>;
+export type ProgressReads = WeakMap<LoadedDeck, Promise<Info>>;      // by deck object: one load's rows share it
+export const ProgressReadsContext: React.Context<ProgressReads | null>;
+export function sharedRead(reads: ProgressReads, deck: LoadedDeck): Promise<Info>; // the first row that asks makes the read; the deck's other rows share it
+// progress/DeckProgress.tsx, built (Task 14): in each DeckList row, nothing until the deck has history (sharedRead, or its own readInfo after an Export or Import in the row); then a <details> named "Progress: <deck>" whose summary is progressWords,
 // with the repo log's unreadable lines (repoLogNote), a shared log (logCollisions, council R7), history no longer matching (unmatchedHistory), and where the export goes:
 // for a repo ticked mine, always when this device last read the repo's log (readTime), or "This device hasn't read the repo's latest log…", and the file to commit in place of it only
 // while progressOf's current and the last Export's check reached GitHub (R20; Task 14's review, standards I1): an Export that couldn't marks the deck (markUnchecked), and the line reads
@@ -477,7 +485,8 @@ export function importNote(imported: string, problems: Issue[]): string; // an i
 // (last read <time>)…"; Import progress reads no file over MAX_FILE_BYTES, by its size (R19)
 export function DeckProgress(props: { deck: LoadedDeck }): JSX.Element | null;
 export function progressFileName(deckPath: string): string;    // its log's name: "words.reviews.tsv"
-// progress/OrphanedProgress.tsx, built (Task 14): the Library's "Progress for decks no longer here" (orphanedProgress), each id with its review count and "Export progress for <id>" (council R8)
+// progress/OrphanedProgress.tsx, built (Task 14): the Library's "Progress for decks no longer here" (orphanedProgress), each id with its review count and "Export progress for <id>" (council R8);
+// read once the device's decks are (AppData's ready), so no deck counts as gone before they are, nor has its history read for nothing (final review, standards M1)
 export function OrphanedProgress(): JSX.Element | null;
 export function StudyPage(): JSX.Element;      // StudyPage.tsx
 export type StudyChoices = Omit<PracticeChoices, 'deckIds'> & { deckIds: string[] };   // PracticeSettings.tsx: the kept choices with the ticked decks named
@@ -488,8 +497,10 @@ export function CardView(props: CardViewProps): JSX.Element;   // { item, deck, 
 // SessionShell.tsx, built (Task 13): Practice's and Review's one frame (start council goal 10): the progress line ("Card N · M left") and meter, the card, autoplay waiting for the first tap or key, the done panel; Review adds what it leaves out above, a grade's refusal (an alert), and its Progress region below
 export function SessionShell(props: SessionShellProps): JSX.Element;  // { decks, choices, item, index, length, revealed, tally, again, grades, autoplay, allowOnlineVoices, onOnlineVoices?, onReveal, onGrade(grade, typed, shown), above?, problem?, status?, done, below? }
 export interface ShownCard { index: number; item: StudyItem }        // the card a grade was given for, as drawn: Review drops a grade for a card it has moved past (Task 13's review, standards I1)
-// useReview.ts, built (Task 13): a Review session, no token. The queue comes from the device at once (loadReviewLogs, buildReview; goal 6); then refreshLogs runs in the background and
-// the queue is rebuilt only while nothing is graded, and only if it changed (goal 2). Each grade is kept with addUnsaved at the time it counted (ScheduleState.lastReview) before the card moves on;
+// useReview.ts, built (Task 13): a Review session, no token. The queue comes from the device at once (loadReviewLogs, each deck replayed once and its states handed to buildReview; goal 6;
+// final review, standards M1); then refreshLogs runs in the background and the queue is rebuilt only while nothing is graded (with a grade kept, the rebuild isn't made at all), and shown
+// only if it changed (goal 2). Each grade is kept with addUnsaved at the time it counted (ScheduleState.lastReview) before the card moves on, then only the graded deck's progress is
+// read again (progressOf) and the other decks' counts kept (standards M1);
 // refused, the card stays and the reason shows (council R5); a store held by an older tab waits. The busy flag is let go in a finally (reliability 8). askPersistentStorage as it starts (R22).
 // A grade whose shown card is no longer the current one (a key read after the last grade was kept, before the next card drew) is dropped, never given to the next card;
 // a key pressed while the card's grade is still being kept is let go, and said ("Still keeping your grade on this device…", ReviewState.waiting) until it is kept or refused
@@ -541,7 +552,7 @@ export function stateKey(cardKey: string, direction: string): string;  // replay
 export function directionId(d: Direction): string;                     // prompt and first revealed side: "English>Hanzi"
 export function directionIdOf(logged: string): string;                 // the same, as the log writes it: "Hanzi>English,Pinyin" → "Hanzi>English"
 export function replay(events: LogEvent[], now: Date, retention: number): Map<string, ScheduleState>; // keyed by stateKey; events dated after now wait; a rename onto a name with history merges the two, never overwrites
-export function unmatchedHistory(deck: Deck, events: LogEvent[]): number; // the Library's "history no longer matches" count: cards whose key, or a direction's prompt or first revealed side, changed outside the editor
+export function unmatchedHistory(deck: Deck, events: LogEvent[]): number; // the Library's "history no longer matches" count: cards whose key, or a direction's prompt or first revealed side, changed outside the editor; from the histories alone, never an FSRS replay (final review, standards M1)
 export function keysWithHistory(events: LogEvent[]): Set<string>;      // the keys with history, every rename applied, and the old keys a rename still sends to another: Phase 5's editor refuses a rename or a new card onto one
 // mine.ts, built (Task 9): whose log counts, without a token. Until Phase 7 it is the learner's answer: a repo they
 // ticked "This repo's progress is mine" in the Library (isMine, by repoKey), never this app's own, never a deck on this
@@ -557,6 +568,7 @@ export function loadReviewLogs(decks: DeckPlace[]): Promise<Map<string, LogEvent
 export function loadReviewLog(deckId: string): Promise<LogEvent[]>;    // the same rule for a deck id, its deck on the device or not, the repo read from the id (deckRepoOf): export, progress left behind
 export interface DeckProgressState { mine: boolean; inRepo: number; kept: number; problems: Issue[]; readAt: string | null; current: boolean } // inRepo: reviews in the cached log (0 unless mine); kept: unsaved reviews not already in it; problems: the cached log's unreadable lines (none unless mine); readAt: when it was read (null: never, or not mine); current: read, and not stale, so the deck's export is the file to commit in its place (R20; false unless mine)
 export function progressOf(deck: DeckPlace): Promise<DeckProgressState>;
+export function progressWithEvents(deck: DeckPlace): Promise<{ progress: DeckProgressState; events: LogEvent[] }>; // progressOf and the learner's events (loadReviewLogs' rule) from one read of the device: the Library's line (final review, standards M1)
 export function logCollisions(decks: DeckPlace[]): Map<string, string[]>;      // by deck id, the paths of the other decks whose log is the same file (fileKey: repo and path in any case), so ch3.txt and ch3.md collide; this app's decks and local ones never (council R7)
 export function orphanedProgress(decks: DeckPlace[]): Promise<{ deckId: string; reviews: number }[]>; // progress left behind: for deck ids the device holds progress for (progressDeckIds) and not given, the reviews kept on this device only (progressOf's kept); a committed log isn't counted, and a deck with none kept isn't listed (council R8; Task 9's review, standards I1)
 // unchecked.ts, built (the final review's fix wave; Task 14's re-review, N1): the decks whose last Export couldn't reach GitHub to check the repo's log, by deck id,

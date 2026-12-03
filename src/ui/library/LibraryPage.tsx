@@ -15,6 +15,7 @@ import { forgetRepo, placesOf, refreshRepo, type RefreshReport } from './refresh
 import { runRefresh, stopRefresh, useRefreshStatus } from './refreshes';
 import { DeckProgress } from '../progress/DeckProgress';
 import { OrphanedProgress } from '../progress/OrphanedProgress';
+import { ProgressReadsContext, type ProgressReads } from '../progress/reads';
 import { reviews } from '../progress/words';
 
 const repoLabel = (ref: RepoRef) => `${repoName(ref)}${ref.branch ? ` @ ${ref.branch}` : ''}${ref.folder ? ` · ${ref.folder}/` : ''}`;
@@ -416,8 +417,10 @@ export function LibraryPage() {
   };
 
   const decksOf = (ref: RepoRef) => decks.filter((loaded) => !isBuiltin(loaded) && covers(ref, loaded));
+  // Each deck's progress is read once per load of the decks (each load's deck objects are new), shared by every row that shows it (final review, standards M1).
+  const [reads] = useState<ProgressReads>(() => new WeakMap());
 
-  return (
+  const page = (
     <section className="page">
       <h2>Library</h2>
       <p className="note">
@@ -534,4 +537,5 @@ export function LibraryPage() {
       <OrphanedProgress />
     </section>
   );
+  return <ProgressReadsContext.Provider value={reads}>{page}</ProgressReadsContext.Provider>;
 }

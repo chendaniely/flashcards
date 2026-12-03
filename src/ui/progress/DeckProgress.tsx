@@ -2,24 +2,15 @@
 // in the repo's log, or kept on this device; whether its review log would be shared with another
 // deck's; how many cards' history no longer matches the deck; and, behind it, the log exported or
 // imported as .tsv.
-import { useEffect, useState, useSyncExternalStore, type ChangeEvent } from 'react';
-import { exportLog, importProgress, loadReviewLogs, logCollisions, logPath, markUnchecked, progressOf, readTime, refreshLogs, subscribeUnchecked, uncheckedDecks, unmatchedHistory, type DeckProgressState } from '../../progress';
+import { useContext, useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent } from 'react';
+import { exportLog, importProgress, logCollisions, logPath, markUnchecked, readTime, refreshLogs, subscribeUnchecked, uncheckedDecks } from '../../progress';
 import { MAX_FILE_BYTES, repoName } from '../../github';
 import type { LoadedDeck } from '../../store';
 import { useAppData } from '../AppData';
 import { downloadBlob } from '../download';
 import { reasonOf } from '../reason';
+import { ProgressReadsContext, readInfo, sharedRead, type Info } from './reads';
 import { importNote, progressWords, repoLogNote, SPREADSHEET_NOTE } from './words';
-
-interface Info extends DeckProgressState {
-  unmatched: number;
-}
-
-async function readInfo(deck: LoadedDeck): Promise<Info> {
-  const progress = await progressOf(deck);
-  const events = (await loadReviewLogs([deck])).get(deck.id) ?? [];
-  return { ...progress, unmatched: unmatchedHistory(deck.deck, events) };
-}
 
 /** The file name a deck's progress exports as: its log's name, "words.reviews.tsv". */
 export function progressFileName(deckPath: string): string {
@@ -49,15 +40,24 @@ export function DeckProgress({ deck }: { deck: LoadedDeck }) {
   // reload of the decks (an offline Refresh among them) keeps the mark until refreshLogs checks the log (N1).
   const unchecked = useSyncExternalStore(subscribeUnchecked, uncheckedDecks, uncheckedDecks);
   const sharing = logCollisions(decks).get(deck.id);
+  // The Library's reads for this load, shared by the deck's rows (standards M1); the round this row last read at.
+  const reads = useContext(ProgressReadsContext);
+  const readRound = useRef(round);
 
   useEffect(() => {
     let live = true;
+    // An Export or Import in this row reads the deck again, and that read becomes the load's; otherwise
+    // the load's read, shared by the deck's rows.
+    const own = reads === null || round !== readRound.current;
+    const read = own ? readInfo(deck) : sharedRead(reads, deck);
+    if (own) reads?.set(deck, read);
+    readRound.current = round;
     // A store that fails (closed, refused, superseded) shows no line, as before any history.
-    void readInfo(deck).then((next) => live && setInfo(next), () => undefined);
+    void read.then((next) => live && setInfo(next), () => undefined);
     return () => {
       live = false;
     };
-  }, [deck, round]);
+  }, [deck, round, reads]);
 
   const exportIt = async () => {
     try {

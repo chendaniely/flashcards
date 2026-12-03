@@ -10,18 +10,21 @@ import { progressFileName } from './DeckProgress';
 import { reviews } from './words';
 
 export function OrphanedProgress() {
-  const { decks } = useAppData();
+  const { decks, ready } = useAppData();
   const [orphans, setOrphans] = useState<{ deckId: string; reviews: number }[]>([]);
   const [note, setNote] = useState<string | null>(null);
 
   useEffect(() => {
+    // Not before the device's decks are read: until then every deck with progress would count as gone,
+    // and each one's history would be read for nothing (final review, standards M1).
+    if (!ready) return;
     let live = true;
     // A store that fails lists nothing, as with nothing left behind (listing run R8).
     void orphanedProgress(decks).then((found) => live && setOrphans(found), () => undefined);
     return () => {
       live = false;
     };
-  }, [decks]);
+  }, [decks, ready]);
 
   const exportIt = async (deckId: string) => {
     try {

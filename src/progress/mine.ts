@@ -181,16 +181,33 @@ export interface DeckProgressState {
   current: boolean;
 }
 
-/** A deck's progress: whether its log is mine, what the repo's log holds, what is kept on this device only, and whether the cached log is current. */
-export async function progressOf(deck: DeckPlace): Promise<DeckProgressState> {
+/** One read of a deck's progress: its state, with the cached committed log (none unless mine) and the unsaved events it came from. */
+async function readProgress(deck: DeckPlace): Promise<{ progress: DeckProgressState; committed: LogEvent[]; unsaved: LogEvent[] }> {
   const mine = await logIsMine(deck);
   const cached = mine ? await getLog(deck.id) : undefined;
   const committed = cached?.events ?? [];
   const inLog = new Set(committed.map(eventLine));
-  const kept = (await listUnsaved(deck.id)).filter((e) => e.event === 'review' && !inLog.has(eventLine(e))).length;
+  const unsaved = await listUnsaved(deck.id);
+  const kept = unsaved.filter((e) => e.event === 'review' && !inLog.has(eventLine(e))).length;
   const readAt = cached?.readAt ?? null;
   const current = cached !== undefined && readAt !== null && !cached.stale;
-  return { mine, inRepo: committed.filter((e) => e.event === 'review').length, kept, problems: cached?.problems ?? [], readAt, current };
+  const progress = { mine, inRepo: committed.filter((e) => e.event === 'review').length, kept, problems: cached?.problems ?? [], readAt, current };
+  return { progress, committed, unsaved };
+}
+
+/** A deck's progress: whether its log is mine, what the repo's log holds, what is kept on this device only, and whether the cached log is current. */
+export async function progressOf(deck: DeckPlace): Promise<DeckProgressState> {
+  return (await readProgress(deck)).progress;
+}
+
+/**
+ * progressOf and the learner's events (learnerEvents' rule) from one read of the device: the
+ * Library's line needs both, and reads each deck's unsaved events and cached log once (final review,
+ * standards M1).
+ */
+export async function progressWithEvents(deck: DeckPlace): Promise<{ progress: DeckProgressState; events: LogEvent[] }> {
+  const { progress, committed, unsaved } = await readProgress(deck);
+  return { progress, events: progress.mine ? mergeLogs(committed, unsaved) : unsaved };
 }
 
 /**

@@ -4,7 +4,7 @@
 // nothing has been graded; and a count of the reviews kept on this device only (start council goal 1).
 // Committing to GitHub, Save and auto save come with sign-in, in Phase 7.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { directionId, loadReviewLogs, progressOf, refreshLogs, replay, stateKey, type LogEvent, type ScheduleState } from '../../progress';
+import { directionId, loadReviewLogs, progressOf, refreshLogs, replay, stateKey, type DeckProgressState, type LogEvent, type ScheduleState } from '../../progress';
 import { addUnsaved, askPersistentStorage, type LoadedDeck, type Settings } from '../../store';
 import { afterGrade, buildReview, reviewEvent, type Grade, type StudyItem } from '../../study';
 import { unreadableNote } from '../progress/words';
@@ -43,11 +43,13 @@ export interface KeptState {
 
 const NOTHING_KEPT: KeptState = { kept: 0, mine: false, others: false, inRepo: false, unreadable: [] };
 
-async function countKept(decks: LoadedDeck[]): Promise<KeptState> {
+/** The session's count from each deck's progress, in the session's deck order; a deck not read yet counts nothing. */
+function countKept(decks: LoadedDeck[], progressById: Map<string, DeckProgressState>): KeptState {
   const state: KeptState = { ...NOTHING_KEPT, unreadable: [] };
   let history = false;
   for (const deck of decks) {
-    const progress = await progressOf(deck);
+    const progress = progressById.get(deck.id);
+    if (progress === undefined) continue;
     state.kept += progress.kept;
     if (progress.kept > 0 && progress.mine) state.mine = true;
     if (progress.kept > 0 && !progress.mine) state.others = true;
@@ -80,32 +82,44 @@ export function useReview(decks: LoadedDeck[], settings: Settings, takeLogs?: ()
   };
   const [kept, setKept] = useState<KeptState>(NOTHING_KEPT);
   const schedules = useRef(new Map<string, Map<string, ScheduleState>>());
+  // Each session deck's progress as last read: a grade reads its own deck's again, and keeps the others' (final review, standards M1).
+  const progress = useRef(new Map<string, DeckProgressState>());
   const busy = useRef(false);
   const live = useRef(true);
 
-  /** Counts again what the device keeps; a store that can't answer (a newer tab has it) leaves the count as it was. */
-  const recount = useCallback(async () => {
-    try {
-      const next = await countKept(session.decks);
-      if (live.current) setKept(next);
-    } catch {
-      // The banner says why the store can't answer; the count shown stays.
-    }
-  }, [session]);
+  /**
+   * Counts again what the device keeps: every session deck, or with `only`, that deck alone (a grade's).
+   * A store that can't answer (a newer tab has it) leaves the count as it was.
+   */
+  const recount = useCallback(
+    async (only?: string) => {
+      try {
+        // Each read lands in the one map as it comes, so a grade's read of its deck, made after an earlier full count's, wins.
+        for (const deck of session.decks) if (only === undefined || deck.id === only) progress.current.set(deck.id, await progressOf(deck));
+        if (live.current) setKept(countKept(session.decks, progress.current));
+      } catch {
+        // The banner says why the store can't answer; the count shown stays.
+      }
+    },
+    [session],
+  );
 
   useEffect(() => {
     live.current = true;
     /**
-     * The queue from the device's logs. A rebuild is shown only while nothing has been graded, and
+     * The queue from the device's logs, each deck replayed once: its schedules, handed to buildReview
+     * (final review, standards M1). A rebuild is made only while nothing has been graded, and shown
      * only when the queue changed, so a side already showing isn't hidden again for nothing.
      */
+    const discarded = (rebuild: boolean) => !live.current || (rebuild && (current.current.graded > 0 || busy.current));
     const build = async (rebuild: boolean) => {
+      if (discarded(rebuild)) return; // graded already: the rebuild would be thrown away, so it isn't made
       const taken = rebuild ? null : (session.takeLogs?.() ?? null);
       const logs = taken !== null && session.decks.every((deck) => taken.has(deck.id)) ? taken : await loadReviewLogs(session.decks);
       const now = new Date();
       const states = new Map(session.decks.map((deck) => [deck.id, replay(logs.get(deck.id) ?? [], now, session.settings.retention)]));
-      const queue = buildReview(session.decks, logs, now, session.settings);
-      if (!live.current || (rebuild && (current.current.graded > 0 || busy.current))) return;
+      const queue = buildReview(session.decks, logs, now, session.settings, states);
+      if (discarded(rebuild)) return;
       schedules.current = states;
       if (rebuild && JSON.stringify(queue) === JSON.stringify(current.current.queue)) return;
       update({ ...current.current, loading: false, queue, index: 0, revealed: 0, failed: null });
@@ -170,7 +184,8 @@ export function useReview(decks: LoadedDeck[], settings: Settings, takeLogs?: ()
       // Whatever went wrong after the grade was kept, the next key is heard (start council reliability 8).
       busy.current = false;
     }
-    await recount();
+    // Only the graded deck's progress changed: the others' counts stay as read (standards M1).
+    await recount(item.deckId);
   };
 
   const reveal = (all: boolean) => {

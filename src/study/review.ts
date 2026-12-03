@@ -99,8 +99,12 @@ function spreadSiblings(items: StudyItem[]): StudyItem[] {
  * new. A card's directions are then kept apart in the queue (goal 12). A flagged deck loses only
  * what clashes: every card whose key is empty or repeated, and every pair of directions sharing a
  * prompt and first revealed side (council G1, S57); any other problem leaves it out.
+ *
+ * `states`, when given, are each deck's schedules as the caller replayed them from the same logs at
+ * the same `now` and retention: a deck found there isn't replayed again, so a queue build replays
+ * each deck at most once (final review, standards M1).
  */
-export function buildReview(decks: LoadedDeck[], logs: Map<string, LogEvent[]>, now: Date, s: Settings): StudyItem[] {
+export function buildReview(decks: LoadedDeck[], logs: Map<string, LogEvent[]>, now: Date, s: Settings, states?: Map<string, Map<string, ScheduleState>>): StudyItem[] {
   const tomorrow = startOfNextDay(now).getTime();
   const today = startOfDay(now).toISOString();
   const due: { item: StudyItem; at: number; order: number }[] = [];
@@ -109,14 +113,14 @@ export function buildReview(decks: LoadedDeck[], logs: Map<string, LogEvent[]>, 
   for (const loaded of decks) {
     const plan = studiable(loaded.deck);
     if ('problem' in plan) continue;
-    const states = replay(logs.get(loaded.id) ?? [], now, s.retention);
-    for (const state of states.values()) if (state.firstReview >= today) newToday += 1;
+    const deckStates = states?.get(loaded.id) ?? replay(logs.get(loaded.id) ?? [], now, s.retention);
+    for (const state of deckStates.values()) if (state.firstReview >= today) newToday += 1;
     const deckFresh: StudyItem[] = [];
     for (const direction of plan.directions) {
       for (const cardIndex of plan.cards) {
         const key = cardKey(loaded.deck, loaded.deck.cards[cardIndex] as Deck['cards'][number]);
         const item: StudyItem = { deckId: loaded.id, key, cardIndex, prompt: direction.prompt, reveal: direction.reveal };
-        const state = states.get(stateKey(key, directionId(direction)));
+        const state = deckStates.get(stateKey(key, directionId(direction)));
         if (state === undefined) deckFresh.push(item);
         else if (state.due.getTime() < tomorrow) due.push({ item, at: state.due.getTime(), order: due.length });
       }
