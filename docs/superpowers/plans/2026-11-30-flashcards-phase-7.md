@@ -41,6 +41,8 @@ library, run by `uv`, for `scripts/verify_github.py` and its tests.
 
 ### From Phase 2's start council
 
+- **For this phase's start council to decide (Phase 2 Task 9, ruling R18):** whether S51, review logs kept per learner, moves from the spec's Later into this phase. With commits, a student who forks a teacher's deck repo and ticks "mine" would otherwise inherit the teacher's log as their own; Phase 2 only warns on ticking a fork. Moving S51 is a spec change, logged as decided without Dan in fully vibed mode, or put to him.
+
 Every token-related finding of `docs/superpowers/plans/2026-11-30-flashcards-phase-2-start-council.md`,
 and Dan's answer on the origin, with where it lands. "Now" means this plan's listing applies it;
 "at Phase 7's start" means the start council writes it into the listing then.
