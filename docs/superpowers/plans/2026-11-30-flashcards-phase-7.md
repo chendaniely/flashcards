@@ -5135,6 +5135,30 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 11 (listing-run.m
 
 ### Task 10: Saving from Review: Save, auto save and the public-repo question; About
 
+> **Forward (Phase 2, Task 14's close):** Phase 2's Task 14 as built (d9fccfb; fix round
+> 454d720..df78d73) gives this task the Library's and Settings' parts as follows (Task 14's review,
+> spec M9):
+> - **"Save progress automatically" is this task's, not Task 9's.** Task 14's brief said Task 9;
+>   Task 9's note gives it here, and Step 3's Settings replace adds it. Its anchor, the retention
+>   note ("How likely you are to remember a card when it comes due. …"), is in
+>   `src/ui/settings/SettingsPage.tsx` as built, byte for byte.
+> - **`RepoChoiceNote` goes last in the deck's progress group**, the `<details>` named "Progress:
+>   <deck>" in `src/ui/progress/DeckProgress.tsx`, after its status line (`role="status"`).
+> - **Two of Task 14's sentences stop being the way to save once Save exists**, and this task
+>   changes them for a signed-in learner with write access:
+>   - `progressWords` in `src/ui/progress/words.ts` ("N reviews kept on this device; export to save
+>     them to the repo.");
+>   - `whereItGoes` in `DeckProgress.tsx`, which for a repo ticked mine says when the device last
+>     read the repo's log (`readTime`), then "Commit it as <log> in <repo> (branch <b>), in place of
+>     the one there." only while the copy is current and the last Export reached GitHub. Its other
+>     cases cover a log never read, a log changed since, and an Export that couldn't check.
+>   - Phase 2's phase-end list carries Task 13's spec M11 on the same words, and Task 14's re-review
+>     N1 (the "couldn't check" mark lasts until the decks reload).
+> - **`refreshLogs` returns `Promise<string[]>`:** the ids of the decks it couldn't check. Callers
+>   that ignore it, as this task's do, are unchanged.
+> - **A refusal's words come from `reasonOf`**, in `src/ui/reason.ts`; `useReview.ts` no longer has
+>   its own. A listing that edits `useReview.ts` near its old `reasonOf` quotes the file as built.
+
 > **Forward (Phase 2, Task 13's close):** Phase 2's Task 13 as built (6810eed; fix round
 > bf1233b..86b1805) differs from the note below in four places. This task takes it as built (Task
 > 13's review, spec M1):

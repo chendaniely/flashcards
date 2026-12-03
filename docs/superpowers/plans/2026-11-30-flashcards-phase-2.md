@@ -31,7 +31,7 @@ fake-indexeddb 6.2.8, Playwright 1.65.1, idb 8.0.4 (all pinned by Phase 1); new 
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 14: Review's settings, progress in the Library and Settings, storage use, and the download helper, open.
+**Now:** Phase end, step 1: The final whole-branch review.
 
 ***
 
@@ -8886,6 +8886,70 @@ or, from Phase 7, saved to GitHub.
 
 ### Task 14: Review's settings, progress in the Library and Settings, storage use, and the download helper
 
+> **Built differently (Task 14, commits d9fccfb; fix round 454d720, beb8e8a, 9b3b2e1, 0a31624,
+> 0a3626a, 9177d1f; docs df78d73):** the listing stays as planned. The build (d9fccfb) is the
+> listing's code and tests, with these drifts:
+> - **`lineList` takes `Issue[]` with the N5 rule**, as Task 13's forward note below asks, and
+>   `useReview.ts`'s two helpers move into `words.ts`. `unreadableNote` is exported from there, and
+>   `src/ui/study/useReview.ts` joined the build commit's paths.
+> - **Each note is said in its own words**, as Task 9a's and Task 13's forward notes ask: an import's
+>   notes, and a repo log over 10 MB, never "line 0".
+>   - `words.ts` gains `repoLogNote`, the Library's unreadable-lines sentence, and `importNote`: the
+>     lines an import couldn't read, then each note as given.
+>   - `transfer.ts` exports `isImportNote`. Its note messages become named constants.
+>   - The listing's `problems.map((p) => p.line)` would have said a refusal as "1 line couldn't be
+>     read (line 0)".
+> - **A store refusal is caught** in the deck's Import and in Settings' Export and Import, so none
+>   is an unhandled rejection.
+> - **Tests beyond the listing:**
+>   - `src/ui/progress/words.test.ts`;
+>   - three DeckProgress tests: the deck Import's 10 MB `file.size` check, a progress file's
+>     other-deck note, and a repo log over 10 MB.
+> - **`docs/architecture.md` changed in the build commit.**
+>
+> The Tier 1 review changed:
+> - **After a failed read, `refreshLogs` settles the repo's other logs, and a 404 marks stale**
+>   (454d720; standards M1 and M2; the build report's concern 1).
+>   - `markUnread` gives way to the loop going on. Once a read fails other than by a 404, each
+>     later changed log is marked stale (`markStale`) rather than read.
+>   - Every other branch is the loop's own: a log the full tree no longer lists is cached as read
+>     with nothing in it, and an unchanged log stays current.
+> - **R20's read time, and an Export that couldn't check** (beb8e8a; standards I1, spec I1 and M2).
+>   - `refreshLogs` returns `Promise<string[]>`: the ids it couldn't check (a tree it couldn't
+>     list, or the store refusing).
+>   - For a repo ticked mine, the Library's line always says when the device last read the log
+>     (`readTime`). It names the file to commit in place only while the copy is current and the last
+>     Export reached GitHub.
+>   - An Export that couldn't check says so, with the time, and `exportLog`'s "has changed" warning
+>     carries the time.
+>   - `docs/deck-format.md`, the spec's *Saving before Phase 7* and R20's cost line changed with it.
+> - **The mine box re-reads every deck's line** (9b3b2e1; standards I2, spec I2): `changeMine`
+>   awaits `reloadDecks()`. Its Library test also covers spec M3.
+> - **A `#deck` line naming no deck id is a note at its line, its section skipped** (0a31624; spec
+>   I3).
+> - **One `reasonOf`, in `src/ui/reason.ts`** (0a3626a; standards M5).
+> - **The diagrams:**
+>   - the overview's UI→PRO label (9177d1f; standards M10, spec M7);
+>   - the sequence diagram's `;`, which it hadn't parsed with since a3a38d9 (df78d73; the
+>     re-review's observation). All three blocks parse under mermaid 11.17.2 and 12.4.1.
+>
+> **Still open, at the Tier 1 cap:** the re-review's N1 (Important, on the phase-end list, to fix
+> before the PR). The "couldn't check" mark is the deck object, so a decks reload brings "Commit it
+> as … in place of the one there" back beside the Export's "Couldn't reach GitHub" status.
+>
+> **Tests:** `mine.test.ts` 27, `DeckProgress.test.tsx` 15, `LibraryProgress.test.tsx` 3,
+> `words.test.ts` 6, `reason.test.ts` 2; the suite has 702.
+>
+> **Ruling:** a log the full tree no longer lists, met after a failed read, is emptied and counted as
+> read, as the loop's own rule does on the normal path (R20 counts a full tree with no log as a
+> read). It isn't marked stale. It drops no review kept only on the device: only the cached copy goes,
+> and git history keeps the log (the re-review's K and K2). If wrong, the cost is that a deletion seen
+> in the tree goes into the cache in a run whose other read failed; the next refresh would do the same.
+>
+> **Ruling:** R20's cost line is corrected (beb8e8a). "Since the export makes no request" was untrue
+> once this task's Export read the logs first. The learner's guide is now the Export's own read, the
+> read time the Library and the Export show, and the Export's word that it couldn't check.
+
 > **Forward (Phase 2, Task 13's close):** Task 13 as built (6810eed; fix round bf1233b..86b1805)
 > changes two things this listing relies on (Task 13's review, spec M2):
 > - **Review's Progress region doesn't say the same words as `progressWords`.** The forward note
@@ -9041,8 +9105,8 @@ under `TZ=UTC`; `tsc --noEmit` and ESLint clean. Not yet run against Tasks 0a–
   on this device, of about M GB the browser allows it. …", and "Progress on this device" with "Export
   progress" (`flashcards-progress-<date>.tsv`) and "Import progress" (none over 50 MB read).
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
-- [ ] **Step 1: Write the failing tests.** `src/ui/download.test.ts`:
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 1: Write the failing tests.** `src/ui/download.test.ts`:
 
   ```ts
   import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -9392,7 +9456,7 @@ under `TZ=UTC`; `tsc --noEmit` and ESLint clean. Not yet run against Tasks 0a–
     });
   ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/progress/mine.test.ts`: FAIL,
+- [x] **Step 2: Run them; watch them fail.** `make test ARGS=src/progress/mine.test.ts`: FAIL,
   `AssertionError: expected [ false, true ] to deeply equal [ false, false ]` (P12: the second deck
   still reads as current; seen in Task 9a's close's scratch clone). `make test
   ARGS=src/ui/download.test.ts`: FAIL, `Error:
@@ -9405,7 +9469,7 @@ under `TZ=UTC`; `tsc --noEmit` and ESLint clean. Not yet run against Tasks 0a–
   exist?`. `make test ARGS=src/ui/library/LibraryProgress.test.tsx`: FAIL, `AssertionError: expected
   "bound " to be called with arguments: [ Array(1) ]` (Vitest names the `window.confirm` spy "bound ")
   and `Unable to find role="article" and name "Progress for decks no longer here"`.
-- [ ] **Step 3: Write the code.** `src/ui/download.ts`:
+- [x] **Step 3: Write the code.** `src/ui/download.ts`:
 
   ```ts
   // Saves a file on the device: a blob: URL, a temporary <a download>, the URL revoked after a
@@ -9951,8 +10015,8 @@ under `TZ=UTC`; `tsc --noEmit` and ESLint clean. Not yet run against Tasks 0a–
   export { exportAllProgress, exportLog, importAllProgress, importProgress, LogFormatError, MAX_PROGRESS_FILE_BYTES, type LogExport } from './transfer';
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
-- [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+- [x] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [x] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
   feat(ui): 🤖 Review's limits, each deck's progress, and every deck's progress in one file
@@ -9983,7 +10047,7 @@ under `TZ=UTC`; `tsc --noEmit` and ESLint clean. Not yet run against Tasks 0a–
 
   Then `git add src/ui/download.ts src/ui/download.test.ts src/ui/progress/words.ts src/ui/progress/DeckProgress.tsx src/ui/progress/DeckProgress.test.tsx src/ui/progress/OrphanedProgress.tsx src/ui/library/LibraryProgress.test.tsx src/ui/settings/SettingsPage.tsx src/ui/settings/Settings.test.tsx src/ui/library/LibraryPage.tsx src/progress/mine.ts src/progress/mine.test.ts src/progress/transfer.ts src/progress/index.ts docs/architecture.md`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
-- [ ] **Step 6: Review, look forward, close.**
+- [x] **Step 6: Review, look forward, close.**
 
   Tier 1 (from Task 9a's close: this task now changes `refreshLogs` and the file a learner commits in place of the repo's log): Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `TASK_BASE`, its two axes (Standards, Spec) in two subagents, given this task, its scenario rows and the spec; plus the security checklist below; at most one re-review (superpowers' `re-review-prompt.md`). Say at dispatch: "Tier 1; two-axis code-review plus the security checklist; one re-review at most."
 
@@ -10135,7 +10199,7 @@ Read the skill's `references/phase-end.md` before step 1.
 | Task 8a (standards M8) | Minor | src/ui/library/LibraryPage.tsx, src/ui/library/refresh.ts | open: `refresh(ref, undefined, true)` passes a bare flag (use an options object); `refreshRepo` is about 100 lines with a mutable `changed` flag; `placesOf` writes out `Pick<LoadedDeck, 'id' \| 'repo' \| 'path'>` twice |
 | Task 8a (spec M2) | Minor | src/ui/library/refresh.test.ts | open: the prune test shows no unnamed key pruned on another branch or in another spelling; add `mediaKey({ ...ref, branch: 'dev' }, 'm/gone.svg', 'g1')` and a key spelled `Learner/Moved`, both expected to be pruned |
 | Task 8a (spec M8) | Minor | the spec's *Scenarios* | open: no scenario row describes the folder prompt (S67's Situation relies on "Read them all") or the media prune; a new row alters no approved scenario |
-| Task 9 (standards M2, spec M3; build report concern 4) | Minor | src/progress/mine.ts | open: in `refreshLogs`, a `readText` error other than `NotFoundError` (a `StatusError` on one log, or a `FileTooLargeError` the tree's size didn't foresee) stops the rest of that repo and branch's logs for the run; reuse `refresh.ts`'s `fileOwnFailure`, moved beside `listTree`, to skip that file and name it |
+| Task 9 (standards M2, spec M3; build report concern 4) | Minor | src/progress/mine.ts | partly fixed in Task 14 (454d720): a failed read no longer ends the repo's run, and a 404 now marks that log stale and goes on, but after any other failure the later changed logs are marked stale rather than read. Still open: in `refreshLogs`, a `readText` error other than `NotFoundError` (a `StatusError` on one log, or a `FileTooLargeError` the tree's size didn't foresee) stops the rest of that repo and branch's logs for the run; reuse `refresh.ts`'s `fileOwnFailure`, moved beside `listTree`, to skip that file and name it |
 | Task 9 (standards M4) | Minor | src/progress/mine.ts | open: `logCollisions` compares decks by object, so one deck given twice (two entries' `placesOf` joined) collides with itself; dedupe by id first. Colliding decks each cache the shared log, so `loadReviewLogs` gives both the whole log: Task 13 and Phase 6's reminders apply `logCollisions` |
 | Task 9 (standards M5, spec M5) | Minor | src/ui/library/LibraryPage.tsx, src/progress/mine.ts | open: a refresh of a ticked repo lists the tree twice (`refreshRepo`'s, then `refreshLogs`'), and reads logs after a refresh the hourly limit stopped (`report.limited`), where it can only fail; skip it then, and later hand `refreshRepo`'s tree to `refreshLogs` |
 | Task 9 (standards M6) | Minor | src/progress/mine.ts, src/ui/library/LibraryPage.tsx, docs/architecture.md | open: `refreshLogs` takes no signal, so Remove waits for each changed log read, and `changeMine`'s read isn't under `runRefresh`, so it can cache logs for decks Remove just forgot; pass the signal and check it between reads, and fix the doc's "unless Remove stopped it" |
@@ -10148,7 +10212,7 @@ Read the skill's `references/phase-end.md` before step 1.
 | Task 9 (re-review N6) | Minor | src/ui/library/LibraryPage.tsx | open: `changeMine` waits for `forkOf` before `refreshLogs`, so with a branch typed the tick's log read waits for the repo request, up to the 30 s idle deadline; run the two side by side |
 | Task 9 (re-review O2) | Minor | src/progress/mine.ts | open: R17 caps each log, not a ticked repo's total: a valid 10 MB log is about 277,000 events, 27 MB as JSON, read in about 0.5 s, and a repo's logs have no total cap (the rate limit allows about 59 an hour); unticking clears all of it. Within R17's price |
 | Task 9 (re-review O3) | Minor | Phase 7's plan, Tasks 7 and 8 | open: once Phase 7's save deletes the unsaved records it committed, an untick drops the device's copy of those reviews; GitHub holds them, but offline they are gone until the repo is ticked again and refreshed. A line in each task's listing |
-| Task 9a (re-review; standards I1, spec I2) | Important, must fix before the PR | src/progress/mine.ts (owned by Task 14) | open: after a failed read, `refreshLogs` marks only that deck stale and rethrows, so the repo's later decks whose log the tree shows changed keep `current: true`, and their export passes for the file to commit in place (the re-review's P12 offline, P13 a 403). Moved into Task 14 at Task 9a's Tier 1 cap: its listing has the fix (`markUnread`) and the test, run in Task 9a's close's scratch clone |
+| Task 9a (re-review; standards I1, spec I2) | Important, must fix before the PR | src/progress/mine.ts (owned by Task 14) | fixed in Task 14: d9fccfb marks the later changed decks stale (P12 and P13), and 454d720 lets the loop go on after a failed read, a 404 included; Task 14's re-review confirmed both. Was: after a failed read, `refreshLogs` marks only that deck stale and rethrows, so the repo's later decks whose log the tree shows changed keep `current: true`, and their export passes for the file to commit in place (the re-review's P12 offline, P13 a 403). Moved into Task 14 at Task 9a's Tier 1 cap: its listing has the fix (`markUnread`) and the test, run in Task 9a's close's scratch clone |
 | Task 9a (re-review m1) | Minor | src/progress/transfer.ts | open: a malformed `#deck` line (a BOM before it in mid-file, `#Deck`, a space for the tab, a leading space, a bare `#deck`) is read as an event line and named "not a UTC time", and the lines after it join the previous deck's section, in both imports. A line starting `#` that isn't a `#deck` and tab line should skip its section, named with `NOT_A_DECK_ID` |
 | Task 9a (re-review m2) | Minor | src/github/ref.ts, src/ui/library/refresh.ts | open: `isDeckId` refuses ids the app makes for a deck at a path with a backslash or a control character (git allows both, and `refresh.ts` stores such a deck), so that deck's progress-file section is refused on import, though named; its own log still imports. Refuse such paths at refresh, or name the problem truthfully |
 | Task 9a (re-review m3) | Minor | src/progress/transfer.ts | open: a progress file over 10 MB picked in a deck's Import is refused as "This log is over 10 MB"; when it has a `#deck` line, say "This progress file…" and point to Settings |
@@ -10176,7 +10240,7 @@ Read the skill's `references/phase-end.md` before step 1.
 | Phase 2 Task 12a, Standards review M1 | Minor | docs/deck-format.md | open: a Pinyin or Hanzi side listing several readings with an ASCII `;` takes any one reading as Good (R21 rules it so); say so in the Guide's recipes if a recipe lists such a side |
 | Phase 2 Task 12a, Standards review M2 | Minor | src/study/typing.ts | open: the one-line `for ... of [4 forms] if (...) add` in `accepted()` is dense (a small strip helper would read better), and `new Set([expected])` is redundant when the side has no `;` (the other M2 parts were fixed in cf59d98) |
 | Task 13 (standards M3) | Minor | src/ui/study/StudyPage.tsx | open: `Practice` and `Review` repeat one skeleton: the `ready`-gated `onOnlineVoices` lambda, the session key's ticked ids with `sha ?? fetchedAt`, and the section with its `ModeSwitch`. Lift a `ticksKey(ticked)` helper and one `voicesProps(ready, settings, setSettings)` |
-| Task 13 (spec M3) | Minor | src/ui/study/Review.test.tsx; the spec's S57 | open: S57 (clashing directions) and council R7 (decks sharing a log) are said on screen through the shared "Left out of Review" list, which the G1 test proves, with no page test of their own. Add a deck with a clashing pair of directions, and two decks sharing a log, to "what Review leaves out", then set S57 to built |
+| Task 13 (spec M3) | Minor | src/ui/study/Review.test.tsx; the spec's S57 | open: S57 (clashing directions) and council R7 (decks sharing a log) are said on screen through the shared "Left out of Review" list, which the G1 test proves, with no page test of their own. Add a deck with a clashing pair of directions, and two decks sharing a log, to "what Review leaves out", then set S57 to built. Task 14's spec review: with Task 14 closed, S57's page test is the only Phase 2 gap among the scenarios still partly built |
 | Task 13 (spec M4) | Minor | src/ui/study/Review.test.tsx, e2e/review.spec.ts | open: the S26 tests press keys in Practice and check that nothing was kept, never that Practice moved, so they would pass if the keys did nothing; "shows the first card from the device at once" never checks that it is Review. Assert "Session done" (or the tally) after the presses, and the Progress region in the goal 6 test |
 | Task 13 (spec M5) | Minor | src/ui/study/StudyPage.tsx | open: `useStudyMode` keeps a stale `last` when the address names a mode, and StudyPage stays mounted across hash changes. Going from `#/study?mode=practice` to `#/study` mounts Review for a moment, and starts its reads, until `getStudyMode` answers. Set `last` beside the save (`if (keep) setLast(named)`) |
 | Task 13 (spec M8) | Minor | this plan's *Review Focus* | open: it quotes three Task 13 test names that don't exist. The built ones are "shows the first card from the device at once, though GitHub never answers", "keeps the queue once a card is graded, and the log waits for the next session" and "goal 2: a repo ticked as mine has its log read and kept, so Review keeps the schedule with GitHub out of reach" |
@@ -10185,3 +10249,24 @@ Read the skill's `references/phase-end.md` before step 1.
 | Task 13 (spec M13) | Minor | src/ui/study/useReview.ts | open: a throw before `addUnsaved` (from `reviewEvent`, `directionId` or `afterGrade`) lets go of the busy flag but rejects the promise behind `void grade(…)`: an unhandled rejection, no alert, and a card that won't grade (start council reliability 9). Put the whole block before the card moves in the `try` whose `catch` sets `problem` |
 | Phase 1 Task 19, carried to Task 13 | Minor | src/ui/study/SessionShell.tsx | open: autoplay's `interacted` flag resets whenever the session key changes, so after a settings change the first card's prompt speaks late. It is now held once, in `SessionShell`, for both modes |
 | Phase 2 Q&A item 2, found by Task 13's spec review | Minor | docs/superpowers/plans/2026-11-30-flashcards-phase-2-qa.md | open: item 2's "Built in Phase 2's sign-in task" is stale since item 3 moved sign-in to Phase 7 |
+| Task 14 (re-review N1) | Important, must fix before the PR | src/ui/progress/DeckProgress.tsx; the spec's *Saving before Phase 7*; docs/architecture.md | open, parked at Task 14's Tier 1 cap: the "couldn't check" mark is the deck object, compared by identity, so any `reloadDecks` clears it: a Refresh offline (as the Export's own note advises), another entry's refresh or tick, a paste, a Remove, or leaving the page. The line then says "Commit it as … in place of the one there" again beside the "Couldn't reach GitHub" status, though the spec and `architecture.md` say the Library stops naming the file. Every Export while GitHub is unreachable still says it couldn't check. Fix: keep the mark by deck id outside `DeckProgress`, as `refreshes.ts` keeps statuses, cleared only when a later `refreshLogs` doesn't name the deck, with a test (an offline Export, then an offline Refresh, and no "Commit it as"); or the docs say the mark lasts until the decks reload. The final review's fix wave decides |
+| Task 14 (standards M3) | Minor | src/progress/mine.ts; Q&A R20 | open: a truncated tree that leaves a changed log out keeps the copy current, so the Export offers it silently as the file to commit; leave `current` false (marked stale, events unchanged), or say in R20 that a truncated tree is trusted. GitHub truncates only past 100,000 entries or 7 MB |
+| Task 14 (standards M4) | Minor | src/ui/progress/DeckProgress.tsx | open: two tabs: when another tab marks the copy stale, this tab's line still says "Commit it as …" until a click (the Export itself warns); re-read on `visibilitychange` or `focus`, or on a `BroadcastChannel` message from `putLog` |
+| Task 14 (standards M5, the rest) | Minor | src/ui/progress/DeckProgress.tsx, src/ui/settings/SettingsPage.tsx, src/ui/library/refresh.ts | open: a refusal note is the browser's text alone, with no sentence saying what wasn't kept (e.g. "Nothing was imported: this device refused to keep it (…)"), where Review's and the Library's say so; `refresh.ts` keeps two inline copies of `reasonOf`'s rule |
+| Task 14 (standards M6) | Minor | src/ui/progress/DeckProgress.tsx, src/ui/progress/OrphanedProgress.tsx, src/ui/settings/SettingsPage.tsx | open: the two size refusals repeat `transfer.ts`'s sentences word for word; the TSV `Blob` is built three times (a `downloadTsv(name, text)` beside `downloadBlob`); `progressFileName` is a component module's non-component export, with a dead `?? 'progress.reviews.tsv'` (move it beside `logPath` or into `words.ts`) |
+| Task 14 (standards M7) | Minor | src/ui/download.ts | open: the blob URL is revoked after 1 s (as council Y11 listed); FileSaver.js waits 40 s, for Safari and older Firefox still resolving the blob. A longer delay costs nothing; unverified on iOS Safari |
+| Task 14 (standards M8) | Minor | src/ui/settings/SettingsPage.tsx | open: the progress file's name takes the UTC date (`toISOString().slice(0, 10)`), so in the evening west of UTC it is named for tomorrow; use the local date |
+| Task 14 (standards M9) | Minor | src/ui/settings/Settings.test.tsx, src/ui/progress/DeckProgress.test.tsx | open: the store-refusal catches (Settings' Export and Import, the deck's Import refused by the store) and `estimate()` rejecting have no test; the reviewer's probes showed each works. 0a3626a tests a file the browser can't read |
+| Task 14 (standards M11) | Minor | src/ui/progress/OrphanedProgress.tsx, src/progress/transfer.ts | open: Remove keeps the mine answer and the cached log, so an orphan from a ticked repo whose cached log has an unreadable line is refused for good ("Fix them in the repo and refresh first"), since no refresh reads a removed deck's log; its stale warning's "Refresh the repo" can't help either. Point to Settings' Export progress, which gets those reviews out, or export with the problems named |
+| Task 14 (standards M12) | Minor | src/ui/progress/DeckProgress.tsx | open: each Export of a ticked deck lists the repo's tree, one of 60 requests an hour without a token, and exporting every deck of a repo lists it once per deck; reuse a tree listed in the last minute, or say so in the Guide |
+| Task 14 (spec M4) | Minor | src/ui/library/LibraryProgress.test.tsx, src/ui/progress/DeckProgress.test.tsx | open: (a) the orphan row's "Export progress for <id>" is found, never clicked, so its file name and text aren't proved; (b) "shows nothing for a deck with no history" waits 50 ms, then checks absence: render a deck with history beside it and await that first; (d) no Library test shows the line for a copy read and now stale (DeckProgress's own test does). (c) was fixed in 454d720 |
+| Task 14 (spec M5) | Minor | src/ui/library/LibraryPage.tsx | open: Remove on "On this device" doesn't ask first, though kickoff council R8 says Remove asks when a deck has reviews kept only here; the reviews stay, under "Progress for decks no longer here", but the pasted deck's text, which has no other copy, goes |
+| Task 14 (spec M6) | Minor | src/ui/progress/DeckProgress.tsx | open: "in place of the one there" is wrong for a ticked repo with no log yet (a full tree lists none, so the cached sha is null); say "beside the deck" then |
+| Task 14 (spec M8) | Minor | the spec (*Deck repos* or *Saving before Phase 7*) | open: no words yet for three things built: Remove's question (kickoff R8), "Progress for decks no longer here" with Export (R8), and each deck's progress line, shown only once it has history, with Export and Import behind it (goal 14) |
+| Task 14 (spec M10) | Minor | src/ui/progress/words.ts, src/ui/settings/SettingsPage.tsx | open: Settings' import of a file that isn't a progress file reads "Imported 0 events for 0 decks. This isn't a progress file: …"; past the cap an import says "More than 100 lines", though the tally's last issue has the exact count |
+| Task 14 (re-review N2) | Minor | src/progress/transfer.ts, src/ui/progress/words.ts | open: past the 100-problem cap the `#deck` note is miscounted or lost. One among the first 100 problems makes "100 lines couldn't be read", with no "more than"; one after 100 bad lines is folded into "And N more lines", so the skipped section is never said. Gather the `#deck` notes outside the tally, as `tooLarge` is, and append them after it. A real progress file is the app's own, so 100 bad lines are unlikely |
+| Task 14 (re-review N3) | Minor | src/progress/mine.ts | open: the time shown is the last read of the log's content, not the last check: an unchanged sha keeps `readAt`, so "last read" and "couldn't reach GitHub to check it since" count from an older time than they need to (fails safe). Record a check time on an unchanged sha, or word it "last read" |
+| Task 14 (re-review N4) | Minor | src/ui/progress/DeckProgress.tsx | open: when `refreshLogs` names a deck because the store refused (the mine answers, or the cache partway), the Export says "Couldn't reach GitHub", though GitHub was never asked (fails closed) |
+| Task 14 (found at its close) | Minor | src/ui/library/LibraryPage.tsx | open: Remove's question counts `decksOf(ref)`, so an entry with no branch counts the reviews of decks another remaining entry also covers, which Remove spares (`forgetRepo` with the remaining entries): it can ask when none of those reviews would be left behind (fails safe) |
+| Phase 1 Task 23, carried to Task 14 | Minor | src/ui/library/refreshes.ts, src/ui/library/LibraryPage.tsx | open: the skipped-files list lives at module scope since wave 4a, so it vanishes when the app reloads |
+| Phase 1 Task 22 (standards M2–M11), carried to Task 14 | Minor | src/ui/library/refresh.ts, src/ui/library/messages.ts, src/ui/library/builtin.ts | open, not re-checked at Task 14's close: those findings sit in `refresh.ts`, `messages.ts` and `builtin.ts`, not `LibraryPage.tsx`, which this task touched only for the progress line, Remove's question and the orphan panel; the final review checks which still hold (`.superpowers/sdd/2026-11-30-flashcards-phase-1/task-22-review-standards.md`) |
