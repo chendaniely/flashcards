@@ -297,11 +297,13 @@ A deck that fails one of these checks is listed with the reason and its line, an
 
 A card whose key is empty (any of its key sides blank), or repeats another card's key, is
 **flagged**: the Library shows its line and reason, Practice still studies the deck, and Review
-leaves that card out until the key is fixed (a key of two sides often is the fix).
+leaves out every card with that key, the first one included, so no two cards share a history, until
+the key is fixed (a key of two sides often is the fix).
 
 A deck whose two directions share both a prompt side and the first side they reveal is flagged the
-same way: the Library shows the line of the `directions` setting, and Practice still studies the deck. A
-direction's review history is tied to that pair, so change one of the two to tell them apart.
+same way: the Library shows the line of the `directions` setting, Practice still studies the deck,
+and Review leaves out every direction sharing that pair until one is changed. A direction's review
+history is tied to that pair, so change one of the two to tell them apart.
 
 ```text file=duplicate-key.txt cards=2 key=Hanzi sides=English,Hanzi flagged-line=4
 #columns:English|Hanzi
