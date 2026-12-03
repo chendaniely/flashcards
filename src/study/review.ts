@@ -166,9 +166,10 @@ export function reviewable(ticked: LoadedDeck[], all: DeckPlace[]): { decks: Loa
           : `${name}: ${cards} cards are left out of Review because their keys repeat or are empty (${[...clashing].map(named).join(', ')}). Practice still has them.`,
       );
     }
-    const directions = clashingDirections(loaded.deck);
-    if (directions.size > 0) {
-      notes.push(`${name}: the directions ${[...directions].join(', ')} are left out of Review, because two directions share that prompt and first revealed side. Practice still has them.`);
+    // A sentence for each shared start, with how many directions share it (S57).
+    for (const start of clashingDirections(loaded.deck)) {
+      const n = loaded.deck.settings.directions.filter((d) => directionId(d) === start).length;
+      notes.push(`${name}: the ${n} directions that start ${start} are left out of Review, because they share that prompt and first revealed side. Practice still has them.`);
     }
   }
   return { decks, notes };

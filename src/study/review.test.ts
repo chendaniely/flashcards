@@ -209,7 +209,26 @@ describe('what Review leaves out, and says so', () => {
       cards: [{ values: { Hanzi: '茶', Pinyin: 'chá', English: 'tea' }, tags: [] }],
     });
     expect(ids(buildReview([twice], new Map(), new Date(2026, 11, 1, 9), settings))).toEqual(['茶/English']);
-    expect(reviewable([twice], [twice]).notes).toEqual(['Twice: the directions Hanzi>Pinyin are left out of Review, because two directions share that prompt and first revealed side. Practice still has them.']);
+    expect(reviewable([twice], [twice]).notes).toEqual(['Twice: the 2 directions that start Hanzi>Pinyin are left out of Review, because they share that prompt and first revealed side. Practice still has them.']);
+  });
+
+  it('three directions sharing a start, and another pair: a sentence for each, with its count (S57)', () => {
+    const many = loaded('many', {
+      format: 'table',
+      settings: {
+        deck: 'Many', sides: ['Hanzi', 'Pinyin', 'English'], key: ['Hanzi'],
+        directions: [
+          { prompt: 'Hanzi', reveal: ['Pinyin'] }, { prompt: 'Hanzi', reveal: ['Pinyin', 'English'] }, { prompt: 'English', reveal: ['Hanzi'] },
+          { prompt: 'Hanzi', reveal: ['Pinyin', 'English'] }, { prompt: 'English', reveal: ['Hanzi', 'Pinyin'] }, { prompt: 'Pinyin', reveal: ['English'] },
+        ],
+      },
+      cards: [{ values: { Hanzi: '茶', Pinyin: 'chá', English: 'tea' }, tags: [] }],
+    });
+    expect(ids(buildReview([many], new Map(), new Date(2026, 11, 1, 9), settings))).toEqual(['茶/Pinyin']);
+    expect(reviewable([many], [many]).notes).toEqual([
+      'Many: the 3 directions that start Hanzi>Pinyin are left out of Review, because they share that prompt and first revealed side. Practice still has them.',
+      'Many: the 2 directions that start English>Hanzi are left out of Review, because they share that prompt and first revealed side. Practice still has them.',
+    ]);
   });
 
   it('decks whose review logs would be one file, neither of them (council R7)', () => {
