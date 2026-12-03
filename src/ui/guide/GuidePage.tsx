@@ -1,4 +1,5 @@
-// The Guide: how decks work, four recipes to study and copy, and the photo-to-deck prompt.
+// The Guide: how decks work, Review and how progress is saved until the app commits it (export,
+// commit by hand, import), four recipes to study and copy, and the photo-to-deck prompt.
 import { useState } from 'react';
 import { href, navigate } from '../router';
 import { builtinFile, builtinId } from '../library/builtin';
@@ -16,7 +17,7 @@ export const RECIPES: Recipe[] = [
   {
     path: 'decks/chinese/hsk1-first-words.txt',
     title: 'Chinese vocabulary: HSK 1',
-    what: 'A table deck: English, Hanzi, Pinyin, a spoken tts: side and an example sentence. Its key is Hanzi and Pinyin together, so 行 xíng and 行 háng are two cards. In Study settings, start each card from the Hanzi, the English or the Audio; its three directions are for Review, which comes later. Try typing the Pinyin with tone numbers: cha2 becomes chá.',
+    what: 'A table deck: English, Hanzi, Pinyin, a spoken tts: side and an example sentence. Its key is Hanzi and Pinyin together, so 行 xíng and 行 háng are two cards. In Study settings, start each card from the Hanzi, the English or the Audio; its three directions are what Review schedules, each on its own; switch Study to Review to study them on a schedule. Try typing the Pinyin with tone numbers: cha2 becomes chá.',
   },
   {
     path: 'decks/chemistry/named-reactions.md',
@@ -88,6 +89,21 @@ export function GuidePage() {
       <p>
         Put decks in a GitHub repo and add it in the <a href={href('/library')}>Library</a>. Every rule, with examples, is in{' '}
         <a href={SPEC_URL} target="_blank" rel="noopener noreferrer">the deck format spec</a>.
+      </p>
+
+      <h3>Review and your progress</h3>
+      <p>
+        <a href={href('/study?mode=review')}>Review, on the Study page</a>, shows the cards due today across its ticked decks,
+        then new cards up to a daily limit, each direction of a card on its own schedule. Practice, beside it, leaves the
+        schedule alone.
+      </p>
+      <p>
+        Each grade is kept on this device first. For now the app doesn&apos;t write to GitHub, so you save your progress
+        yourself: in the Library, a deck that has history shows its progress, with Export progress, which downloads its review
+        log (<code>words.txt</code> gives <code>words.reviews.tsv</code>). Commit it by hand beside the deck in your own repo,
+        and tick &ldquo;This repo&apos;s progress is mine&rdquo; on that repo, so Review reads it back from there. Import
+        progress reads such a file back in, on this device or another, merging it. Settings&apos; Export progress and Import
+        progress do the same for every deck at once, in one file.
       </p>
 
       <h3>Recipes</h3>
