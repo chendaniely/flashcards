@@ -107,4 +107,8 @@ describe('goal F6: a gloss with alternatives, words in parentheses, or "to"', ()
     expect(checkTyped('lin', 'row; line (of text)').suggestion).toBe('hard');
     expect(checkTyped('thanks', 'thank you').suggestion).toBe('again');
   });
+
+  it('applies the one-letter slip to the form without "to": "cat" for "to eat" is Hard', () => {
+    expect(checkTyped('cat', 'to eat').suggestion).toBe('hard');
+  });
 });
