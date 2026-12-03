@@ -68,6 +68,14 @@ describe("a deck's progress as its log file (S25)", () => {
     expect(await progressDeckIds()).toEqual([course.id]);
   });
 
+  it("writes a deck's log in time order, each line once, however its reviews were kept (Task 9a's review, standards M2)", async () => {
+    const early = review('2026-12-01T09:00:00.000Z', '你好');
+    const late = review('2026-12-02T09:00:00.000Z', '谢谢');
+    for (const e of [late, early, late]) await addUnsaved(course.id, e);
+    expect((await exportLog(course.id)).text).toBe(writeLog([early, late]));
+    expect(await exportAllProgress()).toBe(`#deck\t${course.id}\n${writeLog([early, late])}`);
+  });
+
   it('security 13: a key starting with a formula sign exports with a backslash, and imports back as it was', async () => {
     const formula = review('2026-12-01T09:00:00.000Z', '=SUM(A1)');
     await addUnsaved(course.id, formula);

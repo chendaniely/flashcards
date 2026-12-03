@@ -6,7 +6,7 @@
 import { deckKey, deckPathOf, deckRepoOf, isDeckId, MAX_FILE_BYTES } from '../github';
 import type { Issue } from '../format';
 import { addUnsavedEvents, listDeckIds, progressDeckIds } from '../store';
-import { escapeField, eventLine, logPath, MAX_LOG_PROBLEMS, problemTally, readLog, readLogLine, unescapeField, writeLog } from './log';
+import { escapeField, eventLine, logPath, MAX_LOG_PROBLEMS, mergeLogs, problemTally, readLog, readLogLine, unescapeField, writeLog } from './log';
 import { loadReviewLog, progressOf, type DeckPlace } from './mine';
 import type { LogEvent } from './types';
 
@@ -59,7 +59,7 @@ export async function exportLog(deckId: string): Promise<LogExport> {
   const path = deckPathOf(deckId);
   const { mine, problems, readAt, current } = await progressOf({ id: deckId, repo: deckRepoOf(deckId), path });
   if (problems.length > 0) throw new LogFormatError(logPath(path), problems);
-  const text = writeLog(await loadReviewLog(deckId));
+  const text = writeLog(mergeLogs(await loadReviewLog(deckId), [])); // in time order, each line once, as a merge writes a log (standards M2)
   if (!mine || current) return { text, readAt, warning: null };
   const why = readAt === null ? "hasn't been read from the repo yet" : 'has changed in the repo since this device read it';
   return {
@@ -142,7 +142,7 @@ export async function exportAllProgress(): Promise<string> {
   let text = '';
   for (const deckId of await progressDeckIds()) {
     const events = await loadReviewLog(deckId);
-    if (events.length > 0) text += `${DECK_LINE}${escapeField(deckId)}\n${writeLog(events)}`;
+    if (events.length > 0) text += `${DECK_LINE}${escapeField(deckId)}\n${writeLog(mergeLogs(events, []))}`;
   }
   return text;
 }
