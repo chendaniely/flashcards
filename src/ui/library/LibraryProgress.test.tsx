@@ -1,8 +1,10 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseDeck } from '../../format';
+import { writeLog } from '../../progress';
 import { addUnsaved, putDeck, resetDb, saveRepos, type LoadedDeck } from '../../store';
+import { FakeGitHub } from '../../test/fake-github';
 import { App } from '../App';
 import { forgetRefreshes } from './refreshes';
 
@@ -39,5 +41,25 @@ describe('a deck leaving the device with reviews kept only here (council R8)', (
     expect(within(orphans).getByText(deck.id)).toBeTruthy();
     expect(within(orphans).getByText('· 1 review', { exact: false })).toBeTruthy();
     expect(within(orphans).getByRole('button', { name: `Export progress for ${deck.id}` })).toBeTruthy();
+  });
+});
+
+describe("a deck's line in the Library follows the mine box (Task 14's review, standards I2, spec I2)", () => {
+  it('ticked, it says to commit the file in place once the log is read; unticked, it no longer does', async () => {
+    const gh = new FakeGitHub({
+      repos: [{ ...repo, files: [{ path: 'words.txt', text: '#deck:Words\n#columns:English|Hanzi\n#key:Hanzi\ntea|茶\n' }, { path: 'words.reviews.tsv', text: writeLog([{ time: '2026-11-20T09:00:00.000Z', key: '茶', event: 'review', direction: 'English>Hanzi', grade: 'good' }]) }] }],
+    });
+    vi.stubGlobal('fetch', gh.fetch);
+    render(<App />);
+    const article = await screen.findByRole('article', { name: 'a-course/decks @ main decks' });
+    const line = () => within(article).getByRole('group', { name: 'Progress: Words' });
+    expect(within(await within(article).findByRole('group', { name: 'Progress: Words' })).getByText('1 review kept on this device only; export to keep a copy.')).toBeTruthy();
+    const box = within(article).getByRole('checkbox', { name: /This repo's progress is mine/ });
+    await userEvent.click(box);
+    await waitFor(() => expect(line().textContent).toMatch(/Commit it as words\.reviews\.tsv in a-course\/decks \(branch main\), in place of the one there\./));
+    expect(within(line()).getByText('1 review kept on this device; export to save them to the repo.')).toBeTruthy();
+    await userEvent.click(box);
+    await waitFor(() => expect(within(line()).getByText('1 review kept on this device only; export to keep a copy.')).toBeTruthy());
+    expect(line().textContent).not.toMatch(/Commit it as|in place of the one there/);
   });
 });

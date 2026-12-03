@@ -397,7 +397,8 @@ export function errorMessage(error: unknown): string;
 // LibraryPage.tsx's "This repo's progress is mine" (built, Task 9): a checkbox on each repo entry, unticked until the learner ticks it, kept per repo by repoKey (isMine, setMine);
 // ticking it reads this entry's review logs at once (refreshLogs(placesOf(entry))), and every refresh of the entry reads them after its decks, unless Remove stopped it; best effort, so a store refusing there (placesOf, isMine) fails neither the refresh nor its report, nor a tick (standards M1).
 // Once setMine settles, kept or refused, the box shows the answer read back from the store (isMine), never the click: a change refused stays as it was, with
-// "That change wasn't kept" under the box and the storage-failed notice (Task 9's review, standards I2, spec I1).
+// "That change wasn't kept" under the box and the storage-failed notice (Task 9's review, standards I2, spec I1). Then the decks are reloaded (reloadDecks), and again after
+// a tick's log read, so each deck's progress line (DeckProgress) reads the answer again: unticked, no line still names the file to commit in place (Task 14's review, standards I2).
 // A tick kept on a repo GitHub reports as a fork (forkOf) shows "This repo is a fork of owner/repo; its review logs may be that owner's." under the box after a tick, until the page is left: a warning, never a refusal (Phase 2 Q&A R18)
 // Built (Task 14): each deck's progress (DeckProgress) in DeckList, so this app's decks and those on this device show theirs too; OrphanedProgress after the repo entries;
 // and Remove asks first (window.confirm) when the entry's decks hold reviews kept on this device only (progressOf's kept), which then stay, under "Progress for decks no longer here"

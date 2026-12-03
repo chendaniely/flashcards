@@ -319,11 +319,16 @@ export function LibraryPage() {
     const saved = await isMine(ref).catch(() => (kept ? next : !next));
     setMineKeys((keys) => withKey(keys, key, saved));
     setUnkept((keys) => withKey(keys, key, !kept));
+    // Each deck's progress line reads the answer again (new deck objects), so an untick never leaves
+    // "Commit it as … in place of the one there" over a file without the repo's log (R20; Task 14's
+    // review, standards I2, spec I2).
+    await reloadDecks();
     if (!(kept && saved)) return;
     // Best effort: GitHub's answer for the repo, which a refresh with no branch typed has read already.
     const parent = await forkOf(ref).catch(() => null);
     if (parent) setForks((known) => new Map(known).set(key, repoName(parent)));
     await refreshLogs(await placesOf(ref).catch(() => []));
+    await reloadDecks(); // and again once the logs are read
   };
 
   /**
