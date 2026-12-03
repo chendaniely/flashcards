@@ -14,7 +14,8 @@ export function AboutPage() {
       <ul>
         <li>
           The app itself sends requests only to GitHub (<code>api.github.com</code>), to list and read the deck repos in your{' '}
-          <a href={href('/library')}>Library</a>. There is no server, no account and no tracking.
+          <a href={href('/library')}>Library</a>, and the review logs beside the decks of a repo you mark as yours. There is no
+          server, no account and no tracking.
         </li>
         <li>Images and sounds a deck names by a full address load from that address, as on any web page.</li>
         <li>
@@ -30,6 +31,13 @@ export function AboutPage() {
         in this browser, so studying works offline. An image a deck names by a full address works offline once it has been
         shown; a sound named by a full address needs the network. The app asks the browser to keep this storage; a phone may
         still clear it after weeks without use.
+      </p>
+      <p>
+        Your Review progress is kept here too: each review's time, card, grade and any typed answer. Nothing sends it anywhere.
+        Export, in the <a href={href('/library')}>Library</a> or <a href={href('/settings')}>Settings</a>, downloads it as a
+        file to keep, to import on another device, or to commit beside the deck in your own repo; tick &ldquo;This repo&apos;s
+        progress is mine&rdquo; on that repo in the Library, and Review reads it back from there. Export now and then: what is
+        only on this device goes if the phone clears it.
       </p>
       <h3>Source and format</h3>
       <p>

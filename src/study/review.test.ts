@@ -3,7 +3,7 @@ import type { Deck } from '../format';
 import { applyReview, replay, stateKey } from '../progress/replay';
 import type { LogEvent } from '../progress/types';
 import { DEFAULT_SETTINGS, type LoadedDeck } from '../store';
-import { afterGrade, buildReview, reviewable, reviewEvent, startOfDay, startOfNextDay } from './review';
+import { afterGrade, buildReview, reviewable, reviewChoicesFor, reviewDeckIds, reviewEvent, startOfDay, startOfNextDay } from './review';
 import type { Grade, StudyItem } from './types';
 
 const settings = { ...DEFAULT_SETTINGS, newPerDay: 20 };
@@ -258,5 +258,31 @@ describe('grading in Review', () => {
     expect(again.state.direction).toBe('English>Hanzi');
     const easy = afterGrade(queue, 0, undefined, reviewEvent(queue[0] as StudyItem, 'easy', new Date(2026, 11, 1, 9)), 0.9);
     expect(easy.queue).toBe(queue);
+  });
+});
+
+describe("Review's decks (start council goals 4 and 5)", () => {
+  const recipe = loaded('chendaniely/flashcards@main:decks/chinese.txt', vocab('r', ['a']).deck, 'decks/chinese.txt', { owner: 'chendaniely', repo: 'flashcards', branch: 'main', folder: 'decks' });
+  const repoDeck = loaded('learner/decks@main:ch1.txt', vocab('c', ['b']).deck, 'ch1.txt', { owner: 'learner', repo: 'decks', branch: 'main' });
+  const pasted = loaded('local:pasted-1', vocab('p', ['c']).deck);
+
+  it('before any choice and any history: every deck from a repo or a paste, never the recipes', () => {
+    expect(reviewDeckIds([recipe, repoDeck, pasted], new Set(), null)).toEqual([repoDeck.id, pasted.id]);
+  });
+
+  it('the recipes when no other deck is on the device', () => {
+    expect(reviewDeckIds([recipe], new Set(), null)).toEqual([recipe.id]);
+  });
+
+  it('every deck with history, a recipe included, and only those, until a choice is kept', () => {
+    expect(reviewDeckIds([recipe, repoDeck, pasted], new Set([recipe.id, pasted.id]), null)).toEqual([recipe.id, pasted.id]);
+  });
+
+  it('then the ticked decks, and any deck with history the choice didn\'t leave out', () => {
+    const kept = reviewChoicesFor([repoDeck.id], [repoDeck, pasted]);
+    expect(kept).toEqual({ ticked: [repoDeck.id], unticked: [pasted.id] });
+    // The recipe deck came later, with history (imported progress): it joins; the pasted deck stays out.
+    expect(reviewDeckIds([recipe, repoDeck, pasted], new Set([recipe.id, pasted.id]), kept)).toEqual([recipe.id, repoDeck.id]);
+    expect(reviewDeckIds([recipe, repoDeck, pasted], new Set(), { ticked: [], unticked: [repoDeck.id, pasted.id] })).toEqual([]);
   });
 });

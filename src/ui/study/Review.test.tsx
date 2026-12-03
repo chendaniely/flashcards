@@ -1,0 +1,272 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { parseDeck } from '../../format';
+import { writeLog } from '../../progress';
+import { getLog, getPracticeChoices, getReviewChoices, getStudyMode, listUnsaved, putDeck, resetDb, savePracticeChoices, setMine, type LoadedDeck } from '../../store';
+import { FakeGitHub } from '../../test/fake-github';
+import { App } from '../App';
+
+// These tests review their own decks: the bundled ones, always in the app's list since Phase 1's
+// wave 4a, are left out (as StudyPage.test.tsx leaves them out).
+vi.mock('../library/builtin', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../library/builtin')>();
+  return { ...actual, withBuiltinDecks: (stored: LoadedDeck[]) => stored };
+});
+
+const TEXT = '#deck:Words\n#columns:English|Hanzi\n#key:Hanzi\ntea|茶\nhello|你好\n';
+const REPO = { owner: 'deck-owner', repo: 'decks', branch: 'main' };
+// 茶 reviewed Easy the day before: on GitHub, in the deck's log; due again days from now.
+const COMMITTED = writeLog([{ time: new Date(2026, 10, 30, 9).toISOString(), key: '茶', event: 'review', direction: 'English>Hanzi', grade: 'easy' }]);
+
+function loaded(id: string, repo: LoadedDeck['repo'], text = TEXT, path = 'words.txt'): LoadedDeck {
+  const result = parseDeck(text, path);
+  if (!result.ok) throw new Error(result.errors[0]?.message);
+  return { id, repo, path, url: `https://example.org/${path}`, sha: null, deck: result.deck, flagged: result.flagged, fetchedAt: '2026-11-30T00:00:00Z' };
+}
+const local = loaded('local:words.txt', null);
+const own = loaded('deck-owner/decks@main:words.txt', REPO);
+
+/** A fake GitHub holding the deck and, unless `log` is null, its committed log. */
+function github(log: string | null = COMMITTED): FakeGitHub {
+  return new FakeGitHub({ repos: [{ ...REPO, files: [{ path: 'words.txt', text: TEXT }, ...(log === null ? [] : [{ path: 'words.reviews.tsv', text: log }])] }] });
+}
+
+beforeEach(async () => {
+  // A fixed clock (council R16): "today" and the requeue can't move under the test at midnight.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 1, 9) });
+  await resetDb();
+  window.location.hash = '#/study?mode=review';
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const press = async (key: string) => {
+  await act(async () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key }));
+  });
+};
+/** Grades the card with a key, then waits until the grade is kept and the next card (or the end) shows. */
+const grade = async (key: string, next: string) => {
+  await press(key);
+  await screen.findByText(next);
+};
+const progress = () => screen.getByRole('region', { name: 'Progress' });
+
+describe('Review (S20, S21)', () => {
+  it('reviews new cards, keeps each grade on the device at once, and says the reviews are kept here (start council goal 1)', async () => {
+    await putDeck(local);
+    render(<App />);
+    expect(await screen.findByText('Card 1 · 2 left')).toBeTruthy();
+    expect(within(progress()).getByRole('status').textContent).toBe('Nothing kept on this device yet.');
+    await grade('3', 'Card 2 · 1 left');
+    expect(await listUnsaved(local.id)).toEqual([{ time: new Date(2026, 11, 1, 9).toISOString(), key: '茶', event: 'review', direction: 'English>Hanzi', grade: 'good' }]);
+    await grade('4', 'Review done');
+    await waitFor(() => expect(within(progress()).getByRole('status').textContent).toBe('2 reviews kept on this device.'));
+    expect(within(progress()).getByText(/to keep a copy\./).textContent).toBe('Export from the Library to keep a copy.');
+    expect(within(progress()).queryByText(/saved/i)).toBeNull();
+  });
+
+  it('the next session has nothing due today', async () => {
+    await putDeck(local);
+    const first = render(<App />);
+    await screen.findByText('Card 1 · 2 left');
+    await grade('3', 'Card 2 · 1 left');
+    await grade('4', 'Review done');
+    first.unmount();
+    render(<App />);
+    expect(await screen.findByText('Nothing to review today')).toBeTruthy();
+  });
+
+  it("keys grade with the typed answers, as the buttons do (start council goal 10)", async () => {
+    await putDeck(local);
+    await savePracticeChoices({ deckIds: null, start: { kind: 'random' }, hidden: [], order: 'shuffle', reveal: 'one', typed: ['Hanzi'] });
+    render(<App />);
+    await screen.findByText('Card 1 · 2 left');
+    await userEvent.type(screen.getByLabelText('Type the Hanzi'), '茶');
+    await userEvent.click(screen.getByRole('button', { name: 'Check' }));
+    await grade('3', 'Card 2 · 1 left');
+    expect((await listUnsaved(local.id))[0]).toMatchObject({ key: '茶', grade: 'good', typed: 'Hanzi: 茶' });
+  });
+
+  it("a clock that steps back doesn't stop Review (start council reliability 8)", async () => {
+    await putDeck(local);
+    render(<App />);
+    await screen.findByText('Card 1 · 2 left');
+    await grade('1', 'Card 2 · 2 left');
+    await grade('4', 'Card 3 · 1 left');
+    // The phone's clock is corrected back ten seconds before the Again card returns: ts-fsrs would
+    // throw on a review dated before the last (Task 7 counts it 1 ms after the last), and the key
+    // still works.
+    vi.setSystemTime(new Date(2026, 11, 1, 8, 59, 50));
+    await grade('4', 'Review done');
+    const kept = await listUnsaved(local.id);
+    expect(kept).toHaveLength(3);
+    // Logged at the time it counted, so a reload replays it after the Again (Task 7's review, F3).
+    expect(kept[2]?.time).toBe(new Date(Date.parse(kept[0]?.time ?? '') + 1).toISOString());
+  });
+});
+
+describe('a repo whose progress is mine (S55, start council goals 2 and 6)', () => {
+  it('shows the first card from the device at once, though GitHub never answers', async () => {
+    await putDeck(own);
+    await setMine(REPO, true);
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(() => new Promise<Response>(() => undefined)));
+    render(<App />);
+    expect(await screen.findByText('Card 1 · 2 left')).toBeTruthy();
+  });
+
+  it('reads its committed log in the background, and rebuilds the queue while nothing is graded', async () => {
+    await putDeck(own);
+    await setMine(REPO, true);
+    const gh = github();
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (...args) => {
+      await answered;
+      return gh.fetch(...args);
+    }));
+    render(<App />);
+    expect(await screen.findByText('Card 1 · 2 left')).toBeTruthy();
+    answer();
+    // 茶 is due in days by the committed log: today, only 你好 is new.
+    expect(await screen.findByText('Card 1 · 1 left')).toBeTruthy();
+    await grade('3', 'Review done');
+    await waitFor(() => expect(within(progress()).getByRole('status').textContent).toBe('1 review kept on this device.'));
+    expect(within(progress()).getByText(/to save them to the repo\./).textContent).toBe('Export them from the Library to save them to the repo.');
+  });
+
+  it('keeps the queue once a card is graded, and the log waits for the next session', async () => {
+    await putDeck(own);
+    await setMine(REPO, true);
+    const gh = github();
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (...args) => {
+      await answered;
+      return gh.fetch(...args);
+    }));
+    render(<App />);
+    await screen.findByText('Card 1 · 2 left');
+    await grade('3', 'Card 2 · 1 left');
+    answer();
+    await waitFor(async () => expect((await getLog(own.id))?.events).toHaveLength(1));
+    expect(screen.getByText('Card 2 · 1 left')).toBeTruthy();
+  });
+
+  it("says when every review is in the repo's log", async () => {
+    await putDeck(own);
+    await setMine(REPO, true);
+    const both = writeLog(['茶', '你好'].map((key) => ({ time: new Date(2026, 10, 30, 9).toISOString(), key, event: 'review' as const, direction: 'English>Hanzi', grade: 'easy' as const })));
+    vi.stubGlobal('fetch', github(both).fetch);
+    render(<App />);
+    expect(await screen.findByText('Nothing to review today')).toBeTruthy();
+    await waitFor(() => expect(within(progress()).getByRole('status').textContent).toBe("In the repo's log."));
+  });
+
+  it("names the lines of the repo's log it can't read, and reviews by the rest (start council reliability 3)", async () => {
+    await putDeck(own);
+    await setMine(REPO, true);
+    vi.stubGlobal('fetch', github(`${COMMITTED}not a log line\n`).fetch);
+    render(<App />);
+    expect(await screen.findByText('Card 1 · 1 left')).toBeTruthy();
+    const left = await screen.findByRole('list', { name: 'Left out of Review' });
+    expect(within(left).getByText("Words: Review leaves out line 2 of the repo's review log, which the app can't read. Fix it there, then refresh the repo in the Library.")).toBeTruthy();
+  });
+
+  it("names a repo log over 10 MB in its own words, never as line 0 (Task 9's re-review, N5)", async () => {
+    await putDeck(own);
+    await setMine(REPO, true);
+    vi.stubGlobal('fetch', github('x'.repeat(10_000_001)).fetch);
+    render(<App />);
+    const left = await screen.findByRole('list', { name: 'Left out of Review' });
+    expect(within(left).getByText("Words: words.reviews.tsv is over 10 MB, the most this app reads, so it isn't read. Make it smaller there, then refresh the repo in the Library.")).toBeTruthy();
+    expect(within(left).queryByText(/line 0/)).toBeNull();
+  });
+
+  it("past 100 unreadable lines, names the first 100 and where the rest start (Task 9's re-review, N5)", async () => {
+    await putDeck(own);
+    await setMine(REPO, true);
+    vi.stubGlobal('fetch', github(`${COMMITTED}${'not a log line\n'.repeat(150)}`).fetch);
+    render(<App />);
+    const left = await screen.findByRole('list', { name: 'Left out of Review' });
+    const named = Array.from({ length: 100 }, (_, i) => i + 2).join(', ');
+    expect(within(left).getByText(`Words: Review leaves out lines ${named}, and more from line 102 of the repo's review log, which the app can't read. Fix them there, then refresh the repo in the Library.`)).toBeTruthy();
+  });
+
+  it('a repo not ticked as mine: its committed log is never read, and its progress stays on the device (S55)', async () => {
+    await putDeck(own);
+    const gh = github();
+    vi.stubGlobal('fetch', gh.fetch);
+    render(<App />);
+    expect(await screen.findByText('Card 1 · 2 left')).toBeTruthy();
+    await grade('3', 'Card 2 · 1 left');
+    await waitFor(() => expect(within(progress()).getByRole('status').textContent).toBe('1 review kept on this device.'));
+    expect(gh.requests).toEqual([]);
+    expect(await getLog(own.id)).toBeUndefined();
+  });
+});
+
+describe("Review's decks (start council goals 4 and 9)", () => {
+  const other = loaded('local:other.txt', null, '#deck:Other\n#columns:English|Hanzi\n#key:Hanzi\nwater|水\nfire|火\n', 'other.txt');
+
+  it("are its own: Practice's ticks don't change them, and its ticks don't change Practice's", async () => {
+    await putDeck(local);
+    await putDeck(other);
+    const practice = { deckIds: [local.id], start: { kind: 'first' }, hidden: [], order: 'deck', reveal: 'one', typed: [] } as const;
+    await savePracticeChoices({ ...practice, deckIds: [...practice.deckIds], hidden: [], typed: [] });
+    render(<App />);
+    expect(await screen.findByText('Card 1 · 4 left')).toBeTruthy();
+    await userEvent.click(screen.getByRole('checkbox', { name: /^Other/ }));
+    expect(await screen.findByText('Card 1 · 2 left')).toBeTruthy();
+    await waitFor(async () => expect(await getReviewChoices()).toEqual({ ticked: [local.id], unticked: [other.id] }));
+    expect(await getPracticeChoices()).toEqual({ ...practice, deckIds: [local.id], hidden: [], typed: [] });
+  });
+
+  it('Study opens on the mode used last; an address naming a deck opens Practice and keeps nothing', async () => {
+    await putDeck(local);
+    const first = render(<App />);
+    await screen.findByText('Card 1 · 2 left');
+    await waitFor(async () => expect(await getStudyMode()).toBe('review'));
+    first.unmount();
+    window.location.hash = '#/study';
+    const second = render(<App />);
+    expect(await screen.findByRole('region', { name: 'Progress' })).toBeTruthy();
+    second.unmount();
+    window.location.hash = `#/study?deck=${encodeURIComponent(local.id)}`;
+    render(<App />);
+    expect(await screen.findByText('Study settings')).toBeTruthy();
+    expect(within(screen.getByRole('navigation', { name: 'Study mode' })).getByRole('link', { name: 'Practice' }).getAttribute('aria-current')).toBe('page');
+    expect(await getStudyMode()).toBe('review');
+  });
+});
+
+describe('what Review leaves out (council G1)', () => {
+  it('only the cards whose keys repeat, and says which', async () => {
+    await putDeck(loaded('local:homographs.txt', null, '#deck:Homographs\n#columns:English|Hanzi\n#key:Hanzi\nto walk|行\nrow|行\ntea|茶\n', 'homographs.txt'));
+    render(<App />);
+    expect(await screen.findByText('Card 1 · 1 left')).toBeTruthy();
+    expect(within(screen.getByRole('list', { name: 'Left out of Review' })).getByText('Homographs: 2 cards are left out of Review because their keys repeat or are empty (行). Practice still has them.')).toBeTruthy();
+  });
+});
+
+describe('Practice writes nothing (S26)', () => {
+  it('grades every card, and nothing reaches the log, the device or the network', async () => {
+    await putDeck(local);
+    const network = vi.fn<typeof fetch>(async () => {
+      throw new Error('Practice made a request');
+    });
+    vi.stubGlobal('fetch', network);
+    window.location.hash = '#/study?mode=practice';
+    render(<App />);
+    await screen.findByText('Study settings');
+    for (const key of ['1', '2', '1', '2', '2', '2']) await press(key);
+    expect(await listUnsaved(local.id)).toEqual([]);
+    expect(network).not.toHaveBeenCalled();
+  });
+});

@@ -14,14 +14,14 @@ flowchart LR
   classDef planned stroke-dasharray: 5 5
 
   subgraph Device["Browser on a laptop or phone"]
-    UI["src/ui: React screens<br/>(built in Phase 1: shell, Settings, About,<br/>Practice, Library, Guide; Phase 2: Review,<br/>progress export and import; Phases 3–5:<br/>Import / Export, Editor; Phase 7: sign-in)"]
+    UI["src/ui: React screens<br/>(built in Phase 1: shell, Settings, About,<br/>Practice, Library, Guide; built in Phase 2:<br/>Review; Phase 2: progress export and import;<br/>Phases 3–5: Import / Export, Editor;<br/>Phase 7: sign-in)"]
     FMT["src/format: read and write decks,<br/>and what kind a value is (values.ts: the classifier, resolveUrl)<br/>(Phase 1, built)"]
     REN["src/render: cleaned Markdown, KaTeX,<br/>code, SMILES, Hanzi grid, speech<br/>(Phase 1, built)"]
-    STU["src/study<br/>(built in Phase 1: practice and typed answers;<br/>built in Phase 2: Review's FSRS queue and what<br/>it leaves out, review.ts; Phase 2: Review's decks)"]
+    STU["src/study<br/>(built in Phase 1: practice and typed answers;<br/>built in Phase 2: Review's FSRS queue, what<br/>it leaves out and Review's decks, review.ts)"]
     PRO["src/progress: the review log<br/>(built in Phase 2: its layout, reading,<br/>writing and merging, log.ts; replay<br/>through FSRS (ts-fsrs), replay.ts;<br/>whose log counts, and reading the logs<br/>of repos marked mine, mine.ts;<br/>exporting and importing it, a deck's<br/>or every deck's at once, transfer.ts;<br/>Phase 7: committing it)"]
     CON["src/convert: CSV, xlsx, Anki text,<br/>.apkg via sql.js WASM (Phase 3–4)"]:::planned
     GH["src/github: the only network code<br/>(built in Phase 1: public reads;<br/>built in Phase 2: one home for ids and paths;<br/>Phase 7: the token and commits)"]
-    ST[("src/store: IndexedDB<br/>(built in Phase 1: decks, media, settings,<br/>Practice's choices, the repo list;<br/>built in Phase 2: reviews kept on the device,<br/>cached logs, the 'mine' answers;<br/>Phase 2: Review's choices)")]
+    ST[("src/store: IndexedDB<br/>(built in Phase 1: decks, media, settings,<br/>Practice's choices, the repo list;<br/>built in Phase 2: reviews kept on the device,<br/>cached logs, the 'mine' answers,<br/>Review's choices, Study's last mode)")]
     SW["service worker: offline shell<br/>(Phase 1, built)<br/>caches app files and cross-site images once shown<br/>(CacheFirst, flashcards-media, 100 entries,<br/>emptied when storage is full, no age limit);<br/>never an API response"]
   end
 
@@ -38,7 +38,7 @@ flowchart LR
   STU --> FMT
   UI -.-> CON
   STU -- "Review's queue: replay, applyReview,<br/>logCollisions (review.ts)" --> PRO
-  UI -- "the Library: refreshLogs when a repo is<br/>ticked mine, and after each refresh of it" --> PRO
+  UI -- "the Library: refreshLogs when a repo is<br/>ticked mine, and after each refresh of it;<br/>Review: loadReviewLogs and progressOf, then<br/>refreshLogs in the background as it starts" --> PRO
   PRO -- "listTree, readText: the logs of<br/>repos marked mine, no token" --> GH
   PRO -- "the mine answers, cached logs,<br/>reviews kept on the device" --> ST
   UI --> ST
@@ -62,9 +62,9 @@ sequenceDiagram
   participant L as Library (src/ui)
   participant G as src/github
   participant S as src/store
-  participant R as Review (src/study)
+  participant R as Review (src/study, src/ui/study)
   participant P as src/progress
-  Note over L,G: built, Phase 1 (refreshRepo), Phase 2 Task 8a (the 10 MB folder prompt, the media prune) and Task 9 (the logs of repos marked mine, read by the Library). Below that, planned: Review (its queue, buildReview in src/study, built in Task 12; the screen, Task 13) and the Library's export (Phase 2, with the export and import in src/progress built in Task 9a), and committing (Phase 7).
+  Note over L,G: built, Phase 1 (refreshRepo), Phase 2 Task 8a (the 10 MB folder prompt, the media prune), Task 9 (the logs of repos marked mine, read by the Library) and Review (its queue, buildReview in src/study, Task 12; the screen, src/ui/study, Task 13). Below that, planned: the Library's export (Phase 2, with the export and import in src/progress built in Task 9a), and committing (Phase 7).
   L->>G: listTree(repo): the whole branch, one request
   G-->>L: files, sizes and shas (truncated: nothing is deleted)
   Note over L,G: a whole repo with over 10 MB of deck files still to read (not stored, 2 MB or less each, not remembered as no deck) reads none: the Library suggests a folder, or "Read them all" (Task 8a)
@@ -73,14 +73,15 @@ sequenceDiagram
   L->>S: putDeck(parsed deck, media shas), and a file that does not read is remembered by sha (getSkipped, saveSkipped)
   L->>S: a full refresh that wrote or deleted a deck: pruneMedia(repo, the media keys its stored decks name), on every branch (Task 8a)
   Note over L,S: media is not fetched at refresh: SideValue (src/render) reads it through src/github on its first show and keeps it with putMedia
-  opt built, Task 9: the repo is ticked "This repo's progress is mine" (when ticked, and after each refresh of it), and planned, Task 13: in the background as Review starts
+  opt built, Task 9: the repo is ticked "This repo's progress is mine" (when ticked, and after each refresh of it), and built, Task 13: in the background as Review starts, once its first card shows from the device
     L->>P: refreshLogs(placesOf(entry)): the entry's stored decks, from their ids. A repo not ticked, or this app's own, is never read
     P->>G: listTree, one per repo and branch, then readText(the deck's .reviews.tsv) only for a log whose sha changed, with no token
     P->>S: putLog(deck, readable events, sha, unreadable lines named, read now). A log a full tree doesn't list is a read with nothing in it. Offline or refused, the cache stays, marked stale if the tree showed a newer log it couldn't read (R20)
   end
   R->>S: getDeck(id), the cached log (repos marked mine only), unsaved events
   R->>P: buildReview (built, Task 12): replay(log + unsaved) → the due directions, then new ones dealt in turn across the decks, a card's directions kept apart; the first card shows from the device at once
-  R->>S: addUnsaved(review event), before the card moves on
+  R->>S: addUnsaved(review event, at the time it counted), before the card moves on (built, Task 13); refused, the card stays and Review says why
+  Note over R,P: built, Task 13: the background refreshLogs rebuilds the queue only while nothing is graded; the Progress region counts the reviews kept on this device (progressOf), or says they are in the repo's log
   alt Phase 2: no token
     L->>P: Export: a deck's log (cached log + unsaved), with when the repo's log was read and a warning while it isn't current (R20), or every deck's in one progress file
     L->>P: Import: a deck's log, or a progress file from Settings. Each deck's events it lacks are kept in one write (addUnsavedEvents), nothing replaced
@@ -338,7 +339,7 @@ export function onDbTrouble(listener: (trouble: DbTrouble) => void): () => void;
 export function askPersistentStorage(): Promise<boolean>;  // council R22
 // Built (Task 8): db.ts's version 2 adds the stores `unsaved` (UnsavedRecord { id?, deckId, event }: an auto-increment id,
 // indexed by deckId) and `logs` (LogRecord { deckId, events, sha, problems }, keyed by deckId); the meta store gains 'mine' (a sorted
-// string[] of repoKeys), and, planned (Task 13), 'review' and 'mode'. reviews.ts reads and writes them. Until Phase 7 commits,
+// string[] of repoKeys), and, built (Task 13, settings.ts), 'review' and 'mode'. reviews.ts reads and writes the rest. Until Phase 7 commits,
 // nothing deletes an unsaved event.
 export function addUnsaved(deckId: string, e: LogEvent): Promise<void>;     // each grade, before the card moves on
 // While an older tab holds version 1 open and never gives way, addUnsaved waits, neither resolving nor rejecting, until that tab closes (as every store call does).
@@ -349,8 +350,13 @@ export function getLog(deckId: string): Promise<{ events: LogEvent[]; sha: strin
 export function progressDeckIds(): Promise<string[]>;                      // every deck id with unsaved events or a cached log, both read in one transaction
 export function isMine(ref: RepoRef): Promise<boolean>;                    // the Library's "This repo's progress is mine", by repoKey (any case, branch or folder); no until answered, and a record that isn't a list counts as none (S55)
 export function setMine(ref: RepoRef, mine: boolean): Promise<void>;     // no also forgets the repo's cached logs (every branch and spelling, inRepo) in the same transaction (a read already under way may cache one again, which no reader counts, since each asks the answer: Task 9's re-review, N2); unsaved reviews stay (Task 9's review, standards I1)
-// Phase 2 (Task 13): Review's own decks, ReviewChoices { ticked: string[]; unticked: string[] } (meta 'review';
-// getReviewChoices, saveReviewChoices), and Study's last mode, StudyMode = 'review' | 'practice' (meta 'mode'; getStudyMode, saveStudyMode)
+// Built (Task 13, settings.ts): Review's own decks, kept apart from Practice's (start council goal 4), and Study's last mode (goal 9); no DB version bump
+export interface ReviewChoices { ticked: string[]; unticked: string[] }    // meta 'review': the decks ticked when the learner last chose, and every other deck then on the device
+export function getReviewChoices(): Promise<ReviewChoices | null>;         // null before any choice
+export function saveReviewChoices(choices: ReviewChoices): Promise<void>;
+export type StudyMode = 'review' | 'practice';                             // meta 'mode'
+export function getStudyMode(): Promise<StudyMode | null>;                 // null before any mode was chosen
+export function saveStudyMode(mode: StudyMode): Promise<void>;
 // Phase 7 (moved from Phase 2): deleting what a save committed, and the public-repo answer
 export function listUnsavedRecords(deckId: string): Promise<{ id: number; event: LogEvent }[]>;
 export function deleteUnsaved(ids: number[]): Promise<void>;              // exactly the records a save committed, in one transaction (council R3)
@@ -418,10 +424,12 @@ export function reviewEvent(item: StudyItem, grade: Grade, now: Date, typed?: Re
 export function afterGrade(queue: StudyItem[], index: number, prev: ScheduleState | undefined, e: ReviewEvent, retention: number): { state: ScheduleState; queue: StudyItem[] };  // the new schedule (applyReview); an item due again before the next local midnight comes back three cards later (requeueAgain)
 export function startOfDay(now: Date): Date;      // local midnight at the start of now's day
 export function startOfNextDay(now: Date): Date;  // the next local midnight, a calendar day on: 23 or 25 hours on a day the clocks change
-// Phase 2 (Task 13): reviewDeckIds and reviewChoicesFor, in review.ts
+// Built (Task 13), in review.ts: Review's own decks (start council goals 4 and 5)
+export function reviewDeckIds(decks: DeckPlace[], history: Set<string>, choices: ReviewChoices | null): string[];  // every deck with history and every deck ticked for Review, less those unticked; before any choice and any history, every deck from a repo or a paste, and this app's recipe decks (APP_REPO) only when no other deck is on the device
+export function reviewChoicesFor(ids: string[], present: DeckPlace[]): ReviewChoices;  // what to keep when Review's ticks change: the ticked decks, and every other deck present, unticked; a deck added later joins once it has history
 ```
 
-### `src/ui` (Phase 1: shell, Settings, About, Study, Library, Guide)
+### `src/ui` (Phase 1: shell, Settings, About, Study, Library, Guide; Phase 2: Review, built in Task 13)
 
 UI modules get a line each (kickoff council Y7); the names listed are the ones a later phase uses.
 
@@ -441,15 +449,27 @@ export const PAGES: { path: string; label: string; nav: boolean; Component: Comp
 export function SettingsPage(): JSX.Element;   // settings/SettingsPage.tsx: #/settings, each change saved at once
 export function AboutPage(): JSX.Element;      // about/AboutPage.tsx: #/about, what leaves the device and what stays
 export function GuidePage(): JSX.Element;      // guide/: #/guide, four recipes each with Study this, and the photo prompt with a copy button
-// study/: Practice at #/study (#/study?deck=<id> opens with only that deck); its last choices kept on the device (goal F2); usePractice.ts holds a session in memory
-// Phase 2: Review at #/study?mode=review, sharing Practice's session shell; Study opens on the mode used last when the address names none; Review's decks are its own (ReviewChoices)
+// study/: Practice at #/study?mode=practice (#/study?deck=<id> opens Practice with only that deck); its last choices kept on the device (goal F2); usePractice.ts holds a session in memory
+// Built (Task 13): Review at #/study?mode=review, beside Practice, with the "Study mode" navigation (links Review and Practice, each keeping the rest of the address).
+// #/study with no mode opens the mode used last (meta 'mode', start council goal 9), Practice before any; an address naming a deck opens Practice and keeps no mode.
+// Review's decks are its own (ReviewChoices; reviewDeckIds); how much each tap shows and the typed sides are Practice's. Nothing is committed: progress stays on the device until it is exported (Task 14)
 // Phase 2: download.ts, downloadBlob, the one download helper; progress/: each deck's progress line in the Library, progress left behind; Settings: Export progress, Import progress, the storage used
 export function StudyPage(): JSX.Element;      // StudyPage.tsx
 export type StudyChoices = Omit<PracticeChoices, 'deckIds'> & { deckIds: string[] };   // PracticeSettings.tsx: the kept choices with the ticked decks named
-export function PracticeSettings(props: { decks: LoadedDeck[]; choices: StudyChoices; onChange(next: StudyChoices): void; onRestart(): void }): JSX.Element;
+export function PracticeSettings(props: { mode?: 'practice' | 'review'; decks: LoadedDeck[]; choices: StudyChoices; onChange(next: StudyChoices): void; onRestart(): void }): JSX.Element;  // in Review, the start side, sides in play and order are hidden
 export interface GradeButton { grade: Grade; label: string }   // CardView.tsx, with PRACTICE_GRADES (Again, Got it) and REVIEW_GRADES (Again, Hard, Good, Easy; keys 1 to 4)
 export const REVIEW_GRADES: GradeButton[];
-export function CardView(props: CardViewProps): JSX.Element;   // { item, deck, card, revealed, typedSides, autoplay, allowOnlineVoices, onOnlineVoices?(allow), again, grades, onReveal(all), onGrade(grade, typed?) }
+export function CardView(props: CardViewProps): JSX.Element;   // { item, deck, card, revealed, typedSides, autoplay, allowOnlineVoices, onOnlineVoices?(allow), again, grades, onReveal(all), onGrade(grade, typed?) }; built (Task 13): it binds the keys, for both modes (Space or Enter shows the next side; 1, 2, … grade in its buttons' order, with the typed answers), in a layout effect so a key pressed as a card shows is never lost
+// SessionShell.tsx, built (Task 13): Practice's and Review's one frame (start council goal 10): the progress line ("Card N · M left") and meter, the card, autoplay waiting for the first tap or key, the done panel; Review adds what it leaves out above, a grade's refusal (an alert), and its Progress region below
+export function SessionShell(props: SessionShellProps): JSX.Element;  // { decks, choices, item, index, length, revealed, tally, again, grades, autoplay, allowOnlineVoices, onOnlineVoices?, onReveal, onGrade, above?, problem?, done, below? }
+// useReview.ts, built (Task 13): a Review session, no token. The queue comes from the device at once (loadReviewLogs, buildReview; goal 6); then refreshLogs runs in the background and
+// the queue is rebuilt only while nothing is graded, and only if it changed (goal 2). Each grade is kept with addUnsaved at the time it counted (ScheduleState.lastReview) before the card moves on;
+// refused, the card stays and the reason shows (council R5); a store held by an older tab waits. The busy flag is let go in a finally (reliability 8). askPersistentStorage as it starts (R22)
+export function useReview(decks: LoadedDeck[], settings: Settings): { review: ReviewState; kept: KeptState; item: StudyItem | undefined; grade(g: Grade, typed?: Record<string, string>): void; reveal(all: boolean): void };
+export interface KeptState { kept: number; mine: boolean; others: boolean; inRepo: boolean; unreadable: string[] }  // from progressOf: reviews kept on this device only; whether some are a repo ticked mine's (export saves them to the repo) or others' (export keeps a copy); none kept and the history in the repo's log; a sentence per deck whose repo log has lines the app can't read (reliability 3), a log over 10 MB in its own words, past 100 lines "and more from line N"
+// ReviewSession.tsx, built (Task 13): the screen: "Left out of Review" (reviewable's notes, and the unreadable lines), the session in SessionShell with REVIEW_GRADES, "Review done" or "Nothing to review today",
+// and the Progress region: "N reviews kept on this device." with what Export does, "In the repo's log.", or "Nothing kept on this device yet.", never "saved" (start council goal 1). Phase 7 adds Save and auto save there
+export function ReviewSession(props: { decks: LoadedDeck[]; all: DeckPlace[]; choices: Pick<StudyChoices, 'reveal' | 'typed'>; settings: Settings; onOnlineVoices?(allow: boolean): void }): JSX.Element;
 ```
 
 ### `src/progress` (Phase 2: the log's layout, reading, writing and merging built in `log.ts`, Task 6; replay through FSRS built in `replay.ts`, Task 7; whose log counts built in `mine.ts`, Task 9; export and import built in `transfer.ts`, Task 9a; Phase 7 commits)
@@ -467,9 +487,9 @@ export type ReviewEvent = Extract<LogEvent, { event: 'review' }>;
 // A rename from an old name moves no history: the old name then means the rename's new name (docs/deck-format.md).
 export function logPath(deckPath: string): string;                     // "a/b.txt" → "a/b.reviews.tsv"
 export function readLog(text: string): { events: LogEvent[]; problems: Issue[] }; // one scan: the readable lines (times as toISOString()), and each line it can't read, 1-based; a BOM dropped, CRLF and CR read as LF; a time that doesn't exist named, never moved; the first 100 problems named, then one issue counting the rest, each quoting at most 40 characters of a field (Task 9's review, standards I3)
-// The next five are log.ts's only, for transfer.ts: the barrel (src/progress/index.ts) doesn't export them.
+export const MAX_LOG_PROBLEMS = 100;                                   // the most unreadable lines named one by one: problemTally's cap, and where LogFormatError's sentence and Review's "Left out of Review" note stop naming lines (the barrel exports it for Review, Task 13)
+// The next four are log.ts's only, for transfer.ts: the barrel (src/progress/index.ts) doesn't export them.
 export function readLogLine(line: string): LogEvent | string;          // one line: its event, or why it can't be read; readLog and the progress file's import read each line with it (Task 9a)
-export const MAX_LOG_PROBLEMS = 100;                                   // the most unreadable lines named one by one: problemTally's cap, and where LogFormatError's sentence stops naming lines
 export function problemTally(): { add(problem: Issue): void; issues(): Issue[] }; // the cap's one home: problems added in line order, the first MAX_LOG_PROBLEMS named, then one issue at the first line not named counting the rest; readLog keeps one per log, the progress file's import one for the whole file (Task 9's re-review, N5)
 export function escapeField(value: string): string;                    // a field as writeLog writes it (escapes, and the backslash before a formula sign); a progress file's #deck id is written with it (Task 9a's review, standards I5)
 export function unescapeField(value: string): string;                  // a field as read back: the formula backslash dropped at its start only, then the escapes undone

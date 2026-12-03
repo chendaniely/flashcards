@@ -10,3 +10,5 @@ export { forgetSkipped, getSkipped, saveSkipped, type SkippedMemos } from './ski
 export { askPersistentStorage } from './persist';
 export { clearRemoval, DEFAULT_SETTINGS, getPracticeChoices, getSettings, listRemovals, listRepos, markRemoval, savePracticeChoices, saveRepos, saveSettings } from './settings';
 export { addUnsaved, addUnsavedEvents, getLog, isMine, listUnsaved, progressDeckIds, putLog, setMine } from './reviews';
+export type { ReviewChoices, StudyMode } from './settings';
+export { getReviewChoices, getStudyMode, saveReviewChoices, saveStudyMode } from './settings';

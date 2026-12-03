@@ -60,6 +60,37 @@ export async function savePracticeChoices(choices: PracticeChoices): Promise<voi
 }
 
 /**
+ * Review's own deck choices (start council goal 4), apart from Practice's: the decks ticked when the
+ * learner last chose, and those left out. Review studies every ticked deck and every deck with
+ * history, less those left out; how much each tap shows and the typed sides stay Practice's.
+ */
+export interface ReviewChoices {
+  ticked: string[];
+  unticked: string[];
+}
+
+/** Review's deck choices, or null before any were made. */
+export async function getReviewChoices(): Promise<ReviewChoices | null> {
+  return ((await (await openDb()).get('meta', 'review')) as ReviewChoices | undefined) ?? null;
+}
+
+export async function saveReviewChoices(choices: ReviewChoices): Promise<void> {
+  await (await openDb()).put('meta', choices, 'review');
+}
+
+/** Study's two modes; the last one chosen opens when the address names none (start council goal 9). */
+export type StudyMode = 'review' | 'practice';
+
+/** The mode chosen last on this device, or null before any was. */
+export async function getStudyMode(): Promise<StudyMode | null> {
+  return ((await (await openDb()).get('meta', 'mode')) as StudyMode | undefined) ?? null;
+}
+
+export async function saveStudyMode(mode: StudyMode): Promise<void> {
+  await (await openDb()).put('meta', mode, 'mode');
+}
+
+/**
  * A Library entry as the repos record keeps it. `removing` marks an entry whose Remove began and
  * hasn't finished: it is no longer listed, and if the app closed during Remove's wait, the next start
  * finishes it (rereview 4a, Minor 2). The mark lives in the list, so one write both hides the entry

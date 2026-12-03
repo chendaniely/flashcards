@@ -1,8 +1,9 @@
 import { cardKey, formatDirection, validateDeck, type Deck, type Direction } from '../format';
+import { APP_REPO, sameRepo } from '../github';
 import { logCollisions, type DeckPlace } from '../progress/mine';
 import { applyReview, directionId, directionIdOf, replay, stateKey, type ScheduleState } from '../progress/replay';
 import type { LogEvent, ReviewEvent } from '../progress/types';
-import type { LoadedDeck, Settings } from '../store';
+import type { LoadedDeck, ReviewChoices, Settings } from '../store';
 import { requeueAgain } from './practice';
 import type { Grade, StudyItem } from './types';
 
@@ -202,4 +203,25 @@ export function afterGrade(
   const state = applyReview(prev, e.key, directionIdOf(e.direction), e.grade, e.time, retention);
   const again = state.due.getTime() < startOfNextDay(new Date(e.time)).getTime();
   return { state, queue: again ? requeueAgain(queue, index) : queue };
+}
+
+/**
+ * The decks Review studies when the address names none (start council goals 4 and 5): every deck
+ * with history and every deck ticked for Review, less those unticked. Before any choice is kept and
+ * while no deck has history, every deck from a repo or a paste; this app's own recipe decks only
+ * when no other deck is on the device (they would take the day's new cards from the learner's own).
+ */
+export function reviewDeckIds(decks: DeckPlace[], history: Set<string>, choices: ReviewChoices | null): string[] {
+  const picked = decks.filter((deck) => (history.has(deck.id) || choices?.ticked.includes(deck.id)) && !choices?.unticked.includes(deck.id));
+  if (choices !== null || decks.some((deck) => history.has(deck.id))) return picked.map((deck) => deck.id);
+  const own = decks.filter((deck) => deck.repo === null || !sameRepo(deck.repo, APP_REPO));
+  return (own.length > 0 ? own : decks).map((deck) => deck.id);
+}
+
+/**
+ * What to keep when the Review panel's ticks change: the decks ticked, and every other deck on the
+ * device, left out. A deck added later joins once it has history (another device's log, an import).
+ */
+export function reviewChoicesFor(ids: string[], present: DeckPlace[]): ReviewChoices {
+  return { ticked: [...ids], unticked: present.filter((deck) => !ids.includes(deck.id)).map((deck) => deck.id) };
 }

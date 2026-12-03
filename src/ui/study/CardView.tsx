@@ -1,5 +1,5 @@
 // One card on the desk: its prompt side, the sides revealed so far, typed answers, and the grades.
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import type { Card } from '../../format';
 import { SideValue } from '../../render';
 import type { LoadedDeck } from '../../store';
@@ -87,6 +87,29 @@ export function CardView({ item, deck, card, revealed, typedSides, autoplay, all
     setChecked(results);
     onReveal(true);
   };
+  /** A grade with the typed answers, as each was read: the same from a button or a key (start council goal 10). */
+  const gradeWith = (grade: Grade) => onGrade(grade, checked ? Object.fromEntries(Object.entries(checked).map(([side, result]) => [side, result.shown])) : undefined);
+
+  // Keys, for Practice and Review alike: Space or Enter shows the next side; 1, 2, … grade, in the
+  // buttons' order. Not while typing in a field, and not a held key (Phase 1 Task 19's fix). Bound as
+  // the card is drawn (a layout effect), so a key pressed the moment it shows is never lost.
+  useLayoutEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.repeat) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('input, select, textarea, summary') || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === ' ' || event.key === 'Enter') {
+        if (target?.closest('button, a')) return;
+        event.preventDefault();
+        if (!waitingForTyping) onReveal(false);
+        return;
+      }
+      const button = /^[1-9]$/.test(event.key) ? grades[Number(event.key) - 1] : undefined;
+      if (button) gradeWith(button.grade);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   return (
     <>
@@ -149,7 +172,7 @@ export function CardView({ item, deck, card, revealed, typedSides, autoplay, all
             type="button"
             className={`btn ${grade}${suggested === grade ? ' suggested' : ''}`}
             aria-describedby={suggested === grade ? 'suggested-grade' : undefined}
-            onClick={() => onGrade(grade, checked ? Object.fromEntries(Object.entries(checked).map(([side, result]) => [side, result.shown])) : undefined)}
+            onClick={() => gradeWith(grade)}
           >
             {label}
             <kbd>{index + 1}</kbd>

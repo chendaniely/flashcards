@@ -5,7 +5,7 @@
 import { deleteDB, openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { Issue } from '../format';
 import type { LogEvent } from '../progress/types';
-import type { PracticeChoices, SavedRepo, Settings } from './settings';
+import type { PracticeChoices, ReviewChoices, SavedRepo, Settings, StudyMode } from './settings';
 import type { LoadedDeck } from './types';
 
 export const DB_NAME = 'flashcards';
@@ -44,8 +44,8 @@ export interface FlashcardsDB extends DBSchema {
   decks: { key: string; value: LoadedDeck };
   media: { key: string; value: MediaRecord };
   meta: {
-    key: 'settings' | 'practice' | 'repos' | 'mine' | `skipped:${string}`;
-    value: Settings | PracticeChoices | SavedRepo[] | Record<string, { sha: string; reason: string }> | string[];
+    key: 'settings' | 'practice' | 'review' | 'mode' | 'repos' | 'mine' | `skipped:${string}`;
+    value: Settings | PracticeChoices | ReviewChoices | StudyMode | SavedRepo[] | Record<string, { sha: string; reason: string }> | string[];
   };
   unsaved: { key: number; value: UnsavedRecord; indexes: { deckId: string } };
   logs: { key: string; value: LogRecord };

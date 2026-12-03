@@ -3,4 +3,4 @@ export type { Grade, PracticeOptions, StartSide, StudyItem, Suggestion } from '.
 export { buildPractice, decksMissingSide, requeueAgain } from './practice';
 export { pinyinFromNumbers } from './pinyin';
 export { checkTyped, typeable } from './typing';
-export { afterGrade, buildReview, clashingDirections, clashingKeys, reviewable, reviewEvent, startOfDay, startOfNextDay } from './review';
+export { afterGrade, buildReview, clashingDirections, clashingKeys, reviewable, reviewChoicesFor, reviewDeckIds, reviewEvent, startOfDay, startOfNextDay } from './review';

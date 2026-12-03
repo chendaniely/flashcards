@@ -102,6 +102,12 @@ details.settings summary .sum { color: var(--muted); font-weight: 400; font-size
 .progress { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 0.9rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .meter { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
 .meter i { display: block; height: 100%; background: var(--accent); transition: width 0.25s; }
+.session { display: grid; gap: 12px; min-width: 0; align-content: start; }
+nav.modes { display: flex; gap: 4px; }
+nav.modes a { color: var(--muted); font-weight: 600; padding: 6px 12px; border-radius: 7px; border: 1px solid var(--line); text-decoration: none; }
+nav.modes a[aria-current='page'] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.progressbar { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; font-size: 0.9rem; }
+ul.left-out { margin: 0; padding-left: 1.2em; }
 
 .card {
   position: relative; background-color: var(--card); color: var(--ink); border-radius: 6px; border: 1px solid var(--line);

@@ -17,7 +17,11 @@ export function unionSides(decks: LoadedDeck[]): string[] {
 
 const toggle = (list: string[], item: string, on: boolean) => (on ? [...list, item] : list.filter((x) => x !== item));
 
-export function PracticeSettings({ decks, choices, onChange, onRestart }: { decks: LoadedDeck[]; choices: StudyChoices; onChange(next: StudyChoices): void; onRestart(): void }) {
+/**
+ * The study settings. In Review (`mode`), the decks are Review's own, and the start side, the sides
+ * in play and the order are hidden: Review's queue sets them (start council goal 4).
+ */
+export function PracticeSettings({ mode = 'practice', decks, choices, onChange, onRestart }: { mode?: 'practice' | 'review'; decks: LoadedDeck[]; choices: StudyChoices; onChange(next: StudyChoices): void; onRestart(): void }) {
   const ticked = decks.filter((loaded) => choices.deckIds.includes(loaded.id));
   const sides = unionSides(ticked);
   const startValue = choices.start.kind === 'side' ? `side:${choices.start.side}` : choices.start.kind;
@@ -28,7 +32,7 @@ export function PracticeSettings({ decks, choices, onChange, onRestart }: { deck
     <details className="settings" open={typeof window !== 'undefined' && window.matchMedia?.('(min-width: 860px)').matches}>
       <summary>
         <span>Study settings</span>
-        <span className="sum">{`${ticked.length} ${ticked.length === 1 ? 'deck' : 'decks'} · ${startLabel} · ${choices.order === 'shuffle' ? 'shuffled' : 'in order'}`}</span>
+        <span className="sum">{`${ticked.length} ${ticked.length === 1 ? 'deck' : 'decks'} · ${mode === 'review' ? 'due cards, then new' : `${startLabel} · ${choices.order === 'shuffle' ? 'shuffled' : 'in order'}`}`}</span>
       </summary>
       <div className="set-body">
         <fieldset>
@@ -43,6 +47,8 @@ export function PracticeSettings({ decks, choices, onChange, onRestart }: { deck
             </label>
           ))}
         </fieldset>
+        {mode === 'practice' && (
+        <>
         <div>
           <label className="lbl" htmlFor="start-side">Start each card from</label>
           <select
@@ -86,6 +92,8 @@ export function PracticeSettings({ decks, choices, onChange, onRestart }: { deck
             <span>Deck order</span>
           </label>
         </fieldset>
+        </>
+        )}
         <fieldset>
           <legend>Each tap shows</legend>
           <label className="opt">

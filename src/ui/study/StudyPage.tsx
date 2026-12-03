@@ -1,12 +1,26 @@
-// Study: Practice, the spike's free mode (Phase 2 adds Review beside it).
+// Study: Review, scheduled by FSRS from the review log (Phase 2), and Practice, the spike's free mode.
 import { useEffect, useState } from 'react';
+import { loadReviewLogs } from '../../progress';
 import { useAppData } from '../AppData';
 import { href, useRoute } from '../router';
-import { getPracticeChoices, savePracticeChoices, type LoadedDeck, type PracticeChoices } from '../../store';
+import {
+  getPracticeChoices,
+  getReviewChoices,
+  getStudyMode,
+  savePracticeChoices,
+  saveReviewChoices,
+  saveStudyMode,
+  type LoadedDeck,
+  type PracticeChoices,
+  type ReviewChoices,
+  type StudyMode,
+} from '../../store';
 import { notify } from '../notices';
-import { typeable, type Grade } from '../../study';
-import { CardView, PRACTICE_GRADES } from './CardView';
+import { reviewChoicesFor, reviewDeckIds } from '../../study';
+import { PRACTICE_GRADES } from './CardView';
 import { PracticeSettings, unionSides, type StudyChoices } from './PracticeSettings';
+import { ReviewSession } from './ReviewSession';
+import { SessionShell } from './SessionShell';
 import { itemId, usePractice } from './usePractice';
 
 interface SessionProps {
@@ -19,38 +33,6 @@ interface SessionProps {
 
 function PracticeSession({ decks, choices, autoplay, allowOnlineVoices, onOnlineVoices }: SessionProps) {
   const { state, item, reveal, answer, restart } = usePractice(decks, choices);
-  const [interacted, setInteracted] = useState(false);
-  const deck = item && decks.find((loaded) => loaded.id === item.deckId);
-  const card = item ? deck?.deck.cards[item.cardIndex] : undefined;
-  const typedSides = item && card ? item.reveal.filter((side) => choices.typed.includes(side) && typeable(card.values[side] ?? '')) : [];
-
-  const doReveal = (all: boolean) => {
-    setInteracted(true);
-    reveal(all || choices.reveal === 'all');
-  };
-  const doAnswer = (grade: Grade) => {
-    setInteracted(true);
-    answer(grade);
-  };
-
-  // Keys: Space or Enter shows the next side; 1 is Again, 2 is Got it. Not while typing in a field.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.repeat) return;
-      const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest('input, select, textarea, summary') || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (event.key === ' ' || event.key === 'Enter') {
-        if (target?.closest('button, a')) return;
-        event.preventDefault();
-        if (typedSides.length === 0) doReveal(false);
-      } else if (PRACTICE_GRADES[Number(event.key) - 1]) {
-        doAnswer(PRACTICE_GRADES[Number(event.key) - 1].grade);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  });
-
   if (state.queue.length === 0) {
     return (
       <div className="card done">
@@ -62,33 +44,23 @@ function PracticeSession({ decks, choices, autoplay, allowOnlineVoices, onOnline
       </div>
     );
   }
-  const remaining = Math.max(0, state.queue.length - state.index);
   return (
-    <div className="stage">
-      <div className="progress">
-        <span>{item ? `Card ${state.index + 1} · ${remaining} left` : 'Done'}</span>
-        <span>{`${state.firstTry} first try · ${state.agains} again`}</span>
-      </div>
-      <div className="meter" aria-hidden="true">
-        <i style={{ width: `${(100 * state.index) / state.queue.length}%` }} />
-      </div>
-      {item && deck && card ? (
-        <CardView
-          key={state.index}
-          item={item}
-          deck={deck}
-          card={card}
-          revealed={state.revealed}
-          typedSides={typedSides}
-          autoplay={autoplay && interacted}
-          allowOnlineVoices={allowOnlineVoices}
-          onOnlineVoices={onOnlineVoices}
-          again={state.againIds.includes(itemId(item))}
-          grades={PRACTICE_GRADES}
-          onReveal={doReveal}
-          onGrade={doAnswer}
-        />
-      ) : (
+    <SessionShell
+      decks={decks}
+      choices={choices}
+      item={item}
+      index={state.index}
+      length={state.queue.length}
+      revealed={state.revealed}
+      tally={`${state.firstTry} first try · ${state.agains} again`}
+      again={item ? state.againIds.includes(itemId(item)) : false}
+      grades={PRACTICE_GRADES}
+      autoplay={autoplay}
+      allowOnlineVoices={allowOnlineVoices}
+      onOnlineVoices={onOnlineVoices}
+      onReveal={reveal}
+      onGrade={(grade) => answer(grade)}
+      done={
         <div className="card done">
           <h2>Session done</h2>
           <p>{`${state.firstTry} of ${state.cards} cards on the first try; ${state.agains} Again ${state.agains === 1 ? 'tap' : 'taps'}.`}</p>
@@ -96,8 +68,23 @@ function PracticeSession({ decks, choices, autoplay, allowOnlineVoices, onOnline
             <button type="button" className="btn primary" onClick={restart}>Study these again</button>
           </div>
         </div>
-      )}
-    </div>
+      }
+    />
+  );
+}
+
+/** Review or Practice: two links that keep the rest of the address (a deck it names). */
+function ModeSwitch({ mode, params }: { mode: StudyMode; params: URLSearchParams }) {
+  const to = (target: StudyMode) => {
+    const next = new URLSearchParams(params);
+    next.set('mode', target);
+    return href(`/study?${next.toString()}`);
+  };
+  return (
+    <nav className="modes" aria-label="Study mode">
+      <a href={to('review')} aria-current={mode === 'review' ? 'page' : undefined}>Review</a>
+      <a href={to('practice')} aria-current={mode === 'practice' ? 'page' : undefined}>Practice</a>
+    </nav>
   );
 }
 
@@ -108,7 +95,7 @@ const FIRST_CHOICES: PracticeChoices = { deckIds: null, start: { kind: 'random' 
  * deck alone. With no deck in the address it opens on the last choices made there, kept on the
  * device (goal F2).
  */
-function Practice({ only }: { only: string | null }) {
+function Practice({ only, params }: { only: string | null; params: URLSearchParams }) {
   const { decks, settings, setSettings, ready } = useAppData();
   // deckIds null: until a deck is ticked or unticked, the deck the address names, or all.
   const [choices, setChoices] = useState<PracticeChoices>(FIRST_CHOICES);
@@ -153,21 +140,143 @@ function Practice({ only }: { only: string | null }) {
     <section className="study">
       <h2 className="visually-hidden">Practice</h2>
       <PracticeSettings decks={decks} choices={full} onChange={change} onRestart={() => setRound(round + 1)} />
-      <PracticeSession
-        key={sessionKey}
-        decks={ticked}
-        choices={full}
-        autoplay={settings.autoplay}
-        allowOnlineVoices={settings.allowOnlineVoices}
-        // Not until the stored settings are read, as on the Settings page: an answer saved before
-        // then would write the defaults over them, and be lost when they arrive (standards M1).
-        onOnlineVoices={ready ? (allow) => void setSettings({ ...settings, allowOnlineVoices: allow }) : undefined}
-      />
+      <div className="session">
+        <ModeSwitch mode="practice" params={params} />
+        <PracticeSession
+          key={sessionKey}
+          decks={ticked}
+          choices={full}
+          autoplay={settings.autoplay}
+          allowOnlineVoices={settings.allowOnlineVoices}
+          // Not until the stored settings are read, as on the Settings page: an answer saved before
+          // then would write the defaults over them, and be lost when they arrive (standards M1).
+          onOnlineVoices={ready ? (allow) => void setSettings({ ...settings, allowOnlineVoices: allow }) : undefined}
+        />
+      </div>
     </section>
   );
 }
 
+/** The decks with any review in the log Review would read for them (start council goal 4). */
+async function withHistory(decks: LoadedDeck[]): Promise<Set<string>> {
+  const logs = await loadReviewLogs(decks);
+  return new Set([...logs].filter(([, events]) => events.some((e) => e.event === 'review')).map(([id]) => id));
+}
+
+/**
+ * Review with its study settings. Its decks are its own, kept apart from Practice's (start council
+ * goal 4): every deck with history and every deck ticked for Review, less those unticked; before any
+ * choice and any history, every deck from a repo or a paste, and this app's recipe decks only when
+ * no other deck is on the device (goal 5). How much each tap shows and the sides typed are
+ * Practice's, read and kept with its choices. An address naming a deck reviews that deck alone and
+ * keeps nothing.
+ */
+function Review({ only, params }: { only: string | null; params: URLSearchParams }) {
+  const { decks, settings, setSettings, ready } = useAppData();
+  const [practice, setPractice] = useState<PracticeChoices | null>(null);
+  const [kept, setKept] = useState<ReviewChoices | null>(null);
+  const [history, setHistory] = useState<Set<string> | null>(null);
+  // A visit an address opened changes only itself (standards M3): its ticks live here.
+  const [visit, setVisit] = useState<string[] | null>(only === null ? null : [only]);
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    if (!ready) return;
+    let live = true;
+    // Storage refused: the banner says so, and Review starts from no history and no kept choices.
+    void Promise.all([
+      getPracticeChoices().catch(() => null),
+      getReviewChoices().catch(() => null),
+      withHistory(decks).catch(() => new Set<string>()),
+    ]).then(([practiceKept, reviewKept, found]) => {
+      if (!live) return;
+      setPractice({ ...FIRST_CHOICES, ...practiceKept });
+      setKept(reviewKept);
+      setHistory(found);
+    });
+    return () => {
+      live = false;
+    };
+  }, [ready, decks]);
+
+  if (practice === null || history === null) return <p className="note">Loading decks…</p>;
+  const ids = visit ?? reviewDeckIds(decks, history, kept);
+  const ticked = decks.filter((loaded) => ids.includes(loaded.id));
+  const full: StudyChoices = { ...practice, deckIds: ticked.map((loaded) => loaded.id) };
+  const change = (next: StudyChoices) => {
+    if (next.reveal !== practice.reveal || next.typed.join('\n') !== practice.typed.join('\n')) {
+      const shared = { ...practice, reveal: next.reveal, typed: next.typed };
+      setPractice(shared);
+      if (only === null) void savePracticeChoices(shared).catch(() => notify('storage-failed'));
+    }
+    if (next.deckIds.join('\n') === full.deckIds.join('\n')) return;
+    if (visit !== null) {
+      setVisit(next.deckIds);
+      return;
+    }
+    const own = reviewChoicesFor(next.deckIds, decks);
+    setKept(own);
+    void saveReviewChoices(own).catch(() => notify('storage-failed'));
+  };
+  // Only what Review's queue reads restarts it: never Play's online-voices answer.
+  const sessionKey = JSON.stringify([
+    full.deckIds,
+    round,
+    ticked.map((loaded) => `${loaded.id}@${loaded.sha ?? loaded.fetchedAt}`),
+    practice.reveal,
+    practice.typed,
+    settings.newPerDay,
+    settings.retention,
+  ]);
+  return (
+    <section className="study">
+      <h2 className="visually-hidden">Review</h2>
+      <PracticeSettings mode="review" decks={decks} choices={full} onChange={change} onRestart={() => setRound(round + 1)} />
+      <div className="session">
+        <ModeSwitch mode="review" params={params} />
+        <ReviewSession
+          key={sessionKey}
+          decks={ticked}
+          all={decks}
+          choices={full}
+          settings={settings}
+          // Not until the stored settings are read (standards M1), as Practice does.
+          onOnlineVoices={ready ? (allow) => void setSettings({ ...settings, allowOnlineVoices: allow }) : undefined}
+        />
+      </div>
+    </section>
+  );
+}
+
+/**
+ * The mode the address names, else the one chosen last on this device, Practice before any (start
+ * council goal 9). A mode the address names is kept for next time, unless the address also names a
+ * deck (the Guide's Study this, which opens Practice and keeps nothing). Null while it's read.
+ */
+function useStudyMode(named: StudyMode | null, keep: boolean): StudyMode | null {
+  const [last, setLast] = useState<StudyMode | null>(null);
+  useEffect(() => {
+    if (named !== null) {
+      if (keep) void saveStudyMode(named).catch(() => notify('storage-failed'));
+      return;
+    }
+    let live = true;
+    getStudyMode().then(
+      (mode) => live && setLast(mode ?? 'practice'),
+      () => live && setLast('practice'),
+    );
+    return () => {
+      live = false;
+    };
+  }, [named, keep]);
+  return named ?? last;
+}
+
 export function StudyPage() {
-  const only = useRoute().params.get('deck');
-  return <Practice key={only ?? ''} only={only} />;
+  const { params } = useRoute();
+  const only = params.get('deck');
+  const asked = params.get('mode');
+  const named = asked === 'review' || asked === 'practice' ? asked : only !== null ? 'practice' : null;
+  const mode = useStudyMode(named, only === null);
+  if (mode === null) return <p className="note">Loading decks…</p>;
+  return mode === 'review' ? <Review key={`review:${only ?? ''}`} only={only} params={params} /> : <Practice key={`practice:${only ?? ''}`} only={only} params={params} />;
 }
