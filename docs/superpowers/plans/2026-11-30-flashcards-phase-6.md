@@ -1165,6 +1165,29 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 > **Forward (Phase 1 end):** the test's decks use Phase 1's `DeckSettings.key: string[]` (council G1; the listing had a string, which `tsc` refuses) and set `LoadedDeck.flagged`, required since Phase 2's Task 0. `ReminderDeps.listDecks` stays as it is here; Task 3 gives the app's deps one that includes the bundled decks, which Phase 1 keeps in memory, not in the store (ruling R6).
 
+> **Forward (Phase 2, Task 12's close):** `buildReview` is built with the signature this task consumes
+> (Phase 2 Task 12, a3a38d9..7ec9704). Its queue is the due directions, then the new ones. The sibling
+> spread only reorders it and never shortens it, so `buildReview(…).length` still counts what Review
+> would show. Two gaps in this listing, from Task 12's spec review (M6):
+> - **Count only the decks Review would deal: Review's own choices.** Since Phase 2 (start council
+>   goal 4, Q&A R4), Review keeps its own ticked decks. Count over
+>   `reviewDeckIds(decks, history, await getReviewChoices())` (Phase 2 Task 13; `history` holds the
+>   ids with a `review` event), not over every deck with a `review` event. Otherwise a deck the learner
+>   unticked for Review still raises reminders. Keep this task's decision for a device with no
+>   history: `reviewDeckIds` then gives every repo or pasted deck, and this task plans nothing while
+>   no deck has a `review` event. The start council can change that.
+> - **Respect log collisions.** Then take `reviewable(those decks, decks).decks` (Phase 2 Task 12), so
+>   that two decks whose logs would be one file (council R7) count nothing, as Review shows nothing
+>   for them. Today each would count the whole shared log, since `loadReviewLogs` gives both the same
+>   events (Phase 2's phase-end row "Task 9 (standards M4)").
+> - **What changes with them:**
+>   - `ReminderDeps` gains `getReviewChoices`.
+>   - The Consumes line names `reviewDeckIds`, `reviewable` and `ReviewChoices`.
+>   - `planReminders` takes the choices, or the ids, it filters by.
+>   - The decision paragraph above says "the decks Review would deal".
+>   - Tests are added for a deck unticked for Review and for two colliding decks.
+>   - Its listing run at Phase 6's start comes first.
+
 Listing run: at Phase 6's start (consumes code from Phases 1–5). Tried early on a copy of
 Phases 1 and 2 as replayed before the kickoff council: 14 of 14 green, the four FSRS counts
 included (ts-fsrs 6.0.0), and the whole suite, 359 tests, green under the local zone, `TZ=UTC`,

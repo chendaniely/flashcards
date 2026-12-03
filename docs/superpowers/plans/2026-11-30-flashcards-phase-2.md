@@ -31,7 +31,7 @@ fake-indexeddb 6.2.8, Playwright 1.65.1, idb 8.0.4 (all pinned by Phase 1); new 
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 12: Review's queue, and what it leaves out, open.
+**Now:** Task 12a: Typed glosses: alternatives, words in parentheses, and "to", open.
 
 ***
 
@@ -6372,6 +6372,30 @@ the re-plan; built and run in the re-plan's scratch clone (Tasks 0 and 6–9 as 
 
 ### Task 12: Review's queue, and what it leaves out
 
+> **Built differently (Task 12, commits a3a38d9; fix round 2f0aef0, e30de75, 7ec9704):** the listing
+> stays as planned. The build (a3a38d9) is the listing's code and tests, with three departures, none
+> of them in behaviour:
+> - `spreadSiblings`' separator is the literal `␟`, where the listing writes `␟`. It is the same
+>   string at run time, as `replay.ts` writes it.
+> - `src/study/index.ts`'s opening comment no longer says the FSRS queue "comes in Phase 2".
+> - `docs/architecture.md` changed in the build commit, not at the close.
+>
+> The Tier 2 review changed:
+> - **`docs/deck-format.md` says what Review leaves out** (2f0aef0; spec I1). It leaves out every card
+>   with an empty or repeated key, the first one included, and every direction sharing a prompt and
+>   first revealed side. The doc said "that card" only.
+> - **`reviewable`'s card note** (e30de75; spec M1, standards M1). For one card it now reads "1 card is
+>   left out of Review because its key is empty (card N)". Among several cards, empty keys are named by
+>   card number: "(行, empty keys in cards 2, 4)". Two new tests prove S05's empty-key half: a composite
+>   key with a blank Pinyin, and empty keys mixed with a repeated one. The wording for repeated keys
+>   alone is unchanged, so Task 13's string holds.
+> - **`reviewable`'s directions note** (7ec9704; spec M2). It is one sentence per shared start, with its
+>   count: "the 2 directions that start Hanzi>Pinyin are left out of Review, because they share that
+>   prompt and first revealed side." The S57 test's expected sentence changed with it. A new test has
+>   three directions sharing one start and two sharing another.
+>
+> `review.test.ts` has 24 tests, and the suite has 626.
+
 > **Forward (Phase 2 start):** rewritten by the re-plan (`replan-brief.md`, the start council's
 > decisions). New cards are dealt in turn across the ticked decks, each deck's own first directions
 > before its second (start council goal 5; the old test that gave one deck every new card becomes two
@@ -6427,8 +6451,8 @@ constructors (`new Date(2026, 11, 1, 9)`), so they hold under `TZ=UTC` and Phase
   `afterGrade(queue, index, prev: ScheduleState | undefined, e: ReviewEvent, retention): { state: ScheduleState; queue: StudyItem[] }`
   (an item due again today comes back three cards later); `startOfDay(now)`, `startOfNextDay(now)`.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
-- [ ] **Step 1: Write the failing test,** `src/study/review.test.ts`:
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 1: Write the failing test,** `src/study/review.test.ts`:
 
   ```ts
   import { describe, expect, it } from 'vitest';
@@ -6645,9 +6669,9 @@ constructors (`new Date(2026, 11, 1, 9)`), so they hold under `TZ=UTC` and Phase
   });
   ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/study/review.test.ts`. Expected: FAIL,
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/study/review.test.ts`. Expected: FAIL,
   `Error: Failed to resolve import "./review" from "src/study/review.test.ts". Does the file exist?`
-- [ ] **Step 3: Write the code.** `src/study/review.ts`:
+- [x] **Step 3: Write the code.** `src/study/review.ts`:
 
   ```ts
   import { cardKey, formatDirection, validateDeck, type Deck, type Direction } from '../format';
@@ -6852,8 +6876,8 @@ constructors (`new Date(2026, 11, 1, 9)`), so they hold under `TZ=UTC` and Phase
   export { afterGrade, buildReview, clashingDirections, clashingKeys, reviewable, reviewEvent, startOfDay, startOfNextDay } from './review';
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
-- [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+- [x] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [x] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
   feat(study): 🤖 build Review's queue: due first, then new dealt in turn across the decks
@@ -6877,7 +6901,7 @@ constructors (`new Date(2026, 11, 1, 9)`), so they hold under `TZ=UTC` and Phase
 
   Then `git add src/study/review.ts src/study/review.test.ts src/study/index.ts`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
-- [ ] **Step 6: Review, look forward, close.**
+- [x] **Step 6: Review, look forward, close.**
 
   Tier 2: Matt Pocock's `code-review` from `TASK_BASE`, its two axes in two subagents, given this task, its scenario rows and the spec; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Say at dispatch: "Tier 2; two-axis code-review."
 
@@ -10026,7 +10050,7 @@ Read the skill's `references/phase-end.md` before step 1.
 | Task 6 (standards M7) | Minor | src/progress/log.ts | open: a spreadsheet's trailing tabs make a `rename` or `rename-side` line with one more empty field, or a review with two, unreadable; drop trailing empty fields beyond each event's count |
 | Task 6 (standards M8) | Minor | src/progress/log.ts, src/progress/types.ts | open: `Grade` is imported from `../study/types`, past the `src/study` barrel that exports it |
 | Task 6 (standards M9, the rest) | Minor | src/progress/index.ts | open: its opening comment describes replay, whose log counts and import as if present |
-| Task 7 (spec M2) | Minor | src/study/review.ts (Task 12), src/progress/replay.ts | open: a card added by hand in a text editor under an old key is dealt as new every day. Review looks it up by the deck's key, replay keys states by the current name only, and its grades land in the history the alias sends them to. Expose the alias (for example `currentKey(written)`) for Tasks 12 and 13's lookups, or say in the spec that such a card is dealt as new (Phase 5's editor refuses one, Q&A R11) |
+| Task 7 (spec M2) | Minor | src/study/review.ts (Task 12), src/progress/replay.ts | open: a card added by hand in a text editor under an old key is dealt as new every day. Review looks it up by the deck's key, replay keys states by the current name only, and its grades land in the history the alias sends them to. Expose the alias (for example `currentKey(written)`) for Tasks 12 and 13's lookups, or say in the spec that such a card is dealt as new (Phase 5's editor refuses one, Q&A R11). Task 12 built `buildReview`'s lookup without it (its spec review M8), and Task 13's listing does the same lookup |
 | Task 7 (spec M1) | Minor | src/progress/replay.test.ts | open: a rename from an old name moves no history (Q&A R12, written down in 6b6eb0c), and no test of its own pins it; the spec review's probes and its 4,000-log model of the rule matched the code |
 | Task 7 (spec M4, the rest) | Minor | (Playwright's WebKit, or a phone) | open: S22 is proved within one engine. ts-fsrs's `Math.exp` and `Math.pow` may round differently in Safari's JavaScriptCore, by under a millisecond on `due`; check one log's schedule there once |
 | Task 8 (standards F4, spec M5; Phase 1 Task 14, wave 4a concern 2) | Minor | src/store/db.ts, src/store/skipped.ts | open: `blocking()`'s unguarded `opening = null` has no effect, since `superseded` is set beside it and every later `openDb()` returns before reading `opening` (a guard like the failed open's would only match it). `InvalidStateError` in place of `SupersededError` reaches only a function that opens a second transaction after an await, now only `forgetSkipped`'s key-by-key delete (`progressDeckIds` reads in one, 1c9ac4b): map it to `SupersededError` in one helper once superseded, or keep each store function to one transaction. R4's failed open is still tested only for a synchronous throw |
@@ -10075,6 +10099,12 @@ Read the skill's `references/phase-end.md` before step 1.
 | Task 9a (spec M7) | Minor, a ruling | src/progress/transfer.ts; the spec's *Saving before Phase 7*; Q&A R18 | open: a progress-file round trip turns a ticked repo's committed reviews into unsaved events on the other device, which then count whether or not the repo is ticked there, and survive an untick. Say so in the spec and R18's cost line, or export only unsaved events in the progress file (a ruling: it changes R8's "every deck's progress the device keeps") |
 | Task 9a (fix report concern) | Minor | src/github/ref.ts, src/ui/library/LibraryPage.tsx | open: `isDeckId`'s owner and repo patterns copy `parseRepoInput`'s; give them one home in `ref.ts` |
 | Task 9a (fix report concern) | Minor | src/github/ref.ts | open: a `local:` id takes any name that isn't empty, so bidi or control characters in a crafted local id aren't refused |
+| Task 12 (spec M3) | Minor | the spec's *Studying and progress*, docs/architecture.md | open: the spread can put a due direction behind up to three new ones. A card with both directions due and new cards after them gives `[w01/Hanzi, n1, n2, n3, w01/English, …]`, which goal 12's ruling allows. Neither the spec's Review bullet nor `buildReview`'s line in `docs/architecture.md` says so, and no test pins either order. Say "a due direction may wait behind up to three new ones, to keep it apart from its sibling", or spread the due part and the new part separately |
+| Task 12 (spec M4; build report concern 3) | Minor | src/study/review.ts, src/study/practice.ts | open: `afterGrade` puts an Again back three cards later (`requeueAgain`, index + 4), which can land next to the card's other direction. The spread runs only when the queue is built, and the spec's "a card's directions are kept apart in the queue" is unqualified. Requeue past a sibling in the next three, or qualify the spec's words |
+| Phase 1 Task 20, carried to Task 12 (spec M5) | Minor, or Dan | src/ui/study (Review's card), the HSK recipe | partly done: with a composite key, Review keeps 行 xíng's and 行 háng's histories apart (Task 12's G1 test). Open: both still prompt with the same 行 under a `Hanzi>…` direction, and the spread treats them as two cards, so they can come back to back. A learner shown 行 can't tell which reading is asked. Whether a homograph's prompt needs a hint (a side that tells them apart, shown with the prompt) is a design question for Dan |
+| Task 12 (standards M2) | Minor | src/study/review.ts | open: `studiable(deck)` runs for each deck in both `buildReview` and `reviewable`, and `reviewable` then computes `clashingKeys` and `clashingDirections` again. It's cheap now, but Task 13 calls both on every render. Have `studiable` return the clashing sets with the cards and directions |
+| Task 12 (standards M3) | Minor | src/study/review.ts, src/study/practice.ts | open: both build the `StudyItem` literal `{ deckId, cardIndex, key, prompt, reveal }`, with no shared helper. The shapes differ (Review's direction is fixed, while Practice picks a side), so the reviewer judged a helper not yet worth it. Revisit it if a third site appears |
+| Task 12 (fix round, found by the implementer) | Minor | src/ui/library/LibraryPage.tsx | open: a repeated key's flag sits on the second card ("Card 2 repeats the key … of card 1"), and the Library adds "Review leaves the card out". That says nothing of card 1, which Review leaves out too (council G1; `docs/deck-format.md` says so since 2f0aef0). Say "Review leaves out every card with this key" |
 | Phase 1 wave 4a, carried to Task 8a | Minor | src/ui/study/StudyPage.tsx | open: all-deck Practice waits for the store, so a blocked upgrade (Task 8's two-tab case) leaves Study on "Loading decks…" behind the notice. Start on the bundled decks after a short wait, and restart when the store answers only if nothing was graded |
 | Phase 1 Task 14, carried to Task 8a | Minor | src/store/media.ts | open: the MP3 frame-sync check also matches AAC and MP2, and only ID3 is tested |
 | Phase 1 Task 19, carried to Task 8a | Minor | src/ui/study/StudyPage.test.tsx | open: the page tests don't show S08's other deck starting from its first side, or S09's Pinyin out of play and its random start |
