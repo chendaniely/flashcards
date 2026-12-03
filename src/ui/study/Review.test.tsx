@@ -106,6 +106,22 @@ describe('Review (S20, S21)', () => {
     // Logged at the time it counted, so a reload replays it after the Again (Task 7's review, F3).
     expect(kept[2]?.time).toBe(new Date(Date.parse(kept[0]?.time ?? '') + 1).toISOString());
   });
+
+  it("two keys pressed at once grade one card: a key the first card reads after its grade is kept never grades the next, unseen (Task 13's review, standards I1)", async () => {
+    await putDeck(local);
+    render(<App />);
+    await screen.findByText('Card 1 · 2 left');
+    // Both keys in one act, so React draws nothing between them: the second reaches the first card's
+    // handler after its grade was kept, before the next card is drawn.
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '3' }));
+      await vi.waitFor(async () => expect(await listUnsaved(local.id)).toHaveLength(1));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '4' }));
+    });
+    expect(await listUnsaved(local.id)).toEqual([{ time: new Date(2026, 11, 1, 9).toISOString(), key: '茶', event: 'review', direction: 'English>Hanzi', grade: 'good' }]);
+    expect(await screen.findByText('Card 2 · 1 left')).toBeTruthy();
+  });
 });
 
 describe('a repo whose progress is mine (S55, start council goals 2 and 6)', () => {

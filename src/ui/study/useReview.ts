@@ -8,6 +8,7 @@ import type { Issue } from '../../format';
 import { directionId, loadReviewLogs, MAX_LOG_PROBLEMS, progressOf, refreshLogs, replay, stateKey, type ScheduleState } from '../../progress';
 import { addUnsaved, askPersistentStorage, type LoadedDeck, type Settings } from '../../store';
 import { afterGrade, buildReview, reviewEvent, type Grade, type StudyItem } from '../../study';
+import type { ShownCard } from './SessionShell';
 
 export interface ReviewState {
   loading: boolean;
@@ -152,10 +153,14 @@ export function useReview(decks: LoadedDeck[], settings: Settings) {
   }, [session, recount]);
 
   // A key pressed while the last grade is still being stored is let go: the card hasn't moved yet.
-  const grade = async (g: Grade, typed?: Record<string, string>) => {
+  const grade = async (g: Grade, typed?: Record<string, string>, shown?: ShownCard) => {
     const r = current.current;
     const item = r.queue[r.index];
     if (!item || busy.current) return;
+    // A grade for a card no longer showing is dropped: a key the card read after its grade was kept,
+    // before the next card was drawn, never grades that card unseen, nor with this one's typed answers
+    // (Task 13's review, standards I1). The index moves on each grade; the item, when a rebuild deals anew.
+    if (shown !== undefined && (shown.index !== r.index || shown.item !== item)) return;
     busy.current = true;
     try {
       const event = reviewEvent(item, g, new Date(), typed);
@@ -191,7 +196,7 @@ export function useReview(decks: LoadedDeck[], settings: Settings) {
     review,
     kept,
     item: review.queue[review.index] as StudyItem | undefined,
-    grade: (g: Grade, typed?: Record<string, string>) => void grade(g, typed),
+    grade: (g: Grade, typed?: Record<string, string>, shown?: ShownCard) => void grade(g, typed, shown),
     reveal,
   };
 }

@@ -8,6 +8,12 @@ import { typeable, type Grade, type StudyItem } from '../../study';
 import { CardView, type GradeButton } from './CardView';
 import type { StudyChoices } from './PracticeSettings';
 
+/** The card a grade was given for, as it was drawn: its place in the queue, and the item itself. */
+export interface ShownCard {
+  index: number;
+  item: StudyItem;
+}
+
 export interface SessionShellProps {
   /** The ticked decks, whole. */
   decks: LoadedDeck[];
@@ -25,7 +31,8 @@ export interface SessionShellProps {
   allowOnlineVoices: boolean | null;
   onOnlineVoices?(allow: boolean): void;
   onReveal(all: boolean): void;
-  onGrade(grade: Grade, typed?: Record<string, string>): void;
+  /** `shown`: the card the grade was given for, so a mode can drop a grade meant for a card it has moved past (Review). */
+  onGrade(grade: Grade, typed: Record<string, string> | undefined, shown: ShownCard): void;
   /** Above the progress line (Review: what it leaves out, and why). */
   above?: ReactNode;
   /** Under the progress line: why the last grade wasn't kept (Review). */
@@ -74,7 +81,7 @@ export function SessionShell(props: SessionShellProps) {
           }}
           onGrade={(grade, typed) => {
             setInteracted(true);
-            onGrade(grade, typed);
+            onGrade(grade, typed, { index, item });
           }}
         />
       ) : (
