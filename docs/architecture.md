@@ -18,7 +18,7 @@ flowchart LR
     FMT["src/format: read and write decks,<br/>and what kind a value is (values.ts: the classifier, resolveUrl)<br/>(Phase 1, built)"]
     REN["src/render: cleaned Markdown, KaTeX,<br/>code, SMILES, Hanzi grid, speech<br/>(Phase 1, built)"]
     STU["src/study<br/>(built in Phase 1: practice and typed answers;<br/>Phase 2: FSRS review)"]
-    PRO["src/progress: the review log<br/>(built in Phase 2: its layout, reading,<br/>writing and merging, log.ts; replay<br/>through FSRS (ts-fsrs), replay.ts;<br/>whose log counts, and reading the logs<br/>of repos marked mine, mine.ts;<br/>Phase 2: export and import;<br/>Phase 7: committing it)"]
+    PRO["src/progress: the review log<br/>(built in Phase 2: its layout, reading,<br/>writing and merging, log.ts; replay<br/>through FSRS (ts-fsrs), replay.ts;<br/>whose log counts, and reading the logs<br/>of repos marked mine, mine.ts;<br/>exporting and importing it, a deck's<br/>or every deck's at once, transfer.ts;<br/>Phase 7: committing it)"]
     CON["src/convert: CSV, xlsx, Anki text,<br/>.apkg via sql.js WASM (Phase 3–4)"]:::planned
     GH["src/github: the only network code<br/>(built in Phase 1: public reads;<br/>built in Phase 2: one home for ids and paths;<br/>Phase 7: the token and commits)"]
     ST[("src/store: IndexedDB<br/>(built in Phase 1: decks, media, settings,<br/>Practice's choices, the repo list;<br/>built in Phase 2: reviews kept on the device,<br/>cached logs, the 'mine' answers;<br/>Phase 2: Review's choices)")]
@@ -64,7 +64,7 @@ sequenceDiagram
   participant S as src/store
   participant R as Review (src/study)
   participant P as src/progress
-  Note over L,G: built, Phase 1 (refreshRepo), Phase 2 Task 8a (the 10 MB folder prompt, the media prune) and Task 9 (the logs of repos marked mine, read by the Library). Below that, planned: Review and export (Phase 2), and committing (Phase 7).
+  Note over L,G: built, Phase 1 (refreshRepo), Phase 2 Task 8a (the 10 MB folder prompt, the media prune) and Task 9 (the logs of repos marked mine, read by the Library). Below that, planned: Review and the Library's export (Phase 2; the export and import in src/progress built, Task 9a), and committing (Phase 7).
   L->>G: listTree(repo): the whole branch, one request
   G-->>L: files, sizes and shas (truncated: nothing is deleted)
   Note over L,G: a whole repo with over 10 MB of deck files still to read (not stored, 2 MB or less each, not remembered as no deck) reads none: the Library suggests a folder, or "Read them all" (Task 8a)
@@ -440,7 +440,7 @@ export const REVIEW_GRADES: GradeButton[];
 export function CardView(props: CardViewProps): JSX.Element;   // { item, deck, card, revealed, typedSides, autoplay, allowOnlineVoices, onOnlineVoices?(allow), again, grades, onReveal(all), onGrade(grade, typed?) }
 ```
 
-### `src/progress` (Phase 2: the log's layout, reading, writing and merging built in `log.ts`, Task 6; replay through FSRS built in `replay.ts`, Task 7; whose log counts built in `mine.ts`, Task 9; Phase 7 commits)
+### `src/progress` (Phase 2: the log's layout, reading, writing and merging built in `log.ts`, Task 6; replay through FSRS built in `replay.ts`, Task 7; whose log counts built in `mine.ts`, Task 9; export and import built in `transfer.ts`, Task 9a; Phase 7 commits)
 
 ```ts
 // types.ts and log.ts, built (Task 6): the layout is docs/deck-format.md's "Review logs".
@@ -455,6 +455,9 @@ export type ReviewEvent = Extract<LogEvent, { event: 'review' }>;
 // A rename from an old name moves no history: the old name then means the rename's new name (docs/deck-format.md).
 export function logPath(deckPath: string): string;                     // "a/b.txt" → "a/b.reviews.tsv"
 export function readLog(text: string): { events: LogEvent[]; problems: Issue[] }; // one scan: the readable lines (times as toISOString()), and each line it can't read, 1-based; a BOM dropped, CRLF and CR read as LF; a time that doesn't exist named, never moved; the first 100 problems named, then one issue counting the rest, each quoting at most 40 characters of a field (Task 9's review, standards I3)
+export function readLogLine(line: string): LogEvent | string;          // one line: its event, or why it can't be read; readLog and the progress file's import read each line with it (Task 9a)
+export const MAX_LOG_PROBLEMS = 100;                                   // the most unreadable lines named one by one: problemTally's cap, and where LogFormatError's sentence stops naming lines
+export function problemTally(): { add(problem: Issue): void; issues(): Issue[] }; // the cap's one home: problems added in line order, the first MAX_LOG_PROBLEMS named, then one issue at the first line not named counting the rest; readLog keeps one per log, the progress file's import one for the whole file (Task 9's re-review, N5)
 export function parseLog(text: string): LogEvent[];                    // readLog's events
 export function logProblems(text: string): Issue[];                    // readLog's problems
 export function eventLine(e: LogEvent): string;                        // one event's line, no line break: the identity mergeLogs and import dedupe by
@@ -490,14 +493,15 @@ export interface DeckProgressState { mine: boolean; inRepo: number; kept: number
 export function progressOf(deck: DeckPlace): Promise<DeckProgressState>;
 export function logCollisions(decks: DeckPlace[]): Map<string, string[]>;      // by deck id, the paths of the other decks whose log is the same file (fileKey: repo and path in any case), so ch3.txt and ch3.md collide; this app's decks and local ones never (council R7)
 export function orphanedProgress(decks: DeckPlace[]): Promise<{ deckId: string; reviews: number }[]>; // progress left behind: for deck ids the device holds progress for (progressDeckIds) and not given, the reviews kept on this device only (progressOf's kept); a committed log isn't counted, and a deck with none kept isn't listed (council R8; Task 9's review, standards I1)
-// Planned (Phase 2, Tasks 9a onward):
-// transfer.ts: export and import by hand (Phase 2). The progress file holds every deck's log, each after a
-// `#deck<TAB><deck id>` line (docs/deck-format.md). A deck whose committed log has lines it can't read isn't exported.
-export function exportLog(deckId: string): Promise<string>;
-export function importProgress(deck: DeckPlace, text: string): Promise<{ added: number; problems: Issue[] }>; // merges by union
-export function exportAllProgress(): Promise<string>;
-export function importAllProgress(text: string): Promise<{ added: number; decks: number; problems: Issue[] }>;
-export class LogFormatError extends Error { problems: Issue[] }          // (path, problems): an export refused over lines the app can't read
+// transfer.ts, built (Task 9a): export and import by hand, no token (S25). The progress file holds every deck's log,
+// each after a `#deck<TAB><deck id>` line, the id escaped as a field is (docs/deck-format.md, "A progress file").
+// Writes go through writeLog, so a field starting with a formula sign carries its backslash (security 13).
+// Import only adds: an event the deck already has (by eventLine, against loadReviewLog) is skipped, and nothing is replaced or deleted.
+export function exportLog(deckId: string): Promise<string>;           // loadReviewLog as a .reviews.tsv; refused with LogFormatError while progressOf names problems (a repo ticked mine whose cached log has lines it can't read, or is over 10 MB), so a copy cached for a repo not ticked refuses nothing (reliability 3; Task 9's re-review, N5)
+export function importProgress(deck: DeckPlace, text: string): Promise<{ added: number; problems: Issue[] }>; // readLog, then each event the deck lacks kept with addUnsaved
+export function exportAllProgress(): Promise<string>;                  // every id in progressDeckIds with events (loadReviewLog), in id order: a backup, not a file to commit, so a deck whose log has unreadable lines gives its readable ones
+export function importAllProgress(text: string): Promise<{ added: number; decks: number; problems: Issue[] }>; // one pass, one problemTally for the whole file, each problem by its line in the file (a line before the first #deck line too); a file with no #deck line is refused, naming a deck's own log; decks: the distinct ids it names
+export class LogFormatError extends Error { problems: Issue[] }          // (path, problems): an export refused over lines the app can't read, naming the first 100 and where the rest start, or a log over 10 MB in its own sentence; Phase 7's saving reuses it
 // Phase 7 (moved from Phase 2): one read-merge-commit-retry path for every write that touches logs (council Y9),
 // which Phase 7's save of the editor's decks uses too; saving, and auto save
 export function commitWithLogs(plan: unknown, opts?: unknown): Promise<unknown>; // exact types in Phase 7's plan, Task 8

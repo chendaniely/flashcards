@@ -15,7 +15,7 @@ const FORMULA_START = /^\s*[=+\-@"]/;
  * The most unreadable lines readLog names one by one; one more issue counts the rest. With quote's
  * limit, a hostile log's problems stay a few KB however large it is (Task 9's review, standards I3).
  */
-const MAX_LOG_PROBLEMS = 100;
+export const MAX_LOG_PROBLEMS = 100;
 /** The most characters of a field a problem quotes. */
 const QUOTE_CHARS = 40;
 
@@ -88,7 +88,8 @@ function readTime(raw: string): { time: string } | string {
   return { time };
 }
 
-function readLine(line: string): LogEvent | string {
+/** One line of a log: its event, or why this app can't read it. readLog reads each line with it, and so does the progress file's import. */
+export function readLogLine(line: string): LogEvent | string {
   const f = line.split('\t').map(unescapeField);
   const [rawTime = '', key = '', event = ''] = f;
   const read = readTime(rawTime);
@@ -121,31 +122,44 @@ function readLine(line: string): LogEvent | string {
 }
 
 /**
+ * Problems added in line order, as every reader of logs reports them: the first MAX_LOG_PROBLEMS
+ * named, then one issue, at the first line not named, counting the rest (Task 9's review, standards
+ * I3). The progress file's import keeps one for the whole file (Task 9's re-review, N5).
+ */
+export function problemTally(): { add(problem: Issue): void; issues(): Issue[] } {
+  const named: Issue[] = [];
+  let unnamed = 0;
+  let firstUnnamed = 0;
+  return {
+    add(problem) {
+      if (named.length < MAX_LOG_PROBLEMS) named.push(problem);
+      else {
+        if (unnamed === 0) firstUnnamed = problem.line;
+        unnamed += 1;
+      }
+    },
+    issues: () => (unnamed > 0 ? [...named, { line: firstUnnamed, message: `And ${unnamed} more lines this app can't read, from this one on.` }] : [...named]),
+  };
+}
+
+/**
  * A log's readable events, in file order, and the lines it leaves out, each with its 1-based line
- * number and why: one pass, line by line, so one bad line never hides the rest (start council
- * reliability 3). The first MAX_LOG_PROBLEMS are named; past them, one more issue, at the first line
- * not named, counts the rest (Task 9's review, standards I3).
+ * number and why, as problemTally keeps them: one pass, line by line, so one bad line never hides the
+ * rest (start council reliability 3).
  */
 export function readLog(text: string): { events: LogEvent[]; problems: Issue[] } {
   const events: LogEvent[] = [];
-  const problems: Issue[] = [];
-  let unnamed = 0;
-  let firstUnnamed = 0;
+  const problems = problemTally();
   // As src/format reads a deck (table.ts, blocks.ts): a leading byte-order mark dropped, and CRLF or a CR
   // alone read as a line break, so a spreadsheet's or an old Mac's line ends never make one bad line of
   // the whole log (standards I2).
   text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n').forEach((line, i) => {
     if (line.trim() === '') return;
-    const read = readLine(line);
-    if (typeof read !== 'string') events.push(read);
-    else if (problems.length < MAX_LOG_PROBLEMS) problems.push({ line: i + 1, message: read });
-    else {
-      if (unnamed === 0) firstUnnamed = i + 1;
-      unnamed += 1;
-    }
+    const read = readLogLine(line);
+    if (typeof read === 'string') problems.add({ line: i + 1, message: read });
+    else events.push(read);
   });
-  if (unnamed > 0) problems.push({ line: firstUnnamed, message: `And ${unnamed} more lines this app can't read, from this one on.` });
-  return { events, problems };
+  return { events, problems: problems.issues() };
 }
 
 /** The readable events of a log, in file order; unreadable lines are left out (see logProblems). */

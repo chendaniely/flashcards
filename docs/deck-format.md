@@ -395,14 +395,32 @@ Two logs merge by union: each distinct line once, in time order (lines with the 
 text). The app never writes a log back without a line it can't read: it names the line (the first
 100 such lines by number, then how many more), and an export of that deck's progress is refused
 until the line is fixed. A log over 10 MB isn't read: the app names it as too large and keeps the
-copy it read before; at about 60 bytes a review, 10 MB is years of daily study for one deck. Until the app can sign in to
+copy it read before, and an export of that deck's progress is refused until it is smaller; at
+about 60 bytes a review, 10 MB is years of daily study for one deck. Until the app can sign in to
 GitHub (a later version of the app), it reads a committed log only from a repo the learner has marked as
 theirs ("This repo's progress is mine", in the Library), keeps every review on the device, and
 exports a deck's progress as this same file, to commit beside the deck by hand; anyone else's
 progress stays on their device and exports the same way.
 
+### A progress file
+
+The app's Settings page exports every deck's progress in one file, for a backup or another device,
+and imports it back, merging as above. Each deck's log lines follow a line of `#deck`, a tab, and the
+deck's id: `owner/repo@branch:path` for a deck from a repo, `local:<file name>` for one kept on the
+device only (a tab, line break or backslash in the id escaped as in a field). It is not a file to
+commit: a deck's own log is exported from that deck in the Library.
+
+```tsv progress-file decks=2 events=3
+#deck	learner/chinese@main:hsk1/chapter-3.txt
+2026-12-01T09:30:00.000Z	你好	review	Hanzi>English,Pinyin,Audio	good
+2026-12-01T09:31:12.000Z	茶	review	English>Hanzi,Pinyin	hard	Pinyin: chá
+#deck	local:pasted-1.txt
+2026-12-02T08:00:00.000Z	\=SUM(A1)	review	Formula>Meaning	again
+```
+
 ## Versions
 
 - **1** (2026-11-30): the table and block formats, the six settings (a key of one or more
   sides), the four drawn kinds of value, and backslash escapes in the block format.
-- **2** (2026-12-02): review logs, `<deck>.reviews.tsv`, beside each deck.
+- **2** (2026-12-02): review logs, `<deck>.reviews.tsv`, beside each deck; a progress
+  file of every deck's log, each after a #deck line.
