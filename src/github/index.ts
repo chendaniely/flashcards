@@ -7,4 +7,4 @@ export { APP_REPO, defaultBranch, forkOf, listFiles, listTree, MAX_FILE_BYTES, r
 export { rawUrl, repoPathFromRawUrl } from './raw';
 export { decodePath, deckId, deckPathOf, encodePath, entryKey, isRepoMedia, localDeckId, localMediaKey, mediaKey, mediaPrefixes, repoApiPath, repoKey, repoName, repoPrefix, safeBranch, safeSegments, sameRepo } from './ref';
 export { inRepo } from './ref';
-export { deckRepoOf, fileKey, isDeckId } from './ref';
+export { deckKey, deckRepoOf, fileKey, isDeckId } from './ref';

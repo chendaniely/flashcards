@@ -408,8 +408,9 @@ The app's Settings page exports every deck's progress in one file, for a backup 
 and imports it back, merging as above. Each deck's log lines follow a line of `#deck`, a tab, and the
 deck's id: `owner/repo@branch:path` for a deck from a repo, `local:<file name>` for one kept on the
 device only. The id is written as a field is, its escapes and its backslash before a formula sign
-included. A `#deck` line naming anything else is named, and its lines aren't imported. A
-byte-order mark, line ends and blank lines are read as in a log. It is not a file to commit: a
+included. A `#deck` line naming anything else is named, and its lines aren't imported. An id
+finds its deck with the owner and repo in any case, as GitHub reads them, and the branch and path
+as written. A byte-order mark, line ends and blank lines are read as in a log. It is not a file to commit: a
 deck's own log is exported from that deck in the Library.
 
 ```tsv progress-file decks=2 events=3

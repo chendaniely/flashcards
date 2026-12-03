@@ -61,6 +61,16 @@ export function deckRepoOf(id: string): { owner: string; repo: string; branch: s
   return { owner, repo, branch };
 }
 
+/**
+ * A deck's identity, from its id: the repo in any case, as sameRepo reads it, and the branch and path
+ * as written; a local id as it is. Ids with one key name one deck, so progress another device kept
+ * under the repo typed in another case finds this device's deck (Task 9a's review, standards I4).
+ */
+export function deckKey(id: string): string {
+  const repo = deckRepoOf(id);
+  return repo === null ? id : `${repoKey(repo)}@${repo.branch}:${deckPathOf(id)}`;
+}
+
 // GitHub's owner and repo names, as the Library's repo box takes them (LibraryPage.tsx's parseRepoInput).
 const OWNER_NAME = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 const REPO_NAME = /^[A-Za-z0-9._-]+$/;

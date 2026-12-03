@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   decodePath,
   deckId,
+  deckKey,
   deckPathOf,
   deckRepoOf,
   encodePath,
@@ -43,6 +44,14 @@ describe('one home for repo ids, keys and paths (phase 1 end council, simplicity
     expect(deckRepoOf(deckId({ owner: 'Learner', repo: 'chinese.v2' }, 'feature/x', 'a@b:c/ch3.txt'))).toEqual({ owner: 'Learner', repo: 'chinese.v2', branch: 'feature/x' });
     expect(deckRepoOf(localDeckId('words.csv'))).toBeNull();
     expect(deckRepoOf(localDeckId('a/b@main:c.csv'))).toBeNull();
+  });
+
+  it("keys a deck by its id, the repo in any case, the branch and path as written (Task 9a's review, standards I4)", () => {
+    expect(deckKey('Learner/Chinese@main:hsk1/Ch3.txt')).toBe('learner/chinese@main:hsk1/Ch3.txt');
+    expect(deckKey('learner/chinese@main:hsk1/Ch3.txt')).toBe(deckKey('LEARNER/chinese@main:hsk1/Ch3.txt'));
+    expect(deckKey('learner/chinese@Main:hsk1/Ch3.txt')).not.toBe(deckKey('learner/chinese@main:hsk1/Ch3.txt'));
+    expect(deckKey('learner/chinese@main:hsk1/ch3.txt')).not.toBe(deckKey('learner/chinese@main:hsk1/Ch3.txt'));
+    expect(deckKey(localDeckId('Words.csv'))).toBe('local:Words.csv');
   });
 
   it('knows a deck id this app could have made from any other text (Task 9a\'s review, standards I5)', () => {

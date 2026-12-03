@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { addUnsaved, listUnsaved, progressDeckIds, putLog, resetDb, setMine, type LoadedDeck } from '../store';
+import { addUnsaved, listUnsaved, progressDeckIds, putDeck, putLog, resetDb, setMine, type LoadedDeck } from '../store';
 import { readLog, writeLog } from './log';
-import { loadReviewLogs } from './mine';
+import { loadReviewLogs, orphanedProgress } from './mine';
 import { exportAllProgress, exportLog, importAllProgress, importProgress, LogFormatError } from './transfer';
 import type { LogEvent } from './types';
 
@@ -114,6 +114,28 @@ describe('the progress file: every deck at once (start council reliability 4)', 
     });
     expect(await listUnsaved(odd)).toEqual([review('2026-12-02T09:00:00.000Z', '谢谢')]);
     expect(await progressDeckIds()).toEqual([odd]);
+  });
+
+  it("lands a deck's progress on the deck this device has, its repo written in any case, the branch and path as written (Task 9a's review, standards I4)", async () => {
+    await putDeck(course);
+    await addUnsaved('Deck-Owner/Decks@main:hsk1/ch3.txt', review('2026-11-30T09:00:00.000Z', '再见')); // kept for a deck no longer here
+    const section = (id: string, time: string, key: string) => `#deck\t${id}\n${writeLog([review(time, key)])}`;
+    const text =
+      section('A-Course/Decks@main:hsk1/ch3.txt', '2026-12-01T09:00:00.000Z', '你好') +
+      section('a-COURSE/decks@main:hsk1/ch3.txt', '2026-12-02T09:00:00.000Z', '谢谢') +
+      section(own.id, '2026-12-03T09:00:00.000Z', '茶') +
+      section('Someone/Else@main:x.txt', '2026-12-04T09:00:00.000Z', 'a') +
+      section('someone/else@main:x.txt', '2026-12-05T09:00:00.000Z', 'b') +
+      section('a-course/decks@Main:hsk1/ch3.txt', '2026-12-06T09:00:00.000Z', 'c');
+    expect(await importAllProgress(text)).toEqual({ added: 6, decks: 4, problems: [] });
+    expect((await listUnsaved(course.id)).map((e) => e.key)).toEqual(['你好', '谢谢']);
+    expect((await listUnsaved('Deck-Owner/Decks@main:hsk1/ch3.txt')).map((e) => e.key)).toEqual(['再见', '茶']);
+    expect(await progressDeckIds()).toEqual(['Deck-Owner/Decks@main:hsk1/ch3.txt', 'Someone/Else@main:x.txt', 'a-course/decks@Main:hsk1/ch3.txt', course.id]);
+    expect(await orphanedProgress([course])).toEqual([
+      { deckId: 'Deck-Owner/Decks@main:hsk1/ch3.txt', reviews: 2 },
+      { deckId: 'Someone/Else@main:x.txt', reviews: 2 },
+      { deckId: 'a-course/decks@Main:hsk1/ch3.txt', reviews: 1 },
+    ]);
   });
 
   it("names a line it can't read by its line in the file, and refuses a deck's own log", async () => {

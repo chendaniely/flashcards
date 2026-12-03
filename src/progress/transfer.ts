@@ -3,9 +3,9 @@
 // another device (start council reliability 4). Logs are written as Task 6's writer writes them, so a
 // field whose first character other than white space is =, +, -, @ or " carries a backslash and opens
 // as text in a spreadsheet (security 13); so does a deck id in a progress file's #deck line.
-import { deckPathOf, deckRepoOf, isDeckId } from '../github';
+import { deckKey, deckPathOf, deckRepoOf, isDeckId } from '../github';
 import type { Issue } from '../format';
-import { addUnsaved, progressDeckIds } from '../store';
+import { addUnsaved, listDeckIds, progressDeckIds } from '../store';
 import { escapeField, eventLine, logPath, MAX_LOG_PROBLEMS, problemTally, readLog, readLogLine, unescapeField, writeLog } from './log';
 import { loadReviewLog, progressOf, type DeckPlace } from './mine';
 import type { LogEvent } from './types';
@@ -88,8 +88,22 @@ export async function exportAllProgress(): Promise<string> {
 }
 
 /**
- * Merges a progress file into the device: each deck's events join that deck's, by id, whether or not
- * the deck is here yet (the Library lists progress for a deck it doesn't have). One pass in file order,
+ * The id each deck has on this device, by deckKey: a stored deck's own, else the one its progress is
+ * kept under for a deck no longer here (Task 9a's review, standards I4).
+ */
+async function idsOnDevice(): Promise<Map<string, string>> {
+  const ids = new Map<string, string>();
+  for (const id of [...(await listDeckIds()), ...(await progressDeckIds())]) {
+    const key = deckKey(id);
+    if (!ids.has(key)) ids.set(key, id);
+  }
+  return ids;
+}
+
+/**
+ * Merges a progress file into the device: each deck's events join that deck's, whether or not the
+ * deck is here yet (the Library lists progress for a deck it doesn't have), the deck found by deckKey,
+ * so a repo written in another case lands in the deck this device has, under its id. One pass in file order,
  * with one problemTally for the whole file: a line before the first #deck line, a #deck line naming no
  * deck id the app makes (isDeckId: its lines are left out), and a log line this app can't read, are
  * named by their line in the file, the first 100 of them, and the rest counted (Task 9's re-review, N5;
@@ -102,6 +116,7 @@ export async function importAllProgress(text: string): Promise<{ added: number; 
   if (!lines.some((line) => line.startsWith(DECK_LINE))) {
     return { added: 0, decks: 0, problems: [{ line: 1, message: "This isn't a progress file: it names no deck. A deck's own log is imported from that deck in the Library." }] };
   }
+  const ids = await idsOnDevice();
   const sections: { deckId: string; events: LogEvent[] }[] = [];
   const problems = problemTally();
   // The section the next log line belongs to: 'skipped' after a #deck line naming no deck id.
@@ -110,7 +125,10 @@ export async function importAllProgress(text: string): Promise<{ added: number; 
     if (line.startsWith(DECK_LINE)) {
       const deckId = unescapeField(line.slice(DECK_LINE.length));
       if (isDeckId(deckId)) {
-        section = { deckId, events: [] };
+        // The id this device has the deck by, or the file's first spelling of one it doesn't have.
+        const key = deckKey(deckId);
+        if (!ids.has(key)) ids.set(key, deckId);
+        section = { deckId: ids.get(key) ?? deckId, events: [] };
         sections.push(section);
       } else {
         section = 'skipped';
