@@ -5135,6 +5135,41 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 11 (listing-run.m
 
 ### Task 10: Saving from Review: Save, auto save and the public-repo question; About
 
+> **Forward (Phase 2, Task 13's close):** Phase 2's Task 13 as built (6810eed; fix round
+> bf1233b..86b1805) differs from the note below in four places. This task takes it as built (Task
+> 13's review, spec M1):
+> - **The words.** The region's status is "N reviews kept on this device.", "In the repo's log." or
+>   "Nothing from these decks is kept on this device yet." It counts Review's decks only (Task 13's
+>   review, spec I2). A separate note follows the status: "Export them from the Library to save them
+>   to the repo." when a deck's repo is ticked mine, and "Export from the Library to keep a copy."
+>   for any other deck. The note below quotes one sentence, "…; export to save them to the repo.",
+>   that was never built. Signed in, Save's words join these; `src/ui/study/Review.test.tsx` and
+>   `ReviewStorage.test.tsx` quote them.
+> - **The placement.** `ReviewSession.tsx` draws the region with `ProgressBar({ kept })` in two
+>   places. One is the "Nothing to review today" panel. The other is `SessionShell`'s `below`, which
+>   is drawn during the session and after "Review done" alike. `ProgressBar` takes no children, so
+>   Step 3 gives it a `children` prop and passes `<SaveControls … />` at both call sites. The
+>   instruction below to render it "in both places that region is drawn (during the session and
+>   after 'Review done')" means those two call sites.
+> - **The hook.** `useReview` takes a third argument, `takeLogs`, and `ReviewState` has `waiting`
+>   besides the `loading`, `queue`, `index` and `graded` this task reads. The line Step 3 adds
+>   `useSaving` after is
+>   `const { review, kept, item, grade, reveal } = useReview(plan.decks, settings, takeLogs);`.
+> - **About.** Task 13 added a paragraph under "What stays on this device" that says of Review
+>   progress "Nothing sends it anywhere.". That becomes false once this task commits progress. Step 3
+>   also replaces, in `src/ui/about/AboutPage.tsx`,
+>
+>   ```tsx
+>         Your Review progress is kept here too: each review's time, card, grade and any typed answer. Nothing sends it anywhere.
+>   ```
+>
+>   with
+>
+>   ```tsx
+>         Your Review progress is kept here too: each review's time, card, grade and any typed answer. Signed out, nothing
+>         sends it anywhere; signed in, Save commits it as the list above says.
+>   ```
+
 > **Forward (Phase 2 start):** new, from Phase 2's Task 13's token part (Phase 2 Q&A item 3; the
 > listing run's dependency notes): Save, auto save at most every 5 minutes, at the session's end and
 > when the page is hidden (council R22), the public-repo question with "Save my progress there" and

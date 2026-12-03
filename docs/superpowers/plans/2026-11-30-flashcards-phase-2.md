@@ -31,7 +31,7 @@ fake-indexeddb 6.2.8, Playwright 1.65.1, idb 8.0.4 (all pinned by Phase 1); new 
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 13: Review on the Study page, with what's kept on the device, open.
+**Now:** Task 14: Review's settings, progress in the Library and Settings, storage use, and the download helper, open.
 
 ***
 
@@ -7128,6 +7128,44 @@ Again.
 
 ### Task 13: Review on the Study page, with what's kept on the device
 
+> **Built differently (Task 13, commits 6810eed; fix round bf1233b, f46888d, 93c21a2, 86b1805;
+> docs 2b6d914, 947ffe7):** the listing stays as planned. The build (6810eed) is the listing's code
+> and tests, with one drift:
+> - **The unreadable-lines note follows Task 9's forward note** (above; its re-review, N5), which
+>   the listing's `useReview.ts` didn't. `lines()` names the first `MAX_LOG_PROBLEMS` lines, then ",
+>   and more from line N", as `LogFormatError` does. A new `unreadableNote()` says a `line: 0`
+>   problem (a log over 10 MB) in its own message, never "line 0". `MAX_LOG_PROBLEMS` joins
+>   `src/progress`'s barrel for it. Two tests in `Review.test.tsx` pin it, both RED first on the
+>   listing's note: a 10,000,001-byte log through the fake GitHub, and 150 unreadable lines.
+> - `docs/architecture.md` changed in the build commit, and `git add` named it and
+>   `src/progress/index.ts` besides the listing's paths.
+>
+> The Tier 2 review changed:
+> - **A grade carries the card it was given for** (bf1233b; standards I1, with M2's double-press
+>   test). `grade()` read the card from the latest state, so a key read after a grade was kept,
+>   before the next card was drawn, graded the next card unseen, with the old typed answers.
+>   `SessionShell` now hands `onGrade` the card it drew (`ShownCard`: index and item), and
+>   `useReview` drops a grade whose card isn't the current one.
+> - **A key pressed while a grade is still being kept says so** (f46888d; standards M1).
+>   `ReviewState.waiting`, and the shell's `status` line: "Still keeping your grade on this device.
+>   The next card shows once it's kept."
+> - **The Progress region's empty case speaks for Review's decks** (93c21a2; spec I2). It reads
+>   "Nothing from these decks is kept on this device yet.", not "Nothing kept on this device yet.",
+>   which was false while another deck held reviews kept only here. The two listed tests that
+>   quoted the old words take the new ones.
+> - **The device's logs are read once as Review opens** (86b1805; standards M4). Review offers its
+>   first read through `takeLogs` to the first session's queue, once; a later session reads its own.
+> - The docs: the README (2b6d914; spec I1); the 1 ms rule, Review's decks' default and the
+>   architecture sequence (947ffe7; spec M7, M9, M10).
+>
+> `Review.test.tsx` has 20 tests, `ReviewStorage.test.tsx` 3, and the suite 662.
+>
+> **Ruling:** the Progress region counts and speaks for Review's decks (the session's, less what it
+> leaves out), not every deck on the device. Its empty case says "Nothing from these decks…", so it
+> is never false (spec I2's cheaper option). Counting across the device would cost store reads per
+> deck on every grade. If wrong, the cost is that reviews kept only here for a deck outside Review's
+> decks show nowhere in Review; the Library's progress lines (Task 14) show each deck's.
+
 > **Forward (Phase 2, Task 9's close):** Task 9 as built changes two things this listing shows or
 > relies on; its Library and store calls are otherwise used as built:
 > - **`progressOf(deck).problems` isn't only line numbers** (R17; Task 9's re-review, N5). A log over
@@ -7268,8 +7306,8 @@ or, from Phase 7, saved to GitHub.
     texts "Card N · M left", "Review done", "Nothing to review today".
   - Phase 7's Task 10 adds Save, auto save and the public-repo question to the Progress region.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
-- [ ] **Step 1: Write the failing tests.** `src/ui/study/Review.test.tsx`:
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 1: Write the failing tests.** `src/ui/study/Review.test.tsx`:
 
   ```tsx
   import { act, render, screen, waitFor, within } from '@testing-library/react';
@@ -7771,7 +7809,7 @@ or, from Phase 7, saved to GitHub.
   });
   ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS="src/ui/study src/study/review.test.ts"`.
+- [x] **Step 2: Run them; watch them fail.** `make test ARGS="src/ui/study src/study/review.test.ts"`.
   Expected: FAIL. The first Review test fails on `Unable to find an accessible element with the role
   "region" and name "Progress"` (the address still shows Practice, whose counter reads the same);
   most of the others on `Unable to find an element with the text: Card 2 · 1 left` or `Card 1 · 1
@@ -7782,7 +7820,7 @@ or, from Phase 7, saved to GitHub.
   so at Task 8's close). Two pass already: S26, which pins Practice, and "shows the first
   card from the device at once", whose counter Practice shows too. `make e2e ARGS=e2e/review.spec.ts`:
   FAIL at the "Study mode" link, and at "Nothing to review today".
-- [ ] **Step 3: Write the code.** Add to `src/store/settings.ts`, after `savePracticeChoices`:
+- [x] **Step 3: Write the code.** Add to `src/store/settings.ts`, after `savePracticeChoices`:
 
   ```ts
   /**
@@ -8783,8 +8821,8 @@ or, from Phase 7, saved to GitHub.
   them pushed Phase 1's containment browser test's controls below the fold, so the header it
   measures scrolled out of view (seen while checking this listing).
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests. Then `make test ARGS=src/ui/study/Review.test.tsx` five more times: every run green (a lost key showed as one run in two).
-- [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+- [x] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests. Then `make test ARGS=src/ui/study/Review.test.tsx` five more times: every run green (a lost key showed as one run in two).
+- [x] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
   feat(ui): 🤖 review due and new cards, kept on the device, with Review's own decks
@@ -8813,7 +8851,7 @@ or, from Phase 7, saved to GitHub.
 
   Then `git add src/ui/study/SessionShell.tsx src/ui/study/useReview.ts src/ui/study/ReviewSession.tsx src/ui/study/Review.test.tsx src/ui/study/ReviewStorage.test.tsx src/ui/study/StudyPage.tsx src/ui/study/PracticeSettings.tsx src/ui/study/CardView.tsx src/store/settings.ts src/store/db.ts src/store/index.ts src/study/review.ts src/study/review.test.ts src/study/index.ts src/ui/about/AboutPage.tsx src/ui/styles.css e2e/review.spec.ts`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
-- [ ] **Step 6: Review, look forward, close.**
+- [x] **Step 6: Review, look forward, close.**
 
   Tier 2: Matt Pocock's `code-review` from `TASK_BASE`, its two axes in two subagents, given this task, its scenario rows and the spec; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Say at dispatch: "Tier 2; two-axis code-review, with the failing-closed line." The review adds one line, failing closed (start council reliability 9): "no path loses, or silently drops, a learner's reviews, whatever the tab, the network or storage does": a grade is kept before the card moves; a refused grade keeps the card; a background refresh never replaces the queue after a grade; every background promise is caught, so `make test` sees no unhandled rejection.
 
@@ -8847,6 +8885,30 @@ or, from Phase 7, saved to GitHub.
 ***
 
 ### Task 14: Review's settings, progress in the Library and Settings, storage use, and the download helper
+
+> **Forward (Phase 2, Task 13's close):** Task 13 as built (6810eed; fix round bf1233b..86b1805)
+> changes two things this listing relies on (Task 13's review, spec M2):
+> - **Review's Progress region doesn't say the same words as `progressWords`.** The forward note
+>   below says "Task 13's progress bar says the same"; it doesn't. Built (`ReviewSession.tsx`'s
+>   `ProgressBar`), the status is "N reviews kept on this device.", "In the repo's log." or "Nothing
+>   from these decks is kept on this device yet." (Review's decks only, Task 13's review, spec I2). A
+>   separate note follows it: "Export them from the Library to save them to the repo." when a deck's
+>   repo is ticked mine, and "Export from the Library to keep a copy." for any other deck. The
+>   Library's words for one deck stay as listed here ("… kept on this device only; export to keep a
+>   copy."), and Review's stay as built; `src/ui/study/Review.test.tsx` and `e2e/review.spec.ts`
+>   quote them. If this task gives both one home, `ProgressBar` reads `words.ts`, and those tests'
+>   strings move with it in the same commit. At this close, check that the Export buttons' names
+>   ("Export progress", in a deck's progress group and in Settings) still fit "Export … from the
+>   Library".
+> - **`lineList` takes the N5 rule** (Task 9's re-review; the note below asks for it too). Task 13
+>   built it in `useReview.ts`: `lines(problems)` names the first `MAX_LOG_PROBLEMS` lines, then ",
+>   and more from line N", and `unreadableNote()` says a `line: 0` problem (a log over 10 MB) in its
+>   own message, never "line 0". `MAX_LOG_PROBLEMS` is exported from `src/progress` since then.
+>   `words.ts`'s `lineList` takes `Issue[]` and applies the same rule, importing `MAX_LOG_PROBLEMS`
+>   from `../../progress`; it becomes the one home, and `useReview.ts`'s two helpers move into it.
+>   The three call sites (the deck's Import, its unreadable-lines note, Settings' Import) pass
+>   `problems`, not `problems.map((p) => p.line)`, and say a line-0 problem in its own words, not
+>   "1 line couldn't be read".
 
 > **Forward (Phase 2, Task 9a's close):** Task 9a as built (6e71fd5..7264bf4) changes what this task
 > is given, and hands it one open Important finding:
@@ -10113,3 +10175,13 @@ Read the skill's `references/phase-end.md` before step 1.
 | Phase 2 Task 12a, Spec review | Minor | src/study/typing.test.ts | open: no test reads the HSK recipe's seven glosses themselves, so a gloss added to the deck later is not covered by one |
 | Phase 2 Task 12a, Standards review M1 | Minor | docs/deck-format.md | open: a Pinyin or Hanzi side listing several readings with an ASCII `;` takes any one reading as Good (R21 rules it so); say so in the Guide's recipes if a recipe lists such a side |
 | Phase 2 Task 12a, Standards review M2 | Minor | src/study/typing.ts | open: the one-line `for ... of [4 forms] if (...) add` in `accepted()` is dense (a small strip helper would read better), and `new Set([expected])` is redundant when the side has no `;` (the other M2 parts were fixed in cf59d98) |
+| Task 13 (standards M3) | Minor | src/ui/study/StudyPage.tsx | open: `Practice` and `Review` repeat one skeleton: the `ready`-gated `onOnlineVoices` lambda, the session key's ticked ids with `sha ?? fetchedAt`, and the section with its `ModeSwitch`. Lift a `ticksKey(ticked)` helper and one `voicesProps(ready, settings, setSettings)` |
+| Task 13 (spec M3) | Minor | src/ui/study/Review.test.tsx; the spec's S57 | open: S57 (clashing directions) and council R7 (decks sharing a log) are said on screen through the shared "Left out of Review" list, which the G1 test proves, with no page test of their own. Add a deck with a clashing pair of directions, and two decks sharing a log, to "what Review leaves out", then set S57 to built |
+| Task 13 (spec M4) | Minor | src/ui/study/Review.test.tsx, e2e/review.spec.ts | open: the S26 tests press keys in Practice and check that nothing was kept, never that Practice moved, so they would pass if the keys did nothing; "shows the first card from the device at once" never checks that it is Review. Assert "Session done" (or the tally) after the presses, and the Progress region in the goal 6 test |
+| Task 13 (spec M5) | Minor | src/ui/study/StudyPage.tsx | open: `useStudyMode` keeps a stale `last` when the address names a mode, and StudyPage stays mounted across hash changes. Going from `#/study?mode=practice` to `#/study` mounts Review for a moment, and starts its reads, until `getStudyMode` answers. Set `last` beside the save (`if (keep) setLast(named)`) |
+| Task 13 (spec M8) | Minor | this plan's *Review Focus* | open: it quotes three Task 13 test names that don't exist. The built ones are "shows the first card from the device at once, though GitHub never answers", "keeps the queue once a card is graded, and the log waits for the next session" and "goal 2: a repo ticked as mine has its log read and kept, so Review keeps the schedule with GitHub out of reach" |
+| Task 13 (spec M11) | Minor | src/ui/study/ReviewSession.tsx; Task 14's `progressWords`; Phase 7's Task 10 | open: "Export them from the Library to save them to the repo." can read as if Export writes to GitHub; it downloads a file the learner commits. Say "Export them from the Library, then commit the file beside the deck." in all three |
+| Task 13 (spec M12) | Minor | src/ui/study/useReview.ts | open: the 10 MB note under "Left out of Review" doesn't say that Review still uses the copy read before (R17); add "Review uses the copy read before." |
+| Task 13 (spec M13) | Minor | src/ui/study/useReview.ts | open: a throw before `addUnsaved` (from `reviewEvent`, `directionId` or `afterGrade`) lets go of the busy flag but rejects the promise behind `void grade(…)`: an unhandled rejection, no alert, and a card that won't grade (start council reliability 9). Put the whole block before the card moves in the `try` whose `catch` sets `problem` |
+| Phase 1 Task 19, carried to Task 13 | Minor | src/ui/study/SessionShell.tsx | open: autoplay's `interacted` flag resets whenever the session key changes, so after a settings change the first card's prompt speaks late. It is now held once, in `SessionShell`, for both modes |
+| Phase 2 Q&A item 2, found by Task 13's spec review | Minor | docs/superpowers/plans/2026-11-30-flashcards-phase-2-qa.md | open: item 2's "Built in Phase 2's sign-in task" is stale since item 3 moved sign-in to Phase 7 |
