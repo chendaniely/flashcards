@@ -17,7 +17,7 @@ flowchart LR
     UI["src/ui: React screens<br/>(built in Phase 1: shell, Settings, About,<br/>Practice, Library, Guide; Phase 2: Review,<br/>progress export and import; Phases 3–5:<br/>Import / Export, Editor; Phase 7: sign-in)"]
     FMT["src/format: read and write decks,<br/>and what kind a value is (values.ts: the classifier, resolveUrl)<br/>(Phase 1, built)"]
     REN["src/render: cleaned Markdown, KaTeX,<br/>code, SMILES, Hanzi grid, speech<br/>(Phase 1, built)"]
-    STU["src/study<br/>(built in Phase 1: practice and typed answers;<br/>Phase 2: FSRS review)"]
+    STU["src/study<br/>(built in Phase 1: practice and typed answers;<br/>built in Phase 2: Review's FSRS queue and what<br/>it leaves out, review.ts; Phase 2: Review's decks)"]
     PRO["src/progress: the review log<br/>(built in Phase 2: its layout, reading,<br/>writing and merging, log.ts; replay<br/>through FSRS (ts-fsrs), replay.ts;<br/>whose log counts, and reading the logs<br/>of repos marked mine, mine.ts;<br/>exporting and importing it, a deck's<br/>or every deck's at once, transfer.ts;<br/>Phase 7: committing it)"]
     CON["src/convert: CSV, xlsx, Anki text,<br/>.apkg via sql.js WASM (Phase 3–4)"]:::planned
     GH["src/github: the only network code<br/>(built in Phase 1: public reads;<br/>built in Phase 2: one home for ids and paths;<br/>Phase 7: the token and commits)"]
@@ -37,7 +37,7 @@ flowchart LR
   REN --> FMT
   STU --> FMT
   UI -.-> CON
-  STU -.-> PRO
+  STU -- "Review's queue: replay, applyReview,<br/>logCollisions (review.ts)" --> PRO
   UI -- "the Library: refreshLogs when a repo is<br/>ticked mine, and after each refresh of it" --> PRO
   PRO -- "listTree, readText: the logs of<br/>repos marked mine, no token" --> GH
   PRO -- "the mine answers, cached logs,<br/>reviews kept on the device" --> ST
@@ -64,7 +64,7 @@ sequenceDiagram
   participant S as src/store
   participant R as Review (src/study)
   participant P as src/progress
-  Note over L,G: built, Phase 1 (refreshRepo), Phase 2 Task 8a (the 10 MB folder prompt, the media prune) and Task 9 (the logs of repos marked mine, read by the Library). Below that, planned: Review and the Library's export (Phase 2, with the export and import in src/progress built in Task 9a), and committing (Phase 7).
+  Note over L,G: built, Phase 1 (refreshRepo), Phase 2 Task 8a (the 10 MB folder prompt, the media prune) and Task 9 (the logs of repos marked mine, read by the Library). Below that, planned: Review (its queue, buildReview in src/study, built in Task 12; the screen, Task 13) and the Library's export (Phase 2, with the export and import in src/progress built in Task 9a), and committing (Phase 7).
   L->>G: listTree(repo): the whole branch, one request
   G-->>L: files, sizes and shas (truncated: nothing is deleted)
   Note over L,G: a whole repo with over 10 MB of deck files still to read (not stored, 2 MB or less each, not remembered as no deck) reads none: the Library suggests a folder, or "Read them all" (Task 8a)
@@ -79,7 +79,7 @@ sequenceDiagram
     P->>S: putLog(deck, readable events, sha, unreadable lines named, read now). A log a full tree doesn't list is a read with nothing in it. Offline or refused, the cache stays, marked stale if the tree showed a newer log it couldn't read (R20)
   end
   R->>S: getDeck(id), the cached log (repos marked mine only), unsaved events
-  R->>P: replay(log + unsaved) → due items, and the first card shows from the device at once
+  R->>P: buildReview (built, Task 12): replay(log + unsaved) → the due directions, then new ones dealt in turn across the decks, a card's directions kept apart; the first card shows from the device at once
   R->>S: addUnsaved(review event), before the card moves on
   alt Phase 2: no token
     L->>P: Export: a deck's log (cached log + unsaved), with when the repo's log was read and a warning while it isn't current (R20), or every deck's in one progress file
@@ -409,8 +409,16 @@ export type Suggestion = 'again' | 'hard' | 'good';
 export type Grade = 'again' | 'hard' | 'good' | 'easy';                         // in src/study/types.ts; Phase 2 uses it
 export function typeable(value: string): boolean;                              // one short text line: Markdown or Hanzi
 export function checkTyped(typed: string, expected: string): { suggestion: Suggestion; shown: string };
-// Phase 2
-export function buildReview(decks: LoadedDeck[], logs: Map<string, LogEvent[]>, now: Date, s: Settings): StudyItem[];  // due first, a card's directions kept apart; then new cards dealt in turn across the decks, up to the day's limit
+// Phase 2, built (Task 12): review.ts, Review's queue and what it leaves out. "Today" is the device's local day; the log's times are UTC.
+export function buildReview(decks: LoadedDeck[], logs: Map<string, LogEvent[]>, now: Date, s: Settings): StudyItem[];  // every direction due before the next local midnight, soonest first; then new directions up to s.newPerDay less those first reviewed today, dealt in turn across the decks (start council goal 5; each deck's every first direction in deck order, then its second ones); then a card's directions kept apart, three other cards between them where the queue has them (goal 12). A flagged deck loses only its clashing cards and directions; any other problem leaves it out
+export function reviewable(ticked: LoadedDeck[], all: DeckPlace[]): { decks: LoadedDeck[]; notes: string[] };  // the ticked decks Review studies, less any whose log would be one file with another deck's on the device (logCollisions, council R7) or with a problem left once the clashes are out; one sentence per deck, card group or direction left out, and why
+export function clashingKeys(deck: Deck): Set<string>;          // keys empty or held by more than one card: every card holding one is left out of Review (council G1)
+export function clashingDirections(deck: Deck): Set<string>;    // directionIds two or more directions share (S57): each of those directions is left out of Review
+export function reviewEvent(item: StudyItem, grade: Grade, now: Date, typed?: Record<string, string>): ReviewEvent;  // the direction in full (formatDirection); typed answers as "Side: answer; …", blank ones dropped
+export function afterGrade(queue: StudyItem[], index: number, prev: ScheduleState | undefined, e: ReviewEvent, retention: number): { state: ScheduleState; queue: StudyItem[] };  // the new schedule (applyReview); an item due again before the next local midnight comes back three cards later (requeueAgain)
+export function startOfDay(now: Date): Date;      // local midnight at the start of now's day
+export function startOfNextDay(now: Date): Date;  // the next local midnight, a calendar day on: 23 or 25 hours on a day the clocks change
+// Phase 2 (Task 13): reviewDeckIds and reviewChoicesFor, in review.ts
 ```
 
 ### `src/ui` (Phase 1: shell, Settings, About, Study, Library, Guide)
