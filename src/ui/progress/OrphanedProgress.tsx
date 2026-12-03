@@ -5,6 +5,7 @@ import { deckPathOf } from '../../github';
 import { exportLog, orphanedProgress } from '../../progress';
 import { useAppData } from '../AppData';
 import { downloadBlob } from '../download';
+import { reasonOf } from '../reason';
 import { progressFileName } from './DeckProgress';
 import { reviews } from './words';
 
@@ -28,7 +29,7 @@ export function OrphanedProgress() {
       downloadBlob(progressFileName(deckPathOf(deckId)), new Blob([text], { type: 'text/tab-separated-values;charset=utf-8' }));
       setNote(warning); // a ticked repo's log this device hasn't read lately (R20)
     } catch (error) {
-      setNote(error instanceof Error ? error.message : String(error));
+      setNote(reasonOf(error));
     }
   };
 

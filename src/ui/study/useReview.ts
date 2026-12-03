@@ -8,6 +8,7 @@ import { directionId, loadReviewLogs, progressOf, refreshLogs, replay, stateKey,
 import { addUnsaved, askPersistentStorage, type LoadedDeck, type Settings } from '../../store';
 import { afterGrade, buildReview, reviewEvent, type Grade, type StudyItem } from '../../study';
 import { unreadableNote } from '../progress/words';
+import { reasonOf } from '../reason';
 import type { ShownCard } from './SessionShell';
 
 export interface ReviewState {
@@ -57,14 +58,9 @@ async function countKept(decks: LoadedDeck[]): Promise<KeptState> {
   return state;
 }
 
-/**
- * The words for a refusal: the browser's (a DOMException: storage full or evicted), or the store's
- * when a newer version took the database (SupersededError). An upgrade an older tab holds never
- * refuses: every store call waits until that tab closes.
- */
-function reasonOf(error: unknown): string {
-  return typeof error === 'object' && error !== null && 'message' in error ? String(error.message) : String(error);
-}
+// A refusal's words come from reasonOf: the browser's (a DOMException: storage full or evicted), or
+// the store's when a newer version took the database (SupersededError). An upgrade an older tab holds
+// never refuses: every store call waits until that tab closes.
 
 /**
  * `takeLogs`, when given, hands over the device's logs read a moment ago (Study's, as Review opened),

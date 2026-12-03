@@ -6,6 +6,7 @@ import type { Settings } from '../../store';
 import { useAppData } from '../AppData';
 import { downloadBlob } from '../download';
 import { importNote, SPREADSHEET_NOTE } from '../progress/words';
+import { reasonOf } from '../reason';
 
 /** "12.3 MB", or "2.1 GB" from 1 GB up. */
 function size(bytes: number): string {
@@ -35,9 +36,6 @@ function StorageUse() {
     </p>
   );
 }
-
-/** A refusal's words: an Error's message (a DOMException from a store that refused included), else the value. */
-const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /** Every deck's progress in one file, out and in (start council reliability 4). */
 function ProgressFile() {

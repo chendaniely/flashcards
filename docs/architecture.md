@@ -456,6 +456,7 @@ export function GuidePage(): JSX.Element;      // guide/: #/guide, four recipes 
 // Built (Task 13): Review at #/study?mode=review, beside Practice, with the "Study mode" navigation (links Review and Practice, each keeping the rest of the address).
 // #/study with no mode opens the mode used last (meta 'mode', start council goal 9), Practice before any; an address naming a deck opens Practice and keeps no mode.
 // Review's decks are its own (ReviewChoices; reviewDeckIds); how much each tap shows and the typed sides are Practice's. Nothing is committed: progress stays on the device until it is exported (Task 14)
+export function reasonOf(error: unknown): string;               // reason.ts, built (Task 14's fix round, standards M5): a refusal's words, the one home: an error's own message (duck-typed, so a DOMException never shows its name first), else the value as text; Review, each deck's progress, progress left behind and Settings use it
 // download.ts, built (Task 14): the one download helper (council Y11); Phase 3's exports import it
 export function downloadBlob(name: string, blob: Blob): void;   // a blob: URL, a temporary <a download> clicked and taken off the page, the URL revoked after 1 s
 // progress/words.ts, built (Task 14): what the app says about progress, the same everywhere (start council goal 1), and the one home of how it names a log's or a file's unreadable lines (N5)

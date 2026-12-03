@@ -8,6 +8,7 @@ import { MAX_FILE_BYTES, repoName } from '../../github';
 import type { LoadedDeck } from '../../store';
 import { useAppData } from '../AppData';
 import { downloadBlob } from '../download';
+import { reasonOf } from '../reason';
 import { importNote, progressWords, repoLogNote, SPREADSHEET_NOTE } from './words';
 
 interface Info extends DeckProgressState {
@@ -24,9 +25,6 @@ async function readInfo(deck: LoadedDeck): Promise<Info> {
 export function progressFileName(deckPath: string): string {
   return logPath(deckPath).split('/').pop() ?? 'progress.reviews.tsv';
 }
-
-/** A refusal's words: an Error's message (a DOMException from a store that refused included), else the value. */
-const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /**
  * Where the export goes. For a repo ticked mine, always when this device last read the repo's log, or

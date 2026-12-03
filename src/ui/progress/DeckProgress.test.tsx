@@ -188,6 +188,16 @@ describe("a deck's progress in the Library (S25; start council goals 1 and 14)",
     expect(await listUnsaved(deck.id)).toHaveLength(1);
   });
 
+  it("a file the browser can't read says why in the browser's words, with no unhandled rejection (Task 14's review, standards M5)", async () => {
+    await addUnsaved(deck.id, review('2026-12-01T09:00:00.000Z', '茶'));
+    show(<DeckProgress deck={deck} />);
+    const group = await progress();
+    const file = new File(['x'], 'words.reviews.tsv');
+    vi.spyOn(file, 'text').mockRejectedValue(new DOMException('The file could not be read', 'NotReadableError'));
+    await userEvent.upload(within(group).getByLabelText('Import progress'), file);
+    expect((await within(group).findByRole('status')).textContent).toBe('The file could not be read');
+  });
+
   it("given a progress file, takes this deck's lines only, and says the rest are Settings' to import, in its own words (Task 9a's close)", async () => {
     await addUnsaved(deck.id, review('2026-12-01T09:00:00.000Z', '茶'));
     show(<DeckProgress deck={deck} />);
