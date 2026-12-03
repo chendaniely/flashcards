@@ -25,12 +25,12 @@ flowchart LR
     SW["service worker: offline shell<br/>(Phase 1, built)<br/>caches app files and cross-site images once shown<br/>(CacheFirst, flashcards-media, 100 entries,<br/>emptied when storage is full, no age limit);<br/>never an API response"]
   end
 
-  PAGES["GitHub Pages<br/>chendaniely.github.io/flashcards"]:::planned
+  PAGES["GitHub Pages<br/>chendaniely.github.io/flashcards<br/>(built in Phase 1: CI's pages job deploys main)"]
   API["api.github.com<br/>deck repos: decks, media,<br/>*.reviews.tsv logs"]
   MEDIA["any https host<br/>images and audio by URL"]
   FILES["the learner's files: a deck's exported log,<br/>the progress file (built, Phase 2);<br/>committed by hand until Phase 7"]
 
-  PAGES -. "app files" .-> SW
+  PAGES -- "app files" --> SW
   MEDIA -- "images, once shown" --> SW
   SW -- "new version waits; the banner's Reload applies it (app-owned)" --> UI
   UI --> FMT & REN & STU
