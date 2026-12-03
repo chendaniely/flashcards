@@ -2352,6 +2352,18 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 > repo's progress is mine". This backup could carry that file for its reviews rather than its own
 > per-deck texts: Phase 6's start council decides. `importProgress(deck, text)` keeps its signature.
 
+> **Forward (Phase 2, Task 9a's close):** Task 9a's fix round bounds an import (Phase 2 Q&A R19).
+> - `importProgress` reads no text over 10 MB, and keeps none of a deck's events that would make its
+>   log over 10 MB. Either comes back as one problem on line 0, in its own words, with `added: 0`.
+> - Given text with a `#deck` line, `importProgress` takes only that deck's sections, by `deckKey`.
+>   It names the other decks' sections as Settings' to import.
+> - `importAllProgress` reads no file over 50 MB (`MAX_PROGRESS_FILE_BYTES`, exported from Phase 2's
+>   Task 14 on).
+>
+> This backup's per-deck `writeLog` texts hold no `#deck` line, so `restoreBackup` reads as listed.
+> Its report should show a line-0 problem in its own words, never "line 0". If the start council
+> moves the backup to the progress file, the 50 MB limit applies to the whole backup's reviews.
+
 **Tier:** 1 · **Scenarios:** S45; kickoff council R2 and G7
 
 > **Forward (Phase 1 end):** Phase 1 keeps the bundled recipe decks in memory and never stores them (ruling R6). As listed, `makeBackup` walked the store's `listDecks()` and would have left out every recipe deck's reviews, and `restoreBackup` found decks with `getDeck` and would have reported them missing. Those reviews are the ones this backup exists for: a recipe deck's progress lives only on the phone.

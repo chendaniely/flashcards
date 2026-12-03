@@ -4126,13 +4126,22 @@ the answer. What it costs if wrong: a learner who ticks someone else's public re
 > simplicity 11's whole-file habits are Phase 7's start's to settle too. Summaries went to Later at
 > Phase 2's start, so the functions take Phase 2's `DeckPlace` of a whole deck.
 >
-> **One class, not two (for Phase 7's start):** Phase 2's Task 9a already defines
+> **Forward (Phase 2, Task 9a's close): one class, not two.** Phase 2's Task 9a built
 > `LogFormatError(path, problems)` in `src/progress/transfer.ts`, exported from `src/progress`, for
-> an export refused over lines the app can't read. This listing's `src/progress/errors.ts` would be a
-> second class of the same name, which the barrel can't export twice (council Y11: each helper
-> written once). At Phase 7's start, drop `errors.ts`, import Phase 2's class here and in `save.ts`,
-> and give a refused save its own sentence (the test at "Not saved: …" pins it), for example with a
-> second constructor argument for what was refused.
+> an export refused over lines the app can't read. This listing first had a second class of the same
+> name in `src/progress/errors.ts`, which the barrel can't export twice (council Y11: each helper
+> written once; Task 9a's spec review, I4). Now:
+> - `errors.ts` is gone. `commit.ts` and `commit.test.ts` import Phase 2's class from `./transfer`;
+>   `save.ts` no longer re-exports it, and the barrel exports it once, from `./transfer`.
+> - Step 3 gives the class a third argument, `refused: 'export' | 'save'` (default `'export'`), and
+>   `commit.ts` passes `'save'`. A refused save keeps its own sentence (the test at "Not saved: …"),
+>   with Phase 2's cap: the first 100 lines, then "and more from line N"; a log over 10 MB says so.
+>   It ran in Task 9a's close's scratch clone at 7264bf4: the three sentences as listed, Phase 2's
+>   `transfer.test.ts` unchanged and green, the full suite 603 of 603, `tsc --noEmit` and ESLint
+>   clean.
+> - `getLog` now also returns `readAt` and `stale` (Phase 2 Q&A R20), so the two tests that compared
+>   its whole result use `toMatchObject` with `stale: false`. `putLog` keeps its four arguments here:
+>   its fifth, `read`, defaults to "read now, not stale", which is what a save's write means.
 
 **Tier:** 1 · **Scenarios:** S24, S55 (the commit side), S60 · **Council:** Y9 (one helper, the editor's too), R1
 (unreadable lines refused), R3 (delete by id), R11 (a 1–3 s backoff; no retry on another
@@ -4144,17 +4153,18 @@ Tier 1 although outside `src/github/`: if wrong, it loses review history, one of
 Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.md): `commit.test.ts` 7 of 7, `save.test.ts` 19 of 19 (23 with Task 9's four, R10); the expected failures seen first; `tsc --noEmit` and ESLint clean. Since then the export test moved to Phase 2's Task 9a (18 here), and the changes in the note above are new and haven't run. Run again at Phase 7's start, against the code as Phase 6 leaves it.
 
 **Files:**
-- Create: `src/progress/errors.ts` (`LogFormatError`), `src/progress/commit.ts`
-  (`commitWithLogs`), `src/progress/save.ts`
-- Modify: `src/progress/index.ts`
+- Create: `src/progress/commit.ts` (`commitWithLogs`), `src/progress/save.ts`
+- Modify: `src/progress/index.ts`, `src/progress/transfer.ts` (`LogFormatError`'s third argument;
+  Phase 2's Task 9a's close)
 - Test: `src/progress/commit.test.ts`, `src/progress/save.test.ts`
 
 **Interfaces:**
 - Consumes: Task 5's `commitFiles`, `FileChange`, `ConflictError` (with `path`); Task 4's
   `isPublicRepo`; Task 7's `canCommitLog`, `readCommittedLog`, `listUnsavedRecords`, `deleteUnsaved`,
   `getRepoChoice(ref)`; Phase 2's Task 9's `DeckPlace`, `refreshLogs`, `loadReviewLogs`; Phase 2's
-  Task 9a's `importProgress`; Phase 2's Task 0a's `repoPrefix`; Phase 2's Task 8's `getLog`
-  (`{ events, sha, problems }`), `putLog`, `addUnsaved`, `listUnsaved`, `setMine`; Phase 2's Task 6's
+  Task 9a's `importProgress` and `LogFormatError`; Phase 2's Task 0a's `repoPrefix`; Phase 2's Task
+  8's `getLog` (`{ events, sha, problems, readAt, stale }`, the last two from Task 9a's fix round),
+  `putLog`, `addUnsaved`, `listUnsaved`, `setMine`; Phase 2's Task 6's
   log functions.
 - Produces:
   - **Added (council Y9; Task 11's deck commits, the editor's included, save through it):**
@@ -4176,7 +4186,8 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
     the architecture's union: a public repo with no answer yet, nothing sent; council G3). All of a
     repo's changed logs go in one commit (council R17); afterwards exactly the records committed
     are deleted, by id (council R3). One save per repo runs at a time.
-  - **Added:** `class LogFormatError`; `commitMessage(deckPaths: string | string[], reviews: number): string`
+  - **Changed:** Phase 2's `LogFormatError(path, problems, refused: 'export' | 'save' = 'export')`, a
+    save's sentence beside the export's. **Added:** `commitMessage(deckPaths: string | string[], reviews: number): string`
     (`flashcards: 23 reviews of hsk1/chapter-3`; several decks: `… of hsk1/ch3, hsk1/ch4`).
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
@@ -4189,7 +4200,7 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
   import { resetDb } from '../store/db';
   import { FakeGitHub, fakeToken } from '../test/fake-github';
   import { commitWithLogs } from './commit';
-  import { LogFormatError } from './errors';
+  import { LogFormatError } from './transfer';
   import { parseLog, writeLog } from './log';
   import type { LogEvent } from './types';
 
@@ -4227,7 +4238,7 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
       }, noPause);
       expect(gh.commits).toEqual([{ owner: 'deck-owner', repo: 'decks', message: 'm', paths: ['hsk1/ch3.reviews.tsv', 'hsk1/ch4.reviews.tsv', 'hsk1/ch4.txt'] }]);
       expect(parseLog(gh.file('deck-owner', 'decks', 'hsk1/ch3.reviews.tsv') ?? '')).toHaveLength(2);
-      expect(await getLog(ch4.id)).toEqual({ events: [review('2026-12-01T09:01:00.000Z', '茶')], sha: gh.sha('deck-owner', 'decks', 'hsk1/ch4.reviews.tsv'), problems: [] });
+      expect(await getLog(ch4.id)).toMatchObject({ events: [review('2026-12-01T09:01:00.000Z', '茶')], sha: gh.sha('deck-owner', 'decks', 'hsk1/ch4.reviews.tsv'), problems: [], stale: false });
       expect(result.shas['hsk1/ch4.txt']).toBe(gh.sha('deck-owner', 'decks', 'hsk1/ch4.txt'));
     });
 
@@ -4289,7 +4300,7 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
       const result = await commitWithLogs({ repo, logs: [{ deck: ch3, add: [graded] }], message: 'm' }, noPause);
       expect(result.commitSha).toBeNull();
       expect(gh.commits).toEqual([]);
-      expect(await getLog(ch3.id)).toEqual({ events: [...committed, graded], sha: gh.sha('deck-owner', 'decks', 'hsk1/ch3.reviews.tsv'), problems: [] });
+      expect(await getLog(ch3.id)).toMatchObject({ events: [...committed, graded], sha: gh.sha('deck-owner', 'decks', 'hsk1/ch3.reviews.tsv'), problems: [], stale: false });
     });
 
     it('treats a cached log with unreadable lines as no cache: reads GitHub\'s, and refuses (start council, reliability 3)', async () => {
@@ -4576,19 +4587,60 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
   `make test ARGS=src/progress/save.test.ts`. Expected: FAIL, `Error: Failed to resolve import
   "./commit" from "src/progress/commit.test.ts". Does the file exist?`, and the same for `"./save"`
   in `save.test.ts`.
-- [ ] **Step 3: Write the code.** `src/progress/errors.ts`:
+- [ ] **Step 3: Write the code.** First Phase 2's `src/progress/transfer.ts`, as its Task 9a left it:
+  one `LogFormatError`, with a save's sentence beside the export's. Replace
 
   ```ts
-  import type { Issue } from '../format';
-
-  /** The committed log has lines this app can't read: saving would drop them, so nothing is saved. */
+  /**
+   * A committed log holds lines this app can't read, or is too large to read: any file the app writes in
+   * its place would leave out what it holds, so it writes none until that's fixed (docs/deck-format.md,
+   * Review logs; reliability 3). A log over 10 MB is named on line 0 (Phase 2 Q&A R17) and gets its own
+   * sentence; past the first 100 lines named, the sentence says where the rest start (Task 9's
+   * re-review, N5).
+   */
   export class LogFormatError extends Error {
+    readonly problems: Issue[];
     constructor(path: string, problems: Issue[]) {
-      const lines = problems.map((p) => p.line).join(', ');
-      super(`Not saved: ${path} has lines this app can't read (${problems.length === 1 ? 'line' : 'lines'} ${lines}). Fix them on GitHub, then save again.`);
-      this.name = 'LogFormatError';
-    }
-  }
+      const named = problems.slice(0, MAX_LOG_PROBLEMS).map((problem) => problem.line);
+      const rest = problems[MAX_LOG_PROBLEMS];
+      super(
+        problems.some((problem) => problem.line === 0)
+          ? `${path} is over 10 MB, the most this app reads, so it writes no file in its place. Make it smaller in the repo and refresh first.`
+          : `${path} has lines this app can't read (${named.length === 1 ? 'line' : 'lines'} ${named.join(', ')}${rest ? `, and more from line ${rest.line}` : ''}). Fix them in the repo and refresh first, so the file you commit keeps them.`,
+      );
+  ```
+
+  with
+
+  ```ts
+  /**
+   * A committed log holds lines this app can't read, or is too large to read: any file the app writes in
+   * its place would leave out what it holds, so it writes none until that's fixed (docs/deck-format.md,
+   * Review logs; reliability 3). A log over 10 MB is named on line 0 (Phase 2 Q&A R17) and gets its own
+   * sentence; past the first 100 lines named, the sentence says where the rest start (Task 9's
+   * re-review, N5). What was refused, an export or (Phase 7) a save, chooses the sentence: one class for
+   * both (simplicity 9).
+   */
+  export class LogFormatError extends Error {
+    readonly problems: Issue[];
+    constructor(path: string, problems: Issue[], refused: 'export' | 'save' = 'export') {
+      const named = problems.slice(0, MAX_LOG_PROBLEMS).map((problem) => problem.line);
+      const rest = problems[MAX_LOG_PROBLEMS];
+      const lines = `${named.length === 1 ? 'line' : 'lines'} ${named.join(', ')}${rest ? `, and more from line ${rest.line}` : ''}`;
+      const tooLarge = problems.some((problem) => problem.line === 0);
+      if (refused === 'save') {
+        super(
+          tooLarge
+            ? `Not saved: ${path} is over 10 MB, the most this app reads. Make it smaller on GitHub, then save again.`
+            : `Not saved: ${path} has lines this app can't read (${lines}). Fix them on GitHub, then save again.`,
+        );
+      } else {
+        super(
+          tooLarge
+            ? `${path} is over 10 MB, the most this app reads, so it writes no file in its place. Make it smaller in the repo and refresh first.`
+            : `${path} has lines this app can't read (${lines}). Fix them in the repo and refresh first, so the file you commit keeps them.`,
+        );
+      }
   ```
 
   `src/progress/commit.ts`:
@@ -4598,8 +4650,8 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
   import { getLog, putLog } from '../store';
   import { logPath, logProblems, mergeLogs, parseLog, writeLog } from './log';
   import type { DeckPlace } from './mine';
+  import { LogFormatError } from './transfer';
   import type { LogEvent } from './types';
-  import { LogFormatError } from './errors';
   import { readCommittedLog } from './writable';
 
   /** Events to merge into one deck's log, beside the deck. */
@@ -4628,7 +4680,7 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
   async function remoteLog(deck: DeckPlace): Promise<{ events: LogEvent[]; sha: string | null }> {
     const { text, sha } = await readCommittedLog(deck);
     const problems = logProblems(text);
-    if (problems.length > 0) throw new LogFormatError(logPath(deck.path), problems);
+    if (problems.length > 0) throw new LogFormatError(logPath(deck.path), problems, 'save');
     return { events: parseLog(text), sha };
   }
 
@@ -4709,8 +4761,6 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
   import { commitWithLogs, type LogAddition, type RetryOptions } from './commit';
   import type { DeckPlace } from './mine';
   import { canCommitLog } from './writable';
-
-  export { LogFormatError } from './errors';
 
   /**
    * What a save came to for one deck: committed; nothing to commit; kept on this device (the log
@@ -4799,7 +4849,7 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
 
   ```ts
   export { commitWithLogs, type CommitPlan, type LogAddition, type RetryOptions } from './commit';
-  export { commitMessage, LogFormatError, saveAllProgress, saveProgress, type SaveResult } from './save';
+  export { commitMessage, saveAllProgress, saveProgress, type SaveResult } from './save';
   ```
 
 - [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
@@ -4826,7 +4876,7 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
   ```
 
-  Then `git add src/progress/errors.ts src/progress/commit.ts src/progress/save.ts src/progress/commit.test.ts src/progress/save.test.ts src/progress/index.ts`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
+  Then `git add src/progress/transfer.ts src/progress/commit.ts src/progress/save.ts src/progress/commit.test.ts src/progress/save.test.ts src/progress/index.ts`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
 - [ ] **Step 6: Review, look forward, close.**
 
@@ -4844,7 +4894,7 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
 
   Forward: Tasks 9 and 10 consume `saveAllProgress`; Task 11's deck commits (the editor's save, moved from Phase 5) call `commitWithLogs` with the deck and uploads as `extra` and `rename` lines as `add`. Check Task 11's listing against Produces.
 
-  Docs: `docs/architecture.md`'s saving sequence: "readFile(log), mergeLogs, commit again" becomes `commitWithLogs`; `saveProgress`'s union gains `'ask'`; add `saveAllProgress` and `commitWithLogs` to `src/progress`'s block (export and import are Phase 2's).
+  Docs: `docs/architecture.md`'s saving sequence: "readFile(log), mergeLogs, commit again" becomes `commitWithLogs`; `saveProgress`'s union gains `'ask'`; add `saveAllProgress` and `commitWithLogs` to `src/progress`'s block (export and import are Phase 2's), and `LogFormatError`'s `refused` argument to its `transfer.ts` line.
 
   Close, in its own commit: tick this task's boxes, set **Now** to the next task, add any "Built differently" note and "Ruling:" lines, put deferred findings on the phase-end list, fill this task's scenarios in the spec's Phase and task column and set their status to `built`. The message:
 

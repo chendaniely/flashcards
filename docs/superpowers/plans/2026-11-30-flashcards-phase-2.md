@@ -31,7 +31,7 @@ fake-indexeddb 6.2.8, Playwright 1.65.1, idb 8.0.4 (all pinned by Phase 1); new 
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 9a: Export and import progress, open.
+**Now:** Task 12: Review's queue, and what it leaves out, open.
 
 ***
 
@@ -5765,6 +5765,49 @@ Phase 7's write check confirms the answer.
 
 ### Task 9a: Export and import progress
 
+> **Built differently (Task 9a, commits 6e71fd5; fix round ebecc05, 77e3784, 8a39e7a, 51cca5d,
+> b099968, 63c5728, 7264bf4):** the listing stays as planned. The build (6e71fd5) is the listing's
+> code and tests, with two departures in its docs. The spec's *Saving before Phase 7* already held the
+> paragraph Step 3 gives, in the re-plan's words, so its new facts (Import merges the same way; why a
+> deck's export is refused; a log over 10 MB refused too) were folded into that bullet, not appended.
+> `docs/deck-format.md` gained the 10 MB refusal, which a test pins. The Tier 1 review changed:
+> - **The progress file's import drops a byte-order mark** (ebecc05; standards I3, spec I1), as
+>   `readLog` does.
+> - **A `#deck` line names an id the app makes, written with a field's formula guard** (77e3784;
+>   standards I5): `src/github`'s new `isDeckId`; the id is written and read with `log.ts`'s
+>   `escapeField` and `unescapeField`, now exported, in place of `transfer.ts`'s copies.
+> - **A file's deck lands on this device's deck, its repo in any case** (8a39e7a; standards I4):
+>   `src/github`'s new `deckKey`; a stored deck's id, else the id its progress is kept under, else the
+>   file's first spelling.
+> - **Importing is bounded** (51cca5d; standards I6, Q&A R19): each deck's sections are gathered, then
+>   read once and written once (the store's new `addUnsavedEvents`); no progress file over 50 MB, no
+>   deck's own log over 10 MB, and none of a deck's events that would take its log over 10 MB.
+> - **A deck's Import takes only that deck's lines from a progress file** (b099968; standards I2),
+>   through one `readProgressFile` both imports share.
+> - **A ticked repo's export says how current its log is** (63c5728; standards I1, spec I2, Q&A R20).
+>   - The store keeps `readAt` and `stale` with each cached log: `putLog`'s new `read` argument, and
+>     `getLog` returns both.
+>   - `refreshLogs` caches a full tree with no log as a read with nothing in it, and marks a copy
+>     stale when a newer log went unread.
+>   - `progressOf` gives `readAt` and `current`, and `exportLog` returns `{ text, readAt, warning }`
+>     (`LogExport`).
+>   - The same commit took three `;` out of the sequence diagram's messages, two of them from 6e71fd5
+>     and 51cca5d: Mermaid ends a statement there, and the diagram didn't parse (the re-review's check).
+> - **Exports are in time order, each line once** (7264bf4; standards M2).
+>
+> One gap stays open: after a failed read, `refreshLogs` marks only that deck stale, so the repo's
+> later changed decks still read as current (the re-review's P12 and P13). It moved to Task 14 at the
+> Tier 1 cap, and is on the phase-end list as Important, to fix before the PR. The full suite has 602
+> tests.
+
+> **Rulings (Task 9a's fix round and close, decided without Dan):** importing is bounded: one read and
+> one write a deck, no progress file over 50 MB, no deck's log over 10 MB (R19). A ticked repo's
+> export is the file to commit in the log's place only while the app's copy is current; otherwise it
+> says when the log was read, or that it never was, with a warning (R20). Both are logged on the phase
+> Q&A page, with why and what each costs if wrong, and in the spec's *Saving before Phase 7*. At the
+> Tier 1 cap, the controller ruled that the stale-mark gap moves into Task 14, whose Export reads the
+> logs again first and whose review covers it.
+
 > **Forward (Phase 2, Task 9's close):** rewritten against Task 9 as built (d7069ee..f9e017b), from
 > its re-review (N1, N5), and built and run in Task 9's scratch clone:
 > - **A cached log is the learner's only while its repo is ticked** (Task 9's fix round, standards I1):
@@ -5843,8 +5886,8 @@ the re-plan; built and run in the re-plan's scratch clone (Tasks 0 and 6–9 as 
   - `importAllProgress(text: string): Promise<{ added: number; decks: number; problems: Issue[] }>`;
   - `class LogFormatError extends Error { problems: Issue[] }` (`constructor(path, problems)`).
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
-- [ ] **Step 1: Write the failing tests.** `src/progress/transfer.test.ts` (S25; reliability 3, 4;
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 1: Write the failing tests.** `src/progress/transfer.test.ts` (S25; reliability 3, 4;
   security 13). The last test reads the example step 3 adds to `docs/deck-format.md`:
 
   ````ts
@@ -5964,10 +6007,10 @@ the re-plan; built and run in the re-plan's scratch clone (Tasks 0 and 6–9 as 
   });
   ````
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/progress/transfer.test.ts`. Expected:
+- [x] **Step 2: Run them; watch them fail.** `make test ARGS=src/progress/transfer.test.ts`. Expected:
   FAIL, `Error: Failed to resolve import "./transfer" from "src/progress/transfer.test.ts". Does the
   file exist?`.
-- [ ] **Step 3: Write the code.** First `src/progress/log.ts`, where Task 9's fix round put the cap
+- [x] **Step 3: Write the code.** First `src/progress/log.ts`, where Task 9's fix round put the cap
   (R17): export it and the line reader, and give the cap one home the import shares (re-review N5).
   Replace
 
@@ -6240,8 +6283,8 @@ the re-plan; built and run in the re-plan's scratch clone (Tasks 0 and 6–9 as 
     can't read, naming them, since the learner commits that file in its place.
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
-- [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+- [x] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [x] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
   feat(progress): 🤖 export and import a deck's log, or every deck's in one progress file
@@ -6268,7 +6311,7 @@ the re-plan; built and run in the re-plan's scratch clone (Tasks 0 and 6–9 as 
 
   Then `git add src/progress/log.ts src/progress/transfer.ts src/progress/transfer.test.ts src/progress/index.ts docs/architecture.md docs/deck-format.md docs/superpowers/specs/2026-11-30-flashcards-design.md`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
-- [ ] **Step 6: Review, look forward, close.**
+- [x] **Step 6: Review, look forward, close.**
 
   Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `TASK_BASE`, its two axes (Standards, Spec) in two subagents, given this task, its scenario rows and the spec; plus the security checklist below; at most one re-review (superpowers' `re-review-prompt.md`). Say at dispatch: "Tier 1; two-axis code-review plus the security checklist; one re-review at most."
 
@@ -7173,7 +7216,7 @@ or, from Phase 7, saved to GitHub.
 **Interfaces:**
 - Consumes: Task 12's `reviewable`, `buildReview`, `reviewEvent`, `afterGrade`; Task 9's
   `refreshLogs`, `loadReviewLogs`, `progressOf` (`DeckProgressState`: `mine`, `inRepo`, `kept`,
-  `problems`), `DeckPlace`, and the Library's "This repo's progress is mine" checkbox (the browser
+  `problems`; Task 9a added `readAt` and `current`, which this task doesn't read), `DeckPlace`, and the Library's "This repo's progress is mine" checkbox (the browser
   test); Task 8's `addUnsaved`, `setMine`, `getLog`, `listUnsaved`; Task 7's `replay`, `stateKey`,
   `directionId`, `type ScheduleState` (its `lastReview`, the time a review counted at, is the time
   `grade()` logs it at); Task 6's `writeLog`; Task 8a's 5-second Testing Library wait (`src/test/setup.ts`);
@@ -8781,6 +8824,41 @@ or, from Phase 7, saved to GitHub.
 
 ### Task 14: Review's settings, progress in the Library and Settings, storage use, and the download helper
 
+> **Forward (Phase 2, Task 9a's close):** Task 9a as built (6e71fd5..7264bf4) changes what this task
+> is given, and hands it one open Important finding:
+> - **The stale-mark gap, moved here at Task 9a's Tier 1 cap** (its re-review's P12 and P13; on the
+>   phase-end list as Important, to fix before the PR). When a read fails, `refreshLogs` marks only
+>   that deck stale. It then rethrows, so the repo's later decks whose log the tree shows changed keep
+>   `current: true`, and their export would pass for the file to commit in the log's place (R20).
+>   - Step 3 now marks stale, before the rethrow, every deck from the failed one on whose cached sha
+>     differs from the tree's.
+>   - Step 1's new `mine.test.ts` test reproduces P12 (offline after the tree) and P13 (a 403).
+>   - Both ran in Task 9a's close's scratch clone at 7264bf4: RED `expected [ false, true ] to deeply
+>     equal [ false, false ]`, then `mine.test.ts` 20 of 20 and the full suite 603 of 603.
+>   - This task is now Tier 1: it changes `refreshLogs`, and the file a learner commits in place of
+>     the repo's log.
+> - **A deck's Export reads the repo's logs again first** (R20): `refreshLogs([deck])` before
+>   `exportLog`, best effort. It shows `exportLog`'s `warning` while the copy isn't current.
+> - **While the copy isn't current, the Library doesn't call the file the one to commit.** Its line
+>   reads "This device hasn't read the repo's latest log: Export reads it first, and says if it
+>   can't." until `progressOf`'s `current` is true.
+> - **`exportLog` returns `LogExport`, `{ text, readAt, warning }`, not a string.** The deck's Export
+>   and the orphan rows take `.text`, and show `warning`.
+> - **`DeckProgressState` gains `readAt` and `current`.**
+> - **`file.size` is checked before `file.text()` (R19).** A deck's Import reads no file over 10 MB
+>   (`MAX_FILE_BYTES`), and Settings' none over 50 MB (`MAX_PROGRESS_FILE_BYTES`, which `transfer.ts`
+>   now exports), so an oversized file is never read into memory.
+> - **What Task 9a now does for this task's displays:**
+>   - A deck's Import given a progress file takes only that deck's lines. It names the rest, at the
+>     first `#deck` line naming another deck, as Settings' to import.
+>   - Imports name a malformed `#deck` line, and refuse a file or deck over its size limit on line 0
+>     in their own words. The import messages show these as given.
+> - **Minors for this task's displays, on the phase-end list:** disable Import while one runs (Task
+>   9a's standards M1); a preview before an import writes (M8); the orphan panel's "removed or
+>   renamed" also covers a deck imported but never added here (M9).
+> - **Not yet run:** the UI steps here (`DeckProgress`, `OrphanedProgress` and Settings) haven't run
+>   against Task 9a as built. This task's own listing run comes first.
+
 > **Forward (Phase 2, Task 9's close):** Task 9 as built changes what three of this task's displays
 > are given:
 > - **Problems** (`DeckProgress`'s "The repo's log has lines … this app can't read", and the import
@@ -8820,10 +8898,12 @@ or, from Phase 7, saved to GitHub.
 > **Forward (Phase 2, Task 6's close):** `SPREADSHEET_NOTE` and the two tests that read it name `"`
 > and leading white space with `=`, `+`, `-` and `@`, as Task 6's writer escapes them (its review, I1).
 
-**Tier:** 2 · **Scenarios:** S25 (export and import on screen), S56 (the Library's count) ·
-**Council:** R7 (the flag in the Library), R8 (Remove asks first; progress left behind, with Export),
-Y11 (one `downloadBlob`); start council goal 1, 14, reliability 4, security 13, simplicity 6; listing
-run R8, R13
+**Tier:** 1 (was 2 until Task 9a's close: it now changes `refreshLogs`, and the file a learner
+commits in place of the repo's log; AGENTS.md's tier table, "lose … data") · **Scenarios:** S25
+(export and import on screen), S56 (the Library's count) · **Council:** R7 (the flag in the
+Library), R8 (Remove asks first; progress left behind, with Export), Y11 (one `downloadBlob`); start
+council goal 1, 14, reliability 4, security 13, simplicity 6; listing run R8, R13; Phase 2 Q&A R19,
+R20
 
 Listing run: 2026-12-02, at Phase 2's start (`listing-run.md`): old Task 14 ran green per file
 (`download` 1, `ReviewSettings` 1, `DeckProgress` 6, `LibraryProgress` 2) only after R8's two
@@ -8838,15 +8918,20 @@ under `TZ=UTC`; `tsc --noEmit` and ESLint clean. Not yet run against Tasks 0a–
   `src/ui/progress/words.ts`, `src/ui/progress/DeckProgress.tsx`, `src/ui/progress/OrphanedProgress.tsx`
 - Modify: `src/ui/settings/SettingsPage.tsx` (storage use, new cards a day, target retention, the
   progress file), `src/ui/library/LibraryPage.tsx` (each deck's progress; Remove asks first; progress
-  left behind)
+  left behind), `src/progress/mine.ts` (a failed read marks the repo's later changed decks stale; Task
+  9a's close), `src/progress/transfer.ts` and `src/progress/index.ts` (`MAX_PROGRESS_FILE_BYTES`
+  exported)
 - Test: `src/ui/download.test.ts`, `src/ui/settings/Settings.test.tsx`,
-  `src/ui/progress/DeckProgress.test.tsx`, `src/ui/library/LibraryProgress.test.tsx`
+  `src/ui/progress/DeckProgress.test.tsx`, `src/ui/library/LibraryProgress.test.tsx`,
+  `src/progress/mine.test.ts`
 
 **Interfaces:**
-- Consumes: Task 9's `progressOf`, `DeckProgressState`, `loadReviewLogs`, `logCollisions`,
-  `orphanedProgress`; Task 9a's `exportLog`, `importProgress`, `exportAllProgress`,
-  `importAllProgress`, `LogFormatError`; Task 7's `unmatchedHistory`; Task 6's `logPath`, `writeLog`;
-  Task 8's `addUnsaved`, `listUnsaved`, `putLog`, `setMine`; Task 8a's Library (`remove` with its mark,
+- Consumes: Task 9's `progressOf`, `DeckProgressState` (with Task 9a's `readAt` and `current`),
+  `loadReviewLogs`, `logCollisions`, `orphanedProgress`, `refreshLogs`; Task 9a's
+  `exportLog(deckId): Promise<LogExport>` (`{ text, readAt, warning }`), `importProgress`,
+  `exportAllProgress`, `importAllProgress`, `LogFormatError`, `MAX_PROGRESS_FILE_BYTES` (exported
+  here); `src/github`'s `MAX_FILE_BYTES`; Task 7's `unmatchedHistory`; Task 6's `logPath`, `writeLog`;
+  Task 8's `addUnsaved`, `listUnsaved`, `putLog` (with Task 9a's `read` argument), `setMine`; Task 8a's Library (`remove` with its mark,
   `reportText`); Task 0a's `deckPathOf`, `repoName`; Phase 1's `Settings` (`newPerDay`, `retention`;
   defaults 20 and 0.9), `useAppData`, `AppDataProvider`, the Library's `DeckList`, `decksOf`,
   `repoLabel`.
@@ -8857,14 +8942,18 @@ under `TZ=UTC`; `tsc --noEmit` and ESLint clean. Not yet run against Tasks 0a–
   `<DeckProgress deck />` (`deck: LoadedDeck`): nothing without history, else a `<details>` named
   `Progress: <deck name>`, summary `progressWords`, then the repo log's unreadable lines, "Shares its
   review log with …: Review leaves both out until one is renamed.", "History for N cards no longer
-  matches this deck: …", where the export goes, the buttons "Export progress" (downloads
-  `<deck>.reviews.tsv`) and "Import progress" (a `.tsv`); `progressFileName(deckPath): string`.
+  matches this deck: …", where the export goes (the file to commit in place of the repo's log only
+  while `progressOf`'s `current`), the buttons "Export progress" (reads a ticked repo's logs again
+  first, then downloads `<deck>.reviews.tsv` and shows `exportLog`'s `warning`) and "Import progress"
+  (a `.tsv`, none over 10 MB read); `progressFileName(deckPath): string`. `refreshLogs`, after a
+  failed read, marks stale every deck of the repo from that one on whose log the tree shows changed
+  (R20; Task 9a's close).
   `<OrphanedProgress />`, an article named "Progress for decks no longer here" listing each deck id
   with its review count and "Export progress for <id>". The Library's Remove asks first when the
   repo's decks hold reviews kept on this device only. Settings' "New cards a day" (0 to 999),
   "Target retention" (a range, 70 to 99, shown as a percent), the storage sentence "The app keeps N MB
   on this device, of about M GB the browser allows it. …", and "Progress on this device" with "Export
-  progress" (`flashcards-progress-<date>.tsv`) and "Import progress".
+  progress" (`flashcards-progress-<date>.tsv`) and "Import progress" (none over 50 MB read).
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 - [ ] **Step 1: Write the failing tests.** `src/ui/download.test.ts`:
@@ -8979,6 +9068,16 @@ under `TZ=UTC`; `tsc --noEmit` and ESLint clean. Not yet run against Tasks 0a–
       expect(await screen.findByText('Imported 1 event for 1 deck.')).toBeTruthy();
       expect(await listUnsaved('local:words.txt')).toHaveLength(2);
     });
+
+    it('reads no progress file over 50 MB, not even into memory (Phase 2 Q&A R19)', async () => {
+      render(<App />);
+      const file = new File(['#deck\tlocal:words.txt\n'], 'progress.tsv');
+      Object.defineProperty(file, 'size', { value: 50_000_001 });
+      const text = vi.spyOn(file, 'text');
+      await userEvent.upload(await screen.findByLabelText('Import progress'), file);
+      expect(await screen.findByText("This progress file is over 50 MB, the most this app reads, so it isn't read.")).toBeTruthy();
+      expect(text).not.toHaveBeenCalled();
+    });
   });
   ```
 
@@ -8992,6 +9091,7 @@ under `TZ=UTC`; `tsc --noEmit` and ESLint clean. Not yet run against Tasks 0a–
   import { parseDeck } from '../../format';
   import { writeLog, type LogEvent } from '../../progress';
   import { addUnsaved, listUnsaved, putDeck, putLog, resetDb, setMine, type LoadedDeck } from '../../store';
+  import { FakeGitHub } from '../../test/fake-github';
   import { AppDataProvider } from '../AppData';
   import { DeckProgress } from './DeckProgress';
 
@@ -9022,6 +9122,8 @@ under `TZ=UTC`; `tsc --noEmit` and ESLint clean. Not yet run against Tasks 0a–
   beforeEach(async () => {
     await resetDb();
     await putDeck(deck);
+    // Offline unless a test says otherwise: a ticked repo's Export reads its logs first (R20), and no test reaches GitHub.
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => { throw new TypeError('Failed to fetch'); }));
   });
 
   describe("a deck's progress in the Library (S25; start council goals 1 and 14)", () => {
@@ -9049,6 +9151,28 @@ under `TZ=UTC`; `tsc --noEmit` and ESLint clean. Not yet run against Tasks 0a–
       const group = await progress();
       expect(within(group).getByText('1 review kept on this device; export to save them to the repo.')).toBeTruthy();
       expect(within(group).getByText(/Commit it as hsk\/words\.reviews\.tsv in a-course\/decks \(branch main\), in place of the one there\./)).toBeTruthy();
+    });
+
+    it("a repo that is mine whose log this device hasn't read: Export reads it first, and warns while it can't (R20; Task 9a's close)", async () => {
+      await setMine(repo, true);
+      await addUnsaved(deck.id, review('2026-12-01T09:00:00.000Z', '茶'));
+      const saved = downloads();
+      show(<DeckProgress deck={deck} />);
+      const group = await progress();
+      expect(within(group).getByText(/This device hasn't read the repo's latest log: Export reads it first, and says if it can't\./)).toBeTruthy();
+      await userEvent.click(within(group).getByText('1 review kept on this device; export to save them to the repo.'));
+      await userEvent.click(within(group).getByRole('button', { name: 'Export progress' }));
+      expect((await within(group).findByRole('status')).textContent).toBe(
+        "hsk/words.reviews.tsv hasn't been read from the repo yet, so this file may leave out reviews it holds. Refresh the repo, then export again before you commit this file in its place.",
+      );
+      expect(saved.map((file) => file.name)).toEqual(['words.reviews.tsv']);
+      const gh = new FakeGitHub({ repos: [{ ...repo, files: [{ path: 'hsk/words.reviews.tsv', text: writeLog([review('2026-11-20T09:00:00.000Z', '你好')]) }] }] });
+      vi.stubGlobal('fetch', gh.fetch);
+      await userEvent.click(within(group).getByRole('button', { name: 'Export progress' }));
+      await waitFor(() => expect(saved).toHaveLength(2));
+      expect(await saved[1]?.blob.text()).toBe(writeLog([review('2026-11-20T09:00:00.000Z', '你好'), review('2026-12-01T09:00:00.000Z', '茶')]));
+      expect(await within(group).findByText(/Commit it as hsk\/words\.reviews\.tsv in a-course\/decks \(branch main\), in place of the one there\./)).toBeTruthy();
+      expect(within(group).queryByRole('status')).toBeNull();
     });
 
     it("says when the repo's log has lines it can't read, and refuses to export, naming them (reliability 3)", async () => {
@@ -9149,7 +9273,43 @@ under `TZ=UTC`; `tsc --noEmit` and ESLint clean. Not yet run against Tasks 0a–
   });
   ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/ui/download.test.ts`: FAIL, `Error:
+  In `src/progress/mine.test.ts` (R20; Task 9a's re-review, P12 and P13), add at the end of
+  `describe('refreshLogs (start council goal 2)', …)`, after its test "R20: a newer log the tree shows
+  but the app couldn't read marks the copy stale, until a read":
+
+  ```ts
+    it("R20: a failed read marks stale every later deck of the repo whose log the tree shows changed, not only its own (Task 9a's re-review, P12 and P13)", async () => {
+      const ch4 = loaded(ownRepo, 'hsk1/ch4.txt');
+      const LOG4 = 'hsk1/ch4.reviews.tsv';
+      const change = (day: number) => {
+        gh.setFile('deck-owner', 'decks', LOG, writeLog([...committed, review(`2026-12-0${day}T09:00:00.000Z`, '再见')]));
+        gh.setFile('deck-owner', 'decks', LOG4, writeLog([review(`2026-12-0${day}T09:00:00.000Z`, '茶')]));
+      };
+      const current = async () => [(await progressOf(own)).current, (await progressOf(ch4)).current];
+      change(1);
+      await refreshLogs([own, ch4]);
+      expect(await current()).toEqual([true, true]);
+      change(2);
+      // P12: offline just after the tree, so the first log's read fails and the second is never tried.
+      vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input, init) => (String(input).includes('/git/trees/') ? gh.fetch(input, init) : Promise.reject(new TypeError('Failed to fetch')))));
+      await refreshLogs([own, ch4]);
+      expect(await current()).toEqual([false, false]);
+      vi.stubGlobal('fetch', gh.fetch);
+      await refreshLogs([own, ch4]);
+      expect(await current()).toEqual([true, true]);
+      change(3);
+      // P13: out of requests, a 403 on the first log's read.
+      gh.answer(`/repos/deck-owner/decks/contents/${LOG}`, { status: 403, body: { message: 'API rate limit exceeded' }, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1764666000' } });
+      await refreshLogs([own, ch4]);
+      expect(await current()).toEqual([false, false]);
+      expect((await getLog(ch4.id))?.events.map((e) => e.key)).toEqual(['茶']);
+    });
+  ```
+
+- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/progress/mine.test.ts`: FAIL,
+  `AssertionError: expected [ false, true ] to deeply equal [ false, false ]` (P12: the second deck
+  still reads as current; seen in Task 9a's close's scratch clone). `make test
+  ARGS=src/ui/download.test.ts`: FAIL, `Error:
   Failed to resolve import "./download" from "src/ui/download.test.ts". Does the file exist?`.
   `make test ARGS=src/ui/settings/Settings.test.tsx`: FAIL, `Unable to find a label with the text of:
   New cards a day`, `Unable to find an element with the text: /^The app keeps 12\.3 MB on this
@@ -9209,8 +9369,8 @@ under `TZ=UTC`; `tsc --noEmit` and ESLint clean. Not yet run against Tasks 0a–
   // deck's; how many cards' history no longer matches the deck; and, behind it, the log exported or
   // imported as .tsv.
   import { useEffect, useState, type ChangeEvent } from 'react';
-  import { exportLog, importProgress, loadReviewLogs, logCollisions, logPath, progressOf, unmatchedHistory, type DeckProgressState } from '../../progress';
-  import { repoName } from '../../github';
+  import { exportLog, importProgress, loadReviewLogs, logCollisions, logPath, progressOf, refreshLogs, unmatchedHistory, type DeckProgressState } from '../../progress';
+  import { MAX_FILE_BYTES, repoName } from '../../github';
   import type { LoadedDeck } from '../../store';
   import { useAppData } from '../AppData';
   import { downloadBlob } from '../download';
@@ -9249,16 +9409,27 @@ under `TZ=UTC`; `tsc --noEmit` and ESLint clean. Not yet run against Tasks 0a–
 
     const exportIt = async () => {
       try {
-        downloadBlob(progressFileName(deck.path), new Blob([await exportLog(deck.id)], { type: 'text/tab-separated-values;charset=utf-8' }));
+        // A ticked repo's log is read again first, so the file holds what the repo's log holds now;
+        // offline or refused, exportLog's warning says the file isn't yet the one to commit (R20).
+        await refreshLogs([deck]);
+        const { text, warning } = await exportLog(deck.id);
+        downloadBlob(progressFileName(deck.path), new Blob([text], { type: 'text/tab-separated-values;charset=utf-8' }));
+        setNote(warning);
       } catch (error) {
         setNote(error instanceof Error ? error.message : String(error));
       }
+      setRound(round + 1);
     };
 
     const importIt = async (event: ChangeEvent<HTMLInputElement>) => {
       const file = event.target.files?.[0];
       event.target.value = '';
       if (!file) return;
+      // Never read into memory past the most a log holds (Phase 2 Q&A R17, R19).
+      if (file.size > MAX_FILE_BYTES) {
+        setNote("This log is over 10 MB, the most this app reads, so it isn't read.");
+        return;
+      }
       const { added, problems } = await importProgress(deck, await file.text());
       const skipped = problems.length > 0 ? ` ${problems.length} ${problems.length === 1 ? 'line' : 'lines'} couldn't be read (${lineList(problems.map((p) => p.line))}).` : '';
       setNote(`Imported ${added} ${added === 1 ? 'event' : 'events'}.${skipped}`);
@@ -9266,9 +9437,12 @@ under `TZ=UTC`; `tsc --noEmit` and ESLint clean. Not yet run against Tasks 0a–
     };
 
     if (info === null || (info.inRepo === 0 && info.kept === 0 && info.problems.length === 0)) return null;
-    const where = info.mine && deck.repo
-      ? `Commit it as ${logPath(deck.path)} in ${repoName(deck.repo)}${deck.repo.branch ? ` (branch ${deck.repo.branch})` : ''}, in place of the one there.`
-      : 'Keep it, or import it on another device.';
+    // The file to commit in place of the repo's log only while this device's copy of it is current (R20).
+    const where = !(info.mine && deck.repo)
+      ? 'Keep it, or import it on another device.'
+      : info.current
+        ? `Commit it as ${logPath(deck.path)} in ${repoName(deck.repo)}${deck.repo.branch ? ` (branch ${deck.repo.branch})` : ''}, in place of the one there.`
+        : "This device hasn't read the repo's latest log: Export reads it first, and says if it can't.";
     return (
       <details className="deck-progress" aria-label={`Progress: ${deck.deck.settings.deck}`}>
         <summary className="note">{progressWords(info)}</summary>
@@ -9328,7 +9502,9 @@ under `TZ=UTC`; `tsc --noEmit` and ESLint clean. Not yet run against Tasks 0a–
 
     const exportIt = async (deckId: string) => {
       try {
-        downloadBlob(progressFileName(deckPathOf(deckId)), new Blob([await exportLog(deckId)], { type: 'text/tab-separated-values;charset=utf-8' }));
+        const { text, warning } = await exportLog(deckId);
+        downloadBlob(progressFileName(deckPathOf(deckId)), new Blob([text], { type: 'text/tab-separated-values;charset=utf-8' }));
+        setNote(warning); // a ticked repo's log this device hasn't read lately (R20)
       } catch (error) {
         setNote(error instanceof Error ? error.message : String(error));
       }
@@ -9377,7 +9553,7 @@ under `TZ=UTC`; `tsc --noEmit` and ESLint clean. Not yet run against Tasks 0a–
   // Settings: each change is saved at once, on this device only; how much the app keeps here; and
   // every deck's progress exported or imported in one file.
   import { useEffect, useState, type ChangeEvent } from 'react';
-  import { exportAllProgress, importAllProgress } from '../../progress';
+  import { exportAllProgress, importAllProgress, MAX_PROGRESS_FILE_BYTES } from '../../progress';
   import type { Settings } from '../../store';
   import { useAppData } from '../AppData';
   import { downloadBlob } from '../download';
@@ -9428,6 +9604,11 @@ under `TZ=UTC`; `tsc --noEmit` and ESLint clean. Not yet run against Tasks 0a–
       const file = event.target.files?.[0];
       event.target.value = '';
       if (!file) return;
+      // Never read into memory past the most a progress file holds (Phase 2 Q&A R19).
+      if (file.size > MAX_PROGRESS_FILE_BYTES) {
+        setNote("This progress file is over 50 MB, the most this app reads, so it isn't read.");
+        return;
+      }
       const { added, decks, problems } = await importAllProgress(await file.text());
       const skipped = problems.length > 0 ? ` ${problems.length} ${problems.length === 1 ? 'line' : 'lines'} couldn't be read (${lineList(problems.map((p) => p.line))}).` : '';
       setNote(`Imported ${added} ${added === 1 ? 'event' : 'events'} for ${decks} ${decks === 1 ? 'deck' : 'decks'}.${skipped}`);
@@ -9593,6 +9774,97 @@ under `TZ=UTC`; `tsc --noEmit` and ESLint clean. Not yet run against Tasks 0a–
     );
   ```
 
+  `src/progress/mine.ts`, as Task 9a's fix round left it (63c5728), gains the stale marks a failed read
+  owes the repo's later decks (R20; Task 9a's re-review, P12 and P13). Replace
+
+  ```ts
+  import { APP_REPO, deckPathOf, deckRepoOf, entryKey, fileKey, listTree, MAX_FILE_BYTES, NotFoundError, readText, sameRepo, type RepoRef } from '../github';
+  ```
+
+  with
+
+  ```ts
+  import { APP_REPO, deckPathOf, deckRepoOf, entryKey, fileKey, listTree, MAX_FILE_BYTES, NotFoundError, readText, sameRepo, type RepoFile, type RepoRef } from '../github';
+  ```
+
+  then replace
+
+  ```ts
+        for (const deck of group) {
+  ```
+
+  with
+
+  ```ts
+        for (const [index, deck] of group.entries()) {
+  ```
+
+  then replace
+
+  ```ts
+            // The tree shows a newer log than the copy, and it couldn't be read: the copy is stale, so an
+            // export says so rather than offering itself as the file to commit in its place (R20).
+            if (cached !== undefined) await putLog(deck.id, cached.events, cached.sha, cached.problems, { readAt: cached.readAt, stale: true });
+  ```
+
+  with
+
+  ```ts
+            // The tree shows a newer log than the copy, and it couldn't be read; nor will the group's later
+            // logs this run. Each copy the tree shows changed is stale, so its export says so rather than
+            // offering itself as the file to commit in its place (R20; Task 9a's re-review, P12 and P13).
+            await markUnread(group.slice(index), listed);
+  ```
+
+  then replace
+
+  ```ts
+  /** A deck's place read from its store id alone: progress whose deck is no longer on the device has nothing else. */
+  ```
+
+  with
+
+  ```ts
+  /**
+   * Marks stale each deck's cached copy whose log the tree lists with another sha: logs this run won't
+   * read, after a read failed (R20). A deck never read already warns, and a copy marked stays so.
+   */
+  async function markUnread(decks: DeckPlace[], listed: Map<string, RepoFile>): Promise<void> {
+    for (const deck of decks) {
+      const cached = await getLog(deck.id);
+      const file = listed.get(logPath(deck.path));
+      if (cached === undefined || file === undefined || cached.sha === file.sha || cached.stale) continue;
+      await putLog(deck.id, cached.events, cached.sha, cached.problems, { readAt: cached.readAt, stale: true });
+    }
+  }
+
+  /** A deck's place read from its store id alone: progress whose deck is no longer on the device has nothing else. */
+  ```
+
+  In `src/progress/transfer.ts`, replace
+
+  ```ts
+  const MAX_PROGRESS_FILE_BYTES = 50_000_000;
+  ```
+
+  with
+
+  ```ts
+  export const MAX_PROGRESS_FILE_BYTES = 50_000_000;
+  ```
+
+  and in `src/progress/index.ts` replace
+
+  ```ts
+  export { exportAllProgress, exportLog, importAllProgress, importProgress, LogFormatError, type LogExport } from './transfer';
+  ```
+
+  with
+
+  ```ts
+  export { exportAllProgress, exportLog, importAllProgress, importProgress, LogFormatError, MAX_PROGRESS_FILE_BYTES, type LogExport } from './transfer';
+  ```
+
 - [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
@@ -9609,26 +9881,39 @@ under `TZ=UTC`; `tsc --noEmit` and ESLint clean. Not yet run against Tasks 0a–
   (security 13). Removing a repo whose decks hold reviews kept only here asks first, and progress
   left by decks no longer on the device is listed with Export (council R8). Downloads go through one
   helper, downloadBlob, which Phase 3 uses too (council Y11). Each new effect handles a store that
-  fails, so none is an unhandled rejection (listing run R8).
+  fails, so none is an unhandled rejection (listing run R8). A ticked repo's Export reads its logs
+  again first, and calls the file the one to commit in the log's place only while this device's copy
+  is current, else showing exportLog's warning. A failed read now marks stale every later deck of its
+  repo whose log the tree shows changed, not only its own (Phase 2 Q&A R20; Task 9a's re-review, P12
+  and P13). Neither import reads a file past R19's limits into memory.
 
   New tests failed first with: Error: Failed to resolve import "./download" from
-  "src/ui/download.test.ts". Does the file exist?
+  "src/ui/download.test.ts". Does the file exist? And: AssertionError: expected [ false, true ] to
+  deeply equal [ false, false ]
 
   Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-2.md Task 14
   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
   ```
 
-  Then `git add src/ui/download.ts src/ui/download.test.ts src/ui/progress/words.ts src/ui/progress/DeckProgress.tsx src/ui/progress/DeckProgress.test.tsx src/ui/progress/OrphanedProgress.tsx src/ui/library/LibraryProgress.test.tsx src/ui/settings/SettingsPage.tsx src/ui/settings/Settings.test.tsx src/ui/library/LibraryPage.tsx`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
+  Then `git add src/ui/download.ts src/ui/download.test.ts src/ui/progress/words.ts src/ui/progress/DeckProgress.tsx src/ui/progress/DeckProgress.test.tsx src/ui/progress/OrphanedProgress.tsx src/ui/library/LibraryProgress.test.tsx src/ui/settings/SettingsPage.tsx src/ui/settings/Settings.test.tsx src/ui/library/LibraryPage.tsx src/progress/mine.ts src/progress/mine.test.ts src/progress/transfer.ts src/progress/index.ts docs/architecture.md`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
 - [ ] **Step 6: Review, look forward, close.**
 
-  Tier 2: Matt Pocock's `code-review` from `TASK_BASE`, its two axes in two subagents, given this task, its scenario rows and the spec; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Say at dispatch: "Tier 2; two-axis code-review."
+  Tier 1 (from Task 9a's close: this task now changes `refreshLogs` and the file a learner commits in place of the repo's log): Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `TASK_BASE`, its two axes (Standards, Spec) in two subagents, given this task, its scenario rows and the spec; plus the security checklist below; at most one re-review (superpowers' `re-review-prompt.md`). Say at dispatch: "Tier 1; two-axis code-review plus the security checklist; one re-review at most."
+
+  Security checklist, one line each in the review and under `Rounds:`:
+  - **Secrets:** none handled.
+  - **Permissions:** writes stay on the device; a deck's Import writes only that deck, Settings' only the ids `isDeckId` takes; nothing reaches GitHub but `refreshLogs`' reads.
+  - **Network exposure:** a ticked repo's Export adds one tree listing and a read for each changed log, through `src/github` only, with no token.
+  - **Failing closed:** "no file passes for the one to commit in place of the repo's log while this device's copy of it is behind": after a failed read every later changed deck of the repo is stale (the P12 and P13 test); the Library names the file to commit only while `current`, and the Export shows `warning` (test); no import reads a file past R19's limits into memory (test).
+  - **Injection:** messages are React text; deck ids and warnings are never HTML.
+  - **Logging:** none added.
 
   Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Grep the docs for every name this task renamed or removed (`ReviewSettings.test.tsx`, `StorageUse.test.tsx`, "Progress saved to GitHub", "not saved yet", "Save progress automatically"), and for "not yet", "planned", "unverified" where it touched.
 
   Forward: Phase 3 imports `downloadBlob` from `src/ui/download.ts` rather than writing its own (council Y11); Phase 5's editor may show `<DeckProgress>`; Phase 6's Settings adds after the progress file's part; Phase 7's Task 9 adds "Save progress automatically" to Settings and its Task 10 the words for a log in the repo after a save (`progressWords`). Check their listings.
 
-  Docs: the README (if it lists features) and the Guide's "how decks work" if it mentions progress; the About page's what-works-offline line names Export progress if it mentions progress; the spec's S25 row gains `src/progress/transfer.test.ts` and `src/ui/progress/DeckProgress.test.tsx` as proof.
+  Docs: the README (if it lists features) and the Guide's "how decks work" if it mentions progress; the About page's what-works-offline line names Export progress if it mentions progress; the spec's S25 row gains `src/progress/transfer.test.ts` and `src/ui/progress/DeckProgress.test.tsx` as proof. `docs/architecture.md`'s `refreshLogs` line says a failed read marks the repo's later changed decks stale, and the `src/progress` block lists `MAX_PROGRESS_FILE_BYTES` with `transfer.ts`.
 
   Carried here from Phase 1's per-task Minors, on files this task touches (fix now if cheap, else the phase-end list): Task 23's "the skipped-files list lives only in React state and vanishes on reload" (`LibraryPage.tsx`; since wave 4a it lives at module scope, until the app reloads); Task 22's standards Minors M2–M11 that remain in `LibraryPage.tsx` (`task-22-review-standards.md`).
 
@@ -9641,7 +9926,7 @@ under `TZ=UTC`; `tsc --noEmit` and ESLint clean. Not yet run against Tasks 0a–
   Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
   Phase-end: <findings deferred to the phase-end list, each with its severity and file; or "none">
   Forward: <later tasks or phases the forward review changed, and how; or "none">
-  Tier: 2
+  Tier: 1
   Rounds: <the reviews and re-reviews run; "self-review (no subagent tool)" when so>
   Findings: <Critical n, Important n, Minor n, and what became of each>
 
@@ -9777,6 +10062,19 @@ Read the skill's `references/phase-end.md` before step 1.
 | Task 9 (re-review N6) | Minor | src/ui/library/LibraryPage.tsx | open: `changeMine` waits for `forkOf` before `refreshLogs`, so with a branch typed the tick's log read waits for the repo request, up to the 30 s idle deadline; run the two side by side |
 | Task 9 (re-review O2) | Minor | src/progress/mine.ts | open: R17 caps each log, not a ticked repo's total: a valid 10 MB log is about 277,000 events, 27 MB as JSON, read in about 0.5 s, and a repo's logs have no total cap (the rate limit allows about 59 an hour); unticking clears all of it. Within R17's price |
 | Task 9 (re-review O3) | Minor | Phase 7's plan, Tasks 7 and 8 | open: once Phase 7's save deletes the unsaved records it committed, an untick drops the device's copy of those reviews; GitHub holds them, but offline they are gone until the repo is ticked again and refreshed. A line in each task's listing |
+| Task 9a (re-review; standards I1, spec I2) | Important, must fix before the PR | src/progress/mine.ts (owned by Task 14) | open: after a failed read, `refreshLogs` marks only that deck stale and rethrows, so the repo's later decks whose log the tree shows changed keep `current: true`, and their export passes for the file to commit in place (the re-review's P12 offline, P13 a 403). Moved into Task 14 at Task 9a's Tier 1 cap: its listing has the fix (`markUnread`) and the test, run in Task 9a's close's scratch clone |
+| Task 9a (re-review m1) | Minor | src/progress/transfer.ts | open: a malformed `#deck` line (a BOM before it in mid-file, `#Deck`, a space for the tab, a leading space, a bare `#deck`) is read as an event line and named "not a UTC time", and the lines after it join the previous deck's section, in both imports. A line starting `#` that isn't a `#deck` and tab line should skip its section, named with `NOT_A_DECK_ID` |
+| Task 9a (re-review m2) | Minor | src/github/ref.ts, src/ui/library/refresh.ts | open: `isDeckId` refuses ids the app makes for a deck at a path with a backslash or a control character (git allows both, and `refresh.ts` stores such a deck), so that deck's progress-file section is refused on import, though named; its own log still imports. Refuse such paths at refresh, or name the problem truthfully |
+| Task 9a (re-review m3) | Minor | src/progress/transfer.ts | open: a progress file over 10 MB picked in a deck's Import is refused as "This log is over 10 MB"; when it has a `#deck` line, say "This progress file…" and point to Settings |
+| Task 9a (re-review m4) | Minor | src/progress/mine.ts | open: a cached log from before R20 (`readAt` null) is read again though the tree lists the same sha, one request per ticked deck the first time after the update, of 60 an hour; a matching sha proves the copy current, so record `readAt` without a request |
+| Task 9a (standards M1) | Minor | src/progress/transfer.ts; Task 14's import buttons | open: two imports at once each read what the deck has before either writes, so every event is added twice (replay dedupes, and since 7264bf4 the exports do); Task 14 disables Import while one runs |
+| Task 9a (standards M3) | Minor, or Dan | src/progress/transfer.ts | open: an import dedupes against a ticked repo's cached log, so an event already there isn't kept on the device, and unticking (which forgets the cache) drops it from this device though the file was the learner's; dedupe against `listUnsaved` only |
+| Task 9a (standards M7) | Minor | src/progress/log.ts, src/progress/mine.ts, src/progress/transfer.ts | open: "too large" is carried by `line: 0`, a number two modules share; a named constant in `log.ts` |
+| Task 9a (standards M8) | Minor | Task 14's imports | open: an import can't be undone, and shows nothing before it writes; a pure `readProgressFile(text)` preview (decks, events, decks not on the device) before writing |
+| Task 9a (standards M9) | Minor | Task 14's `OrphanedProgress` | open: "These decks were removed or renamed" is wrong for an imported deck never added on this device; "…removed, renamed, or not added on this device yet" |
+| Task 9a (spec M7) | Minor, a ruling | src/progress/transfer.ts; the spec's *Saving before Phase 7*; Q&A R18 | open: a progress-file round trip turns a ticked repo's committed reviews into unsaved events on the other device, which then count whether or not the repo is ticked there, and survive an untick. Say so in the spec and R18's cost line, or export only unsaved events in the progress file (a ruling: it changes R8's "every deck's progress the device keeps") |
+| Task 9a (fix report concern) | Minor | src/github/ref.ts, src/ui/library/LibraryPage.tsx | open: `isDeckId`'s owner and repo patterns copy `parseRepoInput`'s; give them one home in `ref.ts` |
+| Task 9a (fix report concern) | Minor | src/github/ref.ts | open: a `local:` id takes any name that isn't empty, so bidi or control characters in a crafted local id aren't refused |
 | Phase 1 wave 4a, carried to Task 8a | Minor | src/ui/study/StudyPage.tsx | open: all-deck Practice waits for the store, so a blocked upgrade (Task 8's two-tab case) leaves Study on "Loading decks…" behind the notice. Start on the bundled decks after a short wait, and restart when the store answers only if nothing was graded |
 | Phase 1 Task 14, carried to Task 8a | Minor | src/store/media.ts | open: the MP3 frame-sync check also matches AAC and MP2, and only ID3 is tested |
 | Phase 1 Task 19, carried to Task 8a | Minor | src/ui/study/StudyPage.test.tsx | open: the page tests don't show S08's other deck starting from its first side, or S09's Pinyin out of play and its random start |
