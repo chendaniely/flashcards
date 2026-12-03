@@ -31,7 +31,7 @@ fake-indexeddb 6.2.8, Playwright 1.65.1, idb 8.0.4 (all pinned by Phase 1); new 
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Phase end, step 2: The rest of the ledger copied into the plan.
+**Now:** Phase end, step 3: The phase-end council.
 
 ***
 
@@ -174,6 +174,8 @@ clean, 14 of 14 browser tests). Phase 1's end rewrote several of them against `p
 ***
 
 ### Task 0a: One home for repo ids, keys and paths
+
+> **Ledger note** (run order): the implementer closed Task 0a (961d5f3) and wrote its `complete` line before the Tier 1 re-review, which should have come first. The re-review of 21288f0..961d5f3 ran afterwards and came back clean (recorded 36372ad); the close's `Rounds:` line was not corrected in place. From then on every implementer stopped after its fix round, and the close came after the re-review. Ruling (fix round, accepted): clearing a repo matches in any letter case, as Task 8a's `inRepo` needs; 8a's `pruneMedia` uses `isRepoMedia`.
 
 > **Forward (Phase 2 start):** the start council's simplicity 1 split the old Task 0 in three, keeping
 > the number: this task is `src/github/ref.ts` and Phase 1's id, key and path copies moved into it
@@ -1674,6 +1676,8 @@ Six Minors the end council sent to Phase 2, all mechanical, in one green step:
 ***
 
 ### Task 0c: Deck HTML keeps only the classes the app draws with
+
+> **Ledger note** (review): the automated security review on the commit hook flagged fix item 3's `NOTICE_ROLE` blocklist as incomplete (log, marquee and timer roles, `<output>`, `aria-atomic`, `aria-relevant`). Valid; it went to the fix round as an added commit, and the scoped re-review checked it (no live region left in Chromium's accessibility tree). The re-review was clean and the phase stood at the Tier 1 cap, so an `aria-roledescription` one-liner and doc one-liners were made directly before the close.
 
 > **Forward (Phase 2 start):** the old Task 0's steps 16–20, cut out by the start council's
 > simplicity 1 so the sanitiser change has a review of its own. It still lands before sign-in, which
@@ -3198,6 +3202,8 @@ histories are gathered once at the end, so the work grows with the log (Task 6's
 
 ### Task 8: Unsaved reviews, the cached log and the "mine" answer on the device
 
+> **Ledger note** (no re-review): Tier 1 allows at most one re-review, and Task 8's one code fix was read-only, so the call was "no re-review: read-only fix". The close names it. Chromium checks had found no loss over 18,026 adds and 15 takeovers, and 600 of 600 concurrent adds held.
+
 > **Built differently (Task 8, commits c9ea5d3, 1c9ac4b, b2a1d56):** the listing stays as planned.
 > The build (c9ea5d3) is the listing, with `docs/architecture.md` in the same commit as the contract
 > asks (Step 5's `git add` leaves it out). The Tier 1 review changed:
@@ -3675,6 +3681,8 @@ committed by hand. `putLog` is called only for a repo answered "This repo's prog
 ***
 
 ### Task 8a: Storage that's bounded: the folder prompt, pruning media, finishing a Remove
+
+> **Ledger note** (incident, 2026-12-02): during the fix round a test run in a scratch clone emptied the main repo's shared `node_modules` (reported by the implementer). Restored with `make -B node_modules`; checked afterwards: tree clean, `node_modules` a real directory, lockfile unchanged, 550 of 550 tests pass. The implementer contract gained a rule: a scratch copy gets its own `node_modules`, never a link to the main repo's. The re-review's N1 (a Library Remove can delete GitHub copies an unreadable entry would cover) is Minor now and Critical once Phase 5 keeps device-only decks, hence the hard forward constraints on Phase 5 Tasks 5 and 10 and Phase 6 Task 5.
 
 > **Built differently (Task 8a, commits ea5ceb0, fc7d9c4, 1cd92c7; fix round 519866f, f63ac56,
 > 5b9e911, 99fd7bb, 97f212e):** the listing stays as planned. The three build commits are the
@@ -5017,6 +5025,8 @@ stored with no entry to remove them (rereview 4a, Minor 2). Three green steps, e
 
 ### Task 9: Whose log counts without a token: the "mine" answer, logs read from public repos, colliding logs, progress left behind
 
+> **Ledger note** (S51): R18 (ticking a fork shows a warning naming the parent) points at S51, which is Later: Phase 7 separates logs per learner. Note to Phase 7: the fork warning stands until then.
+
 > **Built differently (Task 9, commits d7069ee; fix round 8103d20, 2bc5cea, 2ab25db, 1cf5137,
 > 12f8533, f9e017b):** the listing stays as planned. The build (d7069ee) is the listing, with
 > `docs/architecture.md` in the same commit as the contract asks (Step 5's `git add` leaves it out,
@@ -5764,6 +5774,8 @@ Phase 7's write check confirms the answer.
 ***
 
 ### Task 9a: Export and import progress
+
+> **Ledger note** (restart and cap): the session restarted on 2026-12-02 after the fix round (7264bf4). The resume checks found the branch in sync, clean and green, with Task 9a open and its re-review left no report, so the re-review was rerun. The rerun found 7 of 9 fixed and none regressed; the one open Important was that `refreshLogs` marks only one deck stale before rethrowing (offline, or a 403). At the Tier 1 cap the ruling moved the few-line fix into Task 14's listing (its Export button refreshes first, and its reviews cover it) and put it on the phase-end list as must-fix-before-PR; Task 14 was raised to Tier 1 for it.
 
 > **Built differently (Task 9a, commits 6e71fd5; fix round ebecc05, 77e3784, 8a39e7a, 51cca5d,
 > b099968, 63c5728, 7264bf4):** the listing stays as planned. The build (6e71fd5) is the listing's
@@ -6935,6 +6947,8 @@ constructors (`new Date(2026, 11, 1, 9)`), so they hold under `TZ=UTC` and Phase
 ***
 
 ### Task 12a: Typed glosses: alternatives, words in parentheses, and "to"
+
+> **Ledger note** (incident, 2026-12-02/03): the Task 12a implementer left a shell (pid 27787) stuck at `cat > /tmp/x` with a Python edit queued behind it that would have overwritten `src/study/typing.ts` (undoing cf59d98) and two docs. The first kill was refused by the permission check; Dan was asked and chose "Let Claude stop it", and it was stopped. Checked afterwards: tree clean, the three files match 44c3c31. The implementer contract gained "No stray processes".
 
 > **Forward (Phase 2 start):** new, split from Task 12's old steps 6–9 (start council simplicity 10),
 > so the queue's review isn't asked to judge gloss matching. The code is the old listing, unchanged;
@@ -8886,6 +8900,8 @@ or, from Phase 7, saved to GitHub.
 
 ### Task 14: Review's settings, progress in the Library and Settings, storage use, and the download helper
 
+> **Ledger note** (cap ruling): the scoped Tier 1 re-review found 9 of 9 fixed and none regressed, with one new Important, N1: after an offline Export, a deck reload brings back "Commit it as … in place" beside the warning. At the cap, N1 went to the phase-end list as must-fix-before-PR, for the final review's fix wave (done in step 1); the diagram's `;` one-character fix went into the close. Earlier ruling accepted in the fix round: a log the full tree no longer lists is emptied (counts as read), not marked stale.
+
 > **Built differently (Task 14, commits d9fccfb; fix round 454d720, beb8e8a, 9b3b2e1, 0a31624,
 > 0a3626a, 9177d1f; docs df78d73):** the listing stays as planned. The build (d9fccfb) is the
 > listing's code and tests, with these drifts:
@@ -10090,6 +10106,8 @@ under `TZ=UTC`; `tsc --noEmit` and ESLint clean. Not yet run against Tasks 0a–
 
 ### Task 15: Phase end
 
+> **Run notes** (from the ledger): the run was subagent per task, fully vibed, on the standing push OK. Two incidents added contract rules: a scratch clone emptied the main repo's `node_modules` (Task 8a: scratch copies get their own), and a stray shell left by Task 12a was stopped with Dan's approval (rule: no stray processes). The final fix wave (47723ad..1f859dc) also reported a contract breach, a heredoc into `python3` that finished at once; checked: no stray process, tree clean, the `AGENTS.md` change is the one-line Tier 1 extension. Session restart: Task 9a (see its note). Task 0a closed before its re-review (see its note). Cap rulings: Task 9a and Task 14 (see theirs); Task 8 had no re-review, its one code fix being read-only.
+
 > **Forward (Phase 1 end):** step 1's security checklist also covers Task 0 (Tier 1), and the
 > review checks each Phase 1 end council finding this phase carries.
 
@@ -10115,7 +10133,7 @@ Read the skill's `references/phase-end.md` before step 1.
   2, 4–7, 10, 11; security F5; reliability 5–8; goal F2, F6), and for each Phase 2 start council
   decision this phase applies (the start council file's *Decisions*): done, and where. Then one fix
   dispatch and one scoped re-review, with a ruling on whatever is left. Each fix is its own commit.
-- [ ] **2. The rest of the ledger copied into the plan:** whatever
+- [x] **2. The rest of the ledger copied into the plan:** whatever
   `.superpowers/sdd/2026-11-30-flashcards-phase-2/progress.md` holds that no closing commit carries,
   under its task, before superpowers deletes its workspace.
 - [ ] **3. The phase-end council:** four read-only reviewers (goal fit and scenarios, reliability,
