@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { addUnsaved, addUnsavedEvents, listUnsaved, progressDeckIds, putDeck, putLog, resetDb, setMine, type LoadedDeck } from '../store';
 import { readLog, writeLog } from './log';
-import { loadReviewLogs, orphanedProgress } from './mine';
+import { loadReviewLogs, orphanedProgress, progressOf } from './mine';
 import { exportAllProgress, exportLog, importAllProgress, importProgress, LogFormatError } from './transfer';
 import type { LogEvent } from './types';
 
@@ -12,7 +12,7 @@ vi.mock('../store', async (importOriginal) => {
   return { ...actual, addUnsavedEvents: vi.fn(actual.addUnsavedEvents), listUnsaved: vi.fn(actual.listUnsaved) };
 });
 
-const review =(time: string, key: string): LogEvent => ({ time, key, event: 'review', direction: 'Hanzi>English', grade: 'good' });
+const review = (time: string, key: string): LogEvent => ({ time, key, event: 'review', direction: 'Hanzi>English', grade: 'good' });
 const deck = (owner: string, path: string): LoadedDeck => ({
   id: `${owner}/decks@main:${path}`, repo: { owner, repo: 'decks', branch: 'main' }, path, url: `https://example.test/${path}`, sha: null, flagged: [], fetchedAt: '2026-11-30T00:00:00.000Z',
   deck: { format: 'table', settings: { deck: 'd', sides: ['Hanzi', 'English'], key: ['Hanzi'], directions: [{ prompt: 'Hanzi', reveal: ['English'] }] }, cards: [] },
@@ -28,7 +28,7 @@ describe("a deck's progress as its log file (S25)", () => {
   it('exports it as .tsv, and importing one merges, naming the lines it skipped', async () => {
     const kept = [review('2026-12-01T09:00:00.000Z', '你好'), review('2026-12-02T09:00:00.000Z', '谢谢')];
     for (const e of kept) await addUnsaved(course.id, e);
-    expect(await exportLog(course.id)).toBe(writeLog(kept));
+    expect(await exportLog(course.id)).toEqual({ text: writeLog(kept), readAt: null, warning: null });
     const fromOtherDevice = writeLog([kept[0] as LogEvent, review('2026-12-03T09:00:00.000Z', '再见')]) + 'garbage\n';
     expect(await importProgress(course, fromOtherDevice)).toEqual({ added: 1, problems: [{ line: 3, message: '"garbage" is not a UTC time like 2026-12-01T09:30:00.000Z.' }] });
     expect((await loadReviewLogs([course])).get(course.id)?.map((e) => e.key)).toEqual(['你好', '谢谢', '再见']);
@@ -71,7 +71,7 @@ describe("a deck's progress as its log file (S25)", () => {
   it('security 13: a key starting with a formula sign exports with a backslash, and imports back as it was', async () => {
     const formula = review('2026-12-01T09:00:00.000Z', '=SUM(A1)');
     await addUnsaved(course.id, formula);
-    const text = await exportLog(course.id);
+    const { text } = await exportLog(course.id);
     expect(text).toBe('2026-12-01T09:00:00.000Z\t\\=SUM(A1)\treview\tHanzi>English\tgood\n');
     await resetDb();
     await importProgress(course, text);
@@ -80,9 +80,34 @@ describe("a deck's progress as its log file (S25)", () => {
 
   it("for a repo that is mine, holds the repo's log and the reviews kept here: the file to commit in its place", async () => {
     await setMine(own.repo!, true);
-    await putLog(own.id, [review('2026-11-20T09:00:00.000Z', '你好')], 'sha-1');
+    await putLog(own.id, [review('2026-11-20T09:00:00.000Z', '你好')], 'sha-1', [], { readAt: '2026-12-02T08:00:00.000Z' });
     await addUnsaved(own.id, review('2026-12-01T09:00:00.000Z', '谢谢'));
-    expect(await exportLog(own.id)).toBe(writeLog([review('2026-11-20T09:00:00.000Z', '你好'), review('2026-12-01T09:00:00.000Z', '谢谢')]));
+    expect(await exportLog(own.id)).toEqual({
+      text: writeLog([review('2026-11-20T09:00:00.000Z', '你好'), review('2026-12-01T09:00:00.000Z', '谢谢')]),
+      readAt: '2026-12-02T08:00:00.000Z',
+      warning: null,
+    });
+  });
+
+  it("R20: for a repo that is mine whose log was never read, or changed on GitHub since it was, says so with the file, which isn't yet the one to commit in its place (Task 9a's review, standards I1, spec I2)", async () => {
+    await setMine(own.repo!, true);
+    await addUnsaved(own.id, review('2026-12-01T09:00:00.000Z', '谢谢'));
+    expect(await exportLog(own.id)).toEqual({
+      text: writeLog([review('2026-12-01T09:00:00.000Z', '谢谢')]),
+      readAt: null,
+      warning: "hsk1/ch3.reviews.tsv hasn't been read from the repo yet, so this file may leave out reviews it holds. Refresh the repo, then export again before you commit this file in its place.",
+    });
+    expect(await progressOf(own)).toMatchObject({ mine: true, readAt: null, current: false });
+    await putLog(own.id, [review('2026-11-20T09:00:00.000Z', '你好')], 'sha-1', [], { readAt: '2026-11-30T12:00:00.000Z', stale: true });
+    expect(await exportLog(own.id)).toEqual({
+      text: writeLog([review('2026-11-20T09:00:00.000Z', '你好'), review('2026-12-01T09:00:00.000Z', '谢谢')]),
+      readAt: '2026-11-30T12:00:00.000Z',
+      warning: "hsk1/ch3.reviews.tsv has changed in the repo since this device read it, so this file may leave out reviews it holds. Refresh the repo, then export again before you commit this file in its place.",
+    });
+    expect(await progressOf(own)).toMatchObject({ mine: true, readAt: '2026-11-30T12:00:00.000Z', current: false });
+    await putLog(own.id, [review('2026-11-20T09:00:00.000Z', '你好')], 'sha-2', [], { readAt: '2026-12-02T08:00:00.000Z' });
+    expect(await exportLog(own.id)).toMatchObject({ readAt: '2026-12-02T08:00:00.000Z', warning: null });
+    expect(await progressOf(own)).toMatchObject({ readAt: '2026-12-02T08:00:00.000Z', current: true });
   });
 
   it("reliability 3: refuses when the repo's log has lines it can't read, naming them, so a commit can't drop them", async () => {
@@ -103,7 +128,7 @@ describe("a deck's progress as its log file (S25)", () => {
   it("refuses nothing for a repo not ticked: a copy cached anyway isn't the learner's, and the export is the reviews kept here (Task 9's re-review, N5)", async () => {
     await putLog(own.id, [review('2026-11-20T09:00:00.000Z', '你好')], 'sha-1', [{ line: 2, message: 'x' }]);
     await addUnsaved(own.id, review('2026-12-01T09:00:00.000Z', '谢谢'));
-    expect(await exportLog(own.id)).toBe(writeLog([review('2026-12-01T09:00:00.000Z', '谢谢')]));
+    expect(await exportLog(own.id)).toEqual({ text: writeLog([review('2026-12-01T09:00:00.000Z', '谢谢')]), readAt: null, warning: null });
   });
 });
 

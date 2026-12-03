@@ -64,7 +64,7 @@ sequenceDiagram
   participant S as src/store
   participant R as Review (src/study)
   participant P as src/progress
-  Note over L,G: built, Phase 1 (refreshRepo), Phase 2 Task 8a (the 10 MB folder prompt, the media prune) and Task 9 (the logs of repos marked mine, read by the Library). Below that, planned: Review and the Library's export (Phase 2; the export and import in src/progress built, Task 9a), and committing (Phase 7).
+  Note over L,G: built, Phase 1 (refreshRepo), Phase 2 Task 8a (the 10 MB folder prompt, the media prune) and Task 9 (the logs of repos marked mine, read by the Library). Below that, planned: Review and the Library's export (Phase 2, with the export and import in src/progress built in Task 9a), and committing (Phase 7).
   L->>G: listTree(repo): the whole branch, one request
   G-->>L: files, sizes and shas (truncated: nothing is deleted)
   Note over L,G: a whole repo with over 10 MB of deck files still to read (not stored, 2 MB or less each, not remembered as no deck) reads none: the Library suggests a folder, or "Read them all" (Task 8a)
@@ -76,14 +76,14 @@ sequenceDiagram
   opt built, Task 9: the repo is ticked "This repo's progress is mine" (when ticked, and after each refresh of it), and planned, Task 13: in the background as Review starts
     L->>P: refreshLogs(placesOf(entry)): the entry's stored decks, from their ids. A repo not ticked, or this app's own, is never read
     P->>G: listTree, one per repo and branch, then readText(the deck's .reviews.tsv) only for a log whose sha changed, with no token
-    P->>S: putLog(deck, readable events, sha, unreadable lines named). A log the tree no longer lists empties the cached copy, and offline or refused, the cache stays
+    P->>S: putLog(deck, readable events, sha, unreadable lines named, read now). A log a full tree doesn't list is a read with nothing in it. Offline or refused, the cache stays, marked stale if the tree showed a newer log it couldn't read (R20)
   end
   R->>S: getDeck(id), the cached log (repos marked mine only), unsaved events
   R->>P: replay(log + unsaved) → due items, and the first card shows from the device at once
   R->>S: addUnsaved(review event), before the card moves on
   alt Phase 2: no token
-    L->>P: Export: a deck's log (cached log + unsaved), or every deck's in one progress file
-    L->>P: Import: a deck's log, or a progress file from Settings; each deck's events it lacks kept in one write (addUnsavedEvents), nothing replaced
+    L->>P: Export: a deck's log (cached log + unsaved), with when the repo's log was read and a warning while it isn't current (R20), or every deck's in one progress file
+    L->>P: Import: a deck's log, or a progress file from Settings. Each deck's events it lacks are kept in one write (addUnsavedEvents), nothing replaced
     Note over L,P: the learner commits a deck's log by hand beside the deck, and the next refresh reads it back, and its reviews count as in the repo's log
   else Phase 7: signed in with write access
     P->>G: commit log (expected sha)
@@ -344,8 +344,8 @@ export function addUnsaved(deckId: string, e: LogEvent): Promise<void>;     // e
 // While an older tab holds version 1 open and never gives way, addUnsaved waits, neither resolving nor rejecting, until that tab closes (as every store call does).
 export function addUnsavedEvents(deckId: string, events: LogEvent[]): Promise<void>; // built (Task 9a's fix round, Phase 2 Q&A R19): an import's events for one deck, in one write, in the order given
 export function listUnsaved(deckId: string): Promise<LogEvent[]>;           // in the order added
-export function putLog(deckId: string, events: LogEvent[], sha: string | null, problems?: Issue[]): Promise<void>; // the committed log as last read, its unreadable lines named (start council reliability 3)
-export function getLog(deckId: string): Promise<{ events: LogEvent[]; sha: string | null; problems: Issue[] } | undefined>;
+export function putLog(deckId: string, events: LogEvent[], sha: string | null, problems?: Issue[], read?: { readAt?: string | null; stale?: boolean }): Promise<void>; // the committed log as last read, its unreadable lines named (start council reliability 3); read: when (now unless given; null: never) and whether a newer log seen went unread (no unless given; Phase 2 Q&A R20)
+export function getLog(deckId: string): Promise<{ events: LogEvent[]; sha: string | null; problems: Issue[]; readAt: string | null; stale: boolean } | undefined>; // a record from before R20: never read, not stale
 export function progressDeckIds(): Promise<string[]>;                      // every deck id with unsaved events or a cached log, both read in one transaction
 export function isMine(ref: RepoRef): Promise<boolean>;                    // the Library's "This repo's progress is mine", by repoKey (any case, branch or folder); no until answered, and a record that isn't a list counts as none (S55)
 export function setMine(ref: RepoRef, mine: boolean): Promise<void>;     // no also forgets the repo's cached logs (every branch and spelling, inRepo) in the same transaction (a read already under way may cache one again, which no reader counts, since each asks the answer: Task 9's re-review, N2); unsaved reviews stay (Task 9's review, standards I1)
@@ -490,13 +490,13 @@ export function keysWithHistory(events: LogEvent[]): Set<string>;      // the ke
 // the signed-in owner's write access (canCommitLog), and never gives or replaces it.
 export type DeckPlace = Pick<LoadedDeck, 'id' | 'repo' | 'path'>;     // where a deck is: every function below takes one
 export function logIsMine(deck: DeckPlace): Promise<boolean>;          // the repo is ticked mine and isn't APP_REPO; reads the device only
-export function refreshLogs(decks: DeckPlace[]): Promise<void>;        // best effort, no token (listTree, readText): the committed logs of decks whose log is mine, one tree per repo and branch, a log read only when its sha changed; cached with its unreadable lines named (reliability 3); a log a full tree no longer lists empties the cached copy; offline, refused or out of requests, the cache stays; a log over 10 MB by the tree's size is never read: the copy read before stays, the log named as too large (Phase 2 Q&A R17); never rejects, the store refusing included: it then reads nothing (Task 9's review, standards M1)
+export function refreshLogs(decks: DeckPlace[]): Promise<void>;        // best effort, no token (listTree, readText): the committed logs of decks whose log is mine, one tree per repo and branch, a log read only when its sha changed; cached with its unreadable lines named (reliability 3); a log a full tree doesn't list is cached as read with nothing in it, so never read can be told from no log (R20); offline, refused or out of requests, the cache stays; a log over 10 MB by the tree's size is never read: the copy read before stays, the log named as too large (Phase 2 Q&A R17); each record keeps when it was read, and is marked stale while the tree shows a newer log it couldn't read (over 10 MB, or the read failed), until a read (R20); never rejects, the store refusing included: it then reads nothing (Task 9's review, standards M1)
 // The learner's events for a deck, one rule for every reader, from the device only (works offline): while its repo
 // is ticked mine, the cached committed log merged with its unsaved events; otherwise its unsaved events alone, so a
 // log cached while the repo was ticked never counts once it isn't (and unticking forgets it, setMine).
 export function loadReviewLogs(decks: DeckPlace[]): Promise<Map<string, LogEvent[]>>;  // Review and reminders
 export function loadReviewLog(deckId: string): Promise<LogEvent[]>;    // the same rule for a deck id, its deck on the device or not, the repo read from the id (deckRepoOf): export, progress left behind
-export interface DeckProgressState { mine: boolean; inRepo: number; kept: number; problems: Issue[] } // inRepo: reviews in the cached log (0 unless mine); kept: unsaved reviews not already in it; problems: the cached log's unreadable lines (none unless mine)
+export interface DeckProgressState { mine: boolean; inRepo: number; kept: number; problems: Issue[]; readAt: string | null; current: boolean } // inRepo: reviews in the cached log (0 unless mine); kept: unsaved reviews not already in it; problems: the cached log's unreadable lines (none unless mine); readAt: when it was read (null: never, or not mine); current: read, and not stale, so the deck's export is the file to commit in its place (R20; false unless mine)
 export function progressOf(deck: DeckPlace): Promise<DeckProgressState>;
 export function logCollisions(decks: DeckPlace[]): Map<string, string[]>;      // by deck id, the paths of the other decks whose log is the same file (fileKey: repo and path in any case), so ch3.txt and ch3.md collide; this app's decks and local ones never (council R7)
 export function orphanedProgress(decks: DeckPlace[]): Promise<{ deckId: string; reviews: number }[]>; // progress left behind: for deck ids the device holds progress for (progressDeckIds) and not given, the reviews kept on this device only (progressOf's kept); a committed log isn't counted, and a deck with none kept isn't listed (council R8; Task 9's review, standards I1)
@@ -507,7 +507,8 @@ export function orphanedProgress(decks: DeckPlace[]): Promise<{ deckId: string; 
 // Import only adds: an event the deck already has (by eventLine, against loadReviewLog) is skipped, and nothing is replaced or deleted.
 // Each deck is read once and written once (addUnsavedEvents), however many sections name it; none of a deck's events is kept
 // when they would make its log over 10 MB (R17's limit), and no progress file over 50 MB is read (Phase 2 Q&A R19).
-export function exportLog(deckId: string): Promise<string>;           // loadReviewLog as a .reviews.tsv; refused with LogFormatError while progressOf names problems (a repo ticked mine whose cached log has lines it can't read, or is over 10 MB), so a copy cached for a repo not ticked refuses nothing (reliability 3; Task 9's re-review, N5)
+export interface LogExport { text: string; readAt: string | null; warning: string | null } // readAt: progressOf's; warning: for a repo ticked mine whose log isn't current (never read, or stale), why the file isn't yet the one to commit in its place (R20)
+export function exportLog(deckId: string): Promise<LogExport>;        // loadReviewLog as a .reviews.tsv; refused with LogFormatError while progressOf names problems (a repo ticked mine whose cached log has lines it can't read, or is over 10 MB), so a copy cached for a repo not ticked refuses nothing (reliability 3; Task 9's re-review, N5)
 export function importProgress(deck: DeckPlace, text: string): Promise<{ added: number; problems: Issue[] }>; // readLog, then the events the deck lacks kept in one write; a log over 10 MB isn't read (R17, R19); given a progress file (a #deck line), only this deck's sections, by deckKey, the other decks' named as Settings' to import (standards I2)
 export function exportAllProgress(): Promise<string>;                  // every id in progressDeckIds with events (loadReviewLog), in id order: a backup, not a file to commit, so a deck whose log has unreadable lines gives its readable ones
 export function importAllProgress(text: string): Promise<{ added: number; decks: number; problems: Issue[] }>; // one pass, one problemTally for the whole file, each problem by its line in the file (a line before the first #deck line too, and a #deck line naming no deck id, its lines left out); a BOM dropped, CRLF and CR read as LF; a file with no #deck line is refused, naming a deck's own log; each id lands on the deck this device has by deckKey (a stored deck's id, else the id its progress is kept under), else the file's first spelling (standards I4); each deck's sections gathered, then merged once; after the tally's issues, each deck its events would take over 10 MB, named at its first #deck line; a file over 50 MB not read (R19); decks: the distinct decks it names

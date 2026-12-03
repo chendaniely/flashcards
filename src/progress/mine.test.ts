@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APP_REPO, deckId, localDeckId, type RepoRef } from '../github';
 import { addUnsaved, getLog, putLog, setMine, type LoadedDeck } from '../store';
 import { resetDb } from '../store/db';
@@ -22,6 +22,8 @@ const course = loaded({ owner: 'a-course', repo: 'decks', branch: 'main' });
 const recipe = loaded({ ...APP_REPO, branch: 'main' }, 'decks/chinese.txt');
 const local = loaded(null, 'imported.csv');
 const LOG = 'hsk1/ch3.reviews.tsv';
+const NOW = '2026-12-02T08:00:00.000Z';
+const LATER = '2026-12-02T09:00:00.000Z';
 
 let gh: FakeGitHub;
 beforeEach(async () => {
@@ -83,12 +85,17 @@ describe('whose log counts, without a token (S55; Phase 2 Q&A, decided without D
 
 describe('refreshLogs (start council goal 2)', () => {
   beforeEach(async () => {
+    // A cached log keeps when it was read (Phase 2 Q&A R20): the clock is pinned so a test can name it.
+    vi.useFakeTimers({ now: new Date(NOW), toFake: ['Date'] });
     await setMine(ownRepo, true);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('reads the committed log of decks that are mine, with no token, and of no others', async () => {
     await refreshLogs([own, course, recipe, local]);
-    expect(await getLog(own.id)).toEqual({ events: committed, sha: gh.sha('deck-owner', 'decks', LOG), problems: [] });
+    expect(await getLog(own.id)).toEqual({ events: committed, sha: gh.sha('deck-owner', 'decks', LOG), problems: [], readAt: NOW, stale: false });
     expect(await getLog(course.id)).toBeUndefined();
     expect(await getLog(recipe.id)).toBeUndefined();
     expect(gh.requests.some((request) => !request.startsWith('/repos/deck-owner/decks/'))).toBe(false);
@@ -120,18 +127,20 @@ describe('refreshLogs (start council goal 2)', () => {
       events: committed,
       sha: gh.sha('deck-owner', 'decks', LOG),
       problems: [{ line: 2, message: '"not a log line" is not a UTC time like 2026-12-01T09:30:00.000Z.' }],
+      readAt: NOW,
+      stale: false,
     });
     expect((await progressOf(own)).problems.map((problem) => problem.line)).toEqual([2]);
   });
 
-  it('a log GitHub no longer lists empties the cached copy; a deck with no log caches nothing', async () => {
+  it('a log GitHub no longer lists empties the cached copy; a deck with no log is cached as read with nothing in it (Phase 2 Q&A R20)', async () => {
     await refreshLogs([own]);
     gh.setFile('deck-owner', 'decks', LOG, null);
     await refreshLogs([own]);
-    expect(await getLog(own.id)).toEqual({ events: [], sha: null, problems: [] });
+    expect(await getLog(own.id)).toEqual({ events: [], sha: null, problems: [], readAt: NOW, stale: false });
     const other = loaded(ownRepo, 'hsk1/ch4.txt');
     await refreshLogs([other]);
-    expect(await getLog(other.id)).toBeUndefined();
+    expect(await getLog(other.id)).toEqual({ events: [], sha: null, problems: [], readAt: NOW, stale: false });
   });
 
   it("standards I3: a 10 MB log of junk is read with at most 100 of its lines named and the rest counted, so what is kept stays small", async () => {
@@ -156,18 +165,34 @@ describe('refreshLogs (start council goal 2)', () => {
     await refreshLogs([own, other]);
     expect(gh.requests).toEqual(['/repos/deck-owner/decks/git/trees/main?recursive=1']);
     const tooLarge = (path: string) => [{ line: 0, message: `${path} is over 10 MB, the most this app reads, so it isn't read.` }];
-    expect(await getLog(own.id)).toEqual({ events: committed, sha: before, problems: tooLarge(LOG) });
-    expect(await getLog(other.id)).toEqual({ events: [], sha: null, problems: tooLarge('hsk1/ch4.reviews.tsv') });
+    expect(await getLog(own.id)).toEqual({ events: committed, sha: before, problems: tooLarge(LOG), readAt: NOW, stale: true });
+    expect(await getLog(other.id)).toEqual({ events: [], sha: null, problems: tooLarge('hsk1/ch4.reviews.tsv'), readAt: null, stale: true });
     gh.setFile('deck-owner', 'decks', 'hsk1/ch4.reviews.tsv', null);
     await refreshLogs([other]);
-    expect(await getLog(other.id)).toEqual({ events: [], sha: null, problems: [] });
+    expect(await getLog(other.id)).toEqual({ events: [], sha: null, problems: [], readAt: NOW, stale: false });
   });
 
   it('keeps the cached copy offline, quietly', async () => {
     await putLog(own.id, committed, 'old');
     vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => { throw new TypeError('Failed to fetch'); }));
     await expect(refreshLogs([own])).resolves.toBeUndefined();
-    expect(await getLog(own.id)).toEqual({ events: committed, sha: 'old', problems: [] });
+    expect(await getLog(own.id)).toEqual({ events: committed, sha: 'old', problems: [], readAt: NOW, stale: false });
+  });
+
+  it("R20: a newer log the tree shows but the app couldn't read marks the copy stale, until a read (Task 9a's review, standards I1, spec I2)", async () => {
+    await refreshLogs([own]);
+    const before = gh.sha('deck-owner', 'decks', LOG);
+    gh.setFile('deck-owner', 'decks', LOG, writeLog([...committed, review('2026-12-01T09:00:00.000Z', '谢谢')]));
+    vi.setSystemTime(new Date(LATER));
+    // The tree answers and the read of the changed log doesn't: offline just after the list, or out of requests.
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input, init) => (String(input).includes('/git/trees/') ? gh.fetch(input, init) : Promise.reject(new TypeError('Failed to fetch')))));
+    await expect(refreshLogs([own])).resolves.toBeUndefined();
+    expect(await getLog(own.id)).toEqual({ events: committed, sha: before, problems: [], readAt: NOW, stale: true });
+    expect(await progressOf(own)).toMatchObject({ readAt: NOW, current: false });
+    vi.stubGlobal('fetch', gh.fetch);
+    await refreshLogs([own]);
+    expect(await getLog(own.id)).toMatchObject({ sha: gh.sha('deck-owner', 'decks', LOG), readAt: LATER, stale: false });
+    expect(await progressOf(own)).toMatchObject({ readAt: LATER, current: true });
   });
 });
 
@@ -189,18 +214,18 @@ describe('loadReviewLogs: the device only', () => {
 describe('progressOf (start council goal 1)', () => {
   it("counts what the repo's log holds and what is kept on this device only, for a repo that is mine", async () => {
     await setMine(ownRepo, true);
-    await putLog(own.id, committed, 'sha-1');
+    await putLog(own.id, committed, 'sha-1', [], { readAt: '2026-11-30T12:00:00.000Z' });
     await addUnsaved(own.id, committed[0] as LogEvent); // already in the repo's log: committed by hand
     await addUnsaved(own.id, review('2026-12-01T09:00:00.000Z', '谢谢'));
     await addUnsaved(own.id, { time: '2026-12-01T09:01:00.000Z', key: '谢谢', event: 'rename', newKey: '谢' });
-    expect(await progressOf(own)).toEqual({ mine: true, inRepo: 1, kept: 1, problems: [] });
+    expect(await progressOf(own)).toEqual({ mine: true, inRepo: 1, kept: 1, problems: [], readAt: '2026-11-30T12:00:00.000Z', current: true });
   });
 
   it('for any other deck, every review is kept on this device only', async () => {
     await putLog(course.id, committed, 'sha-1');
     await addUnsaved(course.id, review('2026-12-01T09:05:00.000Z', '你好'));
-    expect(await progressOf(course)).toEqual({ mine: false, inRepo: 0, kept: 1, problems: [] });
-    expect(await progressOf(local)).toEqual({ mine: false, inRepo: 0, kept: 0, problems: [] });
+    expect(await progressOf(course)).toEqual({ mine: false, inRepo: 0, kept: 1, problems: [], readAt: null, current: false });
+    expect(await progressOf(local)).toEqual({ mine: false, inRepo: 0, kept: 0, problems: [], readAt: null, current: false });
   });
 });
 

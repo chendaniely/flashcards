@@ -27,13 +27,17 @@ export interface UnsavedRecord {
 
 /**
  * A deck's committed log as last read from GitHub: its readable events, its blob SHA (null: none
- * committed yet), and the lines it holds that the app can't read (start council reliability 3).
+ * committed yet), and the lines it holds that the app can't read (start council reliability 3). Also
+ * when it was read (null, or missing in a record from before Task 9a's fix round: never), and whether
+ * GitHub's tree has since shown a newer log the app couldn't read (Phase 2 Q&A R20).
  */
 export interface LogRecord {
   deckId: string;
   events: LogEvent[];
   sha: string | null;
   problems: Issue[];
+  readAt?: string | null;
+  stale?: boolean;
 }
 
 export interface FlashcardsDB extends DBSchema {

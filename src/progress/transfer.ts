@@ -32,18 +32,41 @@ export class LogFormatError extends Error {
   }
 }
 
+/** A deck's export: its `.reviews.tsv` text, and for a repo ticked "mine", how current the repo's log in it is (Phase 2 Q&A R20). */
+export interface LogExport {
+  /** The `.reviews.tsv` file's text. */
+  text: string;
+  /** When the repo's committed log in it was read from GitHub, an ISO time; null when it never was, or the repo isn't ticked. */
+  readAt: string | null;
+  /**
+   * For a repo ticked "mine" whose committed log was never read, or has a newer version on GitHub the
+   * app saw and couldn't read: why this file isn't yet the one to commit in the log's place. Null
+   * otherwise, when it is (a repo ticked) or none is committed (any other deck).
+   */
+  warning: string | null;
+}
+
 /**
  * The learner's events for a deck id, on the device or not (loadReviewLog: the cached committed log
  * only while its repo is ticked "mine"), as its `.reviews.tsv` file's text. Refused with LogFormatError
  * when that committed log has lines this app can't read or is too large, since committing this file
  * would drop them. The problems are progressOf's, so a copy cached for a repo not ticked refuses
- * nothing (Task 9's re-review, N5).
+ * nothing (Task 9's re-review, N5). For a repo ticked, it says when the committed log was read, and
+ * warns while that copy isn't current (progressOf's current), since the file would leave out what the
+ * repo's log holds (R20).
  */
-export async function exportLog(deckId: string): Promise<string> {
+export async function exportLog(deckId: string): Promise<LogExport> {
   const path = deckPathOf(deckId);
-  const { problems } = await progressOf({ id: deckId, repo: deckRepoOf(deckId), path });
+  const { mine, problems, readAt, current } = await progressOf({ id: deckId, repo: deckRepoOf(deckId), path });
   if (problems.length > 0) throw new LogFormatError(logPath(path), problems);
-  return writeLog(await loadReviewLog(deckId));
+  const text = writeLog(await loadReviewLog(deckId));
+  if (!mine || current) return { text, readAt, warning: null };
+  const why = readAt === null ? "hasn't been read from the repo yet" : 'has changed in the repo since this device read it';
+  return {
+    text,
+    readAt,
+    warning: `${logPath(path)} ${why}, so this file may leave out reviews it holds. Refresh the repo, then export again before you commit this file in its place.`,
+  };
 }
 
 /** The most a progress file holds that the app reads: five decks' logs at the most a log holds (Phase 2 Q&A R19). */

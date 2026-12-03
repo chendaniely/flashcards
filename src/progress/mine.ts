@@ -35,12 +35,15 @@ async function mineByBranch(decks: DeckPlace[]): Promise<{ repo: RepoRef; decks:
 /**
  * Reads the committed log beside each deck whose log is mine into the device's cache, with no token
  * (public repos; start council goal 2): one tree per repo and branch, then only the logs whose blob
- * sha differs from the cached one. A log the tree no longer lists empties the cached copy; a deck
- * with none never had one cached. Lines this app can't read are kept with the record, the readable
- * events beside them (start council reliability 3: never all or nothing), the first 100 named and the
- * rest counted (readLog). A log over 10 MB is never read: the record keeps the copy read before and
- * names the log as too large (Phase 2 Q&A R17; Task 9's review, standards I3). Best effort: offline,
- * refused or out of requests, the cache stays as it was. Never reads a log that isn't mine (S55).
+ * sha differs from the cached one. A log a full tree doesn't list is cached as read with nothing in
+ * it, so a copy that was never read can be told from a repo with no log (Phase 2 Q&A R20). Lines this
+ * app can't read are kept with the record, the readable events beside them (start council reliability
+ * 3: never all or nothing), the first 100 named and the rest counted (readLog). A log over 10 MB is
+ * never read: the record keeps the copy read before and names the log as too large (Phase 2 Q&A R17;
+ * Task 9's review, standards I3). Each record keeps when it was read, and is marked stale when the tree
+ * shows a newer log than the copy and the app couldn't read it (over 10 MB, or the read failed), until
+ * a read (R20). Best effort: offline, refused or out of requests, the cache stays as it was, but for
+ * that mark. Never reads a log that isn't mine (S55).
  */
 export async function refreshLogs(decks: DeckPlace[]): Promise<void> {
   let groups: Awaited<ReturnType<typeof mineByBranch>>;
@@ -58,15 +61,18 @@ export async function refreshLogs(decks: DeckPlace[]): Promise<void> {
         const file = listed.get(path);
         const cached = await getLog(deck.id);
         if (file === undefined) {
-          // Gone from GitHub (a partial list proves nothing): the cache follows the repo, a log named too large included.
-          if (!truncated && cached !== undefined && (cached.sha !== null || cached.problems.length > 0)) await putLog(deck.id, [], null);
+          // Gone from GitHub, or never there (a partial list proves nothing): the cache follows the repo,
+          // a log named too large included, as a read that found no log (R20).
+          const readNone = cached !== undefined && cached.sha === null && cached.problems.length === 0 && !cached.stale && cached.readAt !== null;
+          if (!truncated && !readNone) await putLog(deck.id, [], null);
           continue;
         }
-        if (cached?.sha === file.sha) continue;
+        if (cached !== undefined && cached.sha === file.sha && !cached.stale && cached.readAt !== null) continue;
         if (file.size > MAX_FILE_BYTES) {
           // Not read, by the tree's size (Phase 2 Q&A R17): a real log is about 60 bytes a review, so
-          // 10 MB is years of daily study. The copy read before stays, with the log named.
-          await putLog(deck.id, cached?.events ?? [], cached?.sha ?? null, [{ line: 0, message: `${path} is over 10 MB, the most this app reads, so it isn't read.` }]);
+          // 10 MB is years of daily study. The copy read before stays, with the log named, and stale (R20).
+          const tooLarge = [{ line: 0, message: `${path} is over 10 MB, the most this app reads, so it isn't read.` }];
+          await putLog(deck.id, cached?.events ?? [], cached?.sha ?? null, tooLarge, { readAt: cached?.readAt ?? null, stale: true });
           continue;
         }
         let read: { text: string; sha: string };
@@ -74,6 +80,9 @@ export async function refreshLogs(decks: DeckPlace[]): Promise<void> {
           read = await readText(repo, path);
         } catch (error) {
           if (error instanceof NotFoundError) continue; // gone between the tree and the read
+          // The tree shows a newer log than the copy, and it couldn't be read: the copy is stale, so an
+          // export says so rather than offering itself as the file to commit in its place (R20).
+          if (cached !== undefined) await putLog(deck.id, cached.events, cached.sha, cached.problems, { readAt: cached.readAt, stale: true });
           throw error;
         }
         const { events, problems } = readLog(read.text);
@@ -128,16 +137,26 @@ export interface DeckProgressState {
   kept: number;
   /** The cached committed log's lines this app can't read (reliability 3): none unless mine. */
   problems: Issue[];
+  /** When the cached committed log was read from GitHub, an ISO time; null when it never was, or not mine (Phase 2 Q&A R20). */
+  readAt: string | null;
+  /**
+   * The cached committed log is the repo's as last seen: read, and no newer log seen since that the app
+   * couldn't read. Only then is the deck's export the file to commit in its log's place (R20). False
+   * unless mine.
+   */
+  current: boolean;
 }
 
-/** A deck's progress: whether its log is mine, what the repo's log holds, and what is kept on this device only. */
+/** A deck's progress: whether its log is mine, what the repo's log holds, what is kept on this device only, and whether the cached log is current. */
 export async function progressOf(deck: DeckPlace): Promise<DeckProgressState> {
   const mine = await logIsMine(deck);
   const cached = mine ? await getLog(deck.id) : undefined;
   const committed = cached?.events ?? [];
   const inLog = new Set(committed.map(eventLine));
   const kept = (await listUnsaved(deck.id)).filter((e) => e.event === 'review' && !inLog.has(eventLine(e))).length;
-  return { mine, inRepo: committed.filter((e) => e.event === 'review').length, kept, problems: cached?.problems ?? [] };
+  const readAt = cached?.readAt ?? null;
+  const current = cached !== undefined && readAt !== null && !cached.stale;
+  return { mine, inRepo: committed.filter((e) => e.event === 'review').length, kept, problems: cached?.problems ?? [], readAt, current };
 }
 
 /**

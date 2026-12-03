@@ -48,16 +48,24 @@ export async function progressDeckIds(): Promise<string[]> {
 /**
  * Caches a deck's committed log as just read: its readable events, its blob sha (null: no log
  * committed yet) and the lines it can't read (start council reliability 3). Only for a log that is
- * the learner's own.
+ * the learner's own. `read` says when it was read, now unless given (null: never), and whether a newer
+ * log GitHub's tree showed went unread, no unless given (Phase 2 Q&A R20).
  */
-export async function putLog(deckId: string, events: LogEvent[], sha: string | null, problems: Issue[] = []): Promise<void> {
-  await (await openDb()).put('logs', { deckId, events, sha, problems });
+export async function putLog(
+  deckId: string,
+  events: LogEvent[],
+  sha: string | null,
+  problems: Issue[] = [],
+  read: { readAt?: string | null; stale?: boolean } = {},
+): Promise<void> {
+  const readAt = read.readAt === undefined ? new Date().toISOString() : read.readAt;
+  await (await openDb()).put('logs', { deckId, events, sha, problems, readAt, stale: read.stale ?? false });
 }
 
-/** The committed log cached for a deck, if any. */
-export async function getLog(deckId: string): Promise<{ events: LogEvent[]; sha: string | null; problems: Issue[] } | undefined> {
+/** The committed log cached for a deck, if any: what putLog kept, a record from before R20 read as never read and not stale. */
+export async function getLog(deckId: string): Promise<{ events: LogEvent[]; sha: string | null; problems: Issue[]; readAt: string | null; stale: boolean } | undefined> {
   const record = await (await openDb()).get('logs', deckId);
-  return record ? { events: record.events, sha: record.sha, problems: record.problems } : undefined;
+  return record ? { events: record.events, sha: record.sha, problems: record.problems, readAt: record.readAt ?? null, stale: record.stale === true } : undefined;
 }
 
 /** The repos answered "This repo's progress is mine", by repoKey; a record that isn't a list counts as none. */

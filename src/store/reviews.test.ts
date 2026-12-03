@@ -43,14 +43,24 @@ describe('the cached committed log', () => {
   it('is stored per deck with its sha and the lines it cannot read, and replaced on the next put (start council reliability 3)', async () => {
     const problem = { line: 2, message: '"great" is not a grade (again, hard, good or easy).' };
     expect(await getLog('deck-1')).toBeUndefined();
-    await putLog('deck-1', [review('2026-12-01T09:00:00.000Z', 'a')], 'a'.repeat(40));
-    await putLog('deck-2', [review('2026-12-01T09:00:00.000Z', 'b')], 'c'.repeat(40), [problem]);
-    await putLog('deck-3', [], null);
-    expect(await getLog('deck-1')).toEqual({ events: [review('2026-12-01T09:00:00.000Z', 'a')], sha: 'a'.repeat(40), problems: [] });
-    expect(await getLog('deck-2')).toEqual({ events: [review('2026-12-01T09:00:00.000Z', 'b')], sha: 'c'.repeat(40), problems: [problem] });
-    expect(await getLog('deck-3')).toEqual({ events: [], sha: null, problems: [] });
-    await putLog('deck-2', [], 'b'.repeat(40));
-    expect(await getLog('deck-2')).toEqual({ events: [], sha: 'b'.repeat(40), problems: [] });
+    const read = { readAt: '2026-12-02T08:00:00.000Z' };
+    await putLog('deck-1', [review('2026-12-01T09:00:00.000Z', 'a')], 'a'.repeat(40), [], read);
+    await putLog('deck-2', [review('2026-12-01T09:00:00.000Z', 'b')], 'c'.repeat(40), [problem], read);
+    await putLog('deck-3', [], null, [], read);
+    expect(await getLog('deck-1')).toEqual({ events: [review('2026-12-01T09:00:00.000Z', 'a')], sha: 'a'.repeat(40), problems: [], ...read, stale: false });
+    expect(await getLog('deck-2')).toEqual({ events: [review('2026-12-01T09:00:00.000Z', 'b')], sha: 'c'.repeat(40), problems: [problem], ...read, stale: false });
+    expect(await getLog('deck-3')).toEqual({ events: [], sha: null, problems: [], ...read, stale: false });
+    await putLog('deck-2', [], 'b'.repeat(40), [], { readAt: null, stale: true });
+    expect(await getLog('deck-2')).toEqual({ events: [], sha: 'b'.repeat(40), problems: [], readAt: null, stale: true });
+  });
+
+  it('keeps when it was read, now unless given, and reads a record from before that as never read (Phase 2 Q&A R20)', async () => {
+    const before = Date.now();
+    await putLog('deck-1', [], null);
+    const readAt = (await getLog('deck-1'))?.readAt ?? '';
+    expect(Date.parse(readAt)).toBeGreaterThanOrEqual(before);
+    await (await openDb()).put('logs', { deckId: 'deck-2', events: [], sha: 'a'.repeat(40), problems: [] });
+    expect(await getLog('deck-2')).toEqual({ events: [], sha: 'a'.repeat(40), problems: [], readAt: null, stale: false });
   });
 });
 
