@@ -31,7 +31,7 @@ fake-indexeddb 6.2.8, Playwright 1.65.1, idb 8.0.4 (all pinned by Phase 1); new 
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 12a: Typed glosses: alternatives, words in parentheses, and "to", open.
+**Now:** Task 13: Review on the Study page, with what's kept on the device, open.
 
 ***
 
@@ -6960,8 +6960,8 @@ Again.
   against any `;`-separated part of the side, with its words in parentheses and a leading "to"
   optional, on either side.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
-- [ ] **Step 1: Write the failing tests (end council goal F6).** Add to the end of
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 1: Write the failing tests (end council goal F6).** Add to the end of
   `src/study/typing.test.ts`:
 
   ```ts
@@ -6986,9 +6986,9 @@ Again.
   });
   ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/study/typing.test.ts`. Expected:
+- [x] **Step 2: Run them; watch them fail.** `make test ARGS=src/study/typing.test.ts`. Expected:
   FAIL, `expected 'again' to be 'good'` (for "eat" against "to eat", and the rest), and `expected 'again' to be 'hard'` for "lin" against "row; line (of text)".
-- [ ] **Step 3: Write the code.** In `src/study/typing.ts`, replace
+- [x] **Step 3: Write the code.** In `src/study/typing.ts`, replace
 
   ```ts
   /**
@@ -7073,8 +7073,8 @@ Again.
     wrong tone, a one-letter slip) Hard, anything else
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
-- [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+- [x] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [x] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
   fix(study): 🤖 a typed answer matches any alternative of a side, with "to" and parentheses optional
@@ -7093,7 +7093,7 @@ Again.
 
   Then `git add src/study/typing.ts src/study/typing.test.ts docs/deck-format.md docs/superpowers/specs/2026-11-30-flashcards-design.md`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
-- [ ] **Step 6: Review, look forward, close.**
+- [x] **Step 6: Review, look forward, close.**
 
   Tier 2: Matt Pocock's `code-review` from `TASK_BASE`, its two axes in two subagents, given this task, its scenario rows and the spec; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. Say at dispatch: "Tier 2; two-axis code-review."
 
@@ -10110,3 +10110,6 @@ Read the skill's `references/phase-end.md` before step 1.
 | Phase 1 Task 19, carried to Task 8a | Minor | src/ui/study/StudyPage.test.tsx | open: the page tests don't show S08's other deck starting from its first side, or S09's Pinyin out of play and its random start |
 | Phase 1 Task 22, carried to Tasks 0b and 8a | Minor | src/ui/library/refresh.ts | open: files without a deck extension aren't listed as skipped |
 | Phase 1 Task 23, carried to Tasks 0b and 8a | Minor | src/ui/library/LibraryPage.tsx | open: Remove on "On this device" (`DeckList`'s `onRemove`) has no failure path |
+| Phase 2 Task 12a, Spec review | Minor | src/study/typing.test.ts | open: no test reads the HSK recipe's seven glosses themselves, so a gloss added to the deck later is not covered by one |
+| Phase 2 Task 12a, Standards review M1 | Minor | docs/deck-format.md | open: a Pinyin or Hanzi side listing several readings with an ASCII `;` takes any one reading as Good (R21 rules it so); say so in the Guide's recipes if a recipe lists such a side |
+| Phase 2 Task 12a, Standards review M2 | Minor | src/study/typing.ts | open: the one-line `for ... of [4 forms] if (...) add` in `accepted()` is dense (a small strip helper would read better), and `new Set([expected])` is redundant when the side has no `;` (the other M2 parts were fixed in cf59d98) |
