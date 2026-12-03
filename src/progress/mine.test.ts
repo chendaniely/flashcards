@@ -6,6 +6,7 @@ import { FakeGitHub } from '../test/fake-github';
 import { writeLog } from './log';
 import { loadReviewLog, loadReviewLogs, logCollisions, logIsMine, orphanedProgress, progressOf, refreshLogs } from './mine';
 import type { LogEvent } from './types';
+import { forgetUnchecked, markUnchecked, uncheckedDecks } from './unchecked';
 
 const review = (time: string, key: string): LogEvent => ({ time, key, event: 'review', direction: 'Hanzi>English', grade: 'good' });
 const committed = [review('2026-11-20T09:00:00.000Z', '你好')];
@@ -177,6 +178,19 @@ describe('refreshLogs (start council goal 2)', () => {
     vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => { throw new TypeError('Failed to fetch'); }));
     await expect(refreshLogs([own])).resolves.toEqual([own.id]);
     expect(await getLog(own.id)).toEqual({ events: committed, sha: 'old', problems: [], readAt: NOW, stale: false });
+  });
+
+  it("an Export's \"couldn't check\" mark stays while refreshLogs names the deck, and goes once it checks the log (Task 14's re-review, N1)", async () => {
+    forgetUnchecked();
+    markUnchecked(own.id);
+    markUnchecked(course.id);
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => { throw new TypeError('Failed to fetch'); }));
+    await refreshLogs([own]);
+    expect([...uncheckedDecks()].sort()).toEqual([course.id, own.id].sort());
+    vi.stubGlobal('fetch', gh.fetch);
+    await refreshLogs([own]);
+    expect([...uncheckedDecks()]).toEqual([course.id]);
+    forgetUnchecked();
   });
 
   it("R20: a newer log the tree shows but the app couldn't read marks the copy stale, until a read (Task 9a's review, standards I1, spec I2)", async () => {

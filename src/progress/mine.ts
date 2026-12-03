@@ -3,6 +3,7 @@ import { APP_REPO, deckPathOf, deckRepoOf, entryKey, fileKey, listTree, MAX_FILE
 import { getLog, isMine, listUnsaved, progressDeckIds, putLog, type LoadedDeck } from '../store';
 import { eventLine, logPath, mergeLogs, readLog } from './log';
 import type { LogEvent } from './types';
+import { clearChecked } from './unchecked';
 
 /** Where a deck is, all these functions need of it: a whole deck, or just its id, repo and path. */
 export type DeckPlace = Pick<LoadedDeck, 'id' | 'repo' | 'path'>;
@@ -52,7 +53,8 @@ async function mineByBranch(decks: DeckPlace[]): Promise<{ repo: RepoRef; decks:
  * Returns the ids of the decks it couldn't check: those of a repo whose tree it couldn't list, or whose
  * cache the store refused partway (every deck given when the store refused the "mine" answers). Their
  * copies stay as last read, so a caller that exports one says the log wasn't checked, with when it was
- * last read (R20; Task 14's review, standards I1). Never rejects.
+ * last read (R20; Task 14's review, standards I1). Every other deck given was checked, and loses its
+ * mark of an Export that couldn't check it (clearChecked; Task 14's re-review, N1). Never rejects.
  */
 export async function refreshLogs(decks: DeckPlace[]): Promise<string[]> {
   let groups: Awaited<ReturnType<typeof mineByBranch>>;
@@ -116,6 +118,7 @@ export async function refreshLogs(decks: DeckPlace[]): Promise<string[]> {
       unchecked.push(...group.slice(next).map((deck) => deck.id));
     }
   }
+  clearChecked(decks.map((deck) => deck.id), unchecked);
   return unchecked;
 }
 

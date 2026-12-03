@@ -2,8 +2,8 @@
 // in the repo's log, or kept on this device; whether its review log would be shared with another
 // deck's; how many cards' history no longer matches the deck; and, behind it, the log exported or
 // imported as .tsv.
-import { useEffect, useState, type ChangeEvent } from 'react';
-import { exportLog, importProgress, loadReviewLogs, logCollisions, logPath, progressOf, readTime, refreshLogs, unmatchedHistory, type DeckProgressState } from '../../progress';
+import { useEffect, useState, useSyncExternalStore, type ChangeEvent } from 'react';
+import { exportLog, importProgress, loadReviewLogs, logCollisions, logPath, markUnchecked, progressOf, readTime, refreshLogs, subscribeUnchecked, uncheckedDecks, unmatchedHistory, type DeckProgressState } from '../../progress';
 import { MAX_FILE_BYTES, repoName } from '../../github';
 import type { LoadedDeck } from '../../store';
 import { useAppData } from '../AppData';
@@ -45,8 +45,9 @@ export function DeckProgress({ deck }: { deck: LoadedDeck }) {
   const [info, setInfo] = useState<Info | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [round, setRound] = useState(0);
-  // The deck whose last Export couldn't reach GitHub to check its log: a new deck object (a refresh) clears it.
-  const [unchecked, setUnchecked] = useState<LoadedDeck | null>(null);
+  // The decks whose last Export couldn't reach GitHub to check their log, by id, kept outside the page, so a
+  // reload of the decks (an offline Refresh among them) keeps the mark until refreshLogs checks the log (N1).
+  const unchecked = useSyncExternalStore(subscribeUnchecked, uncheckedDecks, uncheckedDecks);
   const sharing = logCollisions(decks).get(deck.id);
 
   useEffect(() => {
@@ -68,7 +69,8 @@ export function DeckProgress({ deck }: { deck: LoadedDeck }) {
       const { text, readAt, warning } = await exportLog(deck.id);
       downloadBlob(progressFileName(deck.path), new Blob([text], { type: 'text/tab-separated-values;charset=utf-8' }));
       const unverified = missed && warning === null ? readAt : null;
-      setUnchecked(unverified === null ? null : deck);
+      // Checked, refreshLogs has cleared the mark itself.
+      if (unverified !== null) markUnchecked(deck.id);
       setNote(
         warning ??
           (unverified === null
@@ -101,7 +103,7 @@ export function DeckProgress({ deck }: { deck: LoadedDeck }) {
   };
 
   if (info === null || (info.inRepo === 0 && info.kept === 0 && info.problems.length === 0)) return null;
-  const where = whereItGoes(deck, info, unchecked === deck);
+  const where = whereItGoes(deck, info, unchecked.has(deck.id));
   return (
     <details className="deck-progress" aria-label={`Progress: ${deck.deck.settings.deck}`}>
       <summary className="note">{progressWords(info)}</summary>

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseDeck } from '../../format';
-import { readTime, writeLog, type LogEvent } from '../../progress';
+import { forgetUnchecked, readTime, writeLog, type LogEvent } from '../../progress';
 import { addUnsaved, listUnsaved, putDeck, putLog, resetDb, setMine, type LoadedDeck } from '../../store';
 import { FakeGitHub } from '../../test/fake-github';
 import { AppDataProvider } from '../AppData';
@@ -34,6 +34,7 @@ function downloads() {
 }
 
 beforeEach(async () => {
+  forgetUnchecked();
   await resetDb();
   await putDeck(deck);
   // Offline unless a test says otherwise: a ticked repo's Export reads its logs first (R20), and no test reaches GitHub.
