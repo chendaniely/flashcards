@@ -64,7 +64,7 @@ sequenceDiagram
   participant S as src/store
   participant R as Review (src/study, src/ui/study)
   participant P as src/progress
-  Note over L,G: built, Phase 1 (refreshRepo), Phase 2 Task 8a (the 10 MB folder prompt, the media prune), Task 9 (the logs of repos marked mine, read by the Library) and Review (its queue, buildReview in src/study, Task 12; the screen, src/ui/study, Task 13), and the Library's and Settings' export and import (Task 14, over src/progress's of Task 9a). Below that, planned: committing (Phase 7).
+  Note over L,G: built, Phase 1 (refreshRepo), Phase 2 Task 8a (the 10 MB folder prompt, the media prune), Task 9 (the logs of repos marked mine, read by the Library) and Review (its queue, buildReview in src/study, Task 12, the screen, src/ui/study, Task 13), and the Library's and Settings' export and import (Task 14, over src/progress's of Task 9a). Below that, planned: committing (Phase 7).
   L->>G: listTree(repo): the whole branch, one request
   G-->>L: files, sizes and shas (truncated: nothing is deleted)
   Note over L,G: a whole repo with over 10 MB of deck files still to read (not stored, 2 MB or less each, not remembered as no deck) reads none: the Library suggests a folder, or "Read them all" (Task 8a)
@@ -78,13 +78,13 @@ sequenceDiagram
     P->>G: listTree, one per repo and branch, then readText(the deck's .reviews.tsv) only for a log whose sha changed, with no token
     P->>S: putLog(deck, readable events, sha, unreadable lines named, read now). A log a full tree doesn't list is a read with nothing in it. Offline or refused, the cache stays, marked stale if the tree showed a newer log it couldn't read, a 404 included (R20). After a read fails otherwise, the repo's later changed logs aren't read but marked stale, and the rest are settled as before (Task 14)
   end
-  R->>P: loadReviewLogs(every deck on the device) (built, Task 13): the cached log (repos marked mine only) merged with the unsaved events, from the device only; read once as Review opens, to pick Review's decks (those with history) and to build its first queue
-  R->>P: buildReview (built, Task 12): replay(log + unsaved) → the due directions, then new ones dealt in turn across the decks, a card's directions kept apart; the first card shows from the device at once
-  R->>P: refreshLogs(Review's decks) in the background, once the first card shows (built, Task 13): as the Library's above, for decks whose repo is ticked mine; then loadReviewLogs again, and the queue is rebuilt only while nothing is graded, and only if it changed
-  R->>S: addUnsaved(review event, at the time it counted), before the card moves on (built, Task 13); refused, the card stays and Review says why
+  R->>P: loadReviewLogs(every deck on the device) (built, Task 13): the cached log (repos marked mine only) merged with the unsaved events, from the device only, read once as Review opens, to pick Review's decks (those with history) and to build its first queue
+  R->>P: buildReview (built, Task 12): replay(log + unsaved) → the due directions, then new ones dealt in turn across the decks, a card's directions kept apart, the first card shows from the device at once
+  R->>P: refreshLogs(Review's decks) in the background, once the first card shows (built, Task 13): as the Library's above, for decks whose repo is ticked mine, then loadReviewLogs again, and the queue is rebuilt only while nothing is graded, and only if it changed
+  R->>S: addUnsaved(review event, at the time it counted), before the card moves on (built, Task 13), refused, the card stays and Review says why
   Note over R,P: built, Task 13: the Progress region counts the reviews of Review's decks kept on this device (progressOf), or says they are in the repo's log
   alt Phase 2: no token
-    L->>P: Export (built, Task 14): a ticked repo's logs read again first (refreshLogs, this deck, best effort, naming the decks it couldn't check), then a deck's log (cached log + unsaved), with when the repo's log was read and a warning while it isn't current (R20), or every deck's in one progress file from Settings. The Library always says when the log was last read, and names the file to commit in the log's place only while progressOf says current and the Export's check reached GitHub; when it couldn't, the Export and the Library say so, with the read time
+    L->>P: Export (built, Task 14): a ticked repo's logs read again first (refreshLogs, this deck, best effort, naming the decks it couldn't check), then a deck's log (cached log + unsaved), with when the repo's log was read and a warning while it isn't current (R20), or every deck's in one progress file from Settings. The Library always says when the log was last read, and names the file to commit in the log's place only while progressOf says current and the Export's check reached GitHub, when it couldn't, the Export and the Library say so, with the read time
     L->>P: Import (built, Task 14): a deck's log, or a progress file from Settings, its size checked before it is read (none over 10 MB, or 50 MB from Settings, R19). Each deck's events it lacks are kept in one write (addUnsavedEvents), nothing replaced
     Note over L,P: the learner commits a deck's log by hand beside the deck, and the next refresh reads it back, and its reviews count as in the repo's log
   else Phase 7: signed in with write access
