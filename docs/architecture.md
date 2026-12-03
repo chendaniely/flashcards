@@ -471,7 +471,7 @@ export interface ShownCard { index: number; item: StudyItem }        // the card
 export function useReview(decks: LoadedDeck[], settings: Settings): { review: ReviewState; kept: KeptState; item: StudyItem | undefined; grade(g: Grade, typed?: Record<string, string>, shown?: ShownCard): void; reveal(all: boolean): void };
 export interface KeptState { kept: number; mine: boolean; others: boolean; inRepo: boolean; unreadable: string[] }  // from progressOf: reviews kept on this device only; whether some are a repo ticked mine's (export saves them to the repo) or others' (export keeps a copy); none kept and the history in the repo's log; a sentence per deck whose repo log has lines the app can't read (reliability 3), a log over 10 MB in its own words, past 100 lines "and more from line N"
 // ReviewSession.tsx, built (Task 13): the screen: "Left out of Review" (reviewable's notes, and the unreadable lines), the session in SessionShell with REVIEW_GRADES, "Review done" or "Nothing to review today",
-// and the Progress region: "N reviews kept on this device." with what Export does, "In the repo's log.", or "Nothing kept on this device yet.", never "saved" (start council goal 1). Phase 7 adds Save and auto save there
+// and the Progress region: "N reviews kept on this device." with what Export does, "In the repo's log.", or "Nothing from these decks is kept on this device yet.", never "saved" (start council goal 1), and the counts are Review's decks', never the device's. Phase 7 adds Save and auto save there
 export function ReviewSession(props: { decks: LoadedDeck[]; all: DeckPlace[]; choices: Pick<StudyChoices, 'reveal' | 'typed'>; settings: Settings; onOnlineVoices?(allow: boolean): void }): JSX.Element;
 ```
 

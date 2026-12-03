@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseDeck } from '../../format';
 import { writeLog } from '../../progress';
-import { getLog, getPracticeChoices, getReviewChoices, getStudyMode, listUnsaved, putDeck, resetDb, savePracticeChoices, setMine, type LoadedDeck } from '../../store';
+import { addUnsaved, getLog, getPracticeChoices, getReviewChoices, getStudyMode, listUnsaved, putDeck, resetDb, savePracticeChoices, saveReviewChoices, setMine, type LoadedDeck } from '../../store';
 import { FakeGitHub } from '../../test/fake-github';
 import { App } from '../App';
 
@@ -59,13 +59,24 @@ describe('Review (S20, S21)', () => {
     await putDeck(local);
     render(<App />);
     expect(await screen.findByText('Card 1 · 2 left')).toBeTruthy();
-    expect(within(progress()).getByRole('status').textContent).toBe('Nothing kept on this device yet.');
+    expect(within(progress()).getByRole('status').textContent).toBe('Nothing from these decks is kept on this device yet.');
     await grade('3', 'Card 2 · 1 left');
     expect(await listUnsaved(local.id)).toEqual([{ time: new Date(2026, 11, 1, 9).toISOString(), key: '茶', event: 'review', direction: 'English>Hanzi', grade: 'good' }]);
     await grade('4', 'Review done');
     await waitFor(() => expect(within(progress()).getByRole('status').textContent).toBe('2 reviews kept on this device.'));
     expect(within(progress()).getByText(/to keep a copy\./).textContent).toBe('Export from the Library to keep a copy.');
     expect(within(progress()).queryByText(/saved/i)).toBeNull();
+  });
+
+  it("says nothing from these decks is kept, never nothing at all, while another deck holds reviews kept only here (Task 13's review, spec I2)", async () => {
+    const other = loaded('local:other.txt', null, '#deck:Other\n#columns:English|Hanzi\n#key:Hanzi\nwater|水\n', 'other.txt');
+    await putDeck(local);
+    await putDeck(other);
+    await addUnsaved(other.id, { time: new Date(2026, 10, 30, 9).toISOString(), key: '水', event: 'review', direction: 'English>Hanzi', grade: 'good' });
+    await saveReviewChoices({ ticked: [local.id], unticked: [other.id] });
+    render(<App />);
+    expect(await screen.findByText('Card 1 · 2 left')).toBeTruthy();
+    await waitFor(() => expect(within(progress()).getByRole('status').textContent).toBe('Nothing from these decks is kept on this device yet.'));
   });
 
   it('the next session has nothing due today', async () => {

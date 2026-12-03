@@ -11,14 +11,17 @@ import type { StudyChoices } from './PracticeSettings';
 import { SessionShell } from './SessionShell';
 import { useReview, type KeptState } from './useReview';
 
-/** Where the progress is. Never "saved" while it is only on this device (goal 1). */
+/**
+ * Where the progress of Review's decks is. Never "saved" while it is only on this device (goal 1), and
+ * never "nothing kept" of the device, which may hold another deck's reviews (Task 13's review, spec I2).
+ */
 function ProgressBar({ kept }: { kept: KeptState }) {
   const status =
     kept.kept > 0
       ? `${kept.kept} ${kept.kept === 1 ? 'review' : 'reviews'} kept on this device.`
       : kept.inRepo
         ? "In the repo's log."
-        : 'Nothing kept on this device yet.';
+        : 'Nothing from these decks is kept on this device yet.';
   return (
     <div className="progressbar" role="region" aria-label="Progress">
       <span role="status">{status}</span>

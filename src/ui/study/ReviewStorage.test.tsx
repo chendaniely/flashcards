@@ -108,7 +108,7 @@ describe('an upgrade an older tab holds (Task 8\'s review, Standards F1)', () =>
       expect(screen.queryByText(/^Card \d/)).toBeNull();
       v1.close();
       expect(await screen.findByText('Card 1 · 2 left')).toBeTruthy();
-      expect(screen.getByText('Nothing kept on this device yet.')).toBeTruthy();
+      expect(screen.getByText('Nothing from these decks is kept on this device yet.')).toBeTruthy();
       expect(await listUnsaved(deck.id)).toEqual([]);
     } finally {
       v1.close();
