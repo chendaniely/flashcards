@@ -69,10 +69,15 @@ function isOver(text: string, max: number): boolean {
 /**
  * Merges a `.reviews.tsv` into a deck's progress: each event this device doesn't have yet is kept
  * with its reviews. Unreadable lines are skipped and returned. A log over 10 MB isn't read, and none
- * of a log's events is kept when they would make the deck's log so (Phase 2 Q&A R17, R19).
+ * of a log's events is kept when they would make the deck's log so (Phase 2 Q&A R17, R19). Given a
+ * progress file, it takes only this deck's sections, its repo in any case (deckKey), and names the
+ * other decks' as left for Settings' Import progress, so no deck takes another's reviews (Task 9a's
+ * review, standards I2).
  */
 export async function importProgress(deck: DeckPlace, text: string): Promise<{ added: number; problems: Issue[] }> {
   if (isOver(text, MAX_FILE_BYTES)) return { added: 0, problems: [{ line: 0, message: "This log is over 10 MB, the most this app reads, so it isn't read." }] };
+  const lines = progressLines(text);
+  if (lines !== null) return importDeckSections(deck, lines);
   const { events, problems } = readLog(text);
   const added = await addNew(deck.id, events);
   return added === 'too large' ? { added: 0, problems: [{ line: 0, message: TOO_LARGE_FOR_DECK }, ...problems] } : { added, problems };
@@ -133,29 +138,28 @@ async function idsOnDevice(): Promise<Map<string, string>> {
 }
 
 /**
- * Merges a progress file into the device: each deck's events join that deck's, whether or not the
- * deck is here yet (the Library lists progress for a deck it doesn't have), the deck found by deckKey,
- * so a repo written in another case lands in the deck this device has, under its id. One pass in file order,
- * with one problemTally for the whole file: a line before the first #deck line, a #deck line naming no
- * deck id the app makes (isDeckId: its lines are left out), and a log line this app can't read, are
- * named by their line in the file, the first 100 of them, and the rest counted (Task 9's re-review, N5;
- * Task 9a's review, standards I5). Each deck's events are gathered from every section naming it, then
- * merged once (addNew); after the tally's issues, each deck whose log they would take over 10 MB is
- * named at its first #deck line, none of its events kept. A file over 50 MB isn't read (Phase 2 Q&A R19).
+ * A progress file's lines, a leading byte-order mark dropped and CRLF or a CR alone read as a line
+ * break, as readLog reads a log, so a file an editor or spreadsheet saved again still reads (Task 9a's
+ * review, standards I3); null when no line is a #deck line, so the text isn't a progress file.
  */
-export async function importAllProgress(text: string): Promise<{ added: number; decks: number; problems: Issue[] }> {
-  if (isOver(text, MAX_PROGRESS_FILE_BYTES)) {
-    return { added: 0, decks: 0, problems: [{ line: 0, message: "This progress file is over 50 MB, the most this app reads, so it isn't read." }] };
-  }
-  // As readLog reads a log: a leading byte-order mark dropped, and CRLF or a CR alone read as a line
-  // break, so a file an editor or spreadsheet saved again still reads (Task 9a's review, standards I3).
+function progressLines(text: string): string[] | null {
   const lines = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
-  if (!lines.some((line) => line.startsWith(DECK_LINE))) {
-    return { added: 0, decks: 0, problems: [{ line: 1, message: "This isn't a progress file: it names no deck. A deck's own log is imported from that deck in the Library." }] };
-  }
-  const ids = await idsOnDevice();
-  // Each deck's events from every section naming it, in file order, and the line of the first.
-  const decks = new Map<string, { line: number; events: LogEvent[] }>();
+  return lines.some((line) => line.startsWith(DECK_LINE)) ? lines : null;
+}
+
+/** Each deck's events from every section naming it, in file order, and the line of its first #deck line. */
+type Gathered = Map<string, { line: number; events: LogEvent[] }>;
+
+/**
+ * A progress file's lines read in one pass, in file order, each deck's sections gathered under the id
+ * `ids` gives it by deckKey (the file's first spelling, when `ids` has none). One problemTally for the
+ * whole file: a line before the first #deck line, a #deck line naming no deck id the app makes
+ * (isDeckId: its lines are left out), and a log line this app can't read, are named by their line in
+ * the file, the first 100 of them, and the rest counted (Task 9's re-review, N5; Task 9a's review,
+ * standards I5).
+ */
+function readProgressFile(lines: string[], ids: Map<string, string>): { decks: Gathered; problems: Issue[] } {
+  const decks: Gathered = new Map();
   const problems = problemTally();
   // Where the next log line's event goes: 'skipped' after a #deck line naming no deck id.
   let events: LogEvent[] | 'skipped' | undefined;
@@ -163,7 +167,6 @@ export async function importAllProgress(text: string): Promise<{ added: number; 
     if (line.startsWith(DECK_LINE)) {
       const deckId = unescapeField(line.slice(DECK_LINE.length));
       if (isDeckId(deckId)) {
-        // The id this device has the deck by, or the file's first spelling of one it doesn't have.
         const key = deckKey(deckId);
         if (!ids.has(key)) ids.set(key, deckId);
         const id = ids.get(key) ?? deckId;
@@ -184,6 +187,49 @@ export async function importAllProgress(text: string): Promise<{ added: number; 
       else events.push(read);
     }
   });
+  return { decks, problems: problems.issues() };
+}
+
+/**
+ * A deck's Import given a progress file: its own sections only, found by deckKey; the other decks'
+ * are named, at the first #deck line naming one, as left for Settings' Import progress (Task 9a's
+ * review, standards I2).
+ */
+async function importDeckSections(deck: DeckPlace, lines: string[]): Promise<{ added: number; problems: Issue[] }> {
+  const { decks, problems } = readProgressFile(lines, new Map([[deckKey(deck.id), deck.id]]));
+  const own = decks.get(deck.id);
+  const other = [...decks].find(([id]) => id !== deck.id);
+  const added = own === undefined ? 0 : await addNew(deck.id, own.events);
+  const notes: Issue[] = [];
+  if (other !== undefined) {
+    notes.push({
+      line: other[1].line,
+      message: own === undefined
+        ? 'This progress file has nothing for this deck. Import it in Settings, with Import progress, for the decks it holds.'
+        : "This progress file holds other decks' progress too: only this deck's was imported here. Import the whole file in Settings, with Import progress, for the rest.",
+    });
+  }
+  if (added === 'too large') notes.push({ line: own?.line ?? 0, message: TOO_LARGE_FOR_DECK });
+  return { added: added === 'too large' ? 0 : added, problems: [...problems, ...notes] };
+}
+
+/**
+ * Merges a progress file into the device: each deck's events join that deck's, whether or not the
+ * deck is here yet (the Library lists progress for a deck it doesn't have), the deck found by deckKey,
+ * so a repo written in another case lands in the deck this device has, under its id (readProgressFile).
+ * Each deck's events are gathered from every section naming it, then merged once (addNew); after the
+ * file's problems, each deck whose log they would take over 10 MB is named at its first #deck line,
+ * none of its events kept. A file over 50 MB isn't read (Phase 2 Q&A R19).
+ */
+export async function importAllProgress(text: string): Promise<{ added: number; decks: number; problems: Issue[] }> {
+  if (isOver(text, MAX_PROGRESS_FILE_BYTES)) {
+    return { added: 0, decks: 0, problems: [{ line: 0, message: "This progress file is over 50 MB, the most this app reads, so it isn't read." }] };
+  }
+  const lines = progressLines(text);
+  if (lines === null) {
+    return { added: 0, decks: 0, problems: [{ line: 1, message: "This isn't a progress file: it names no deck. A deck's own log is imported from that deck in the Library." }] };
+  }
+  const { decks, problems } = readProgressFile(lines, await idsOnDevice());
   let added = 0;
   const tooLarge: Issue[] = [];
   for (const [deckId, gathered] of decks) {
@@ -191,5 +237,5 @@ export async function importAllProgress(text: string): Promise<{ added: number; 
     if (kept === 'too large') tooLarge.push({ line: gathered.line, message: TOO_LARGE_FOR_DECK });
     else added += kept;
   }
-  return { added, decks: decks.size, problems: [...problems.issues(), ...tooLarge] };
+  return { added, decks: decks.size, problems: [...problems, ...tooLarge] };
 }

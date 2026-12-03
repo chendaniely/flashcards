@@ -367,7 +367,8 @@ which it also writes back.
   a deck of a repo ticked as the learner's whose reviews its committed log already holds, else "N
   reviews kept on this device", with how to export them (start council goal 1). A deck's Export
   downloads its log (for a repo ticked as the learner's, named as the file to commit beside the
-  deck, replacing the one there); Import merges a log into a deck by union. Settings' "Export
+  deck, replacing the one there); Import merges a log into a deck by union, and from a progress
+  file takes only that deck's lines, naming the rest as Settings' to import. Settings' "Export
   progress" downloads one progress file holding every deck's progress the device keeps, each deck's
   log lines after a `#deck` line naming it, and its "Import progress" reads one back, merging the
   same way (`docs/deck-format.md` gives the layout; agent's ruling at Phase 2's start, decided

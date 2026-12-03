@@ -414,9 +414,10 @@ finds its deck with the owner and repo in any case, as GitHub reads them, and th
 as written. A byte-order mark, line ends and blank lines are read as in a log. Several sections
 may name one deck: they are read as one. The app reads no progress file over 50 MB, and keeps none
 of a deck's lines from one when they would make that deck's log over 10 MB; it names either. It is
-not a file to commit: a deck's own log is exported from that deck in the Library. It holds what
-the device has, so a deck whose committed log has lines the app can't read gives its readable
-lines, and the rest stay in the repo.
+not a file to commit: a deck's own log is exported from that deck in the Library, and that deck's
+Import, given a progress file, takes only that deck's lines and names the rest as Settings' to
+import. It holds what the device has, so a deck whose committed log has lines the app can't read
+gives its readable lines, and the rest stay in the repo.
 
 ```tsv progress-file decks=2 events=3
 #deck	learner/chinese@main:hsk1/chapter-3.txt

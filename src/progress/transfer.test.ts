@@ -50,6 +50,24 @@ describe("a deck's progress as its log file (S25)", () => {
     expect(await listUnsaved(own.id)).toEqual([]);
   });
 
+  it("takes only this deck's lines from a progress file, in any case, and leaves the other decks' to Settings (Task 9a's review, standards I2)", async () => {
+    const ch4 = deck('a-course', 'hsk1/ch4.txt');
+    const file =
+      `#deck\t${course.id}\n${writeLog([review('2026-12-01T09:00:00.000Z', '你好')])}` +
+      `#deck\t${own.id}\n${writeLog([review('2026-12-02T09:00:00.000Z', '谢谢')])}` +
+      `#deck\tA-Course/Decks@main:hsk1/ch3.txt\n${writeLog([review('2026-12-03T09:00:00.000Z', '再见')])}`;
+    expect(await importProgress(ch4, file)).toEqual({
+      added: 0,
+      problems: [{ line: 1, message: 'This progress file has nothing for this deck. Import it in Settings, with Import progress, for the decks it holds.' }],
+    });
+    expect(await importProgress(course, file)).toEqual({
+      added: 2,
+      problems: [{ line: 3, message: "This progress file holds other decks' progress too: only this deck's was imported here. Import the whole file in Settings, with Import progress, for the rest." }],
+    });
+    expect((await listUnsaved(course.id)).map((e) => e.key)).toEqual(['你好', '再见']);
+    expect(await progressDeckIds()).toEqual([course.id]);
+  });
+
   it('security 13: a key starting with a formula sign exports with a backslash, and imports back as it was', async () => {
     const formula = review('2026-12-01T09:00:00.000Z', '=SUM(A1)');
     await addUnsaved(course.id, formula);
