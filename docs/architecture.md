@@ -344,7 +344,7 @@ export function putLog(deckId: string, events: LogEvent[], sha: string | null, p
 export function getLog(deckId: string): Promise<{ events: LogEvent[]; sha: string | null; problems: Issue[] } | undefined>;
 export function progressDeckIds(): Promise<string[]>;                      // every deck id with unsaved events or a cached log, both read in one transaction
 export function isMine(ref: RepoRef): Promise<boolean>;                    // the Library's "This repo's progress is mine", by repoKey (any case, branch or folder); no until answered, and a record that isn't a list counts as none (S55)
-export function setMine(ref: RepoRef, mine: boolean): Promise<void>;     // no also forgets the repo's cached logs (every branch and spelling, inRepo) in the same transaction, so the answer and the cache never disagree; unsaved reviews stay (Task 9's review, standards I1)
+export function setMine(ref: RepoRef, mine: boolean): Promise<void>;     // no also forgets the repo's cached logs (every branch and spelling, inRepo) in the same transaction (a read already under way may cache one again, which no reader counts, since each asks the answer: Task 9's re-review, N2); unsaved reviews stay (Task 9's review, standards I1)
 // Phase 2 (Task 13): Review's own decks, ReviewChoices { ticked: string[]; unticked: string[] } (meta 'review';
 // getReviewChoices, saveReviewChoices), and Study's last mode, StudyMode = 'review' | 'practice' (meta 'mode'; getStudyMode, saveStudyMode)
 // Phase 7 (moved from Phase 2): deleting what a save committed, and the public-repo answer
@@ -387,7 +387,7 @@ export function errorMessage(error: unknown): string;
 // ticking it reads this entry's review logs at once (refreshLogs(placesOf(entry))), and every refresh of the entry reads them after its decks, unless Remove stopped it; best effort, so a store refusing there (placesOf, isMine) fails neither the refresh nor its report, nor a tick (standards M1).
 // Once setMine settles, kept or refused, the box shows the answer read back from the store (isMine), never the click: a change refused stays as it was, with
 // "That change wasn't kept" under the box and the storage-failed notice (Task 9's review, standards I2, spec I1).
-// A tick kept on a repo GitHub reports as a fork (forkOf) shows "This repo is a fork of owner/repo; its review logs may be that owner's." under the box while it stays ticked: a warning, never a refusal (Phase 2 Q&A R18)
+// A tick kept on a repo GitHub reports as a fork (forkOf) shows "This repo is a fork of owner/repo; its review logs may be that owner's." under the box after a tick, until the page is left: a warning, never a refusal (Phase 2 Q&A R18)
 // Phase 2: each deck's progress line, and progress left behind by removed decks (Task 14)
 ```
 

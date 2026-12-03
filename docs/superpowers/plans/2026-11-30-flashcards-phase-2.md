@@ -31,7 +31,7 @@ fake-indexeddb 6.2.8, Playwright 1.65.1, idb 8.0.4 (all pinned by Phase 1); new 
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 9: Whose log counts without a token: the "mine" answer, logs read from public repos, colliding logs, progress left behind, open.
+**Now:** Task 9a: Export and import progress, open.
 
 ***
 
@@ -101,11 +101,14 @@ test that pins it:
    in a repo marked as the learner's: Review uses the readable lines, never all or nothing; the
    Library names the bad lines; and that deck's export is refused until they're fixed, so a hand
    commit of the export never drops them (start council reliability 3). Task 6 `readLog`; Task 9
-   "keeps the readable events, with the line it can't read"; Task 9a "refuses to export a deck whose
+   "reliability 3: a line it can't read keeps the readable events, with the line named, never all
+   or nothing"; Task 9a "refuses to export a deck whose
    committed log has lines it can't read, and names them".
 2. **A student's device, and the course owner's log beside the deck:** a repo not marked "mine" is
    never read or replayed, whatever its log holds, and this app's recipes never are (S55). Task 9
-   "a repo not marked as mine is never read, cached or replayed".
+   "S55: a repo not ticked is never read, and a log cached while it was stops counting once it
+   isn't" and "S55: ticked, then unticked, leaves no committed history on the device and nothing to
+   export as the learner's".
 3. **A grade on a full or slow device, or a log refresh landing mid-session:** each grade is kept
    with `addUnsaved` before the card moves on, a grade the device refuses says so and the card stays
    (council R5), and the background refresh rebuilds the queue only before the first grade (start
@@ -120,7 +123,8 @@ test that pins it:
 5. **Dan's own deck on a second phone, offline:** he marks his repo as his and refreshes once
    online; the cached committed log is replayed offline, and the reviews made meanwhile stay on the
    device until he exports them. (GitHub's answers carry `max-age=60`, so a log he commits by hand
-   shows at a refresh a minute or more later.) Task 9 "caches a marked repo's logs at a refresh";
+   shows at a refresh a minute or more later.) Task 9's `LibraryMine.test.tsx` "reads no log until
+   the learner ticks it; then reads it at once, and again at each refresh";
    Task 13's browser test "a marked repo's schedule, offline after a reload".
 
 ## Listings
@@ -5013,6 +5017,44 @@ stored with no entry to remove them (rereview 4a, Minor 2). Three green steps, e
 
 ### Task 9: Whose log counts without a token: the "mine" answer, logs read from public repos, colliding logs, progress left behind
 
+> **Built differently (Task 9, commits d7069ee; fix round 8103d20, 2bc5cea, 2ab25db, 1cf5137,
+> 12f8533, f9e017b):** the listing stays as planned. The build (d7069ee) is the listing, with
+> `docs/architecture.md` in the same commit as the contract asks (Step 5's `git add` leaves it out,
+> and its message doesn't name it; standards M9). The Tier 1 review changed:
+> - **Unticking forgets the repo's cached logs, and one trust rule reads them** (8103d20; standards
+>   I1, spec M7). Step 3's `loadReviewLog` returned the cached log "mine or not", so
+>   `orphanedProgress` counted a stranger's reviews after an untick, and Task 9a's export would have
+>   handed them back through Import. As built, `setMine(ref, false)` deletes the repo's `logs`
+>   records in the answer's own transaction, and `loadReviewLog` and `loadReviewLogs` share one
+>   private `learnerEvents` (the cached log only while the repo is ticked), the repo read from the id
+>   by `src/github`'s new `deckRepoOf`. `orphanedProgress` counts `progressOf`'s `kept` and leaves
+>   out a deck with none, so Step 1's R8 test expects 1 for `course`, not 2. A read already under way
+>   at an untick can cache the log again; nothing counts it (re-review N2, on the phase-end list).
+> - **The box shows the answer the device kept** (2bc5cea; standards I2, spec I1, M3). Step 3's
+>   `changeMine` set the keys before `setMine` and left them on a refusal, so an untick refused showed
+>   unticked while `isMine` said yes. As built, once `setMine` settles the box is set from `isMine`
+>   read back, through functional updates, and a refused change says "That change wasn't kept".
+> - **A log's problems are bounded, and a log over 10 MB isn't read** (2ab25db; standards I3, Q&A
+>   R17). `readLog` names the first 100 unreadable lines and counts the rest in one more issue, a
+>   quote is at most 40 characters, and `refreshLogs` skips a log over `MAX_FILE_BYTES` by the tree's
+>   size, keeping the copy read before and naming it on line 0.
+> - **Ticking a fork warns** (1cf5137; standards I4, Q&A R18). `src/github`'s `forkOf` reads `fork`
+>   and `parent` from the answer `defaultBranch` keeps, and the box says "This repo is a fork of
+>   owner/repo; its review logs may be that owner's." after a tick, until the page is left. It never
+>   refuses.
+> - **The logs read after a refresh are best effort, the store included** (12f8533; standards M1,
+>   spec M2): `refreshLogs` never rejects, and both `placesOf` calls are caught, so a refused store
+>   no longer fails the refresh or loses its report.
+> - **Three claims gained tests** (f9e017b; spec M6): the stored answer on open, no box on this
+>   app's panel, one tree for two decks of a repo.
+>
+> The full suite has 578 tests.
+
+> **Rulings (Task 9's fix round, decided without Dan):** a committed log over 10 MB isn't read, and a
+> log names at most 100 unreadable lines (R17); ticking a fork warns and never refuses, until logs are
+> kept per learner (R18). Both are logged on the phase Q&A page, with why and what each costs if wrong,
+> and in the spec's *Whose log counts*.
+
 > **Forward (Phase 2, Task 8's close):** Task 8's spec review left a note, not counted, for this
 > task's own review: `changeMine` ticks the box before `setMine` answers, and when `setMine` rejects
 > it shows `storage-failed` but leaves the box ticked. S55 holds, since `logIsMine` reads the store,
@@ -5092,8 +5134,8 @@ Phase 7's write check confirms the answer.
   - `src/github`: `fileKey(ref, branch, path): string` (a file's identity in a checkout);
   - the Library's checkbox "This repo's progress is mine" on each repo entry.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
-- [ ] **Step 1: Write the failing tests.** `src/progress/mine.test.ts` (S55; start council goal 1, 2,
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 1: Write the failing tests.** `src/progress/mine.test.ts` (S55; start council goal 1, 2,
   reliability 3; council R7, R8). The fake GitHub is Phase 1's, with no sign-in:
 
   ```ts
@@ -5320,12 +5362,12 @@ Phase 7's write check confirms the answer.
   });
   ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/progress/mine.test.ts`. Expected:
+- [x] **Step 2: Run them; watch them fail.** `make test ARGS=src/progress/mine.test.ts`. Expected:
   FAIL, `Error: Failed to resolve import "./mine" from "src/progress/mine.test.ts". Does the file
   exist?`. Then `make test ARGS=src/ui/library/LibraryMine.test.tsx`: FAIL,
   `TestingLibraryElementError: Unable to find an accessible element with the role "checkbox" and name
   /This repo's progress is mine/`.
-- [ ] **Step 3: Write the code.** The collision key joins the other id names in `src/github/ref.ts`
+- [x] **Step 3: Write the code.** The collision key joins the other id names in `src/github/ref.ts`
   (simplicity 2):
 
   Add to the end of `src/github/ref.ts`:
@@ -5656,8 +5698,8 @@ Phase 7's write check confirms the answer.
               {state && !state.busy && state.error && (
   ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
-- [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+- [x] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
+- [x] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
   ```text
   feat(progress): 🤖 a repo's review logs count once the learner says its progress is theirs
@@ -5682,7 +5724,7 @@ Phase 7's write check confirms the answer.
 
   Then `git add src/github/ref.ts src/github/index.ts src/progress/mine.ts src/progress/mine.test.ts src/progress/index.ts src/ui/library/LibraryPage.tsx src/ui/library/LibraryMine.test.tsx`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
-- [ ] **Step 6: Review, look forward, close.**
+- [x] **Step 6: Review, look forward, close.**
 
   Tier 1: Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `TASK_BASE`, its two axes (Standards, Spec) in two subagents, given this task, S55's row, the ruling above, its scenario rows and the spec; plus the security checklist below; at most one re-review (superpowers' `re-review-prompt.md`). Say at dispatch: "Tier 1; two-axis code-review plus the security checklist; one re-review at most."
 
@@ -5723,6 +5765,26 @@ Phase 7's write check confirms the answer.
 
 ### Task 9a: Export and import progress
 
+> **Forward (Phase 2, Task 9's close):** rewritten against Task 9 as built (d7069ee..f9e017b), from
+> its re-review (N1, N5), and built and run in Task 9's scratch clone:
+> - **A cached log is the learner's only while its repo is ticked** (Task 9's fix round, standards I1):
+>   `loadReviewLog` no longer counts a cached log "mine or not", and unticking deletes it. So the
+>   progress-file test ticks `deck-owner/decks` before its `putLog` (re-review N1: as first listed,
+>   `own`'s section was left out), and so does the reliability 3 test. `exportLog` takes the problems
+>   from `progressOf`, so a copy cached for a repo not ticked (a read in flight at an untick) refuses
+>   nothing (N5); a new test pins it.
+> - **One cap for the progress file** (N5): `readLog` names 100 unreadable lines and counts the rest
+>   (R17). The import now reads the file in one pass with `log.ts`'s `problemTally`, one for the whole
+>   file, lines before the first `#deck` line included, through the newly exported `readLogLine`.
+>   Before, each section was capped on its own, lines before the first `#deck` weren't, and a
+>   section's count landed among later sections' problems after the sort. A new test pins it.
+> - **`LogFormatError` says a log over 10 MB is too large** (N5): R17 names such a log on line 0, so
+>   the error gives its own sentence, never "line 0"; and past 100 lines it says where the rest start.
+>   A new test pins both.
+> - Task 9a's tests: `transfer.test.ts` 10 of 10, with `log.test.ts` and `mine.test.ts` green beside
+>   it, the full suite 588 of 588, `tsc --noEmit` and ESLint clean, in Task 9's scratch clone at
+>   f9e017b.
+
 > **Forward (Phase 2 start):** new, by the re-plan. Old Task 10's `transfer.ts` needed no token, so it
 > stays in Phase 2 when the rest of Task 10 moves to Phase 7 (listing run, "Task 14: depends on Task
 > 10's `transfer.ts`"; Phase 2 Q&A item 3: until Phase 7, saving progress means keeping it on the
@@ -5756,18 +5818,23 @@ Listing run: 2026-12-02, at Phase 2's start (`listing-run.md`): old Task 10's `t
 `save.test.ts` (19 of 19), its test "exports it as .tsv, and importing one merges". Rewritten since, by
 the re-plan; built and run in the re-plan's scratch clone (Tasks 0 and 6–9 as the contract gives them):
 `transfer.test.ts` 7 of 7, Phase 1's `spec-examples.test.ts` green beside the new example; `tsc
---noEmit` and ESLint clean. Not yet run against Tasks 0a–9 as built.
+--noEmit` and ESLint clean. Rewritten at Task 9's close and run against Tasks 0a–9 as built
+(f9e017b), in Task 9's scratch clone: `transfer.test.ts` 10 of 10, the full suite 588 of 588, `tsc
+--noEmit` and ESLint clean.
 
 **Files:**
 - Create: `src/progress/transfer.ts`, `src/progress/transfer.test.ts`
-- Modify: `src/progress/index.ts`, `docs/deck-format.md` (*Review logs*: the progress file),
+- Modify: `src/progress/log.ts` (the cap's one home, and the line reader, exported),
+  `src/progress/index.ts`, `docs/deck-format.md` (*Review logs*: the progress file),
   `docs/superpowers/specs/2026-11-30-flashcards-design.md` (*Studying and progress*), as AGENTS.md's
   table asks of a change to the log's layout
 
 **Interfaces:**
 - Consumes: Task 0a's `deckPathOf`; Task 6's `readLog`, `writeLog`, `eventLine`, `logPath` (and its
-  formula-sign escape); Task 8's `addUnsaved`, `getLog`, `progressDeckIds`, `listUnsaved`, `putLog`,
-  `setMine`; Task 9's `loadReviewLog`, `loadReviewLogs`, `DeckPlace`.
+  formula-sign escape), with Task 9's cap in `log.ts` (`MAX_LOG_PROBLEMS`, built private; this task
+  exports it, `readLogLine` and `problemTally`); Task 8's `addUnsaved`, `progressDeckIds`,
+  `listUnsaved`, `putLog`, `setMine`; Task 9's `loadReviewLog` (the cached log only while the repo is
+  ticked), `loadReviewLogs`, `progressOf`, `DeckPlace`, and `src/github`'s `deckRepoOf`.
 - Produces (Task 14, Phase 6's backup and Phase 7's saving use these):
   - `exportLog(deckId: string): Promise<string>` (all the device holds for a deck id, as its
     `.reviews.tsv`; throws `LogFormatError` when the cached committed log has lines the app can't read);
@@ -5784,7 +5851,7 @@ the re-plan; built and run in the re-plan's scratch clone (Tasks 0 and 6–9 as 
   import { readFileSync } from 'node:fs';
   import { beforeEach, describe, expect, it } from 'vitest';
   import { addUnsaved, listUnsaved, putLog, resetDb, setMine, type LoadedDeck } from '../store';
-  import { writeLog } from './log';
+  import { readLog, writeLog } from './log';
   import { loadReviewLogs } from './mine';
   import { exportAllProgress, exportLog, importAllProgress, importProgress, LogFormatError } from './transfer';
   import type { LogEvent } from './types';
@@ -5829,9 +5896,24 @@ the re-plan; built and run in the re-plan's scratch clone (Tasks 0 and 6–9 as 
     });
 
     it("reliability 3: refuses when the repo's log has lines it can't read, naming them, so a commit can't drop them", async () => {
+      await setMine(own.repo!, true);
       await putLog(own.id, [review('2026-11-20T09:00:00.000Z', '你好')], 'sha-1', [{ line: 2, message: 'x' }, { line: 5, message: 'y' }]);
       await expect(exportLog(own.id)).rejects.toThrow(LogFormatError);
       await expect(exportLog(own.id)).rejects.toThrow("hsk1/ch3.reviews.tsv has lines this app can't read (lines 2, 5). Fix them in the repo and refresh first, so the file you commit keeps them.");
+    });
+
+    it("refuses a repo's log over 10 MB in its own words, and names at most 100 lines, then where the rest start (Task 9's re-review, N5)", async () => {
+      await setMine(own.repo!, true);
+      await putLog(own.id, [], null, [{ line: 0, message: "hsk1/ch3.reviews.tsv is over 10 MB, the most this app reads, so it isn't read." }]);
+      await expect(exportLog(own.id)).rejects.toThrow('hsk1/ch3.reviews.tsv is over 10 MB, the most this app reads, so it writes no file in its place. Make it smaller in the repo and refresh first.');
+      await putLog(own.id, [], 'sha-2', readLog('x\n'.repeat(102)).problems);
+      await expect(exportLog(own.id)).rejects.toThrow(`(lines ${Array.from({ length: 100 }, (_, i) => i + 1).join(', ')}, and more from line 101).`);
+    });
+
+    it("refuses nothing for a repo not ticked: a copy cached anyway isn't the learner's, and the export is the reviews kept here (Task 9's re-review, N5)", async () => {
+      await putLog(own.id, [review('2026-11-20T09:00:00.000Z', '你好')], 'sha-1', [{ line: 2, message: 'x' }]);
+      await addUnsaved(own.id, review('2026-12-01T09:00:00.000Z', '谢谢'));
+      expect(await exportLog(own.id)).toBe(writeLog([review('2026-12-01T09:00:00.000Z', '谢谢')]));
     });
   });
 
@@ -5839,6 +5921,7 @@ the re-plan; built and run in the re-plan's scratch clone (Tasks 0 and 6–9 as 
     it('exports each deck with progress after its #deck line, and imports on another device into the same decks', async () => {
       await addUnsaved(course.id, review('2026-12-01T09:00:00.000Z', '你好'));
       await addUnsaved('local:pasted\t1.txt', review('2026-12-02T09:00:00.000Z', 'cat'));
+      await setMine(own.repo!, true); // its cached log is the learner's only while the repo is ticked (Task 9's re-review, N1)
       await putLog(own.id, [review('2026-11-20T09:00:00.000Z', '谢谢')], 'sha-1');
       const text = await exportAllProgress();
       expect(text).toBe(
@@ -5860,6 +5943,16 @@ the re-plan; built and run in the re-plan's scratch clone (Tasks 0 and 6–9 as 
       );
     });
 
+    it('names at most 100 lines across the whole file, those before the first #deck line too, and counts the rest (Task 9\'s re-review, N5)', async () => {
+      const text = `${'junk\n'.repeat(60)}#deck\t${course.id}\n${'x\n'.repeat(30)}#deck\t${own.id}\n${'y\n'.repeat(30)}${writeLog([review('2026-12-01T09:00:00.000Z', '你好')])}`;
+      const { added, decks, problems } = await importAllProgress(text);
+      expect({ added, decks }).toEqual({ added: 1, decks: 2 });
+      expect(problems).toHaveLength(101);
+      expect(problems[0]).toEqual({ line: 1, message: 'A progress file starts with a #deck line naming the deck its lines belong to.' });
+      expect(problems[60]).toEqual({ line: 62, message: '"x" is not a UTC time like 2026-12-01T09:30:00.000Z.' });
+      expect(problems[100]).toEqual({ line: 103, message: "And 20 more lines this app can't read, from this one on." });
+    });
+
     it('reads the example in docs/deck-format.md as it says', async () => {
       const doc = readFileSync('docs/deck-format.md', 'utf8');
       const example = /^```tsv progress-file decks=(\d+) events=(\d+)\n([\s\S]*?)^```$/m.exec(doc);
@@ -5874,7 +5967,111 @@ the re-plan; built and run in the re-plan's scratch clone (Tasks 0 and 6–9 as 
 - [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/progress/transfer.test.ts`. Expected:
   FAIL, `Error: Failed to resolve import "./transfer" from "src/progress/transfer.test.ts". Does the
   file exist?`.
-- [ ] **Step 3: Write the code.** `src/progress/transfer.ts`:
+- [ ] **Step 3: Write the code.** First `src/progress/log.ts`, where Task 9's fix round put the cap
+  (R17): export it and the line reader, and give the cap one home the import shares (re-review N5).
+  Replace
+
+  ```ts
+  const MAX_LOG_PROBLEMS = 100;
+  ```
+
+  with
+
+  ```ts
+  export const MAX_LOG_PROBLEMS = 100;
+  ```
+
+  then replace
+
+  ```ts
+  function readLine(line: string): LogEvent | string {
+  ```
+
+  with
+
+  ```ts
+  /** One line of a log: its event, or why this app can't read it. readLog reads each line with it, and so does the progress file's import. */
+  export function readLogLine(line: string): LogEvent | string {
+  ```
+
+  then replace
+
+  ```ts
+  /**
+   * A log's readable events, in file order, and the lines it leaves out, each with its 1-based line
+   * number and why: one pass, line by line, so one bad line never hides the rest (start council
+   * reliability 3). The first MAX_LOG_PROBLEMS are named; past them, one more issue, at the first line
+   * not named, counts the rest (Task 9's review, standards I3).
+   */
+  export function readLog(text: string): { events: LogEvent[]; problems: Issue[] } {
+    const events: LogEvent[] = [];
+    const problems: Issue[] = [];
+    let unnamed = 0;
+    let firstUnnamed = 0;
+    // As src/format reads a deck (table.ts, blocks.ts): a leading byte-order mark dropped, and CRLF or a CR
+    // alone read as a line break, so a spreadsheet's or an old Mac's line ends never make one bad line of
+    // the whole log (standards I2).
+    text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n').forEach((line, i) => {
+      if (line.trim() === '') return;
+      const read = readLine(line);
+      if (typeof read !== 'string') events.push(read);
+      else if (problems.length < MAX_LOG_PROBLEMS) problems.push({ line: i + 1, message: read });
+      else {
+        if (unnamed === 0) firstUnnamed = i + 1;
+        unnamed += 1;
+      }
+    });
+    if (unnamed > 0) problems.push({ line: firstUnnamed, message: `And ${unnamed} more lines this app can't read, from this one on.` });
+    return { events, problems };
+  }
+  ```
+
+  with
+
+  ```ts
+  /**
+   * Problems added in line order, as every reader of logs reports them: the first MAX_LOG_PROBLEMS
+   * named, then one issue, at the first line not named, counting the rest (Task 9's review, standards
+   * I3). The progress file's import keeps one for the whole file (Task 9's re-review, N5).
+   */
+  export function problemTally(): { add(problem: Issue): void; issues(): Issue[] } {
+    const named: Issue[] = [];
+    let unnamed = 0;
+    let firstUnnamed = 0;
+    return {
+      add(problem) {
+        if (named.length < MAX_LOG_PROBLEMS) named.push(problem);
+        else {
+          if (unnamed === 0) firstUnnamed = problem.line;
+          unnamed += 1;
+        }
+      },
+      issues: () => (unnamed > 0 ? [...named, { line: firstUnnamed, message: `And ${unnamed} more lines this app can't read, from this one on.` }] : [...named]),
+    };
+  }
+
+  /**
+   * A log's readable events, in file order, and the lines it leaves out, each with its 1-based line
+   * number and why, as problemTally keeps them: one pass, line by line, so one bad line never hides the
+   * rest (start council reliability 3).
+   */
+  export function readLog(text: string): { events: LogEvent[]; problems: Issue[] } {
+    const events: LogEvent[] = [];
+    const problems = problemTally();
+    // As src/format reads a deck (table.ts, blocks.ts): a leading byte-order mark dropped, and CRLF or a CR
+    // alone read as a line break, so a spreadsheet's or an old Mac's line ends never make one bad line of
+    // the whole log (standards I2).
+    text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n').forEach((line, i) => {
+      if (line.trim() === '') return;
+      const read = readLogLine(line);
+      if (typeof read === 'string') problems.add({ line: i + 1, message: read });
+      else events.push(read);
+    });
+    return { events, problems: problems.issues() };
+  }
+  ```
+
+  Then `src/progress/transfer.ts`:
 
   ```ts
   // Progress in and out of the device as files (S25): one deck's log, `<deck>.reviews.tsv`, to commit
@@ -5882,35 +6079,46 @@ the re-plan; built and run in the re-plan's scratch clone (Tasks 0 and 6–9 as 
   // another device (start council reliability 4). Logs are written as Task 6's writer writes them, so a
   // field whose first character other than white space is =, +, -, @ or " carries a backslash and opens
   // as text in a spreadsheet (security 13).
-  import { deckPathOf } from '../github';
+  import { deckPathOf, deckRepoOf } from '../github';
   import type { Issue } from '../format';
-  import { addUnsaved, getLog, progressDeckIds } from '../store';
-  import { eventLine, logPath, readLog, writeLog } from './log';
-  import { loadReviewLog, type DeckPlace } from './mine';
+  import { addUnsaved, progressDeckIds } from '../store';
+  import { eventLine, logPath, MAX_LOG_PROBLEMS, problemTally, readLog, readLogLine, writeLog } from './log';
+  import { loadReviewLog, progressOf, type DeckPlace } from './mine';
   import type { LogEvent } from './types';
 
   /**
-   * A committed log holds lines this app can't read: any file the app writes in its place would leave
-   * them out, so it writes none until they're fixed (docs/deck-format.md, Review logs; reliability 3).
+   * A committed log holds lines this app can't read, or is too large to read: any file the app writes in
+   * its place would leave out what it holds, so it writes none until that's fixed (docs/deck-format.md,
+   * Review logs; reliability 3). A log over 10 MB is named on line 0 (Phase 2 Q&A R17) and gets its own
+   * sentence; past the first 100 lines named, the sentence says where the rest start (Task 9's
+   * re-review, N5).
    */
   export class LogFormatError extends Error {
     readonly problems: Issue[];
     constructor(path: string, problems: Issue[]) {
-      const lines = problems.map((problem) => problem.line).join(', ');
-      super(`${path} has lines this app can't read (${problems.length === 1 ? 'line' : 'lines'} ${lines}). Fix them in the repo and refresh first, so the file you commit keeps them.`);
+      const named = problems.slice(0, MAX_LOG_PROBLEMS).map((problem) => problem.line);
+      const rest = problems[MAX_LOG_PROBLEMS];
+      super(
+        problems.some((problem) => problem.line === 0)
+          ? `${path} is over 10 MB, the most this app reads, so it writes no file in its place. Make it smaller in the repo and refresh first.`
+          : `${path} has lines this app can't read (${named.length === 1 ? 'line' : 'lines'} ${named.join(', ')}${rest ? `, and more from line ${rest.line}` : ''}). Fix them in the repo and refresh first, so the file you commit keeps them.`,
+      );
       this.name = 'LogFormatError';
       this.problems = problems;
     }
   }
 
   /**
-   * All the device holds for a deck id, on the device or not, as its `.reviews.tsv` file's text: the
-   * cached committed log with the reviews kept here. Refused with LogFormatError when the committed log
-   * has lines this app can't read, since committing this file would drop them.
+   * The learner's events for a deck id, on the device or not (loadReviewLog: the cached committed log
+   * only while its repo is ticked "mine"), as its `.reviews.tsv` file's text. Refused with LogFormatError
+   * when that committed log has lines this app can't read or is too large, since committing this file
+   * would drop them. The problems are progressOf's, so a copy cached for a repo not ticked refuses
+   * nothing (Task 9's re-review, N5).
    */
   export async function exportLog(deckId: string): Promise<string> {
-    const cached = await getLog(deckId);
-    if (cached && cached.problems.length > 0) throw new LogFormatError(logPath(deckPathOf(deckId)), cached.problems);
+    const path = deckPathOf(deckId);
+    const { problems } = await progressOf({ id: deckId, repo: deckRepoOf(deckId), path });
+    if (problems.length > 0) throw new LogFormatError(logPath(path), problems);
     return writeLog(await loadReviewLog(deckId));
   }
 
@@ -5958,28 +6166,35 @@ the re-plan; built and run in the re-plan's scratch clone (Tasks 0 and 6–9 as 
 
   /**
    * Merges a progress file into the device: each deck's events join that deck's, by id, whether or not
-   * the deck is here yet (the Library lists progress for a deck it doesn't have). Lines it can't read
-   * are skipped and named by their line in the file.
+   * the deck is here yet (the Library lists progress for a deck it doesn't have). One pass in file order,
+   * with one problemTally for the whole file: a line before the first #deck line, and a log line this app
+   * can't read, are named by their line in the file, the first 100 of them, and the rest counted (Task 9's
+   * re-review, N5).
    */
   export async function importAllProgress(text: string): Promise<{ added: number; decks: number; problems: Issue[] }> {
     const lines = text.replace(/\r\n?/g, '\n').split('\n');
     if (!lines.some((line) => line.startsWith(DECK_LINE))) {
       return { added: 0, decks: 0, problems: [{ line: 1, message: "This isn't a progress file: it names no deck. A deck's own log is imported from that deck in the Library." }] };
     }
-    const sections: { deckId: string; first: number; lines: string[] }[] = [];
-    const problems: Issue[] = [];
+    const sections: { deckId: string; events: LogEvent[] }[] = [];
+    const problems = problemTally();
     lines.forEach((line, index) => {
-      if (line.startsWith(DECK_LINE)) sections.push({ deckId: unescapeId(line.slice(DECK_LINE.length)), first: index + 2, lines: [] });
-      else if (sections.length > 0) sections[sections.length - 1]?.lines.push(line);
-      else if (line.trim() !== '') problems.push({ line: index + 1, message: 'A progress file starts with a #deck line naming the deck its lines belong to.' });
+      const section = sections[sections.length - 1];
+      if (line.startsWith(DECK_LINE)) {
+        sections.push({ deckId: unescapeId(line.slice(DECK_LINE.length)), events: [] });
+      } else if (line.trim() === '') {
+        // A blank line belongs to no event.
+      } else if (section === undefined) {
+        problems.add({ line: index + 1, message: 'A progress file starts with a #deck line naming the deck its lines belong to.' });
+      } else {
+        const read = readLogLine(line);
+        if (typeof read === 'string') problems.add({ line: index + 1, message: read });
+        else section.events.push(read);
+      }
     });
     let added = 0;
-    for (const section of sections) {
-      const read = readLog(section.lines.join('\n'));
-      problems.push(...read.problems.map((problem) => ({ ...problem, line: problem.line + section.first - 1 })));
-      added += await addNew(section.deckId, read.events);
-    }
-    return { added, decks: new Set(sections.map((section) => section.deckId)).size, problems: problems.sort((a, b) => a.line - b.line) };
+    for (const section of sections) added += await addNew(section.deckId, section.events);
+    return { added, decks: new Set(sections.map((section) => section.deckId)).size, problems: problems.issues() };
   }
   ```
 
@@ -6039,7 +6254,10 @@ the re-plan; built and run in the re-plan's scratch clone (Tasks 0 and 6–9 as 
   exports as one progress file, each deck's log after a #deck line, and imports back the same way
   (start council reliability 4), documented in docs/deck-format.md with an example the test reads.
   A field whose first character other than white space is =, +, -, @ or " is written with a
-  backslash, so a spreadsheet shows it as text, and import takes it off (security 13).
+  backslash, so a spreadsheet shows it as text, and import takes it off (security 13). A deck's
+  committed log counts only while its repo is ticked, so only then can it refuse an export, and a log
+  over 10 MB is refused in its own words; the progress file's import names at most 100 lines across
+  the whole file and counts the rest, through one problemTally in log.ts (Task 9's re-review, N5).
 
   New tests failed first with: Error: Failed to resolve import "./transfer" from
   "src/progress/transfer.test.ts". Does the file exist?
@@ -6048,7 +6266,7 @@ the re-plan; built and run in the re-plan's scratch clone (Tasks 0 and 6–9 as 
   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
   ```
 
-  Then `git add src/progress/transfer.ts src/progress/transfer.test.ts src/progress/index.ts docs/deck-format.md docs/superpowers/specs/2026-11-30-flashcards-design.md`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
+  Then `git add src/progress/log.ts src/progress/transfer.ts src/progress/transfer.test.ts src/progress/index.ts docs/architecture.md docs/deck-format.md docs/superpowers/specs/2026-11-30-flashcards-design.md`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
 - [ ] **Step 6: Review, look forward, close.**
 
@@ -6064,9 +6282,9 @@ the re-plan; built and run in the re-plan's scratch clone (Tasks 0 and 6–9 as 
 
   Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Grep the docs for every name this task renamed or removed (`exportProgress`), and for "not yet", "planned", "unverified" where it touched.
 
-  Forward: Task 14's Library and Settings call `exportLog`, `importProgress`, `exportAllProgress`, `importAllProgress` and show `LogFormatError`'s sentence; Phase 6's backup calls `importProgress(deck, text)` (unchanged) and may export through `exportAllProgress` rather than its own format (its start council's call); Phase 7's saving (its Task 8) throws this `LogFormatError` for a log with lines it can't read. Check their listings.
+  Forward: Task 14's Library and Settings call `exportLog`, `importProgress`, `exportAllProgress`, `importAllProgress` and show `LogFormatError`'s sentence (and, from import, problems that may end with the count issue: Task 9's close left Task 14 a note); Phase 6's backup calls `importProgress(deck, text)` (unchanged) and may export through `exportAllProgress` rather than its own format (its start council's call); Phase 7's saving (its Task 8) throws this `LogFormatError` for a log with lines it can't read. Check their listings.
 
-  Docs: done in the step: `docs/deck-format.md` and the spec's export bullet; `docs/architecture.md`'s `src/progress` block lists `transfer.ts`'s four functions and `LogFormatError`.
+  Docs: done in the step: `docs/deck-format.md` and the spec's export bullet; `docs/architecture.md`'s `src/progress` block lists `transfer.ts`'s four functions and `LogFormatError`, and `log.ts`'s `MAX_LOG_PROBLEMS`, `readLogLine` and `problemTally`, in the build commit.
 
   Close, in its own commit: tick this task's boxes, set **Now** to the next task, add any "Built differently" note and "Ruling:" lines, put deferred findings on the phase-end list, fill this task's scenarios in the spec's Phase and task column and set their status to `built`. The message:
 
@@ -6842,6 +7060,16 @@ Again.
 ***
 
 ### Task 13: Review on the Study page, with what's kept on the device
+
+> **Forward (Phase 2, Task 9's close):** Task 9 as built changes two things this listing shows or
+> relies on; its Library and store calls are otherwise used as built:
+> - **`progressOf(deck).problems` isn't only line numbers** (R17; Task 9's re-review, N5). A log over
+>   10 MB is one problem on `line: 0`, whose message says so, and a log with more than 100 unreadable
+>   lines ends with one issue counting the rest ("And K more lines this app can't read, from this one
+>   on."). The `lines(problems)` helper (Step 3's progress bar) must say the first in its own words,
+>   never "line 0", and the second as "and more from line N", as Task 9a's `LogFormatError` does.
+> - **A cached log counts only while its repo is ticked, and unticking deletes it** (standards I1):
+>   every test here that replays a committed log ticks its repo first, as listed; keep it so.
 
 > **Forward (Phase 2, Task 8's close):** Task 8's review (Standards F1, Spec M1) checked `grade()`
 > against the store as built. It already counts a grade as kept only once `addUnsaved` resolves, and
@@ -8553,6 +8781,19 @@ or, from Phase 7, saved to GitHub.
 
 ### Task 14: Review's settings, progress in the Library and Settings, storage use, and the download helper
 
+> **Forward (Phase 2, Task 9's close):** Task 9 as built changes what three of this task's displays
+> are given:
+> - **Problems** (`DeckProgress`'s "The repo's log has lines … this app can't read", and the import
+>   messages' `lineList`): a log over 10 MB is one problem on `line: 0`, named in its message (R17), and
+>   past 100 unreadable lines the last issue counts the rest ("And K more lines this app can't read,
+>   from this one on."), in a log and across a progress file (Task 9a). Show the first in its own
+>   words, never "line 0", and the second as "and more from line N" (Task 9's re-review, N5).
+> - **Progress left behind** (`orphanedProgress`) counts the reviews kept on this device only
+>   (`progressOf`'s `kept`) and leaves out a deck with none; a committed log is never counted there.
+> - **The box** ("This repo's progress is mine") shows the stored answer, says "That change wasn't
+>   kept" when the device refuses one, and warns after a tick on a fork (R18). This task's Library
+>   edits keep those lines as they are.
+
 > **Forward (Phase 2 start):** rewritten by the re-plan, for a Phase 2 with no token (Phase 2 Q&A
 > item 3) and the start council:
 > - **What the words say** (goal 1): a deck in a repo ticked "mine" says "In the repo's log." or "N
@@ -9494,7 +9735,7 @@ Read the skill's `references/phase-end.md` before step 1.
 | Task 6 (re-review; standards I1) | Minor | src/progress/log.ts | open: Excel and Google Sheets are unverified for a full-width `＝` (U+FF1D) or `＂` leading a field, which the writer leaves bare; LibreOffice evaluates neither (the re-review's control rows) |
 | Task 6 (re-review) | Minor | src/progress/log.ts | open: lines at the same millisecond merge in the order of their escaped text, which the formula-sign fix changed for `"`- and white-space-led fields; replay's order is the same (a flip needs two reviews alike in all but the typed answer), and no deployed copy sorted the old way |
 | Task 6 (standards M3) | Minor | src/progress/types.ts, src/progress/log.ts | open: `LogEvent.time` must be in `toISOString()` form, since `mergeLogs` dedupes and sorts on it as given; say so on the type and in `mergeLogs`' comment, or normalise there (every listed producer complies) |
-| Task 6 (standards M4, F2) | Minor | src/progress/log.ts; Task 9a's src/progress/transfer.ts | open: problem messages quote a raw field, unescaped and of any length; quote about 40 characters with control and format characters shown escaped, and cap `LogFormatError`'s line list ("lines 2, 3, 7 and 1,204 more") |
+| Task 6 (standards M4, F2) | Minor | src/progress/log.ts; Task 9a's src/progress/transfer.ts | partly done: Task 9's fix round (2ab25db, R17) quotes at most 40 characters and names at most 100 lines, counting the rest, and Task 9a's listing gives `LogFormatError` "and more from line N" past 100 (Task 9's close). Open: a quote shows control and format characters as they are, not escaped |
 | Task 6 (standards M5) | Minor | src/progress/log.ts | open: `writeLog` never reads back what it writes, so an empty key or name, a blank prompt or a time not in `toISOString()` form writes a line `readLog` names; check `eventLine` with the reader at export, or in a round-trip test |
 | Task 6 (standards M6, the rest) | Minor | src/progress/log.ts | open: a direction with an empty first shown side (`Hanzi>,Pinyin`) or a second `>` (`A>B>C`) is read; replay can match neither to a deck direction |
 | Task 6 (standards M7) | Minor | src/progress/log.ts | open: a spreadsheet's trailing tabs make a `rename` or `rename-side` line with one more empty field, or a review with two, unreadable; drop trailing empty fields beyond each event's count |
@@ -9523,6 +9764,19 @@ Read the skill's `references/phase-end.md` before step 1.
 | Task 8a (standards M8) | Minor | src/ui/library/LibraryPage.tsx, src/ui/library/refresh.ts | open: `refresh(ref, undefined, true)` passes a bare flag (use an options object); `refreshRepo` is about 100 lines with a mutable `changed` flag; `placesOf` writes out `Pick<LoadedDeck, 'id' \| 'repo' \| 'path'>` twice |
 | Task 8a (spec M2) | Minor | src/ui/library/refresh.test.ts | open: the prune test shows no unnamed key pruned on another branch or in another spelling; add `mediaKey({ ...ref, branch: 'dev' }, 'm/gone.svg', 'g1')` and a key spelled `Learner/Moved`, both expected to be pruned |
 | Task 8a (spec M8) | Minor | the spec's *Scenarios* | open: no scenario row describes the folder prompt (S67's Situation relies on "Read them all") or the media prune; a new row alters no approved scenario |
+| Task 9 (standards M2, spec M3; build report concern 4) | Minor | src/progress/mine.ts | open: in `refreshLogs`, a `readText` error other than `NotFoundError` (a `StatusError` on one log, or a `FileTooLargeError` the tree's size didn't foresee) stops the rest of that repo and branch's logs for the run; reuse `refresh.ts`'s `fileOwnFailure`, moved beside `listTree`, to skip that file and name it |
+| Task 9 (standards M4) | Minor | src/progress/mine.ts | open: `logCollisions` compares decks by object, so one deck given twice (two entries' `placesOf` joined) collides with itself; dedupe by id first. Colliding decks each cache the shared log, so `loadReviewLogs` gives both the whole log: Task 13 and Phase 6's reminders apply `logCollisions` |
+| Task 9 (standards M5, spec M5) | Minor | src/ui/library/LibraryPage.tsx, src/progress/mine.ts | open: a refresh of a ticked repo lists the tree twice (`refreshRepo`'s, then `refreshLogs`'), and reads logs after a refresh the hourly limit stopped (`report.limited`), where it can only fail; skip it then, and later hand `refreshRepo`'s tree to `refreshLogs` |
+| Task 9 (standards M6) | Minor | src/progress/mine.ts, src/ui/library/LibraryPage.tsx, docs/architecture.md | open: `refreshLogs` takes no signal, so Remove waits for each changed log read, and `changeMine`'s read isn't under `runRefresh`, so it can cache logs for decks Remove just forgot; pass the signal and check it between reads, and fix the doc's "unless Remove stopped it" |
+| Task 9 (standards M7) | Minor, for Dan | src/store/reviews.ts, the Library's Remove | open: the "mine" answer outlives Remove (added again, the repo shows ticked), and it is kept by name, so an account renamed and its name reclaimed carries it over (Phase 7's write check covers that); whether Remove clears the answer is Dan's call; Phase 7 could key it by GitHub's repo id |
+| Task 9 (standards M8) | Minor | src/ui/library/LibraryPage.tsx | open: a ticked log's `rename` and `rename-side` lines re-key the learner's own device reviews in replay (storage never changes, and unticking undoes it); the box's help text could say so |
+| Task 9 (spec M1) | Minor | src/ui/library/LibraryPage.tsx | open: the box's help text names sign-in ("Until sign-in comes") and export before either exists, and says neither what unticked means nor that ticking someone else's repo gives their schedule; plainer words, keeping the label the tests match (or Task 14, which writes the Library's progress words) |
+| Task 9 (spec M4) | Minor | src/ui/library/LibraryPage.tsx | open: a tick reads only the clicked entry's decks' logs, though the answer is per repo, so another entry of the repo waits for its own refresh or Review's start (the docs say "this entry's" since 2bc5cea); run `refreshLogs` over every entry with `sameRepo` |
+| Task 9 (re-review N2) | Minor | src/progress/mine.ts, src/store/reviews.ts | open: a `refreshLogs` already past its `isMine` check when the box is unticked caches the log again after the untick's delete. Nothing counts it, since every reader asks the answer, but it stays stored until the next untick. A store write `putLogIfMine` that reads `meta`'s `mine` and puts the log in one `['meta', 'logs']` transaction closes it |
+| Task 9 (re-review N3) | Minor | src/progress/mine.ts | open: a log named over 10 MB keeps the old sha, so one reverted to the copy read before (the same blob sha) stays named "over 10 MB", and Task 9a's export refuses it until the log changes or the repo is ticked again; don't skip while the record holds the `line: 0` mark |
+| Task 9 (re-review N6) | Minor | src/ui/library/LibraryPage.tsx | open: `changeMine` waits for `forkOf` before `refreshLogs`, so with a branch typed the tick's log read waits for the repo request, up to the 30 s idle deadline; run the two side by side |
+| Task 9 (re-review O2) | Minor | src/progress/mine.ts | open: R17 caps each log, not a ticked repo's total: a valid 10 MB log is about 277,000 events, 27 MB as JSON, read in about 0.5 s, and a repo's logs have no total cap (the rate limit allows about 59 an hour); unticking clears all of it. Within R17's price |
+| Task 9 (re-review O3) | Minor | Phase 7's plan, Tasks 7 and 8 | open: once Phase 7's save deletes the unsaved records it committed, an untick drops the device's copy of those reviews; GitHub holds them, but offline they are gone until the repo is ticked again and refreshed. A line in each task's listing |
 | Phase 1 wave 4a, carried to Task 8a | Minor | src/ui/study/StudyPage.tsx | open: all-deck Practice waits for the store, so a blocked upgrade (Task 8's two-tab case) leaves Study on "Loading decks…" behind the notice. Start on the bundled decks after a short wait, and restart when the store answers only if nothing was graded |
 | Phase 1 Task 14, carried to Task 8a | Minor | src/store/media.ts | open: the MP3 frame-sync check also matches AAC and MP2, and only ID3 is tested |
 | Phase 1 Task 19, carried to Task 8a | Minor | src/ui/study/StudyPage.test.tsx | open: the page tests don't show S08's other deck starting from its first side, or S09's Pinyin out of play and its random start |

@@ -66,10 +66,10 @@ export async function isMine(ref: RepoRef): Promise<boolean> {
 
 /**
  * Keeps the learner's answer for a repo, by repoKey, so every spelling of it gets the same one. An
- * answer of no forgets the repo's cached logs, every branch and spelling, in the same transaction,
- * so the answer and the cache never disagree: a log read while the learner said "mine" leaves
- * nothing behind once they say it isn't (S55; Task 9's review, standards I1). Reviews kept on the
- * device stay.
+ * answer of no forgets the repo's cached logs, every branch and spelling, in the same transaction
+ * (S55; Task 9's review, standards I1). A read already under way may cache a log again after it, but
+ * none counts once the answer is no: every reader asks the answer (Task 9's re-review, N2). Reviews
+ * kept on the device stay.
  */
 export async function setMine(ref: RepoRef, mine: boolean): Promise<void> {
   const db = await openDb();

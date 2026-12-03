@@ -2268,6 +2268,12 @@ What changes in `request()`:
 
 ### Task 4: Private repos, write access, and whether a repo is public
 
+> **Forward (Phase 2, Task 9's close):** Phase 2's Task 9 (1cf5137, standards I4) made `repo.ts` keep
+> GitHub's whole answer for a repo (`answers`, `repoAnswer`), which `defaultBranch` and the new
+> `forkOf` both read. So this task's `repo.ts` edits quote `const answers = …` and `repoAnswer`'s
+> request, where they quoted `const branches = …` and `defaultBranch`'s own request; `hiddenRepo` now
+> wraps that one request, so both functions say "sign in" for a private repo. Nothing else here changed.
+
 > **Forward (Phase 2 start):** moved here from Phase 2's Task 3 (Phase 2 Q&A item 3). Task 1's
 > `make verify-github` answers this task's open question with Dan's tokens (whether
 > `permissions.push` follows a fine-grained token's own grant): correct `canWrite` and its test from
@@ -2454,13 +2460,13 @@ the reviews stay unsaved (start council, security 4). Rule on it then and log th
   then replace
 
   ```ts
-  const branches = new Map<string, Promise<string>>();
+  const answers = new Map<string, Promise<RepoAnswer>>();
   ```
 
   with
 
   ```ts
-  const branches = new Map<string, Promise<string>>();
+  const answers = new Map<string, Promise<RepoAnswer>>();
 
   /** GitHub answers 404 for a private repo read without a token: say that, rather than "not found". */
   function hiddenRepo(ref: RepoRef, error: unknown): unknown {
@@ -2474,18 +2480,15 @@ the reviews stay unsaved (start council, security 4). Rule on it then and log th
   then replace
 
   ```ts
-      branch = requestJson<{ default_branch: string }>(repoApiPath(ref)).then((repo) => repo.default_branch);
+      answer = requestJson<RepoAnswer>(repoApiPath(ref));
   ```
 
   with
 
   ```ts
-      branch = requestJson<{ default_branch: string }>(repoApiPath(ref)).then(
-        (repo) => repo.default_branch,
-        (error: unknown) => {
-          throw hiddenRepo(ref, error);
-        },
-      );
+      answer = requestJson<RepoAnswer>(repoApiPath(ref)).catch((error: unknown) => {
+        throw hiddenRepo(ref, error);
+      });
   ```
 
   and, in `listTree`'s catch (Phase 1's: a 409 is an empty repo),
