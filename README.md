@@ -12,7 +12,8 @@ Everything runs in your browser: there is no server and no account. The app inst
 and iOS and studies offline.
 
 **Status:** Phase 1, the study app, is live at <https://chendaniely.github.io/flashcards/>. Phase 2
-(sign-in, private repos and spaced repetition) is next.
+(spaced repetition with no token: Review, progress kept on the device, exported and imported) is
+in progress. Sign-in, private repos and saving to GitHub come last, in Phase 7.
 
 ## Phase 1: the study app
 
@@ -27,11 +28,13 @@ and iOS and studies offline.
 
 ## Planned
 
-- spaced repetition, with progress committed beside each deck as a plain-text review log;
-- private deck repos, through a GitHub token you paste in, held in memory only;
+- spaced repetition (Phase 2): FSRS-scheduled Review, with progress kept on the device as a
+  plain-text review log, exported and imported, and read back from a repo you mark as yours;
 - import and export: `.xlsx`, Anki plain text and Anki `.apkg`;
-- a deck editor that commits to GitHub;
-- an Android app.
+- a deck editor, saving on the device and downloading the file;
+- an Android app;
+- last (Phase 7): private deck repos, and saving progress and decks to GitHub, through a GitHub
+  token you paste in, held in memory only.
 
 ## Working on it
 
