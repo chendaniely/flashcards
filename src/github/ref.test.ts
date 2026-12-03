@@ -6,6 +6,7 @@ import {
   deckRepoOf,
   encodePath,
   entryKey,
+  isDeckId,
   isRepoMedia,
   localDeckId,
   localMediaKey,
@@ -42,6 +43,13 @@ describe('one home for repo ids, keys and paths (phase 1 end council, simplicity
     expect(deckRepoOf(deckId({ owner: 'Learner', repo: 'chinese.v2' }, 'feature/x', 'a@b:c/ch3.txt'))).toEqual({ owner: 'Learner', repo: 'chinese.v2', branch: 'feature/x' });
     expect(deckRepoOf(localDeckId('words.csv'))).toBeNull();
     expect(deckRepoOf(localDeckId('a/b@main:c.csv'))).toBeNull();
+  });
+
+  it('knows a deck id this app could have made from any other text (Task 9a\'s review, standards I5)', () => {
+    for (const id of [deckId({ owner: 'Learner', repo: 'chinese.v2' }, 'feature/x', 'a@b:c/ch3.txt'), localDeckId('words.csv'), localDeckId('a\tb.txt')]) expect(isDeckId(id)).toBe(true);
+    for (const id of ['', 'local:', '=HYPERLINK("https://example.invalid/","x")', 'learner/chinese@main:', 'learner/chinese@main:../x.txt', 'learner/chinese@a..b/../c:x.txt', '-learner/chinese@main:x.txt', 'learner/chi nese@main:x.txt', 'learner/..@main:x.txt', 'learner/chinese@main:a\\b.txt']) {
+      expect(isDeckId(id)).toBe(false);
+    }
   });
 
   it('keys a Library entry by its repo in any case, and its branch and folder as typed', () => {

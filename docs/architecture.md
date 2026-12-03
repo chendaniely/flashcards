@@ -256,6 +256,7 @@ export function mediaPrefixes(repo: RepoRef): string[];                        /
 export function isRepoMedia(key: string, repo: RepoRef): boolean;              // a media key in mediaPrefixes' ranges, the owner and repo read in any case (sameRepo), the branch and path as written
 export function inRepo(id: string, ref: Pick<RepoRef, 'owner' | 'repo'>): { branch: string; path: string } | null;  // built (Task 8a): a store id's branch and path when it is one of the repo's decks, the repo in any case (sameRepo); null for "local:…" or another repo. From the id alone, so Remove reads no deck
 export function deckRepoOf(id: string): { owner: string; repo: string; branch: string } | null;  // built (Task 9's review): a repo deck id's repo and branch as written; null for "local:…". From the id alone, for progress whose deck is gone
+export function isDeckId(id: string): boolean;                                  // built (Task 9a's review, standards I5): an id this app could have made: "local:" and a name, or owner/repo@branch:path with GitHub's owner and repo names, a safeBranch branch and a safeSegments path; a progress file's #deck lines are read with it
 export function fileKey(ref: Pick<RepoRef, 'owner' | 'repo'>, branch: string, path: string): string;  // built (Task 9): a file's identity in a checkout, `repoKey@branch:path` with the path in lower case (a Mac or Windows checkout holds Ch3 and ch3 as one file): logCollisions' key (council R7)
 // Phase 7 (moved from Phase 2, phase 2 Q&A item 3): the token, private repos and commits
 export function signIn(login: string, token: string): Promise<{ login: string; classic: boolean }>;  // checks GET /user; held in memory keyed by owner; classic: X-OAuth-Scopes present
@@ -455,9 +456,12 @@ export type ReviewEvent = Extract<LogEvent, { event: 'review' }>;
 // A rename from an old name moves no history: the old name then means the rename's new name (docs/deck-format.md).
 export function logPath(deckPath: string): string;                     // "a/b.txt" → "a/b.reviews.tsv"
 export function readLog(text: string): { events: LogEvent[]; problems: Issue[] }; // one scan: the readable lines (times as toISOString()), and each line it can't read, 1-based; a BOM dropped, CRLF and CR read as LF; a time that doesn't exist named, never moved; the first 100 problems named, then one issue counting the rest, each quoting at most 40 characters of a field (Task 9's review, standards I3)
+// The next five are log.ts's only, for transfer.ts: the barrel (src/progress/index.ts) doesn't export them.
 export function readLogLine(line: string): LogEvent | string;          // one line: its event, or why it can't be read; readLog and the progress file's import read each line with it (Task 9a)
 export const MAX_LOG_PROBLEMS = 100;                                   // the most unreadable lines named one by one: problemTally's cap, and where LogFormatError's sentence stops naming lines
 export function problemTally(): { add(problem: Issue): void; issues(): Issue[] }; // the cap's one home: problems added in line order, the first MAX_LOG_PROBLEMS named, then one issue at the first line not named counting the rest; readLog keeps one per log, the progress file's import one for the whole file (Task 9's re-review, N5)
+export function escapeField(value: string): string;                    // a field as writeLog writes it (escapes, and the backslash before a formula sign); a progress file's #deck id is written with it (Task 9a's review, standards I5)
+export function unescapeField(value: string): string;                  // a field as read back: the formula backslash dropped at its start only, then the escapes undone
 export function parseLog(text: string): LogEvent[];                    // readLog's events
 export function logProblems(text: string): Issue[];                    // readLog's problems
 export function eventLine(e: LogEvent): string;                        // one event's line, no line break: the identity mergeLogs and import dedupe by
@@ -494,13 +498,14 @@ export function progressOf(deck: DeckPlace): Promise<DeckProgressState>;
 export function logCollisions(decks: DeckPlace[]): Map<string, string[]>;      // by deck id, the paths of the other decks whose log is the same file (fileKey: repo and path in any case), so ch3.txt and ch3.md collide; this app's decks and local ones never (council R7)
 export function orphanedProgress(decks: DeckPlace[]): Promise<{ deckId: string; reviews: number }[]>; // progress left behind: for deck ids the device holds progress for (progressDeckIds) and not given, the reviews kept on this device only (progressOf's kept); a committed log isn't counted, and a deck with none kept isn't listed (council R8; Task 9's review, standards I1)
 // transfer.ts, built (Task 9a): export and import by hand, no token (S25). The progress file holds every deck's log,
-// each after a `#deck<TAB><deck id>` line, the id escaped as a field is (docs/deck-format.md, "A progress file").
-// Writes go through writeLog, so a field starting with a formula sign carries its backslash (security 13).
+// each after a `#deck<TAB><deck id>` line, the id written and read as a field is (escapeField, unescapeField), and read
+// only when isDeckId takes it (docs/deck-format.md, "A progress file"; Task 9a's review, standards I5).
+// Writes go through writeLog and escapeField, so a field or id starting with a formula sign carries its backslash (security 13).
 // Import only adds: an event the deck already has (by eventLine, against loadReviewLog) is skipped, and nothing is replaced or deleted.
 export function exportLog(deckId: string): Promise<string>;           // loadReviewLog as a .reviews.tsv; refused with LogFormatError while progressOf names problems (a repo ticked mine whose cached log has lines it can't read, or is over 10 MB), so a copy cached for a repo not ticked refuses nothing (reliability 3; Task 9's re-review, N5)
 export function importProgress(deck: DeckPlace, text: string): Promise<{ added: number; problems: Issue[] }>; // readLog, then each event the deck lacks kept with addUnsaved
 export function exportAllProgress(): Promise<string>;                  // every id in progressDeckIds with events (loadReviewLog), in id order: a backup, not a file to commit, so a deck whose log has unreadable lines gives its readable ones
-export function importAllProgress(text: string): Promise<{ added: number; decks: number; problems: Issue[] }>; // one pass, one problemTally for the whole file, each problem by its line in the file (a line before the first #deck line too); a file with no #deck line is refused, naming a deck's own log; decks: the distinct ids it names
+export function importAllProgress(text: string): Promise<{ added: number; decks: number; problems: Issue[] }>; // one pass, one problemTally for the whole file, each problem by its line in the file (a line before the first #deck line too, and a #deck line naming no deck id, its lines left out); a BOM dropped, CRLF and CR read as LF; a file with no #deck line is refused, naming a deck's own log; decks: the distinct ids it names
 export class LogFormatError extends Error { problems: Issue[] }          // (path, problems): an export refused over lines the app can't read, naming the first 100 and where the rest start, or a log over 10 MB in its own sentence; Phase 7's saving reuses it
 // Phase 7 (moved from Phase 2): one read-merge-commit-retry path for every write that touches logs (council Y9),
 // which Phase 7's save of the editor's decks uses too; saving, and auto save

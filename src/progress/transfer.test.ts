@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { addUnsaved, listUnsaved, putLog, resetDb, setMine, type LoadedDeck } from '../store';
+import { addUnsaved, listUnsaved, progressDeckIds, putLog, resetDb, setMine, type LoadedDeck } from '../store';
 import { readLog, writeLog } from './log';
 import { loadReviewLogs } from './mine';
 import { exportAllProgress, exportLog, importAllProgress, importProgress, LogFormatError } from './transfer';
@@ -92,6 +92,28 @@ describe('the progress file: every deck at once (start council reliability 4)', 
     const two = `${one}#deck\t${own.id}\r\n${writeLog([review('2026-12-02T09:00:00.000Z', '谢谢')])}`;
     expect(await importAllProgress(`\uFEFF${two}`)).toEqual({ added: 2, decks: 2, problems: [] });
     expect(await listUnsaved(course.id)).toEqual([review('2026-12-01T09:00:00.000Z', '你好')]);
+  });
+
+  it("writes a deck id as a field, formula guard included, and reads a #deck line only when it names an id the app makes (Task 9a's review, standards I5)", async () => {
+    const hostile = '=HYPERLINK("https://example.invalid/","open me")';
+    const odd = 'local:a\\tb\nc.txt'; // a backslash before a t, and a line break (Task 9a's review, spec M5)
+    await addUnsaved(hostile, review('2026-12-01T09:00:00.000Z', '你好'));
+    await addUnsaved(odd, review('2026-12-02T09:00:00.000Z', '谢谢'));
+    const text = await exportAllProgress();
+    expect(text).toBe(
+      `#deck\t\\${hostile}\n${writeLog([review('2026-12-01T09:00:00.000Z', '你好')])}` +
+        `#deck\tlocal:a\\\\tb\\nc.txt\n${writeLog([review('2026-12-02T09:00:00.000Z', '谢谢')])}`,
+    );
+    await resetDb();
+    const named = "This #deck line names no deck id this app makes (owner/repo@branch:path, or local: and a file name), so its lines aren't imported.";
+    const others = `#deck\t${hostile}\n#deck\t\n#deck\tsomeone/decks@main:../x.txt\n${writeLog([review('2026-12-03T09:00:00.000Z', 'x')])}`;
+    expect(await importAllProgress(text + others)).toEqual({
+      added: 1,
+      decks: 1,
+      problems: [1, 5, 6, 7].map((line) => ({ line, message: named })),
+    });
+    expect(await listUnsaved(odd)).toEqual([review('2026-12-02T09:00:00.000Z', '谢谢')]);
+    expect(await progressDeckIds()).toEqual([odd]);
   });
 
   it("names a line it can't read by its line in the file, and refuses a deck's own log", async () => {

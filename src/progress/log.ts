@@ -12,8 +12,9 @@ const UNESCAPE: Record<string, string> = { '\\': '\\', t: '\t', n: '\n', r: '\r'
 // too (Task 6's review, standards I1).
 const FORMULA_START = /^\s*[=+\-@"]/;
 /**
- * The most unreadable lines readLog names one by one; one more issue counts the rest. With quote's
- * limit, a hostile log's problems stay a few KB however large it is (Task 9's review, standards I3).
+ * The most unreadable lines a log's reader names one by one (problemTally); one more issue counts the
+ * rest, and LogFormatError's sentence stops naming them here. With quote's limit, a hostile log's
+ * problems stay a few KB however large it is (Task 9's review, standards I3).
  */
 export const MAX_LOG_PROBLEMS = 100;
 /** The most characters of a field a problem quotes. */
@@ -33,8 +34,8 @@ export function logPath(deckPath: string): string {
   return `${stem}.reviews.tsv`;
 }
 
-/** A field as the log writes it: \, a tab and line breaks escaped; a leading =, +, -, @ or " (after any white space) behind a backslash. */
-function escapeField(value: string): string {
+/** A field as the log writes it: \, a tab and line breaks escaped; a leading =, +, -, @ or " (after any white space) behind a backslash. A progress file's deck id is written with it too. */
+export function escapeField(value: string): string {
   const escaped = value
     .replace(/\\/g, '\\\\')
     .replace(/\t/g, '\\t')
@@ -46,9 +47,9 @@ function escapeField(value: string): string {
 
 /**
  * A field as read: the backslash the writer put before a formula sign dropped, at the field's start only
- * (spec M2); then \\, \t, \n and \r undone. Any other backslash is kept as written.
+ * (spec M2); then \\, \t, \n and \r undone. Any other backslash is kept as written. A progress file's deck id is read with it too.
  */
-function unescapeField(value: string): string {
+export function unescapeField(value: string): string {
   // Unambiguous: an escape the writer makes starts \\, \t, \n or \r, and none of those match FORMULA_START.
   const field = value.startsWith('\\') && FORMULA_START.test(value.slice(1)) ? value.slice(1) : value;
   return field.replace(/\\([\\tnr])/g, (_match, c: string) => UNESCAPE[c] ?? c);

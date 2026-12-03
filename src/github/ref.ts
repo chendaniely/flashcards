@@ -61,6 +61,24 @@ export function deckRepoOf(id: string): { owner: string; repo: string; branch: s
   return { owner, repo, branch };
 }
 
+// GitHub's owner and repo names, as the Library's repo box takes them (LibraryPage.tsx's parseRepoInput).
+const OWNER_NAME = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
+const REPO_NAME = /^[A-Za-z0-9._-]+$/;
+
+/**
+ * True when text is a deck id this app could have made: `local:` and a name, or
+ * `owner/repo@branch:path` with GitHub's owner and repo names, a safeBranch branch and a safeSegments
+ * path. A progress file's #deck lines are read with it, so a file the app didn't write can't keep
+ * progress under an id no deck has (Task 9a's review, standards I5).
+ */
+export function isDeckId(id: string): boolean {
+  if (id.startsWith('local:')) return id.length > 'local:'.length;
+  const repo = deckRepoOf(id);
+  if (repo === null) return false;
+  const named = OWNER_NAME.test(repo.owner) && REPO_NAME.test(repo.repo) && repo.repo !== '.' && repo.repo !== '..';
+  return named && safeBranch(repo.branch) && safeSegments(deckPathOf(id));
+}
+
 /** A Library entry's key: its repo in any case, its branch and its folder as typed. Two entries with one key are one entry. */
 export function entryKey(ref: RepoRef): string {
   return `${repoKey(ref)}@${ref.branch ?? ''}:${ref.folder ?? ''}`;

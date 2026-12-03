@@ -2,11 +2,11 @@
 // beside the deck by hand or keep; and the progress file, every deck's log in one, for a backup or
 // another device (start council reliability 4). Logs are written as Task 6's writer writes them, so a
 // field whose first character other than white space is =, +, -, @ or " carries a backslash and opens
-// as text in a spreadsheet (security 13).
-import { deckPathOf, deckRepoOf } from '../github';
+// as text in a spreadsheet (security 13); so does a deck id in a progress file's #deck line.
+import { deckPathOf, deckRepoOf, isDeckId } from '../github';
 import type { Issue } from '../format';
 import { addUnsaved, progressDeckIds } from '../store';
-import { eventLine, logPath, MAX_LOG_PROBLEMS, problemTally, readLog, readLogLine, writeLog } from './log';
+import { escapeField, eventLine, logPath, MAX_LOG_PROBLEMS, problemTally, readLog, readLogLine, unescapeField, writeLog } from './log';
 import { loadReviewLog, progressOf, type DeckPlace } from './mine';
 import type { LogEvent } from './types';
 
@@ -70,20 +70,19 @@ async function addNew(deckId: string, events: LogEvent[]): Promise<number> {
 }
 
 const DECK_LINE = '#deck\t';
-// A deck id in its #deck line, escaped as a log field is: a backslash, tab or line break inside it.
-const escapeId = (id: string) => id.replace(/\\/g, '\\\\').replace(/\t/g, '\\t').replace(/\n/g, '\\n').replace(/\r/g, '\\r');
-const unescapeId = (text: string) => text.replace(/\\([\\tnr])/g, (_match, c: string) => ({ t: '\t', n: '\n', r: '\r' })[c] ?? c);
+const NOT_A_DECK_ID = "This #deck line names no deck id this app makes (owner/repo@branch:path, or local: and a file name), so its lines aren't imported.";
 
 /**
  * The progress file: every deck the device holds progress for, by id, each deck's log after a
- * `#deck<TAB><deck id>` line (docs/deck-format.md). A backup, not a file to commit: a deck whose
+ * `#deck<TAB><deck id>` line, the id written as a log's field is, its formula guard included
+ * (docs/deck-format.md; Task 9a's review, standards I5). A backup, not a file to commit: a deck whose
  * committed log has lines this app can't read gives its readable lines, and the rest stay in the repo.
  */
 export async function exportAllProgress(): Promise<string> {
   let text = '';
   for (const deckId of await progressDeckIds()) {
     const events = await loadReviewLog(deckId);
-    if (events.length > 0) text += `${DECK_LINE}${escapeId(deckId)}\n${writeLog(events)}`;
+    if (events.length > 0) text += `${DECK_LINE}${escapeField(deckId)}\n${writeLog(events)}`;
   }
   return text;
 }
@@ -91,9 +90,10 @@ export async function exportAllProgress(): Promise<string> {
 /**
  * Merges a progress file into the device: each deck's events join that deck's, by id, whether or not
  * the deck is here yet (the Library lists progress for a deck it doesn't have). One pass in file order,
- * with one problemTally for the whole file: a line before the first #deck line, and a log line this app
- * can't read, are named by their line in the file, the first 100 of them, and the rest counted (Task 9's
- * re-review, N5).
+ * with one problemTally for the whole file: a line before the first #deck line, a #deck line naming no
+ * deck id the app makes (isDeckId: its lines are left out), and a log line this app can't read, are
+ * named by their line in the file, the first 100 of them, and the rest counted (Task 9's re-review, N5;
+ * Task 9a's review, standards I5).
  */
 export async function importAllProgress(text: string): Promise<{ added: number; decks: number; problems: Issue[] }> {
   // As readLog reads a log: a leading byte-order mark dropped, and CRLF or a CR alone read as a line
@@ -104,12 +104,20 @@ export async function importAllProgress(text: string): Promise<{ added: number; 
   }
   const sections: { deckId: string; events: LogEvent[] }[] = [];
   const problems = problemTally();
+  // The section the next log line belongs to: 'skipped' after a #deck line naming no deck id.
+  let section: { deckId: string; events: LogEvent[] } | 'skipped' | undefined;
   lines.forEach((line, index) => {
-    const section = sections[sections.length - 1];
     if (line.startsWith(DECK_LINE)) {
-      sections.push({ deckId: unescapeId(line.slice(DECK_LINE.length)), events: [] });
-    } else if (line.trim() === '') {
-      // A blank line belongs to no event.
+      const deckId = unescapeField(line.slice(DECK_LINE.length));
+      if (isDeckId(deckId)) {
+        section = { deckId, events: [] };
+        sections.push(section);
+      } else {
+        section = 'skipped';
+        problems.add({ line: index + 1, message: NOT_A_DECK_ID });
+      }
+    } else if (line.trim() === '' || section === 'skipped') {
+      // A blank line belongs to no event, and the lines of a #deck line naming no deck are named with it.
     } else if (section === undefined) {
       problems.add({ line: index + 1, message: 'A progress file starts with a #deck line naming the deck its lines belong to.' });
     } else {
