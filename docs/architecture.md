@@ -468,11 +468,13 @@ export interface ShownCard { index: number; item: StudyItem }        // the card
 // refused, the card stays and the reason shows (council R5); a store held by an older tab waits. The busy flag is let go in a finally (reliability 8). askPersistentStorage as it starts (R22).
 // A grade whose shown card is no longer the current one (a key read after the last grade was kept, before the next card drew) is dropped, never given to the next card;
 // a key pressed while the card's grade is still being kept is let go, and said ("Still keeping your grade on this device…", ReviewState.waiting) until it is kept or refused
-export function useReview(decks: LoadedDeck[], settings: Settings): { review: ReviewState; kept: KeptState; item: StudyItem | undefined; grade(g: Grade, typed?: Record<string, string>, shown?: ShownCard): void; reveal(all: boolean): void };
+// The device's logs are read once as Review opens (Task 13's review, standards M4): StudyPage's Review reads them to pick its decks and offers that read, once, through takeLogs,
+// to its first session's queue; a later session (new ticks, a restart) reads its own, with the grades kept since
+export function useReview(decks: LoadedDeck[], settings: Settings, takeLogs?: () => Map<string, LogEvent[]> | null): { review: ReviewState; kept: KeptState; item: StudyItem | undefined; grade(g: Grade, typed?: Record<string, string>, shown?: ShownCard): void; reveal(all: boolean): void };
 export interface KeptState { kept: number; mine: boolean; others: boolean; inRepo: boolean; unreadable: string[] }  // from progressOf: reviews kept on this device only; whether some are a repo ticked mine's (export saves them to the repo) or others' (export keeps a copy); none kept and the history in the repo's log; a sentence per deck whose repo log has lines the app can't read (reliability 3), a log over 10 MB in its own words, past 100 lines "and more from line N"
 // ReviewSession.tsx, built (Task 13): the screen: "Left out of Review" (reviewable's notes, and the unreadable lines), the session in SessionShell with REVIEW_GRADES, "Review done" or "Nothing to review today",
 // and the Progress region: "N reviews kept on this device." with what Export does, "In the repo's log.", or "Nothing from these decks is kept on this device yet.", never "saved" (start council goal 1), and the counts are Review's decks', never the device's. Phase 7 adds Save and auto save there
-export function ReviewSession(props: { decks: LoadedDeck[]; all: DeckPlace[]; choices: Pick<StudyChoices, 'reveal' | 'typed'>; settings: Settings; onOnlineVoices?(allow: boolean): void }): JSX.Element;
+export function ReviewSession(props: { decks: LoadedDeck[]; all: DeckPlace[]; choices: Pick<StudyChoices, 'reveal' | 'typed'>; settings: Settings; takeLogs?(): Map<string, LogEvent[]> | null; onOnlineVoices?(allow: boolean): void }): JSX.Element;
 ```
 
 ### `src/progress` (Phase 2: the log's layout, reading, writing and merging built in `log.ts`, Task 6; replay through FSRS built in `replay.ts`, Task 7; whose log counts built in `mine.ts`, Task 9; export and import built in `transfer.ts`, Task 9a; Phase 7 commits)

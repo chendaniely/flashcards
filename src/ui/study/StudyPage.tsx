@@ -1,6 +1,6 @@
 // Study: Review, scheduled by FSRS from the review log (Phase 2), and Practice, the spike's free mode.
-import { useEffect, useState } from 'react';
-import { loadReviewLogs } from '../../progress';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { loadReviewLogs, type LogEvent } from '../../progress';
 import { useAppData } from '../AppData';
 import { href, useRoute } from '../router';
 import {
@@ -157,10 +157,9 @@ function Practice({ only, params }: { only: string | null; params: URLSearchPara
   );
 }
 
-/** The decks with any review in the log Review would read for them (start council goal 4). */
-async function withHistory(decks: LoadedDeck[]): Promise<Set<string>> {
-  const logs = await loadReviewLogs(decks);
-  return new Set([...logs].filter(([, events]) => events.some((e) => e.event === 'review')).map(([id]) => id));
+/** The decks with any review in the logs Review read for them (start council goal 4); none when they couldn't be read. */
+function withHistory(logs: Map<string, LogEvent[]> | null): Set<string> {
+  return new Set([...(logs ?? [])].filter(([, events]) => events.some((e) => e.event === 'review')).map(([id]) => id));
 }
 
 /**
@@ -179,6 +178,16 @@ function Review({ only, params }: { only: string | null; params: URLSearchParams
   // A visit an address opened changes only itself (standards M3): its ticks live here.
   const [visit, setVisit] = useState<string[] | null>(only === null ? null : [only]);
   const [round, setRound] = useState(0);
+  // The device's logs as Review opened, read once (Task 13's review, standards M4): they pick Review's
+  // decks (history), then build the first session's queue, which takes them. Only the first read is
+  // offered, and only once, so a later session, after grades kept since, reads its own.
+  const opening = useRef<Map<string, LogEvent[]> | null>(null);
+  const opened = useRef(false);
+  const takeLogs = useCallback(() => {
+    const logs = opening.current;
+    opening.current = null;
+    return logs;
+  }, []);
   useEffect(() => {
     if (!ready) return;
     let live = true;
@@ -186,12 +195,16 @@ function Review({ only, params }: { only: string | null; params: URLSearchParams
     void Promise.all([
       getPracticeChoices().catch(() => null),
       getReviewChoices().catch(() => null),
-      withHistory(decks).catch(() => new Set<string>()),
-    ]).then(([practiceKept, reviewKept, found]) => {
+      loadReviewLogs(decks).catch(() => null),
+    ]).then(([practiceKept, reviewKept, logs]) => {
       if (!live) return;
+      if (!opened.current) {
+        opened.current = true;
+        opening.current = logs;
+      }
       setPractice({ ...FIRST_CHOICES, ...practiceKept });
       setKept(reviewKept);
-      setHistory(found);
+      setHistory(withHistory(logs));
     });
     return () => {
       live = false;
@@ -239,6 +252,7 @@ function Review({ only, params }: { only: string | null; params: URLSearchParams
           all={decks}
           choices={full}
           settings={settings}
+          takeLogs={takeLogs}
           // Not until the stored settings are read (standards M1), as Practice does.
           onOnlineVoices={ready ? (allow) => void setSettings({ ...settings, allowOnlineVoices: allow }) : undefined}
         />

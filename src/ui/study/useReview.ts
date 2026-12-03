@@ -5,7 +5,7 @@
 // Committing to GitHub, Save and auto save come with sign-in, in Phase 7.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Issue } from '../../format';
-import { directionId, loadReviewLogs, MAX_LOG_PROBLEMS, progressOf, refreshLogs, replay, stateKey, type ScheduleState } from '../../progress';
+import { directionId, loadReviewLogs, MAX_LOG_PROBLEMS, progressOf, refreshLogs, replay, stateKey, type LogEvent, type ScheduleState } from '../../progress';
 import { addUnsaved, askPersistentStorage, type LoadedDeck, type Settings } from '../../store';
 import { afterGrade, buildReview, reviewEvent, type Grade, type StudyItem } from '../../study';
 import type { ShownCard } from './SessionShell';
@@ -87,9 +87,14 @@ function reasonOf(error: unknown): string {
   return typeof error === 'object' && error !== null && 'message' in error ? String(error.message) : String(error);
 }
 
-export function useReview(decks: LoadedDeck[], settings: Settings) {
+/**
+ * `takeLogs`, when given, hands over the device's logs read a moment ago (Study's, as Review opened),
+ * at most once: the first queue is built from them, so they aren't read twice (Task 13's review,
+ * standards M4). Without them, or without one of the session's decks, the session reads its own.
+ */
+export function useReview(decks: LoadedDeck[], settings: Settings, takeLogs?: () => Map<string, LogEvent[]> | null) {
   // The decks and settings the session started with: a change starts a new session (a new key).
-  const [session] = useState(() => ({ decks, settings }));
+  const [session] = useState(() => ({ decks, settings, takeLogs }));
   const [review, setReview] = useState<ReviewState>({ loading: true, queue: [], index: 0, revealed: 0, graded: 0, problem: null, waiting: false, failed: null });
   // The latest state, read by handlers that run before React re-renders (a key pressed while the
   // last grade is still being stored): every change goes through update().
@@ -120,7 +125,8 @@ export function useReview(decks: LoadedDeck[], settings: Settings) {
      * only when the queue changed, so a side already showing isn't hidden again for nothing.
      */
     const build = async (rebuild: boolean) => {
-      const logs = await loadReviewLogs(session.decks);
+      const taken = rebuild ? null : (session.takeLogs?.() ?? null);
+      const logs = taken !== null && session.decks.every((deck) => taken.has(deck.id)) ? taken : await loadReviewLogs(session.decks);
       const now = new Date();
       const states = new Map(session.decks.map((deck) => [deck.id, replay(logs.get(deck.id) ?? [], now, session.settings.retention)]));
       const queue = buildReview(session.decks, logs, now, session.settings);

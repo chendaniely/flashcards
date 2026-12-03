@@ -14,6 +14,19 @@ vi.mock('../library/builtin', async (importOriginal) => {
   return { ...actual, withBuiltinDecks: (stored: LoadedDeck[]) => stored };
 });
 
+// Counts the reads of the device's logs, passing each through: work is counted, never time.
+const reads = vi.hoisted(() => ({ logs: 0 }));
+vi.mock('../../progress', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../progress')>();
+  return {
+    ...actual,
+    loadReviewLogs: (...args: Parameters<typeof actual.loadReviewLogs>) => {
+      reads.logs += 1;
+      return actual.loadReviewLogs(...args);
+    },
+  };
+});
+
 const TEXT = '#deck:Words\n#columns:English|Hanzi\n#key:Hanzi\ntea|茶\nhello|你好\n';
 const REPO = { owner: 'deck-owner', repo: 'decks', branch: 'main' };
 // 茶 reviewed Easy the day before: on GitHub, in the deck's log; due again days from now.
@@ -142,6 +155,29 @@ describe('a repo whose progress is mine (S55, start council goals 2 and 6)', () 
     vi.stubGlobal('fetch', vi.fn<typeof fetch>(() => new Promise<Response>(() => undefined)));
     render(<App />);
     expect(await screen.findByText('Card 1 · 2 left')).toBeTruthy();
+  });
+
+  it("reads the device's logs once before the first card shows: for Review's decks and its first queue alike (Task 13's review, standards M4)", async () => {
+    await putDeck(own);
+    await setMine(REPO, true);
+    // GitHub never answers, so the background refresh, and the rebuild after it, wait: only the opening reads count.
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(() => new Promise<Response>(() => undefined)));
+    reads.logs = 0;
+    render(<App />);
+    expect(await screen.findByText('Card 1 · 2 left')).toBeTruthy();
+    expect(reads.logs).toBe(1);
+  });
+
+  it('a later session reads its own logs, with the grades kept since (Task 13\'s review, standards M4)', async () => {
+    await putDeck(own);
+    await setMine(REPO, true);
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(() => new Promise<Response>(() => undefined)));
+    render(<App />);
+    await screen.findByText('Card 1 · 2 left');
+    await grade('3', 'Card 2 · 1 left');
+    await userEvent.click(screen.getByRole('button', { name: 'Start a new session' }));
+    // 茶 was graded Good: it isn't new again, so only 你好 is.
+    expect(await screen.findByText('Card 1 · 1 left')).toBeTruthy();
   });
 
   it('reads its committed log in the background, and rebuilds the queue while nothing is graded', async () => {

@@ -2,7 +2,7 @@
 // direction scheduled on its own by FSRS. Above the card, what Review leaves out and why; below it,
 // where the progress is: kept on this device, or in the repo's log (start council goal 1).
 import { useState } from 'react';
-import type { DeckPlace } from '../../progress';
+import type { DeckPlace, LogEvent } from '../../progress';
 import type { LoadedDeck, Settings } from '../../store';
 import { reviewable } from '../../study';
 import { href } from '../router';
@@ -41,12 +41,13 @@ function ProgressBar({ kept }: { kept: KeptState }) {
 
 /**
  * `decks` are Review's decks, whole; `all` every deck on the device, for the logs two decks would
- * share. `onOnlineVoices` keeps Play's answer about online voices; Study passes it only once the
- * stored settings are read (phase 1 Q&A item 1).
+ * share. `takeLogs` hands over the device's logs Study read as Review opened, once, for the first
+ * queue (useReview). `onOnlineVoices` keeps Play's answer about online voices; Study passes it only
+ * once the stored settings are read (phase 1 Q&A item 1).
  */
-export function ReviewSession({ decks, all, choices, settings, onOnlineVoices }: { decks: LoadedDeck[]; all: DeckPlace[]; choices: Pick<StudyChoices, 'reveal' | 'typed'>; settings: Settings; onOnlineVoices?(allow: boolean): void }) {
+export function ReviewSession({ decks, all, choices, settings, takeLogs, onOnlineVoices }: { decks: LoadedDeck[]; all: DeckPlace[]; choices: Pick<StudyChoices, 'reveal' | 'typed'>; settings: Settings; takeLogs?(): Map<string, LogEvent[]> | null; onOnlineVoices?(allow: boolean): void }) {
   const [plan] = useState(() => reviewable(decks, all));
-  const { review, kept, item, grade, reveal } = useReview(plan.decks, settings);
+  const { review, kept, item, grade, reveal } = useReview(plan.decks, settings, takeLogs);
   const notes = [...plan.notes, ...kept.unreadable];
   const leftOut = notes.length > 0 && (
     <ul className="note left-out" aria-label="Left out of Review">
