@@ -171,6 +171,37 @@ describe('what Review leaves out, and says so', () => {
     expect(reviewable([composite], [composite]).notes).toEqual([]);
   });
 
+  it('an empty key leaves out only that card, and the note names it (S05)', () => {
+    const blank = loaded('blank', {
+      format: 'table',
+      settings: { deck: 'Blank', sides: ['Hanzi', 'Pinyin', 'English'], key: ['Hanzi', 'Pinyin'], directions: [{ prompt: 'Hanzi', reveal: ['English'] }] },
+      cards: [
+        { values: { Hanzi: '茶', Pinyin: 'chá', English: 'tea' }, tags: [] },
+        { values: { Hanzi: '水', Pinyin: '', English: 'water' }, tags: [] },
+        { values: { Hanzi: '火', Pinyin: 'huǒ', English: 'fire' }, tags: [] },
+      ],
+    });
+    const queue = buildReview([blank], new Map(), new Date(2026, 11, 1, 9), settings);
+    expect(queue.map((i) => [i.key, i.cardIndex])).toEqual([['茶 · chá', 0], ['火 · huǒ', 2]]);
+    expect(reviewable([blank], [blank])).toEqual({ decks: [blank], notes: ['Blank: 1 card is left out of Review because its key is empty (card 2). Practice still has it.'] });
+  });
+
+  it('empty and repeated keys together: every such card left out, the empty ones by number', () => {
+    const mixed = loaded('mixed', {
+      format: 'table',
+      settings: { deck: 'Mixed', sides: ['Hanzi', 'English'], key: ['Hanzi'], directions: [{ prompt: 'Hanzi', reveal: ['English'] }] },
+      cards: [
+        { values: { Hanzi: '行', English: 'to walk' }, tags: [] },
+        { values: { Hanzi: '', English: 'nothing' }, tags: [] },
+        { values: { Hanzi: '行', English: 'row' }, tags: [] },
+        { values: { Hanzi: ' ', English: 'blank' }, tags: [] },
+        { values: { Hanzi: '茶', English: 'tea' }, tags: [] },
+      ],
+    });
+    expect(ids(buildReview([mixed], new Map(), new Date(2026, 11, 1, 9), settings))).toEqual(['茶/Hanzi']);
+    expect(reviewable([mixed], [mixed]).notes).toEqual(['Mixed: 4 cards are left out of Review because their keys repeat or are empty (行, empty keys in cards 2, 4). Practice still has them.']);
+  });
+
   it('only the directions that share a prompt and first revealed side (S57)', () => {
     const twice = loaded('twice', {
       format: 'table',

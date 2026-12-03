@@ -153,8 +153,18 @@ export function reviewable(ticked: LoadedDeck[], all: DeckPlace[]): { decks: Loa
     const clashing = clashingKeys(loaded.deck);
     if (clashing.size > 0) {
       const cards = loaded.deck.cards.length - plan.cards.length;
-      const keys = [...clashing].map((key) => (key.trim() === '' ? 'an empty key' : key)).join(', ');
-      notes.push(`${name}: ${cards} cards are left out of Review because their keys repeat or are empty (${keys}). Practice still has them.`);
+      // The cards with an empty key, numbered from 1 as the Library's flags number them: an empty key has no name to give.
+      const empty = loaded.deck.cards.flatMap((card, i) => (cardKey(loaded.deck, card).trim() === '' ? [i + 1] : []));
+      const named = (key: string): string => {
+        if (key.trim() !== '') return key;
+        return empty.length === 1 ? `an empty key in card ${empty[0]}` : `empty keys in cards ${empty.join(', ')}`;
+      };
+      // One card alone can only be left out for an empty key: a repeated key always takes two.
+      notes.push(
+        cards === 1
+          ? `${name}: 1 card is left out of Review because its key is empty (card ${empty[0]}). Practice still has it.`
+          : `${name}: ${cards} cards are left out of Review because their keys repeat or are empty (${[...clashing].map(named).join(', ')}). Practice still has them.`,
+      );
     }
     const directions = clashingDirections(loaded.deck);
     if (directions.size > 0) {
