@@ -194,6 +194,33 @@ describe('refreshLogs (start council goal 2)', () => {
     expect(await getLog(own.id)).toMatchObject({ sha: gh.sha('deck-owner', 'decks', LOG), readAt: LATER, stale: false });
     expect(await progressOf(own)).toMatchObject({ readAt: LATER, current: true });
   });
+
+  it("R20: a failed read marks stale every later deck of the repo whose log the tree shows changed, not only its own (Task 9a's re-review, P12 and P13)", async () => {
+    const ch4 = loaded(ownRepo, 'hsk1/ch4.txt');
+    const LOG4 = 'hsk1/ch4.reviews.tsv';
+    const change = (day: number) => {
+      gh.setFile('deck-owner', 'decks', LOG, writeLog([...committed, review(`2026-12-0${day}T09:00:00.000Z`, '再见')]));
+      gh.setFile('deck-owner', 'decks', LOG4, writeLog([review(`2026-12-0${day}T09:00:00.000Z`, '茶')]));
+    };
+    const current = async () => [(await progressOf(own)).current, (await progressOf(ch4)).current];
+    change(1);
+    await refreshLogs([own, ch4]);
+    expect(await current()).toEqual([true, true]);
+    change(2);
+    // P12: offline just after the tree, so the first log's read fails and the second is never tried.
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input, init) => (String(input).includes('/git/trees/') ? gh.fetch(input, init) : Promise.reject(new TypeError('Failed to fetch')))));
+    await refreshLogs([own, ch4]);
+    expect(await current()).toEqual([false, false]);
+    vi.stubGlobal('fetch', gh.fetch);
+    await refreshLogs([own, ch4]);
+    expect(await current()).toEqual([true, true]);
+    change(3);
+    // P13: out of requests, a 403 on the first log's read.
+    gh.answer(`/repos/deck-owner/decks/contents/${LOG}`, { status: 403, body: { message: 'API rate limit exceeded' }, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1764666000' } });
+    await refreshLogs([own, ch4]);
+    expect(await current()).toEqual([false, false]);
+    expect((await getLog(ch4.id))?.events.map((e) => e.key)).toEqual(['茶']);
+  });
 });
 
 describe('loadReviewLogs: the device only', () => {

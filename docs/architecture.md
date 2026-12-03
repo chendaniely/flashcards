@@ -14,7 +14,7 @@ flowchart LR
   classDef planned stroke-dasharray: 5 5
 
   subgraph Device["Browser on a laptop or phone"]
-    UI["src/ui: React screens<br/>(built in Phase 1: shell, Settings, About,<br/>Practice, Library, Guide; built in Phase 2:<br/>Review; Phase 2: progress export and import;<br/>Phases 3–5: Import / Export, Editor;<br/>Phase 7: sign-in)"]
+    UI["src/ui: React screens<br/>(built in Phase 1: shell, Settings, About,<br/>Practice, Library, Guide; built in Phase 2:<br/>Review, Review's settings, each deck's<br/>progress, export and import, storage use;<br/>Phases 3–5: Import / Export, Editor;<br/>Phase 7: sign-in)"]
     FMT["src/format: read and write decks,<br/>and what kind a value is (values.ts: the classifier, resolveUrl)<br/>(Phase 1, built)"]
     REN["src/render: cleaned Markdown, KaTeX,<br/>code, SMILES, Hanzi grid, speech<br/>(Phase 1, built)"]
     STU["src/study<br/>(built in Phase 1: practice and typed answers;<br/>built in Phase 2: Review's FSRS queue, what<br/>it leaves out and Review's decks, review.ts)"]
@@ -28,7 +28,7 @@ flowchart LR
   PAGES["GitHub Pages<br/>chendaniely.github.io/flashcards"]:::planned
   API["api.github.com<br/>deck repos: decks, media,<br/>*.reviews.tsv logs"]
   MEDIA["any https host<br/>images and audio by URL"]
-  FILES["the learner's files: a deck's exported log,<br/>the progress file (Phase 2);<br/>committed by hand until Phase 7"]:::planned
+  FILES["the learner's files: a deck's exported log,<br/>the progress file (built, Phase 2);<br/>committed by hand until Phase 7"]
 
   PAGES -. "app files" .-> SW
   MEDIA -- "images, once shown" --> SW
@@ -46,7 +46,7 @@ flowchart LR
   APPJS["decks/ folder, bundled into<br/>the app's JavaScript at build"] -- "parsed once in memory,<br/>never stored, no network" --> UI
   GH -- "list, read (Phase 1); the logs of repos<br/>marked mine, no token (Phase 2)" --> API
   GH -. "commit, sign-in<br/>(Phase 7, token only here)" .-> API
-  UI -. "Export, Import progress (Phase 2)" .-> FILES
+  UI -- "Export, Import progress (built, Phase 2:<br/>downloadBlob out, a file picked in)" --> FILES
   REN -- "img (a full https address)" --> SW
   REN -- "audio (online only)" --> MEDIA
   REN -- "a deck's own media, first show (readBytes),<br/>one fetch per file while it's on the way;<br/>its media keys and paths (ref.ts)" --> GH
@@ -64,7 +64,7 @@ sequenceDiagram
   participant S as src/store
   participant R as Review (src/study, src/ui/study)
   participant P as src/progress
-  Note over L,G: built, Phase 1 (refreshRepo), Phase 2 Task 8a (the 10 MB folder prompt, the media prune), Task 9 (the logs of repos marked mine, read by the Library) and Review (its queue, buildReview in src/study, Task 12; the screen, src/ui/study, Task 13). Below that, planned: the Library's export (Phase 2, with the export and import in src/progress built in Task 9a), and committing (Phase 7).
+  Note over L,G: built, Phase 1 (refreshRepo), Phase 2 Task 8a (the 10 MB folder prompt, the media prune), Task 9 (the logs of repos marked mine, read by the Library) and Review (its queue, buildReview in src/study, Task 12; the screen, src/ui/study, Task 13), and the Library's and Settings' export and import (Task 14, over src/progress's of Task 9a). Below that, planned: committing (Phase 7).
   L->>G: listTree(repo): the whole branch, one request
   G-->>L: files, sizes and shas (truncated: nothing is deleted)
   Note over L,G: a whole repo with over 10 MB of deck files still to read (not stored, 2 MB or less each, not remembered as no deck) reads none: the Library suggests a folder, or "Read them all" (Task 8a)
@@ -76,7 +76,7 @@ sequenceDiagram
   opt built, Task 9: the repo is ticked "This repo's progress is mine" (when ticked, and after each refresh of it)
     L->>P: refreshLogs(placesOf(entry)): the entry's stored decks, from their ids. A repo not ticked, or this app's own, is never read
     P->>G: listTree, one per repo and branch, then readText(the deck's .reviews.tsv) only for a log whose sha changed, with no token
-    P->>S: putLog(deck, readable events, sha, unreadable lines named, read now). A log a full tree doesn't list is a read with nothing in it. Offline or refused, the cache stays, marked stale if the tree showed a newer log it couldn't read (R20)
+    P->>S: putLog(deck, readable events, sha, unreadable lines named, read now). A log a full tree doesn't list is a read with nothing in it. Offline or refused, the cache stays, marked stale if the tree showed a newer log it couldn't read (R20). A failed read ends the repo's run, so every later deck of it whose log the tree shows changed is marked stale too (Task 14)
   end
   R->>P: loadReviewLogs(every deck on the device) (built, Task 13): the cached log (repos marked mine only) merged with the unsaved events, from the device only; read once as Review opens, to pick Review's decks (those with history) and to build its first queue
   R->>P: buildReview (built, Task 12): replay(log + unsaved) → the due directions, then new ones dealt in turn across the decks, a card's directions kept apart; the first card shows from the device at once
@@ -84,8 +84,8 @@ sequenceDiagram
   R->>S: addUnsaved(review event, at the time it counted), before the card moves on (built, Task 13); refused, the card stays and Review says why
   Note over R,P: built, Task 13: the Progress region counts the reviews of Review's decks kept on this device (progressOf), or says they are in the repo's log
   alt Phase 2: no token
-    L->>P: Export: a deck's log (cached log + unsaved), with when the repo's log was read and a warning while it isn't current (R20), or every deck's in one progress file
-    L->>P: Import: a deck's log, or a progress file from Settings. Each deck's events it lacks are kept in one write (addUnsavedEvents), nothing replaced
+    L->>P: Export (built, Task 14): a ticked repo's logs read again first (refreshLogs, this deck, best effort), then a deck's log (cached log + unsaved), with when the repo's log was read and a warning while it isn't current (R20), or every deck's in one progress file from Settings. The Library names the file to commit in the log's place only while progressOf says current
+    L->>P: Import (built, Task 14): a deck's log, or a progress file from Settings, its size checked before it is read (none over 10 MB, or 50 MB from Settings, R19). Each deck's events it lacks are kept in one write (addUnsavedEvents), nothing replaced
     Note over L,P: the learner commits a deck's log by hand beside the deck, and the next refresh reads it back, and its reviews count as in the repo's log
   else Phase 7: signed in with write access
     P->>G: commit log (expected sha)
@@ -399,7 +399,8 @@ export function errorMessage(error: unknown): string;
 // Once setMine settles, kept or refused, the box shows the answer read back from the store (isMine), never the click: a change refused stays as it was, with
 // "That change wasn't kept" under the box and the storage-failed notice (Task 9's review, standards I2, spec I1).
 // A tick kept on a repo GitHub reports as a fork (forkOf) shows "This repo is a fork of owner/repo; its review logs may be that owner's." under the box after a tick, until the page is left: a warning, never a refusal (Phase 2 Q&A R18)
-// Phase 2: each deck's progress line, and progress left behind by removed decks (Task 14)
+// Built (Task 14): each deck's progress (DeckProgress) in DeckList, so this app's decks and those on this device show theirs too; OrphanedProgress after the repo entries;
+// and Remove asks first (window.confirm) when the entry's decks hold reviews kept on this device only (progressOf's kept), which then stay, under "Progress for decks no longer here"
 ```
 
 ### `src/study` (Phase 1 practice and typing; Phase 2 review)
@@ -430,7 +431,7 @@ export function reviewDeckIds(decks: DeckPlace[], history: Set<string>, choices:
 export function reviewChoicesFor(ids: string[], present: DeckPlace[]): ReviewChoices;  // what to keep when Review's ticks change: the ticked decks, and every other deck present, unticked; a deck added later joins once it has history
 ```
 
-### `src/ui` (Phase 1: shell, Settings, About, Study, Library, Guide; Phase 2: Review, built in Task 13)
+### `src/ui` (Phase 1: shell, Settings, About, Study, Library, Guide; Phase 2: Review, built in Task 13; Review's settings, each deck's progress, export and import, storage use and the download helper, built in Task 14)
 
 UI modules get a line each (kickoff council Y7); the names listed are the ones a later phase uses.
 
@@ -447,14 +448,31 @@ export function AppDataProvider(props: { children: ReactNode }): JSX.Element;
 export function useAppData(): { decks: LoadedDeck[]; settings: Settings; ready: boolean; reloadDecks(): Promise<void>; setSettings(s: Settings): Promise<void> };
 // pages.tsx: one entry per page
 export const PAGES: { path: string; label: string; nav: boolean; Component: ComponentType }[];
-export function SettingsPage(): JSX.Element;   // settings/SettingsPage.tsx: #/settings, each change saved at once
+export function SettingsPage(): JSX.Element;   // settings/SettingsPage.tsx: #/settings, each change saved at once; built (Task 14): Review's "New cards a day" (whole numbers 0 to 999) and "Target retention" (70 to 99, a percent), the storage sentence when navigator.storage.estimate answers, and "Progress on this device": Export progress (exportAllProgress, flashcards-progress-<date>.tsv) and Import progress (importAllProgress, no file over MAX_PROGRESS_FILE_BYTES read, by its size); no "Save progress automatically" before Phase 7
 export function AboutPage(): JSX.Element;      // about/AboutPage.tsx: #/about, what leaves the device and what stays
 export function GuidePage(): JSX.Element;      // guide/: #/guide, four recipes each with Study this, and the photo prompt with a copy button
 // study/: Practice at #/study?mode=practice (#/study?deck=<id> opens Practice with only that deck); its last choices kept on the device (goal F2); usePractice.ts holds a session in memory
 // Built (Task 13): Review at #/study?mode=review, beside Practice, with the "Study mode" navigation (links Review and Practice, each keeping the rest of the address).
 // #/study with no mode opens the mode used last (meta 'mode', start council goal 9), Practice before any; an address naming a deck opens Practice and keeps no mode.
 // Review's decks are its own (ReviewChoices; reviewDeckIds); how much each tap shows and the typed sides are Practice's. Nothing is committed: progress stays on the device until it is exported (Task 14)
-// Phase 2: download.ts, downloadBlob, the one download helper; progress/: each deck's progress line in the Library, progress left behind; Settings: Export progress, Import progress, the storage used
+// download.ts, built (Task 14): the one download helper (council Y11); Phase 3's exports import it
+export function downloadBlob(name: string, blob: Blob): void;   // a blob: URL, a temporary <a download> clicked and taken off the page, the URL revoked after 1 s
+// progress/words.ts, built (Task 14): what the app says about progress, the same everywhere (start council goal 1), and the one home of how it names a log's or a file's unreadable lines (N5)
+export function reviews(n: number): string;                     // "1 review", "2 reviews"
+export function progressWords(p: DeckProgressState): string;    // "In the repo's log." or "N reviews kept on this device; export to save them to the repo." (a repo ticked mine); "N reviews kept on this device only; export to keep a copy." (any other); never "saved" before Phase 7
+export const SPREADSHEET_NOTE: string;                          // said beside every export: how a formula sign is written (start council security 13)
+export function lineList(problems: Issue[]): string;            // "line 3", "lines 3, 7", past MAX_LOG_PROBLEMS "…, and more from line N" (Task 9's re-review, N5)
+export function unreadableNote(name: string, problems: Issue[]): string;  // Review's "Left out of Review" sentence for a deck's repo log (moved from useReview.ts); a log over 10 MB (line 0) in its own words
+export function repoLogNote(problems: Issue[]): string;         // the Library's sentence for the same, never "line 0"
+export function importNote(imported: string, problems: Issue[]): string; // an import's message: what it imported, how many lines it couldn't read (lineList; past 100, "more than 100"), then each isImportNote in its own words
+// progress/DeckProgress.tsx, built (Task 14): in each DeckList row, nothing until the deck has history; then a <details> named "Progress: <deck>" whose summary is progressWords,
+// with the repo log's unreadable lines (repoLogNote), a shared log (logCollisions, council R7), history no longer matching (unmatchedHistory), and where the export goes:
+// the file to commit in place of the repo's log only while progressOf's current, else "This device hasn't read the repo's latest log…" (R20). Export progress reads a ticked repo's
+// logs first (refreshLogs, best effort), downloads <deck>.reviews.tsv and shows exportLog's warning or LogFormatError's sentence; Import progress reads no file over MAX_FILE_BYTES, by its size (R19)
+export function DeckProgress(props: { deck: LoadedDeck }): JSX.Element | null;
+export function progressFileName(deckPath: string): string;    // its log's name: "words.reviews.tsv"
+// progress/OrphanedProgress.tsx, built (Task 14): the Library's "Progress for decks no longer here" (orphanedProgress), each id with its review count and "Export progress for <id>" (council R8)
+export function OrphanedProgress(): JSX.Element | null;
 export function StudyPage(): JSX.Element;      // StudyPage.tsx
 export type StudyChoices = Omit<PracticeChoices, 'deckIds'> & { deckIds: string[] };   // PracticeSettings.tsx: the kept choices with the ticked decks named
 export function PracticeSettings(props: { mode?: 'practice' | 'review'; decks: LoadedDeck[]; choices: StudyChoices; onChange(next: StudyChoices): void; onRestart(): void }): JSX.Element;  // in Review, the start side, sides in play and order are hidden
@@ -494,7 +512,7 @@ export type ReviewEvent = Extract<LogEvent, { event: 'review' }>;
 // A rename from an old name moves no history: the old name then means the rename's new name (docs/deck-format.md).
 export function logPath(deckPath: string): string;                     // "a/b.txt" → "a/b.reviews.tsv"
 export function readLog(text: string): { events: LogEvent[]; problems: Issue[] }; // one scan: the readable lines (times as toISOString()), and each line it can't read, 1-based; a BOM dropped, CRLF and CR read as LF; a time that doesn't exist named, never moved; the first 100 problems named, then one issue counting the rest, each quoting at most 40 characters of a field (Task 9's review, standards I3)
-export const MAX_LOG_PROBLEMS = 100;                                   // the most unreadable lines named one by one: problemTally's cap, and where LogFormatError's sentence and Review's "Left out of Review" note stop naming lines (the barrel exports it for Review, Task 13)
+export const MAX_LOG_PROBLEMS = 100;                                   // the most unreadable lines named one by one: problemTally's cap, and where LogFormatError's sentence and src/ui/progress/words.ts' lineList stop naming lines (the barrel exports it for words.ts; Tasks 13 and 14)
 // The next four are log.ts's only, for transfer.ts: the barrel (src/progress/index.ts) doesn't export them.
 export function readLogLine(line: string): LogEvent | string;          // one line: its event, or why it can't be read; readLog and the progress file's import read each line with it (Task 9a)
 export function problemTally(): { add(problem: Issue): void; issues(): Issue[] }; // the cap's one home: problems added in line order, the first MAX_LOG_PROBLEMS named, then one issue at the first line not named counting the rest; readLog keeps one per log, the progress file's import one for the whole file (Task 9's re-review, N5)
@@ -525,7 +543,7 @@ export function keysWithHistory(events: LogEvent[]): Set<string>;      // the ke
 // the signed-in owner's write access (canCommitLog), and never gives or replaces it.
 export type DeckPlace = Pick<LoadedDeck, 'id' | 'repo' | 'path'>;     // where a deck is: every function below takes one
 export function logIsMine(deck: DeckPlace): Promise<boolean>;          // the repo is ticked mine and isn't APP_REPO; reads the device only
-export function refreshLogs(decks: DeckPlace[]): Promise<void>;        // best effort, no token (listTree, readText): the committed logs of decks whose log is mine, one tree per repo and branch, a log read only when its sha changed; cached with its unreadable lines named (reliability 3); a log a full tree doesn't list is cached as read with nothing in it, so never read can be told from no log (R20); offline, refused or out of requests, the cache stays; a log over 10 MB by the tree's size is never read: the copy read before stays, the log named as too large (Phase 2 Q&A R17); each record keeps when it was read, and is marked stale while the tree shows a newer log it couldn't read (over 10 MB, or the read failed), until a read (R20); never rejects, the store refusing included: it then reads nothing (Task 9's review, standards M1)
+export function refreshLogs(decks: DeckPlace[]): Promise<void>;        // best effort, no token (listTree, readText): the committed logs of decks whose log is mine, one tree per repo and branch, a log read only when its sha changed; cached with its unreadable lines named (reliability 3); a log a full tree doesn't list is cached as read with nothing in it, so never read can be told from no log (R20); offline, refused or out of requests, the cache stays; a log over 10 MB by the tree's size is never read: the copy read before stays, the log named as too large (Phase 2 Q&A R17); each record keeps when it was read, and is marked stale while the tree shows a newer log it couldn't read (over 10 MB, or the read failed), until a read (R20); a failed read ends the repo's run, so it marks stale every later deck of the repo whose log the tree shows with another sha too (markUnread; Task 9a's re-review, P12 and P13, fixed in Task 14); never rejects, the store refusing included: it then reads nothing (Task 9's review, standards M1)
 // The learner's events for a deck, one rule for every reader, from the device only (works offline): while its repo
 // is ticked mine, the cached committed log merged with its unsaved events; otherwise its unsaved events alone, so a
 // log cached while the repo was ticked never counts once it isn't (and unticking forgets it, setMine).
@@ -548,6 +566,8 @@ export function importProgress(deck: DeckPlace, text: string): Promise<{ added: 
 export function exportAllProgress(): Promise<string>;                  // every id in progressDeckIds with events (loadReviewLog), in id order, each log in time order and each line once (standards M2): a backup, not a file to commit, so a deck whose log has unreadable lines gives its readable ones
 export function importAllProgress(text: string): Promise<{ added: number; decks: number; problems: Issue[] }>; // one pass, one problemTally for the whole file, each problem by its line in the file (a line before the first #deck line too, and a #deck line naming no deck id, its lines left out); a BOM dropped, CRLF and CR read as LF; a file with no #deck line is refused, naming a deck's own log; each id lands on the deck this device has by deckKey (a stored deck's id, else the id its progress is kept under), else the file's first spelling (standards I4); each deck's sections gathered, then merged once; after the tally's issues, each deck its events would take over 10 MB, named at its first #deck line; a file over 50 MB not read (R19); decks: the distinct decks it names
 export class LogFormatError extends Error { problems: Issue[] }          // (path, problems): an export refused over lines the app can't read, naming the first 100 and where the rest start, or a log over 10 MB in its own sentence; Phase 7's saving reuses it
+export const MAX_PROGRESS_FILE_BYTES = 50_000_000;                     // the most a progress file holds that the app reads (R19); exported for Settings' Import, which checks a file's size before reading it (Task 14)
+export function isImportNote(problem: Issue): boolean;                 // an import's problem that is a note in its own words, not a line it couldn't read: on line 0 (a file or deck over its limit), a deck over 10 MB at its #deck line, another deck's sections left for Settings, not a progress file; the import messages show each as given (Task 14)
 // Phase 7 (moved from Phase 2): one read-merge-commit-retry path for every write that touches logs (council Y9),
 // which Phase 7's save of the editor's decks uses too; saving, and auto save
 export function commitWithLogs(plan: unknown, opts?: unknown): Promise<unknown>; // exact types in Phase 7's plan, Task 8

@@ -70,8 +70,22 @@ export async function exportLog(deckId: string): Promise<LogExport> {
 }
 
 /** The most a progress file holds that the app reads: five decks' logs at the most a log holds (Phase 2 Q&A R19). */
-const MAX_PROGRESS_FILE_BYTES = 50_000_000;
+export const MAX_PROGRESS_FILE_BYTES = 50_000_000;
 const TOO_LARGE_FOR_DECK = "This deck's reviews here would make its log over 10 MB, the most this app reads, so none of them is imported.";
+const NOTHING_FOR_DECK = 'This progress file has nothing for this deck. Import it in Settings, with Import progress, for the decks it holds.';
+const OTHER_DECKS_TOO = "This progress file holds other decks' progress too: only this deck's was imported here. Import the whole file in Settings, with Import progress, for the rest.";
+const NOT_A_PROGRESS_FILE = "This isn't a progress file: it names no deck. A deck's own log is imported from that deck in the Library.";
+const NOTES = new Set([TOO_LARGE_FOR_DECK, NOTHING_FOR_DECK, OTHER_DECKS_TOO, NOT_A_PROGRESS_FILE]);
+
+/**
+ * An import's problem that is a note in its own words, not a line it couldn't read: a file or a deck
+ * over its size limit (on line 0, or at the deck's #deck line), another deck's sections left for
+ * Settings' Import, or a file that isn't a progress file. The import messages show each as given,
+ * never as "line 0" (Task 9a's and Task 13's closes, for Task 14).
+ */
+export function isImportNote(problem: Issue): boolean {
+  return problem.line === 0 || NOTES.has(problem.message);
+}
 
 /** A text's size as UTF-8, in bytes, counted without encoding it: one byte a unit below U+0080, two below U+0800 or a surrogate pair's half, three otherwise. */
 function utf8Bytes(text: string): number {
@@ -225,12 +239,7 @@ async function importDeckSections(deck: DeckPlace, lines: string[]): Promise<{ a
   const added = own === undefined ? 0 : await addNew(deck.id, own.events);
   const notes: Issue[] = [];
   if (other !== undefined) {
-    notes.push({
-      line: other[1].line,
-      message: own === undefined
-        ? 'This progress file has nothing for this deck. Import it in Settings, with Import progress, for the decks it holds.'
-        : "This progress file holds other decks' progress too: only this deck's was imported here. Import the whole file in Settings, with Import progress, for the rest.",
-    });
+    notes.push({ line: other[1].line, message: own === undefined ? NOTHING_FOR_DECK : OTHER_DECKS_TOO });
   }
   if (added === 'too large') notes.push({ line: own?.line ?? 0, message: TOO_LARGE_FOR_DECK });
   return { added: added === 'too large' ? 0 : added, problems: [...problems, ...notes] };
@@ -250,7 +259,7 @@ export async function importAllProgress(text: string): Promise<{ added: number; 
   }
   const lines = progressLines(text);
   if (lines === null) {
-    return { added: 0, decks: 0, problems: [{ line: 1, message: "This isn't a progress file: it names no deck. A deck's own log is imported from that deck in the Library." }] };
+    return { added: 0, decks: 0, problems: [{ line: 1, message: NOT_A_PROGRESS_FILE }] };
   }
   const { decks, problems } = readProgressFile(lines, await idsOnDevice());
   let added = 0;

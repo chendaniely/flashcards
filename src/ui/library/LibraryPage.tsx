@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { isHeaderLine, nameFromFile, parseDeck } from '../../format';
 import { APP_REPO, entryKey, forkOf, localDeckId, repoKey, repoName, safeBranch, safeSegments, sameRepo, type RepoRef } from '../../github';
-import { refreshLogs } from '../../progress';
+import { progressOf, refreshLogs } from '../../progress';
 import { localDeckUrl } from '../../render';
 import { clearRemoval, getDeck, isMine, listRepos, markRemoval, putDeck, removeDeck, saveRepos, setMine, type LoadedDeck } from '../../store';
 import { useAppData } from '../AppData';
@@ -13,6 +13,9 @@ import { builtinDecks, isBuiltin } from './builtin';
 import { covers } from './location';
 import { forgetRepo, placesOf, refreshRepo, type RefreshReport } from './refresh';
 import { runRefresh, stopRefresh, useRefreshStatus } from './refreshes';
+import { DeckProgress } from '../progress/DeckProgress';
+import { OrphanedProgress } from '../progress/OrphanedProgress';
+import { reviews } from '../progress/words';
 
 const repoLabel = (ref: RepoRef) => `${repoName(ref)}${ref.branch ? ` @ ${ref.branch}` : ''}${ref.folder ? ` · ${ref.folder}/` : ''}`;
 const time = (date: Date) => date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -124,6 +127,7 @@ function DeckList({ decks, onRemove }: { decks: LoadedDeck[]; onRemove?(loaded: 
         <li key={loaded.id}>
           <a href={href(`/study?deck=${encodeURIComponent(loaded.id)}`)}>{loaded.deck.settings.deck}</a>
           <span className="note">{` · ${loaded.deck.cards.length} cards · ${loaded.path}`}</span>
+          <DeckProgress deck={loaded} />
           {onRemove && (
             <>
               {' '}
@@ -378,6 +382,17 @@ export function LibraryPage() {
   };
 
   const remove = async (ref: RepoRef) => {
+    // Asks first when the repo's decks hold reviews kept on this device only; they stay, listed under
+    // "Progress for decks no longer here" (council R8, in start council goal 1's words).
+    const kept = (await Promise.all(decksOf(ref).map((loaded) => progressOf(loaded).catch(() => null)))).reduce((n, p) => n + (p?.kept ?? 0), 0);
+    if (
+      kept > 0 &&
+      !window.confirm(
+        `${reviews(kept)} of ${repoLabel(ref)} ${kept === 1 ? 'is' : 'are'} kept on this device only. Remove the repo anyway? ${kept === 1 ? 'It stays' : 'They stay'} on this device, under "Progress for decks no longer here", to export.`,
+      )
+    ) {
+      return;
+    }
     setRepos(reposNow.current.filter((known) => entryKey(known) !== entryKey(ref)));
     // One write takes the entry off the saved list and marks it: an app closed from here on finishes
     // this Remove at its next start (finishRemovals), rather than keeping the entry's decks with no
@@ -510,6 +525,8 @@ export function LibraryPage() {
           </article>
         );
       })}
+
+      <OrphanedProgress />
     </section>
   );
 }

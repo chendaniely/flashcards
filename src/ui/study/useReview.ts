@@ -4,10 +4,10 @@
 // nothing has been graded; and a count of the reviews kept on this device only (start council goal 1).
 // Committing to GitHub, Save and auto save come with sign-in, in Phase 7.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Issue } from '../../format';
-import { directionId, loadReviewLogs, MAX_LOG_PROBLEMS, progressOf, refreshLogs, replay, stateKey, type LogEvent, type ScheduleState } from '../../progress';
+import { directionId, loadReviewLogs, progressOf, refreshLogs, replay, stateKey, type LogEvent, type ScheduleState } from '../../progress';
 import { addUnsaved, askPersistentStorage, type LoadedDeck, type Settings } from '../../store';
 import { afterGrade, buildReview, reviewEvent, type Grade, type StudyItem } from '../../study';
+import { unreadableNote } from '../progress/words';
 import type { ShownCard } from './SessionShell';
 
 export interface ReviewState {
@@ -41,27 +41,6 @@ export interface KeptState {
 }
 
 const NOTHING_KEPT: KeptState = { kept: 0, mine: false, others: false, inRepo: false, unreadable: [] };
-
-/**
- * "line 3", "lines 3, 7", or past the first MAX_LOG_PROBLEMS named, "lines 2, …, 101, and more from
- * line 102": readLog's last issue counts the rest from there, as Task 9a's LogFormatError says it
- * (Task 9's re-review, N5).
- */
-function lines(problems: Issue[]): string {
-  const named = problems.slice(0, MAX_LOG_PROBLEMS).map((problem) => problem.line);
-  const rest = problems[MAX_LOG_PROBLEMS];
-  return `${named.length === 1 ? 'line' : 'lines'} ${named.join(', ')}${rest ? `, and more from line ${rest.line}` : ''}`;
-}
-
-/**
- * A sentence for a deck whose repo log the app can't read all of (start council reliability 3). A log
- * over 10 MB is one problem on line 0, said in its own words, never as "line 0" (R17; N5).
- */
-function unreadableNote(name: string, problems: Issue[]): string {
-  const tooLarge = problems.find((problem) => problem.line === 0);
-  if (tooLarge) return `${name}: ${tooLarge.message} Make it smaller there, then refresh the repo in the Library.`;
-  return `${name}: Review leaves out ${lines(problems)} of the repo's review log, which the app can't read. Fix ${problems.length === 1 ? 'it' : 'them'} there, then refresh the repo in the Library.`;
-}
 
 async function countKept(decks: LoadedDeck[]): Promise<KeptState> {
   const state: KeptState = { ...NOTHING_KEPT, unreadable: [] };
