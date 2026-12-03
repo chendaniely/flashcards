@@ -42,6 +42,9 @@ function suggest(answer: string, expected: string): Suggestion {
   return 'again';
 }
 
+/** A leading "to", optional in a gloss and in a typed answer. */
+const LEADING_TO = /^\s*to\s+/i;
+
 /**
  * The forms a side's value accepts as exact (goal F6): the whole value, and each `;`-separated part,
  * with and without its words in parentheses, and with and without a leading "to" ("to eat" → "eat").
@@ -51,16 +54,16 @@ function accepted(expected: string): string[] {
   for (const part of expected.split(';')) {
     const whole = part.trim();
     const bare = whole.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
-    for (const form of [whole, bare, whole.replace(/^to\s+/i, ''), bare.replace(/^to\s+/i, '')]) if (form !== '') forms.add(form);
+    for (const form of [whole, bare, whole.replace(LEADING_TO, ''), bare.replace(LEADING_TO, '')]) if (form !== '') forms.add(form);
   }
   return [...forms];
 }
 
 /** The best suggestion for an answer, as typed or without a leading "to", against any accepted form. */
-function bestSuggestion(answer: string, expected: string): Suggestion {
+function bestSuggestion(answer: string, forms: string[]): Suggestion {
   let best: Suggestion = 'again';
-  for (const typed of new Set([answer, answer.replace(/^\s*to\s+/i, '')])) {
-    for (const form of accepted(expected)) {
+  for (const typed of new Set([answer, answer.replace(LEADING_TO, '')])) {
+    for (const form of forms) {
       const suggestion = suggest(typed, form);
       if (RANK[suggestion] > RANK[best]) best = suggestion;
     }
@@ -76,7 +79,8 @@ function bestSuggestion(answer: string, expected: string): Suggestion {
  */
 export function checkTyped(typed: string, expected: string): { suggestion: Suggestion; shown: string } {
   const converted = pinyinFromNumbers(typed);
-  const asPinyin = bestSuggestion(converted, expected);
-  const asTyped = bestSuggestion(typed, expected);
+  const forms = accepted(expected);
+  const asPinyin = bestSuggestion(converted, forms);
+  const asTyped = bestSuggestion(typed, forms);
   return RANK[asPinyin] >= RANK[asTyped] ? { suggestion: asPinyin, shown: converted.trim() } : { suggestion: asTyped, shown: typed.trim() };
 }
