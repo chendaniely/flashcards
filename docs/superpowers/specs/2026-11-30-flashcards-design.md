@@ -296,9 +296,11 @@ which it also writes back.
   type. Review keeps its own ticked decks, apart from Practice's: every deck on the device from a repo
   or a paste, and the bundled recipe decks only when no other deck is on the device, whatever their
   history. Unticking a deck leaves it out, kept as Review's list of decks left out, so a deck added
-  later joins on its own; a recipe the learner ticks joins; unticking every deck leaves none; the
-  daily new-card limit still caps the load (Dan, [phase 2 Q&A](../plans/2026-11-30-flashcards-phase-2-qa.md)
-  item 4, replacing the start council's goal 4 ruling). New cards are dealt in turn across the ticked
+  later joins on its own; the daily new-card limit still caps the load (Dan, [phase 2 Q&A](../plans/2026-11-30-flashcards-phase-2-qa.md)
+  item 4, replacing the start council's goal 4 ruling; S69). A recipe the learner ticks while other
+  decks are here joins and stays (agent's ruling at Phase 2's end, decided without Dan: the checkbox
+  must do something; Q&A R31), and once a choice is kept, unticking every deck leaves none (agent's
+  ruling at Task 13's close, decided without Dan; Q&A R4). New cards are dealt in turn across the ticked
   decks, deck by deck, each deck's in order (Dan, item 5), and a card's directions are kept apart in
   the queue (agent's ruling at Phase 2's start, decided without Dan; start council goal 12). Study opens on the mode used last (Review or
   Practice) when the address names none; the Guide's "Study this" still opens Practice (agent's
@@ -556,6 +558,7 @@ site.
 | S64 | A table deck with `#key:Hanzi,Pinyin` holding 行 xíng and 行 háng | two cards, each with its own key; nothing flagged; the HSK recipe and the photo prompt key the same way | Phase 1, Tasks 4, 5, 20, 24 | `src/format/table.test.ts` ("S64: a key of two sides keeps 行 xíng and 行 háng as two cards, …"); `src/recipes.test.ts` (the HSK recipe); `src/ui/guide/photoPrompt.test.ts` (the photo prompt) | built |
 | S65 | Practice opened with no deck in the address, after choosing two decks, a start side and typed Pinyin last time | the same choices, kept on the device; a deck no longer there is left out quietly (every deck if none is left); a start side no ticked deck has becomes each deck's first side; a visit whose address names a deck opens that deck alone and keeps the saved choices as they were | Phase 1, phase end step 4 (the end council's goal F2; decided without Dan) | `src/ui/study/StudyPage.test.tsx` ("goal F2: Practice keeps its last choices", "standards M2: …") | built |
 | S66 | Two decks pasted one after the other, the second with no deck name | both kept on the device, the first under its deck name, the second as `pasted-1`; neither replaces the other | Phase 1, phase end step 4 (the end council's goal F8; decided without Dan) | `src/ui/library/LibraryPage.test.tsx` ("goal F8: a second paste never replaces the first …") | built |
+| S69 | Dan studies a recipe deck first and grades a card, then adds his Chinese repo; later he unticks one chapter for Review, and a new chapter file appears in the repo | Review deals the repo's decks and leaves the recipes out, shown unticked; the unticked chapter stays out at every visit; the new chapter joins unasked; the daily new-card limit still caps the load | Phase 2, phase end step 4 (Dan, phase 2 Q&A item 4) | `src/study/review.test.ts` ("Review's decks (Dan, phase 2 Q&A item 4)"); `src/ui/study/Review.test.tsx` ("the end council's scenario: a recipe graded first, then a repo added: …", "an untick stays at the next visit, and a deck added later joins on its own"); `src/store/store.test.ts` (a choice kept in the shape before Phase 2's end) | built |
 | S28 | An `.xlsx` with cards on sheet 1 and settings on sheet 2 | the same deck as its table form | Phase 3, Tasks 1, 9 | `src/convert/xlsx.test.ts` | planned |
 | S29 | A deck exported to `.xlsx`, CSV and TSV, then imported | the same deck; the CSV and TSV start with the UTF-8 mark | Phase 3, Tasks 1, 3, 8, 9 | `src/convert/xlsx.test.ts`, `src/convert/csv.test.ts` | planned |
 | S30 | A deck converted table → blocks → table | the same deck | Phase 3, Tasks 2, 8 | `src/convert/convert.test.ts` | planned |
