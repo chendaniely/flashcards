@@ -177,10 +177,44 @@ describe('refreshLogs (start council goal 2)', () => {
     expect(await getLog(other.id)).toEqual({ events: [], sha: null, problems: [], readAt: NOW, checkedAt: NOW, stale: false });
   });
 
+  it("reports the decks whose cached events or notes it changed, so Review rebuilds only then; a stale mark or a check time alone is no change (the Phase 2 end council's reliability 1)", async () => {
+    const ch4 = loaded(ownRepo, 'hsk1/ch4.txt');
+    const LOG4 = 'hsk1/ch4.reviews.tsv';
+    // own's log read with its review; ch4 has none, cached as a read with nothing, which Review had already.
+    expect(await refreshLogs([own, ch4])).toEqual({ unchecked: [], changed: [own.id] });
+    vi.setSystemTime(new Date(LATER));
+    expect(await refreshLogs([own, ch4])).toEqual({ unchecked: [], changed: [] });
+    gh.setFile('deck-owner', 'decks', LOG, writeLog([...committed, review('2026-12-02T08:30:00.000Z', '谢谢')]));
+    gh.setFile('deck-owner', 'decks', LOG4, writeLog([review('2026-12-02T08:30:00.000Z', '茶')]));
+    expect(await refreshLogs([own, ch4])).toEqual({ unchecked: [], changed: [own.id, ch4.id] });
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => { throw new TypeError('Failed to fetch'); }));
+    expect(await refreshLogs([own, ch4])).toEqual({ unchecked: [own.id, ch4.id], changed: [] });
+    // A log gone from the repo empties the copy, and one over 10 MB gets its note: each a change, once.
+    vi.stubGlobal('fetch', gh.fetch);
+    gh.setFile('deck-owner', 'decks', LOG, null);
+    gh.setFile('deck-owner', 'decks', LOG4, 'x'.repeat(10_000_001));
+    expect(await refreshLogs([own, ch4])).toEqual({ unchecked: [], changed: [own.id, ch4.id] });
+    expect(await refreshLogs([own, ch4])).toEqual({ unchecked: [], changed: [] });
+  });
+
+  it("writes a confirmed copy's check time only once it has moved by an hour or more, since the record holds the whole log (wave 4b's probe: 6 ms a deck, 23 ms at a phone's speed, at a year of history)", async () => {
+    await refreshLogs([own]);
+    vi.setSystemTime(new Date('2026-12-02T08:59:00.000Z'));
+    await refreshLogs([own]);
+    expect((await getLog(own.id))?.checkedAt).toBe(NOW);
+    vi.setSystemTime(new Date(LATER));
+    await refreshLogs([own]);
+    expect((await getLog(own.id))?.checkedAt).toBe(LATER);
+    // A check time ahead of the clock (the clock set back) is written again.
+    vi.setSystemTime(new Date(NOW));
+    await refreshLogs([own]);
+    expect((await getLog(own.id))?.checkedAt).toBe(NOW);
+  });
+
   it('keeps the cached copy offline, marked as not checked', async () => {
     await putLog(own.id, committed, 'old');
     vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => { throw new TypeError('Failed to fetch'); }));
-    await expect(refreshLogs([own])).resolves.toEqual([own.id]);
+    await expect(refreshLogs([own])).resolves.toEqual({ unchecked: [own.id], changed: [] });
     expect(await getLog(own.id)).toEqual({ events: committed, sha: 'old', problems: [], readAt: NOW, checkedAt: NOW, stale: 'unreached' });
   });
 
@@ -189,14 +223,14 @@ describe('refreshLogs (start council goal 2)', () => {
     const sha = gh.sha('deck-owner', 'decks', LOG);
     vi.setSystemTime(new Date(LATER));
     vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => { throw new TypeError('Failed to fetch'); }));
-    expect(await refreshLogs([own])).toEqual([own.id]);
+    expect(await refreshLogs([own])).toEqual({ unchecked: [own.id], changed: [] });
     expect(await getLog(own.id)).toEqual({ events: committed, sha, problems: [], readAt: NOW, checkedAt: NOW, stale: 'unreached' });
     expect(await progressOf(own)).toMatchObject({ readAt: NOW, checkedAt: NOW, stale: 'unreached', current: false });
     const LATEST = '2026-12-02T10:00:00.000Z';
     vi.setSystemTime(new Date(LATEST));
     vi.stubGlobal('fetch', gh.fetch);
     gh.requests.length = 0;
-    expect(await refreshLogs([own])).toEqual([]);
+    expect(await refreshLogs([own])).toEqual({ unchecked: [], changed: [] });
     // The tree shows the same log, so it isn't read again: checked now, read as before.
     expect(gh.requests).toEqual(['/repos/deck-owner/decks/git/trees/main?recursive=1']);
     expect(await getLog(own.id)).toEqual({ events: committed, sha, problems: [], readAt: NOW, checkedAt: LATEST, stale: false });
@@ -222,7 +256,7 @@ describe('refreshLogs (start council goal 2)', () => {
     // The tree answers and the read of the changed log doesn't: offline just after the list, or out of requests.
     vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input, init) => (String(input).includes('/git/trees/') ? gh.fetch(input, init) : Promise.reject(new TypeError('Failed to fetch')))));
     // Checked: the tree showed the log changed, and the copy is marked so, so nothing is left unknown.
-    await expect(refreshLogs([own])).resolves.toEqual([]);
+    await expect(refreshLogs([own])).resolves.toEqual({ unchecked: [], changed: [] });
     expect(await getLog(own.id)).toEqual({ events: committed, sha: before, problems: [], readAt: NOW, checkedAt: NOW, stale: 'changed' });
     expect(await progressOf(own)).toMatchObject({ readAt: NOW, stale: 'changed', current: false });
     vi.stubGlobal('fetch', gh.fetch);
@@ -266,10 +300,10 @@ describe('refreshLogs (start council goal 2)', () => {
     ['a 404: the repo renamed, deleted or made private', () => gh.answer(TREE, { status: 404, body: { message: 'Not Found' } })],
     ['a 500', () => gh.answer(TREE, { status: 500, body: { message: 'Server Error' } })],
   ])("R20: a tree it couldn't list (%s) leaves the copy as read, marked and named as not checked (Task 14's review, standards I1; the end council's simplicity 1)", async (_, fail) => {
-    expect(await refreshLogs([own, course])).toEqual([]);
+    expect(await refreshLogs([own, course])).toEqual({ unchecked: [], changed: [own.id] });
     gh.setFile('deck-owner', 'decks', LOG, writeLog([...committed, review('2026-12-02T09:00:00.000Z', '再见')]));
     fail();
-    expect(await refreshLogs([own, course])).toEqual([own.id]);
+    expect(await refreshLogs([own, course])).toEqual({ unchecked: [own.id], changed: [] });
     expect(await getLog(own.id)).toEqual({ events: committed, sha: expect.any(String), problems: [], readAt: NOW, checkedAt: NOW, stale: 'unreached' });
     expect(await progressOf(own)).toMatchObject({ readAt: NOW, current: false });
     expect(await getLog(course.id)).toBeUndefined();

@@ -1,26 +1,46 @@
 // The work a learner's history costs, counted, never timed (final review, standards M1, raised to
-// Important: Dan studies on phones). With 10 decks × 300 cards × 90 days of history: a queue build
-// replays each deck at most once; a Library load reads each deck's history once, shared by its rows,
-// with no FSRS replay at all; and a grade reads only the graded deck's history again.
+// Important: Dan studies on phones). With 10 decks × 30 cards × a year of history: a queue build
+// replays each deck at most once; Review's start, when the background refresh finds nothing changed,
+// replays each deck once in all (the Phase 2 end council's reliability 1); a Library load reads each
+// deck's history once, shared by its rows, with no FSRS replay at all; and a grade reads only the
+// graded deck's history again. The counts don't depend on the history's size, so it is kept small
+// enough to run quickly (the end council's simplicity 13).
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Deck } from '../../format';
-import { schedulerFor, type LogEvent } from '../../progress';
+import { logPath, schedulerFor, type LogEvent } from '../../progress';
 import { DEFAULT_SETTINGS, putDeck, putLog, resetDb, saveRepos, setMine, type LoadedDeck } from '../../store';
+import { FakeGitHub } from '../../test/fake-github';
 import { App } from '../App';
 import { forgetRefreshes } from '../library/refreshes';
 import { useReview } from '../study/useReview';
 
 // The work, by deck: replays and "no longer matches" counts by the deck their events are from, and
-// the store's reads of a deck's unsaved events and cached log by deck id. Each passes through.
+// the store's reads of a deck's unsaved events and cached log by deck id; and the reads of every
+// deck's logs for a queue, and what each background refresh found. Each passes through.
 const work = vi.hoisted(() => {
-  const counts = { replays: new Map<string, number>(), unmatched: new Map<string, number>(), reads: [] as string[] };
+  const counts = { replays: new Map<string, number>(), unmatched: new Map<string, number>(), reads: [] as string[], loads: 0, refreshed: [] as unknown[] };
   /** The deck a history is from: its keys are "d<deck>c<card>". */
   const tally = (into: Map<string, number>, events: { key: string }[]) => {
     const deck = events[0]?.key.split('c')[0];
     if (deck !== undefined) into.set(deck, (into.get(deck) ?? 0) + 1);
   };
-  return { ...counts, tally };
+  return Object.assign(counts, { tally });
+});
+vi.mock('../../progress/mine', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../progress/mine')>();
+  return {
+    ...actual,
+    loadReviewLogs: (...args: Parameters<typeof actual.loadReviewLogs>) => {
+      work.loads += 1;
+      return actual.loadReviewLogs(...args);
+    },
+    refreshLogs: async (...args: Parameters<typeof actual.refreshLogs>) => {
+      const found = await actual.refreshLogs(...args);
+      work.refreshed.push(found);
+      return found;
+    },
+  };
 });
 vi.mock('../../progress/replay', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../progress/replay')>();
@@ -57,14 +77,14 @@ vi.mock('../library/builtin', async (importOriginal) => {
 });
 
 const DECKS = 10;
-const CARDS = 300;
-const DAYS = 90;
+const CARDS = 30;
+const DAYS = 365;
 const REPO = { owner: 'learner', repo: 'decks', branch: 'main' };
 
-/** About a fifth of the cards each day, both directions: 10,800 reviews a deck over 90 days (the review's probe). */
+/** About a fifth of the cards each day, both directions: 4,380 reviews a deck over a year, to the end of November 2026. */
 function history(n: number): LogEvent[] {
   const events: LogEvent[] = [];
-  const start = Date.UTC(2026, 8, 1);
+  const start = Date.UTC(2025, 11, 1);
   for (let d = 0; d < DAYS; d += 1) {
     for (let c = 0; c < CARDS; c += 1) {
       if ((c + d) % 5 !== 0) continue;
@@ -101,12 +121,34 @@ beforeEach(async () => {
   work.replays.clear();
   work.unmatched.clear();
   work.reads.length = 0;
+  work.loads = 0;
+  work.refreshed.length = 0;
 });
 afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("the work a learner's history costs, 10 decks × 300 cards × 90 days (final review, standards M1)", () => {
+describe("the work a learner's history costs, 10 decks × 30 cards × a year (final review, standards M1)", () => {
+  it("Review's start with nothing graded, every log unchanged on GitHub: no rebuild, so each deck is replayed once and its history read five times (the Phase 2 end council's reliability 1)", async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 3, 9) });
+    // GitHub lists each deck's log at the cached copy's sha, last checked a day ago: nothing to read.
+    const gh = new FakeGitHub({ repos: [{ ...REPO, files: decks.map((deck, n) => ({ path: logPath(deck.path), text: `log ${n}\n` })) }] });
+    for (const [n, deck] of decks.entries()) {
+      await putLog(deck.id, history(n), gh.sha(REPO.owner, REPO.repo, logPath(deck.path)) ?? null, [], { readAt: '2026-12-02T09:00:00.000Z', checkedAt: '2026-12-02T09:00:00.000Z' });
+    }
+    vi.stubGlobal('fetch', gh.fetch);
+    work.reads.length = 0;
+    const { result } = renderHook(() => useReview(decks, DEFAULT_SETTINGS));
+    await waitFor(() => expect(result.current.review.loading).toBe(false), { timeout: 15_000 });
+    await waitFor(() => expect(work.refreshed).toHaveLength(1), { timeout: 15_000 });
+    expect(work.refreshed[0]).toEqual({ unchecked: [], changed: [] });
+    expect(gh.requests).toEqual(['/repos/learner/decks/git/trees/main?recursive=1']);
+    // Read for the queue, counted, and checked against the tree: no second read for a rebuild, and no second replay.
+    expect(work.loads).toBe(1);
+    expect(Object.fromEntries(work.replays)).toEqual(Object.fromEntries(decks.map((_, n) => [`d${n}`, 1])));
+    for (const deck of decks) expect(reads(deck.id).sort()).toEqual(['getLog', 'getLog', 'getLog', 'listUnsaved', 'listUnsaved'].map((read) => `${read} ${deck.id}`));
+  }, 60_000);
+
   it("a queue build replays each deck once; a grade reads only the graded deck's history again", async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 3, 9) });
     // GitHub answers only when the test says: the background log read waits, so the first build is counted alone.

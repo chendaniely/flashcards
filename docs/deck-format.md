@@ -418,7 +418,7 @@ GitHub (a later version of the app), it reads a committed log only from a repo t
 theirs ("This repo's progress is mine", in the Library), keeps every review on the device, and
 exports a deck's progress as this same file, to commit beside the deck by hand; anyone else's
 progress stays on their device and exports the same way. For a repo marked as theirs, the Library
-says when the app last checked the repo's log, or that it never has read it, and the export reads
+says when the app last checked the repo's log, to within the hour, or that it never has read it, and the export reads
 the log again first. The export is the file to commit in place of the repo's log only while the app
 has read that log and its last check found no newer one; when a check sees a newer log it couldn't
 read, it says when it last read the log. When GitHub can't be reached to check the log, the export

@@ -5154,8 +5154,10 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 11 (listing-run.m
 >     cases cover a log never read, a log changed since, and an Export that couldn't check.
 >   - Phase 2's phase-end list carries Task 13's spec M11 on the same words, and Task 14's re-review
 >     N1 (the "couldn't check" mark lasts until the decks reload).
-> - **`refreshLogs` returns `Promise<string[]>`:** the ids of the decks it couldn't check. Callers
->   that ignore it, as this task's do, are unchanged.
+> - **`refreshLogs` returns `Promise<{ unchecked: string[]; changed: string[] }>`** (since the Phase 2
+>   end; it was `Promise<string[]>`, the ids now in `unchecked`): the ids of the decks it couldn't
+>   check, and those whose cached events or notes it rewrote. Callers that ignore it, as this task's
+>   do, are unchanged; Review's start rebuilds only when `changed` isn't empty.
 > - **A refusal's words come from `reasonOf`**, in `src/ui/reason.ts`; `useReview.ts` no longer has
 >   its own. A listing that edits `useReview.ts` near its old `reasonOf` quotes the file as built.
 

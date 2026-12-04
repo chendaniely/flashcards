@@ -136,8 +136,11 @@ export function useReview(decks: LoadedDeck[], settings: Settings, takeLogs?: ()
       await recount();
       try {
         // Then each log ticked as the learner's is read again in the background, and the queue rebuilt
-        // with it only while nothing has been graded (goal 2: logs cached on every Review start).
-        await refreshLogs(session.decks);
+        // with it only while nothing has been graded (goal 2: logs cached on every Review start), and
+        // only when a deck's events or notes changed: otherwise the start replays each deck once (the
+        // Phase 2 end council's reliability 1).
+        const { changed } = await refreshLogs(session.decks);
+        if (changed.length === 0) return;
         await build(true);
         await recount();
       } catch {

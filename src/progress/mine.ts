@@ -53,20 +53,30 @@ async function mineByBranch(decks: DeckPlace[]): Promise<{ repo: RepoRef; decks:
  * - `unreached` when the tree couldn't be listed (offline, a 403 or 429 limit, a 404, a 5xx) or the
  *   store refused partway: the decks not settled keep their copies, marked so unless already marked,
  *   since `changed` says more (R20; N1 after an app reload).
- * A deck with no copy has none to mark: never read already says so.
+ * A deck with no copy has none to mark: never read already says so. A confirmed copy's check time is
+ * written only once it has moved by an hour or more (CHECK_WRITE_GAP_MS).
  *
- * Returns the ids of the decks it couldn't check: those marked `unreached`, or every deck given when the
- * store refused the "mine" answers (nothing is marked then). Never rejects.
+ * Returns `unchecked`, the ids of the decks it couldn't check: those marked `unreached`, or every deck
+ * given when the store refused the "mine" answers (nothing is marked then); and `changed`, the ids of
+ * the decks whose cached events or notes it rewrote, what Review replays and names, so Review rebuilds
+ * only for those (the Phase 2 end council's reliability 1). A stale mark or a check time alone isn't a
+ * change. Never rejects.
  */
-export async function refreshLogs(decks: DeckPlace[]): Promise<string[]> {
+export async function refreshLogs(decks: DeckPlace[]): Promise<{ unchecked: string[]; changed: string[] }> {
   let groups: Awaited<ReturnType<typeof mineByBranch>>;
   try {
     groups = await mineByBranch(decks);
   } catch {
     // The store refused the "mine" answers: nothing is read, and the caller goes on (Task 9's review, standards M1).
-    return decks.map((deck) => deck.id);
+    return { unchecked: decks.map((deck) => deck.id), changed: [] };
   }
   const unchecked: string[] = [];
+  const changed: string[] = [];
+  /** Writes a deck's copy (putLog), and notes the deck as changed when its events or notes are new to Review. */
+  const write = async (deckId: string, cached: CachedLog | undefined, events: LogEvent[], sha: string | null, problems: LogNote[] = [], read?: Parameters<typeof putLog>[4]): Promise<void> => {
+    await putLog(deckId, events, sha, problems, read);
+    if (rewrites(cached, sha, events, problems)) changed.push(deckId);
+  };
   for (const { repo, decks: group } of groups) {
     let next = 0; // the first of the group's decks not yet settled
     try {
@@ -88,7 +98,7 @@ export async function refreshLogs(decks: DeckPlace[]): Promise<string[]> {
           // a read that found no log (R20); a copy that already is one is checked now.
           const readNone = cached !== undefined && cached.sha === null && cached.problems.length === 0 && cached.stale !== 'changed' && cached.readAt !== null;
           if (readNone) await confirm(deck.id, cached, now);
-          else await putLog(deck.id, [], null);
+          else await write(deck.id, cached, [], null);
           continue;
         }
         if (cached !== undefined && cached.sha === file.sha && cached.stale !== 'changed' && cached.readAt !== null) {
@@ -99,7 +109,7 @@ export async function refreshLogs(decks: DeckPlace[]): Promise<string[]> {
           // Not read, by the tree's size (Phase 2 Q&A R17): a real log is about 60 bytes a review, so
           // 10 MB is years of daily study. The copy read before stays, with the log named, and changed (R20).
           const tooLarge: LogNote[] = [{ kind: 'too-large', line: 0, message: `${path} is over 10 MB, the most this app reads, so it isn't read.` }];
-          await putLog(deck.id, cached?.events ?? [], cached?.sha ?? null, tooLarge, { readAt: cached?.readAt ?? null, checkedAt: cached?.checkedAt ?? null, stale: 'changed' });
+          await write(deck.id, cached, cached?.events ?? [], cached?.sha ?? null, tooLarge, { readAt: cached?.readAt ?? null, checkedAt: cached?.checkedAt ?? null, stale: 'changed' });
           continue;
         }
         // The tree shows a newer log than the copy. Not read after a failed read; else read, and if that
@@ -118,7 +128,7 @@ export async function refreshLogs(decks: DeckPlace[]): Promise<string[]> {
           continue;
         }
         const { events, problems } = readLog(read.text);
-        await putLog(deck.id, events, read.sha, problems);
+        await write(deck.id, cached, events, read.sha, problems);
       }
       next = group.length;
     } catch {
@@ -131,11 +141,36 @@ export async function refreshLogs(decks: DeckPlace[]): Promise<string[]> {
       }
     }
   }
-  return unchecked;
+  return { unchecked, changed };
 }
 
-/** A copy the tree showed to be the repo's log: no reason, checked at `now`, read when it was. */
+/**
+ * True when writing `events`, `sha` and `problems` over `cached` changes what Review replays or names:
+ * the notes differ, or the events may (a blob sha names its text, so the same sha is the same events).
+ */
+function rewrites(cached: CachedLog | undefined, sha: string | null, events: LogEvent[], problems: LogNote[]): boolean {
+  const before = cached ?? neverRead();
+  if (JSON.stringify(before.problems) !== JSON.stringify(problems)) return true;
+  if (before.sha !== null && before.sha === sha) return false;
+  return before.events.length > 0 || events.length > 0;
+}
+
+/**
+ * How far a confirmed copy's check time must move before it is written again. The record holds the
+ * whole log, and writing it back costs about 6 ms a deck on a desktop, 23 ms at a phone's speed, at a
+ * year of history (wave 4b's probe of the Phase 2 end council's reliability 1). So "last checked" is
+ * at most this much older than the last check, which fails safe.
+ */
+const CHECK_WRITE_GAP_MS = 60 * 60 * 1000;
+
+/**
+ * A copy the tree showed to be the repo's log: no reason, checked at `now`, read when it was. Not
+ * written when nothing would change but a check time less than CHECK_WRITE_GAP_MS on from the one kept
+ * (a kept one ahead of the clock is written again).
+ */
 async function confirm(deckId: string, cached: CachedLog, now: string): Promise<void> {
+  const since = cached.checkedAt === null ? Number.NaN : Date.parse(now) - Date.parse(cached.checkedAt);
+  if (cached.stale === false && since >= 0 && since < CHECK_WRITE_GAP_MS) return;
   await putLog(deckId, cached.events, cached.sha, cached.problems, { readAt: cached.readAt, checkedAt: now, stale: false });
 }
 
