@@ -351,6 +351,28 @@ describe('what Review leaves out (council G1)', () => {
     expect(await screen.findByText('Card 1 · 1 left')).toBeTruthy();
     expect(within(screen.getByRole('list', { name: 'Left out of Review' })).getByText('Homographs: 2 cards are left out of Review because their keys repeat or are empty (行). Practice still has them.')).toBeTruthy();
   });
+
+  it('S57: only the directions sharing a prompt and first revealed side, and says which, on the page', async () => {
+    await putDeck(loaded('local:clash.txt', null, '#deck:Clash\n#columns:English|Hanzi|Pinyin\n#key:Hanzi\n#directions:Hanzi>English; Hanzi>English,Pinyin; English>Hanzi\ntea|茶|chá\nhello|你好|nǐ hǎo\n', 'clash.txt'));
+    render(<App />);
+    // English>Hanzi alone is dealt: one direction of each of the two cards.
+    expect(await screen.findByText('Card 1 · 2 left')).toBeTruthy();
+    expect(within(screen.getByRole('list', { name: 'Left out of Review' })).getByText('Clash: the 2 directions that start Hanzi>English are left out of Review, because they share that prompt and first revealed side. Practice still has them.')).toBeTruthy();
+    expect(screen.getByText('tea')).toBeTruthy();
+  });
+
+  it('council R7: two decks whose logs would be one file are both left out, and the page says so', async () => {
+    const words = (path: string) => loaded(`deck-owner/decks@main:${path}`, REPO, '#separator:Pipe\n#deck:Chapter 3\n#columns:English|Hanzi\n#key:Hanzi\ntea|茶\n', path);
+    await putDeck(words('ch3.txt'));
+    await putDeck(words('ch3.tsv'));
+    await putDeck(local);
+    render(<App />);
+    // Only the other deck's two cards are dealt.
+    expect(await screen.findByText('Card 1 · 2 left')).toBeTruthy();
+    const left = screen.getByRole('list', { name: 'Left out of Review' });
+    expect(within(left).getByText('Chapter 3 is left out of Review: its review log would be shared with ch3.tsv. Rename one of the files.')).toBeTruthy();
+    expect(within(left).getByText('Chapter 3 is left out of Review: its review log would be shared with ch3.txt. Rename one of the files.')).toBeTruthy();
+  });
 });
 
 describe('Practice writes nothing (S26)', () => {
