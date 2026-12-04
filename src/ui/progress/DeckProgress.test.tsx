@@ -72,6 +72,8 @@ describe("a deck's progress in the Library (S25; start council goals 1 and 14)",
     const group = await progress();
     expect(within(group).getByText('1 review kept on this device; export to save them to the repo.')).toBeTruthy();
     expect(within(group).getByText(/Commit it as hsk\/words\.reviews\.tsv in a-course\/decks \(branch main\), in place of the one there\./)).toBeTruthy();
+    // The exact name, since a browser renames a second download (the Phase 2 end council's goal fit 4).
+    expect(within(group).getByText(/in place of the one there\. Use exactly that name: a browser that downloaded it before may save it as words\.reviews \(1\)\.tsv\./)).toBeTruthy();
   });
 
   it("a repo that is mine whose log this device hasn't read: Export reads it first, and warns while it can't (R20; Task 9a's close)", async () => {

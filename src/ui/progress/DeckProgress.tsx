@@ -34,7 +34,10 @@ function whereItGoes(deck: LoadedDeck, info: Info): string {
   if (info.stale === 'unreached') {
     return `This device last checked the repo's log ${checked}, and couldn't reach GitHub to check it since: the file may leave out reviews committed there after that, so replace the repo's log with it only if none were.`;
   }
-  return `This device last checked the repo's log ${checked}. Commit it as ${logPath(deck.path)} in ${repoName(deck.repo)}${deck.repo.branch ? ` (branch ${deck.repo.branch})` : ''}, in place of the one there.`;
+  // The exact name: a browser that has the file already saves the next download as "words.reviews (1).tsv",
+  // which the app never reads as the log (the Phase 2 end council's goal fit 4).
+  const renamed = progressFileName(deck.path).replace(/\.tsv$/, ' (1).tsv');
+  return `This device last checked the repo's log ${checked}. Commit it as ${logPath(deck.path)} in ${repoName(deck.repo)}${deck.repo.branch ? ` (branch ${deck.repo.branch})` : ''}, in place of the one there. Use exactly that name: a browser that downloaded it before may save it as ${renamed}.`;
 }
 
 export function DeckProgress({ deck }: { deck: LoadedDeck }) {

@@ -4,6 +4,7 @@
 // (council G8). The hourly limit stops a refresh partway, keeping what it read.
 import { formatOf, mediaRefs, parseDeck, resolveUrl, type Deck } from '../../format';
 import { deckId, deckPathOf, defaultBranch, FileTooLargeError, inRepo, listTree, mediaKey, NotFoundError, RateLimitError, readText, repoPathFromRawUrl, repoPrefix, sameRepo, StatusError, type RepoRef } from '../../github';
+import { readLog } from '../../progress';
 import { clearRemoval, forgetMedia, forgetSkipped, getDeck, getSkipped, listDeckIds, listRemovals, listRepos, pruneMedia, putDeck, removeDeck, saveSkipped, type LoadedDeck } from '../../store';
 import { covers, deckLocation, inFolder } from './location';
 
@@ -49,6 +50,18 @@ export const LARGE_REPO_BYTES = 10_000_000;
 /** A file the Library tries to read as a deck: a deck extension, and not a review log. */
 export function isDeckCandidate(path: string): boolean {
   return formatOf(path) !== null && !path.endsWith('.reviews.tsv');
+}
+
+/**
+ * Why a file that didn't read as a deck was skipped, when it is a review log saved under another name:
+ * `words.reviews (1).tsv`, as a browser names a second download, or `words.reviews-2.tsv`, is one
+ * with a readable event, and the name it needs is `words.reviews.tsv` beside it (the Phase 2 end
+ * council's goal fit 4). Null for any other file, whose parse error stays its reason.
+ */
+function renamedLogReason(path: string, text: string): string | null {
+  const named = /^(.*\/)?([^/]+)\.reviews[^/]+\.tsv$/i.exec(path);
+  if (named === null || readLog(text).events.length === 0) return null;
+  return `This is a review log saved under another name, so it isn't read: name it ${named[1] ?? ''}${named[2]}.reviews.tsv, beside its deck, for the app to read it as that deck's log.`;
 }
 
 /** The blob SHA of each media file the deck names inside its own repo and branch, relative or a full raw link, by repo path. */
@@ -164,9 +177,10 @@ export async function refreshRepo(ref: RepoRef, signal?: AbortSignal, opts: Refr
         continue;
       }
       if (!result.ok) {
-        memos[file.path] = { sha: read.sha, reason: result.errors[0].message };
+        const reason = renamedLogReason(file.path, read.text) ?? result.errors[0].message;
+        memos[file.path] = { sha: read.sha, reason };
         // A deck that no longer reads keeps its last good copy, flagged (council R8).
-        report.skipped.push({ path: file.path, reason: result.errors[0].message, kept: !!loaded });
+        report.skipped.push({ path: file.path, reason, kept: !!loaded });
         continue;
       }
       delete memos[file.path];

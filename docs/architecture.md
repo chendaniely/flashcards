@@ -383,7 +383,8 @@ export function covers(ref: RepoRef, loaded: Pick<LoadedDeck, 'repo' | 'path'>):
 // LibraryPage.tsx keys each entry by src/github's entryKey (the repo in any case), so one repo typed twice is one entry; refreshes.ts runs one refresh per entryKey.
 // Add refuses a repo the Library holds under another spelling (sameRepo), naming that entry: ids, media keys and memos keep the repo as written,
 // and covers, forgetRepo, forgetSkipped and forgetMedia read them in any case, so a repo spelled two ways in a Phase 1 list is cleared by its last Remove
-// refresh.ts: a repo's deck files into the store, only those whose SHA changed, never media (council G8); a file's own failure (gone, not a file, too large, won't decode or won't read as a deck) is skipped with its reason, while GitHub failing or refusing (5xx, 401, 403, 429), the network or the hourly limit stops it once; Remove stops it (signal) and forgets the entry's decks and media
+// refresh.ts: a repo's deck files into the store, only those whose SHA changed, never media (council G8); a file's own failure (gone, not a file, too large, won't decode or won't read as a deck) is skipped with its reason
+// (a review log saved under another name, "words.reviews (1).tsv" or "words.reviews-2.tsv", with a readable event: that it is one, and the name to give it, words.reviews.tsv beside it; the Phase 2 end council's goal fit 4), while GitHub failing or refusing (5xx, 401, 403, 429), the network or the hourly limit stops it once; Remove stops it (signal) and forgets the entry's decks and media
 // Refresh, Remove and finishing a Remove decide from deck ids (listDeckIds, inRepo), never listDecks (Task 8a; start council reliability 6): Remove and finishing a Remove load no deck;
 // a refresh loads a stored deck when its file comes up, one at a time, and a full refresh that wrote or deleted a deck then loads each of the repo's stored decks, every branch and folder, one at a time, for the media they name (pruneRepo)
 export function refreshRepo(ref: RepoRef, signal?: AbortSignal, opts?: RefreshOptions): Promise<RefreshReport>;  // RefreshReport: the skipped files (no decks: they are in the store) and why, how many were read, whether the hourly limit or a partial list stopped it, and large
@@ -488,8 +489,8 @@ export function sharedRead(reads: ProgressReads, deck: LoadedDeck): Promise<Info
 // with the repo log's unreadable lines (repoLogNote), a shared log (logCollisions, council R7), history no longer matching (unmatchedHistory), and where the export goes:
 // for a repo ticked mine, by progressOf's reason (LogStale, kept on the device by refreshLogs): "This device hasn't read the repo's latest log…"; or when it last read a copy that has
 // changed since ('changed'); or when it last checked it (readTime of checkedAt) and that it couldn't reach GitHub to check it since ('unreached'); and the file to commit in place of it
-// only while progressOf's current, with when it was last checked (R20; Task 14's review, standards I1, and re-review N1 and N3; the Phase 2 end council's simplicity 1): a reload of the
-// decks or of the app keeps the reason until refreshLogs checks the log.
+// only while progressOf's current, with when it was last checked (R20; Task 14's review, standards I1, and re-review N1 and N3; the Phase 2 end council's simplicity 1), and to use exactly
+// that name, since a browser may save a second download as "words.reviews (1).tsv" (the end council's goal fit 4): a reload of the decks or of the app keeps the reason until refreshLogs checks the log.
 // Export progress reads a ticked repo's logs first (refreshLogs, best effort),
 // downloads <deck>.reviews.tsv and shows exportLog's warning (never read, changed since, or "Couldn't reach GitHub to check <log> (last checked <time>)…") or LogFormatError's
 // sentence; Import progress reads no file over MAX_FILE_BYTES, by its size (R19)

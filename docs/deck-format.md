@@ -354,7 +354,9 @@ skipped.
 
 Progress is a plain-text log beside its deck: `hsk1/chapter-3.txt` → `hsk1/chapter-3.reviews.tsv`
 (the deck's file name with `.reviews.tsv` for its extension). A file whose name ends `.reviews.tsv`
-is a log: the app never reads it as a deck. The app reads, merges and writes it; a person or a
+is a log: the app never reads it as a deck. A log saved under another name, such as
+`chapter-3.reviews (1).tsv` (a browser's name for a second download), is read as neither: the
+Library lists it as skipped, with the name to give it. The app reads, merges and writes it; a person or a
 script can read it too. UTF-8, one line per event, fields separated by a tab, no header line. A
 byte-order mark at the start is ignored, and a line may end in LF, CRLF or CR alone; a blank line
 is skipped:

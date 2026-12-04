@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseDeck, validateDeck } from '../../format';
 import { RateLimitError, RequestTimeoutError } from '../../github';
+import { writeLog } from '../../progress';
 import { getDeck, getMedia, getSkipped, listDecks, mediaKey, putDeck, putMedia, resetDb } from '../../store';
 import { FakeGitHub, type FakeFile } from '../../test/fake-github';
 import { builtinDecks } from './builtin';
@@ -66,6 +67,31 @@ describe('refreshRepo', () => {
     expect(report.skipped).toEqual([
       { path: 'LICENSE.txt', reason: 'Line 1 names one side, and a deck needs at least two. If you pasted it, paste only the deck itself.', kept: false },
     ]);
+  });
+
+  it("the Phase 2 end council's goal fit 4: a review log saved under another name is skipped, saying what it is and the name to give it, and remembered", async () => {
+    const log = writeLog([{ time: '2026-12-01T09:00:00.000Z', key: '茶', event: 'review', direction: 'English>Hanzi', grade: 'good' }]);
+    const fake = github('renamed', [
+      { path: 'hsk/words.txt', text: '#columns:English|Hanzi\ntea|茶\n' },
+      { path: 'hsk/words.reviews.tsv', text: log },
+      { path: 'hsk/words.reviews (1).tsv', text: log },
+      { path: 'hsk/words.reviews-2.tsv', text: log },
+      // Named like one, but not a log: its own reason stays.
+      { path: 'hsk/notes.reviews-old.tsv', text: 'just a note\n' },
+    ]);
+    const report = await refreshRepo({ owner: 'learner', repo: 'renamed' });
+    expect((await listDecks()).map((loaded) => loaded.path)).toEqual(['hsk/words.txt']);
+    const reason = "This is a review log saved under another name, so it isn't read: name it hsk/words.reviews.tsv, beside its deck, for the app to read it as that deck's log.";
+    const byPath = (files: { path: string }[]) => [...files].sort((a, b) => (a.path < b.path ? -1 : 1));
+    expect(byPath(report.skipped)).toEqual([
+      { path: 'hsk/notes.reviews-old.tsv', reason: 'Line 1 names one side, and a deck needs at least two. If you pasted it, paste only the deck itself.', kept: false },
+      { path: 'hsk/words.reviews (1).tsv', reason, kept: false },
+      { path: 'hsk/words.reviews-2.tsv', reason, kept: false },
+    ]);
+    // Remembered by its SHA, as any file that isn't a deck: the next refresh says so again without reading it.
+    const before = fake.requests.length;
+    expect(byPath((await refreshRepo({ owner: 'learner', repo: 'renamed' })).skipped)).toEqual(byPath(report.skipped));
+    expect(fake.requests.slice(before).filter((request) => request.includes('/contents/'))).toEqual([]);
   });
 
   it('G12: lists a deck whose cards repeat a key, and the repeat is flagged', async () => {

@@ -315,7 +315,10 @@ which it also writes back.
   (Dan, [phase 1 Q&A](../plans/2026-11-30-flashcards-phase-1-qa.md) item 1).
 - **The scheduler** is FSRS via `ts-fsrs`, target retention 90% by default, changeable.
 - **The review log** sits beside its deck: `hsk1/chapter-3.txt` → `hsk1/chapter-3.reviews.tsv`.
-  One line per event, tab-separated: time (UTC, ISO 8601), key, event (`review`, `rename` or
+  A log saved under another name (`chapter-3.reviews (1).tsv`, as a browser names a second
+  download) is read as neither a deck nor a log: the Library lists it as skipped, with the name to
+  give it, and a deck's Export says to commit its file under exactly that name (the Phase 2 end
+  council's goal fit 4). One line per event, tab-separated: time (UTC, ISO 8601), key, event (`review`, `rename` or
   `rename-side`), direction (`Prompt>Shown,…`, written in full for people reading the log; replay
   uses only the prompt side and the first shown side) or the new key, grade, the typed answer if
   any. A `rename-side` line has an empty key, then the old and new side names; a tab, a line break
