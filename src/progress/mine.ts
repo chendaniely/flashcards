@@ -276,17 +276,23 @@ export function logCollisions(decks: DeckPlace[]): Map<string, string[]> {
   return collisions;
 }
 
+/** The most decks the Library lists under progress left behind; Settings' Export progress saves every deck's (the Phase 2 end council's security F1). */
+export const MAX_LEFT_BEHIND = 1_000;
+
 /**
  * Progress left behind: the reviews kept on this device only (progressOf's `kept`) for decks it no
  * longer has (removed, or gone from GitHub at a refresh), so the Library can offer to export them
  * (council R8). A committed log isn't left behind: it is in its repo, and one cached for a repo not
  * ticked was never the learner's (Task 9's review, standards I1). A deck with no review kept here
- * isn't listed.
+ * isn't listed. The first MAX_LEFT_BEHIND by id, and no deck's history is read past the last of them,
+ * so a Library load's work is bounded however many decks a progress file named (the Phase 2 end
+ * council's security F1).
  */
 export async function orphanedProgress(decks: DeckPlace[]): Promise<{ deckId: string; reviews: number }[]> {
   const present = new Set(decks.map((deck) => deck.id));
   const orphans: { deckId: string; reviews: number }[] = [];
   for (const deckId of await progressDeckIds()) {
+    if (orphans.length === MAX_LEFT_BEHIND) break;
     if (present.has(deckId)) continue;
     const { kept } = await progressOf(placeOf(deckId));
     if (kept > 0) orphans.push({ deckId, reviews: kept });

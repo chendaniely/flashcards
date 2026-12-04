@@ -399,7 +399,13 @@ which it also writes back.
   no deck id the app makes, and that the section under it was skipped, never as a line it
   couldn't read (Task 14's review, spec I3). An import reads no progress file over 50 MB and no
   deck's own log over 10 MB, and keeps none of a deck's reviews from a file when they would make
-  that deck's log over 10 MB, naming each (Phase 2 Q&A R19, decided without Dan). The app never
+  that deck's log over 10 MB, naming each (Phase 2 Q&A R19, decided without Dan). A progress file
+  is bounded too: a `local:` id names a deck only as the app names one (`localDeckId`'s rule: at
+  most 1,000 characters, no `\`, control character, or empty, `.` or `..` folder, which a paste's
+  typed file name is held to as well), one import adds at most 1,000 decks the device doesn't have,
+  naming the rest as skipped, and the Library lists at most 1,000 decks' progress left behind, saying
+  so, while Settings' Export progress saves every deck's (the Phase 2 end council's security F1).
+  The app never
   writes a log back without a line it can't read: the Export of a deck whose committed log has such
   lines is refused, naming them, until they are fixed, and so is the Export of a deck whose
   committed log is over 10 MB, until it is smaller: the learner commits that file in its place

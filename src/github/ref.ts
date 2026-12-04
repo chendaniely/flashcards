@@ -38,9 +38,22 @@ export function deckId(ref: RepoName, branch: string, path: string): string {
   return `${repoPrefix(ref, branch)}${path}`;
 }
 
-/** The id of a deck kept on this device only: "local:words.txt". */
+/** The id of a deck kept on this device only: "local:words.txt", for a name isLocalName takes. */
 export function localDeckId(fileName: string): string {
   return `local:${fileName}`;
+}
+
+/** The most characters a local deck's name holds: a file name with its folders, never a file's worth (the Phase 2 end council's security F1). */
+export const MAX_LOCAL_NAME = 1_000;
+
+/**
+ * localDeckId's rule: a name the app makes a deck kept on this device under, a paste's file name or an
+ * imported deck's path. A safeSegments path (no \, control character, or empty, . or .. folder) of at
+ * most MAX_LOCAL_NAME characters, so a progress file can't keep progress under a name the app never
+ * makes (the Phase 2 end council's security F1).
+ */
+export function isLocalName(name: string): boolean {
+  return name.length > 0 && name.length <= MAX_LOCAL_NAME && safeSegments(name);
 }
 
 /** A deck id's path: "owner/repo@main:hsk1/ch3.txt" → "hsk1/ch3.txt"; "local:words.csv" → "words.csv". No owner, repo or branch name holds a ":". */
@@ -76,13 +89,14 @@ const OWNER_NAME = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 const REPO_NAME = /^[A-Za-z0-9._-]+$/;
 
 /**
- * True when text is a deck id this app could have made: `local:` and a name, or
+ * True when text is a deck id this app could have made: `local:` and a name isLocalName takes, or
  * `owner/repo@branch:path` with GitHub's owner and repo names, a safeBranch branch and a safeSegments
  * path. A progress file's #deck lines are read with it, so a file the app didn't write can't keep
- * progress under an id no deck has (Task 9a's review, standards I5).
+ * progress under an id no deck has (Task 9a's review, standards I5; the Phase 2 end council's
+ * security F1).
  */
 export function isDeckId(id: string): boolean {
-  if (id.startsWith('local:')) return id.length > 'local:'.length;
+  if (id.startsWith('local:')) return isLocalName(id.slice('local:'.length));
   const repo = deckRepoOf(id);
   if (repo === null) return false;
   const named = OWNER_NAME.test(repo.owner) && REPO_NAME.test(repo.repo) && repo.repo !== '.' && repo.repo !== '..';

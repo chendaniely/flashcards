@@ -428,13 +428,17 @@ replace it only if nothing was committed since.
 The app's Settings page exports every deck's progress in one file, for a backup or another device,
 and imports it back, merging as above. Each deck's log lines follow a line of `#deck`, a tab, and the
 deck's id: `owner/repo@branch:path` for a deck from a repo, `local:<file name>` for one kept on the
-device only. The id is written as a field is, its escapes and its backslash before a formula sign
-included. A `#deck` line naming anything else is named at its line, and its whole section is
-skipped: none of the lines under it is imported, and the import says so in those words. An id
-finds its deck with the owner and repo in any case, as GitHub reads them, and the branch and path
-as written. A byte-order mark, line ends and blank lines are read as in a log. Several sections
-may name one deck: they are read as one. The app reads no progress file over 50 MB, and keeps none
-of a deck's lines from one when they would make that deck's log over 10 MB; it names either. It is
+device only, the file name as the app makes one: at most 1,000 characters, with no `\` or control
+character, and no empty, `.` or `..` folder. The id is written as a field is, its escapes and its
+backslash before a formula sign included. A `#deck` line naming anything else is named at its line,
+and its whole section is skipped: none of the lines under it is imported, and the import says so in
+those words. An id finds its deck with the owner and repo in any case, as GitHub reads them, and the
+branch and path as written. A byte-order mark, line ends and blank lines are read as in a log.
+Several sections may name one deck: they are read as one. One import adds at most 1,000 decks the
+device has neither a deck nor progress for; the sections of any more are skipped, and the import
+names them from the first one's line (importing the file again adds up to 1,000 more). The app reads
+no progress file over 50 MB, and keeps none of a deck's lines from one when they would make that
+deck's log over 10 MB; it names either. It is
 not a file to commit: a deck's own log is exported from that deck in the Library, and that deck's
 Import, given a progress file, takes only that deck's lines and names the rest as Settings' to
 import. It holds what the device has, so a deck whose committed log has lines the app can't read

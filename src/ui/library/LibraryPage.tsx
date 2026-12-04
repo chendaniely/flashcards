@@ -2,7 +2,7 @@
 // with its decks, their flagged cards, and the files that were skipped (and why).
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { isHeaderLine, nameFromFile, parseDeck } from '../../format';
-import { APP_REPO, entryKey, forkOf, localDeckId, repoKey, repoName, safeBranch, safeSegments, sameRepo, type RepoRef } from '../../github';
+import { APP_REPO, entryKey, forkOf, isLocalName, localDeckId, MAX_LOCAL_NAME, repoKey, repoName, safeBranch, safeSegments, sameRepo, type RepoRef } from '../../github';
 import { progressOf, refreshLogs } from '../../progress';
 import { localDeckUrl } from '../../render';
 import { clearRemoval, getDeck, isMine, listRepos, markRemoval, putDeck, removeDeck, saveRepos, setMine, type LoadedDeck } from '../../store';
@@ -203,6 +203,12 @@ function PasteDeck({ onSaved }: { onSaved(deck: LoadedDeck): Promise<void> }) {
     setErrors([]);
     const ownName = result.deck.settings.deck !== nameFromFile(first) ? result.deck.settings.deck : null;
     const fileName = await pastedFileName(typed, ownName, ext);
+    // Only a name localDeckId's rule takes, so a progress file can carry this deck's reviews back (the
+    // Phase 2 end council's security F1).
+    if (!isLocalName(fileName)) {
+      setErrors([`A file name has at most ${MAX_LOCAL_NAME.toLocaleString('en')} characters, with no \\ or control character, and no empty, "." or ".." folder in it.`]);
+      return;
+    }
     // A deck with no name of its own is named after the file it gets.
     if (fileName !== first) result = parseDeck(deckText, fileName);
     if (!result.ok) return;

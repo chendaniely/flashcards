@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { addUnsaved, addUnsavedEvents, listUnsaved, progressDeckIds, putDeck, putLog, resetDb, setMine, type LoadedDeck } from '../store';
+import { addUnsaved, addUnsavedEvents, listUnsaved, openDb, progressDeckIds, putDeck, putLog, resetDb, setMine, type LoadedDeck } from '../store';
 import { readLog, writeLog } from './log';
-import { loadReviewLogs, orphanedProgress, progressOf } from './mine';
+import { loadReviewLogs, MAX_LEFT_BEHIND, orphanedProgress, progressOf } from './mine';
 import { exportAllProgress, exportLog, importAllProgress, importProgress, LogFormatError, readTime } from './transfer';
 import type { LogEvent } from './types';
 
@@ -150,14 +150,14 @@ describe("a deck's progress as its log file (S25)", () => {
 describe('the progress file: every deck at once (start council reliability 4)', () => {
   it('exports each deck with progress after its #deck line, and imports on another device into the same decks', async () => {
     await addUnsaved(course.id, review('2026-12-01T09:00:00.000Z', '你好'));
-    await addUnsaved('local:pasted\t1.txt', review('2026-12-02T09:00:00.000Z', 'cat'));
+    await addUnsaved('local:pasted 1.txt', review('2026-12-02T09:00:00.000Z', 'cat'));
     await setMine(own.repo!, true); // its cached log is the learner's only while the repo is ticked (Task 9's re-review, N1)
     await putLog(own.id, [review('2026-11-20T09:00:00.000Z', '谢谢')], 'sha-1');
     const text = await exportAllProgress();
     expect(text).toBe(
       `#deck\t${course.id}\n${writeLog([review('2026-12-01T09:00:00.000Z', '你好')])}` +
         `#deck\t${own.id}\n${writeLog([review('2026-11-20T09:00:00.000Z', '谢谢')])}` +
-        `#deck\tlocal:pasted\\t1.txt\n${writeLog([review('2026-12-02T09:00:00.000Z', 'cat')])}`,
+        `#deck\tlocal:pasted 1.txt\n${writeLog([review('2026-12-02T09:00:00.000Z', 'cat')])}`,
     );
     await resetDb();
     expect(await importAllProgress(text)).toEqual({ added: 3, decks: 3, problems: [] });
@@ -174,9 +174,9 @@ describe('the progress file: every deck at once (start council reliability 4)', 
     expect(await listUnsaved(course.id)).toEqual([review('2026-12-01T09:00:00.000Z', '你好')]);
   });
 
-  it("writes a deck id as a field, formula guard included, and reads a #deck line only when it names an id the app makes (Task 9a's review, standards I5)", async () => {
+  it("writes a deck id as a field, formula guard included, and reads a #deck line only when it names an id the app makes (Task 9a's review, standards I5; the end council's security F1)", async () => {
     const hostile = '=HYPERLINK("https://example.invalid/","open me")';
-    const odd = 'local:a\\tb\nc.txt'; // a backslash before a t, and a line break (Task 9a's review, spec M5)
+    const odd = 'local:a\\tb\nc.txt'; // a backslash before a t, and a line break (Task 9a's review, spec M5): kept by an older version, never a name the app makes
     await addUnsaved(hostile, review('2026-12-01T09:00:00.000Z', '你好'));
     await addUnsaved(odd, review('2026-12-02T09:00:00.000Z', '谢谢'));
     const text = await exportAllProgress();
@@ -188,12 +188,45 @@ describe('the progress file: every deck at once (start council reliability 4)', 
     const named = (line: number) =>
       `The #deck line at line ${line} names no deck id this app makes (owner/repo@branch:path, or local: and a file name), so that deck's section was skipped: none of its lines were imported.`;
     const others = `#deck\t${hostile}\n#deck\t\n#deck\tsomeone/decks@main:../x.txt\n${writeLog([review('2026-12-03T09:00:00.000Z', 'x')])}`;
-    const { problems, ...counts } = await importAllProgress(text + others);
+    const ok = `#deck\tlocal:ok.txt\n${writeLog([review('2026-12-04T09:00:00.000Z', '茶')])}`;
+    const { problems, ...counts } = await importAllProgress(text + others + ok);
     expect(counts).toEqual({ added: 1, decks: 1 });
     // Each a note of its own kind, shown as given, never as a line it couldn't read (Task 14's review, spec I3).
-    expect(problems).toEqual([1, 5, 6, 7].map((line) => ({ kind: 'not-a-deck-id', line, message: named(line) })));
-    expect(await listUnsaved(odd)).toEqual([review('2026-12-02T09:00:00.000Z', '谢谢')]);
-    expect(await progressDeckIds()).toEqual([odd]);
+    expect(problems).toEqual([1, 3, 5, 6, 7].map((line) => ({ kind: 'not-a-deck-id', line, message: named(line) })));
+    expect(await progressDeckIds()).toEqual(['local:ok.txt']);
+  });
+
+  it("refuses a local: id the app never makes, a 100,000-character one, a NUL or a .. folder, so a file can't keep progress under one (the end council's security F1)", async () => {
+    const ids = [`local:${'x'.repeat(100_000)}.txt`, 'local:a\u0000b.txt', 'local:../up.txt', 'local:notes/'];
+    const text = ids.map((id) => `#deck\t${id}\n${writeLog([review('2026-12-01T09:00:00.000Z', '你好')])}`).join('');
+    const { added, decks, problems } = await importAllProgress(text);
+    expect({ added, decks }).toEqual({ added: 0, decks: 0 });
+    expect(problems.map((problem) => `${problem.kind}@${problem.line}`)).toEqual(['not-a-deck-id@1', 'not-a-deck-id@3', 'not-a-deck-id@5', 'not-a-deck-id@7']);
+    expect(await progressDeckIds()).toEqual([]);
+  });
+
+  it("adds at most 1,000 decks this device doesn't know in one import, refusing the rest with a note: the work stops there (the end council's security F1)", async () => {
+    await putDeck(course); // a deck this device has: never counted against the cap
+    const section = (id: string) => `#deck\t${id}\n${writeLog([review('2026-12-01T09:00:00.000Z', '你好')])}`;
+    const fresh = Array.from({ length: 1_200 }, (_, n) => section(`local:deck-${n}.txt`));
+    // Two lines a section: 1,000 new decks (lines 1 to 2,000), the first again (2,001 and 2,002), so the
+    // 1,001st new deck's #deck line is line 2,003; the deck this device has comes last.
+    const text = [...fresh.slice(0, 1_000), section('local:deck-0.txt'), ...fresh.slice(1_000), section(course.id)].join('');
+    vi.mocked(addUnsavedEvents).mockClear();
+    const { added, decks, problems } = await importAllProgress(text);
+    expect({ added, decks }).toEqual({ added: 1_001, decks: 1_001 });
+    expect(problems).toEqual([
+      {
+        kind: 'too-many-decks',
+        line: 2_003,
+        message: "This progress file names 1,200 decks this device doesn't have, and one import adds at most 1,000: the other 200, from line 2003 on, were skipped, none of their lines imported. Import the file again to add up to 1,000 more.",
+      },
+    ]);
+    expect(addUnsavedEvents).toHaveBeenCalledTimes(1_001);
+    expect(await progressDeckIds()).toHaveLength(1_001);
+    expect(await listUnsaved('local:deck-999.txt')).toHaveLength(1);
+    expect(await listUnsaved('local:deck-1000.txt')).toEqual([]);
+    expect(await listUnsaved(course.id)).toHaveLength(1);
   });
 
   it("lands a deck's progress on the deck this device has, its repo written in any case, the branch and path as written (Task 9a's review, standards I4)", async () => {
@@ -268,5 +301,19 @@ describe('the progress file: every deck at once (start council reliability 4)', 
     const [, decks, events, text] = example ?? [];
     expect(await importAllProgress(text ?? '')).toEqual({ added: Number(events), decks: Number(decks), problems: [] });
     expect((await listUnsaved('local:pasted-1.txt'))[0]).toMatchObject({ key: '=SUM(A1)' });
+  });
+});
+
+describe('progress left behind (council R8)', () => {
+  it("lists at most MAX_LEFT_BEHIND decks, reading no deck past the last it lists (the end council's security F1)", async () => {
+    const ids = Array.from({ length: 1_001 }, (_, n) => `local:deck-${String(n).padStart(4, '0')}.txt`);
+    const tx = (await openDb()).transaction('unsaved', 'readwrite');
+    await Promise.all([...ids.map((deckId) => tx.store.add({ deckId, event: review('2026-12-01T09:00:00.000Z', '你好') })), tx.done]);
+    vi.mocked(listUnsaved).mockClear();
+    const orphans = await orphanedProgress([]);
+    expect(MAX_LEFT_BEHIND).toBe(1_000);
+    expect(orphans).toHaveLength(MAX_LEFT_BEHIND);
+    expect(orphans.at(-1)).toEqual({ deckId: 'local:deck-0999.txt', reviews: 1 });
+    expect(listUnsaved).toHaveBeenCalledTimes(MAX_LEFT_BEHIND);
   });
 });

@@ -2,7 +2,7 @@
 // from GitHub), each with Export, so no review is lost unseen (council R8).
 import { useEffect, useState } from 'react';
 import { deckPathOf } from '../../github';
-import { exportLog, orphanedProgress } from '../../progress';
+import { exportLog, MAX_LEFT_BEHIND, orphanedProgress } from '../../progress';
 import { useAppData } from '../AppData';
 import { downloadBlob } from '../download';
 import { reasonOf } from '../reason';
@@ -41,6 +41,9 @@ export function OrphanedProgress() {
     <article className="panel repo" aria-label="Progress for decks no longer here">
       <h3>Progress for decks no longer here</h3>
       <p className="note">These decks were removed or renamed, but their reviews are still on this device. Export them to keep them.</p>
+      {orphans.length === MAX_LEFT_BEHIND && (
+        <p className="note">{`At most ${MAX_LEFT_BEHIND.toLocaleString('en')} are listed here: Export progress in Settings saves every deck's.`}</p>
+      )}
       <ul>
         {orphans.map(({ deckId, reviews: count }) => (
           <li key={deckId}>

@@ -15,10 +15,11 @@ export type ReviewEvent = Extract<LogEvent, { event: 'review' }>;
  * - `too-large`: a file over the most the app reads (a log's 10 MB, a progress file's 50 MB), not read;
  * - `deck-too-large`: a deck whose reviews from an import would make its log over 10 MB, none kept;
  * - `not-a-deck-id`: a `#deck` line naming no deck id the app makes, its section skipped;
+ * - `too-many-decks`: a progress file's decks past the most one import adds, their sections skipped;
  * - `other-decks`, `nothing-for-deck`: a deck's Import given a progress file, which takes its own sections only;
  * - `not-a-progress-file`: Settings' Import given a file with no `#deck` line.
  */
-export type NoteKind = 'unreadable' | 'too-large' | 'deck-too-large' | 'not-a-deck-id' | 'other-decks' | 'nothing-for-deck' | 'not-a-progress-file';
+export type NoteKind = 'unreadable' | 'too-large' | 'deck-too-large' | 'not-a-deck-id' | 'too-many-decks' | 'other-decks' | 'nothing-for-deck' | 'not-a-progress-file';
 
 /** A note about a log or an import: an Issue (its line, 0 when it isn't at one, and its sentence) with its kind. */
 export interface LogNote {

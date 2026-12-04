@@ -212,25 +212,45 @@ function progressLines(text: string): string[] | null {
 /** Each deck's events from every section naming it, in file order, and the line of its first #deck line. */
 type Gathered = Map<string, { line: number; events: LogEvent[] }>;
 
+/** The decks a progress file named past the most one import adds: how many, and the line of the first one's #deck line. */
+interface Refused {
+  decks: number;
+  line: number;
+}
+
 /**
  * A progress file's lines read in one pass, in file order, each deck's sections gathered under the id
  * `ids` gives it by deckKey (the file's first spelling, when `ids` has none). One problemTally for the
  * whole file: a line before the first #deck line, a #deck line naming no deck id the app makes
  * (isDeckId: its lines are left out), and a log line this app can't read, are named by their line in
  * the file, the first 100 of them, and the rest counted (Task 9's re-review, N5; Task 9a's review,
- * standards I5).
+ * standards I5). Past `maxNew` decks `ids` didn't hold, the sections of any other such deck are
+ * skipped, and counted in `refused`, so what an import keeps is bounded however many decks a file
+ * names (the Phase 2 end council's security F1).
  */
-function readProgressFile(lines: string[], ids: Map<string, string>): { decks: Gathered; problems: LogNote[] } {
+function readProgressFile(lines: string[], ids: Map<string, string>, maxNew = Infinity): { decks: Gathered; problems: LogNote[]; refused: Refused | null } {
   const decks: Gathered = new Map();
   const problems = problemTally();
-  // Where the next log line's event goes: 'skipped' after a #deck line naming no deck id.
+  let added = 0; // decks `ids` didn't hold, taken
+  const skipped = new Set<string>(); // decks `ids` didn't hold, past maxNew, by deckKey
+  let firstSkipped = 0;
+  // Where the next log line's event goes: 'skipped' after a #deck line naming no deck id, or a deck past maxNew.
   let events: LogEvent[] | 'skipped' | undefined;
   lines.forEach((line, index) => {
     if (line.startsWith(DECK_LINE)) {
       const deckId = unescapeField(line.slice(DECK_LINE.length));
       if (isDeckId(deckId)) {
         const key = deckKey(deckId);
-        if (!ids.has(key)) ids.set(key, deckId);
+        if (!ids.has(key) && added >= maxNew) {
+          if (skipped.size === 0) firstSkipped = index + 1;
+          skipped.add(key);
+          events = 'skipped';
+          return;
+        }
+        if (!ids.has(key)) {
+          ids.set(key, deckId);
+          added += 1;
+        }
         const id = ids.get(key) ?? deckId;
         const gathered = decks.get(id) ?? { line: index + 1, events: [] };
         decks.set(id, gathered);
@@ -249,7 +269,7 @@ function readProgressFile(lines: string[], ids: Map<string, string>): { decks: G
       else events.push(read);
     }
   });
-  return { decks, problems: problems.issues() };
+  return { decks, problems: problems.issues(), refused: skipped.size === 0 ? null : { decks: skipped.size, line: firstSkipped } };
 }
 
 /**
@@ -268,13 +288,25 @@ async function importDeckSections(deck: DeckPlace, lines: string[]): Promise<{ a
   return { added: added === 'too large' ? 0 : added, problems: [...problems, ...notes] };
 }
 
+/** The most decks one import of a progress file adds that this device doesn't have progress or a deck for (the Phase 2 end council's security F1). */
+export const MAX_NEW_DECKS = 1_000;
+
+/** The note for the decks a progress file named past MAX_NEW_DECKS, at the first one's #deck line. */
+const tooManyDecks = ({ decks, line }: Refused): LogNote => ({
+  kind: 'too-many-decks',
+  line,
+  message: `This progress file names ${(MAX_NEW_DECKS + decks).toLocaleString('en')} decks this device doesn't have, and one import adds at most ${MAX_NEW_DECKS.toLocaleString('en')}: the other ${decks.toLocaleString('en')}, from line ${line} on, were skipped, none of their lines imported. Import the file again to add up to ${MAX_NEW_DECKS.toLocaleString('en')} more.`,
+});
+
 /**
  * Merges a progress file into the device: each deck's events join that deck's, whether or not the
  * deck is here yet (the Library lists progress for a deck it doesn't have), the deck found by deckKey,
  * so a repo written in another case lands in the deck this device has, under its id (readProgressFile).
  * Each deck's events are gathered from every section naming it, then merged once (addNew); after the
- * file's problems, each deck whose log they would take over 10 MB is named at its first #deck line,
- * none of its events kept. A file over 50 MB isn't read (Phase 2 Q&A R19).
+ * file's problems, the decks past MAX_NEW_DECKS this device doesn't have are named at the first one's
+ * #deck line, none of their lines kept (the Phase 2 end council's security F1), and each deck whose log
+ * the events would take over 10 MB is named at its first #deck line, none of its events kept. A file
+ * over 50 MB isn't read (Phase 2 Q&A R19).
  */
 export async function importAllProgress(text: string): Promise<{ added: number; decks: number; problems: LogNote[] }> {
   if (isOver(text, MAX_PROGRESS_FILE_BYTES)) {
@@ -284,7 +316,7 @@ export async function importAllProgress(text: string): Promise<{ added: number; 
   if (lines === null) {
     return { added: 0, decks: 0, problems: [notAProgressFile] };
   }
-  const { decks, problems } = readProgressFile(lines, await idsOnDevice());
+  const { decks, problems, refused } = readProgressFile(lines, await idsOnDevice(), MAX_NEW_DECKS);
   let added = 0;
   const tooLarge: LogNote[] = [];
   for (const [deckId, gathered] of decks) {
@@ -292,5 +324,5 @@ export async function importAllProgress(text: string): Promise<{ added: number; 
     if (kept === 'too large') tooLarge.push(deckTooLarge(gathered.line));
     else added += kept;
   }
-  return { added, decks: decks.size, problems: [...problems, ...tooLarge] };
+  return { added, decks: decks.size, problems: [...problems, ...(refused === null ? [] : [tooManyDecks(refused)]), ...tooLarge] };
 }

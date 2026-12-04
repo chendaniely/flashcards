@@ -8,9 +8,11 @@ import {
   encodePath,
   entryKey,
   isDeckId,
+  isLocalName,
   isRepoMedia,
   localDeckId,
   localMediaKey,
+  MAX_LOCAL_NAME,
   mediaKey,
   mediaPrefixes,
   repoApiPath,
@@ -55,9 +57,21 @@ describe('one home for repo ids, keys and paths (phase 1 end council, simplicity
   });
 
   it('knows a deck id this app could have made from any other text (Task 9a\'s review, standards I5)', () => {
-    for (const id of [deckId({ owner: 'Learner', repo: 'chinese.v2' }, 'feature/x', 'a@b:c/ch3.txt'), localDeckId('words.csv'), localDeckId('a\tb.txt')]) expect(isDeckId(id)).toBe(true);
+    for (const id of [deckId({ owner: 'Learner', repo: 'chinese.v2' }, 'feature/x', 'a@b:c/ch3.txt'), localDeckId('words.csv'), localDeckId('my deck: 2.txt')]) expect(isDeckId(id)).toBe(true);
     for (const id of ['', 'local:', '=HYPERLINK("https://example.invalid/","x")', 'learner/chinese@main:', 'learner/chinese@main:../x.txt', 'learner/chinese@a..b/../c:x.txt', '-learner/chinese@main:x.txt', 'learner/chi nese@main:x.txt', 'learner/..@main:x.txt', 'learner/chinese@main:a\\b.txt']) {
       expect(isDeckId(id)).toBe(false);
+    }
+  });
+
+  it("holds a local: deck id to the names the app makes: a safeSegments path of at most MAX_LOCAL_NAME characters (the Phase 2 end council's security F1)", () => {
+    expect(MAX_LOCAL_NAME).toBe(1_000);
+    for (const name of ['pasted-1.txt', 'languages/chinese.txt', 'my deck.txt', `${'x'.repeat(MAX_LOCAL_NAME - 4)}.txt`]) {
+      expect(isLocalName(name)).toBe(true);
+      expect(isDeckId(localDeckId(name))).toBe(true);
+    }
+    for (const name of ['', 'a\tb.txt', 'a\nb.txt', 'nul\u0000.txt', '../x.txt', 'a/./b.txt', 'a//b.txt', 'notes/', 'a\\b.txt', `${'x'.repeat(MAX_LOCAL_NAME - 3)}.txt`]) {
+      expect(isLocalName(name)).toBe(false);
+      expect(isDeckId(localDeckId(name))).toBe(false);
     }
   });
 

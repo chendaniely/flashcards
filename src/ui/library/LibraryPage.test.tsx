@@ -460,6 +460,27 @@ describe('Paste a deck', () => {
     expect(confirm).not.toHaveBeenCalled();
   });
 
+  it("refuses a typed file name the app wouldn't keep a deck's progress under, saying why, and keeps nothing (the Phase 2 end council's security F1)", async () => {
+    render(<App />);
+    for (const fileName of ['notes/../words.txt', 'a//b.txt', `${'x'.repeat(1_000)}.txt`]) {
+      const box = await screen.findByRole('form', { name: 'Paste a deck' });
+      const name = within(box).getByRole('textbox', { name: /File name/ });
+      await userEvent.clear(name);
+      await userEvent.click(name);
+      await userEvent.paste(fileName);
+      const text = box.querySelector('textarea') as HTMLTextAreaElement;
+      await userEvent.clear(text);
+      await userEvent.click(text);
+      await userEvent.paste('#columns:English|Hanzi\ntea|茶\n');
+      await userEvent.click(within(box).getByRole('button', { name: 'Study this deck' }));
+      expect((await within(box).findByRole('alert')).textContent).toBe(
+        'A file name has at most 1,000 characters, with no \\ or control character, and no empty, "." or ".." folder in it.',
+      );
+    }
+    expect(window.location.hash).toBe('#/library');
+    expect((await listDecks()).filter((loaded) => loaded.repo === null)).toEqual([]);
+  });
+
   it("S63, S05: a pasted deck's flags show under On this device, with their lines", async () => {
     render(<App />);
     const box = await screen.findByRole('form', { name: 'Paste a deck' });
