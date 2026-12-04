@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseDeck } from '../../format';
-import { forgetUnchecked, readTime, writeLog, type LogEvent } from '../../progress';
+import { readTime, writeLog, type LogEvent } from '../../progress';
 import { addUnsaved, listUnsaved, putDeck, putLog, resetDb, setMine, type LoadedDeck } from '../../store';
 import { FakeGitHub } from '../../test/fake-github';
 import { AppDataProvider } from '../AppData';
@@ -34,7 +34,6 @@ function downloads() {
 }
 
 beforeEach(async () => {
-  forgetUnchecked();
   await resetDb();
   await putDeck(deck);
   // Offline unless a test says otherwise: a ticked repo's Export reads its logs first (R20), and no test reaches GitHub.
@@ -90,31 +89,59 @@ describe("a deck's progress in the Library (S25; start council goals 1 and 14)",
     expect(within(group).queryByRole('status')).toBeNull();
   });
 
-  it("a copy read before shows when; an Export that can't reach GitHub says the log wasn't checked, and the line stops saying to commit it in place (R20; Task 14's review, standards I1, spec I1)", async () => {
+  it("a copy checked before shows when; an Export that can't reach GitHub says the log wasn't checked, and the line stops saying to commit it in place (R20; Task 14's review, standards I1, spec I1, and re-review N3)", async () => {
     const READ = '2026-11-20T10:00:00.000Z';
+    const CHECKED = '2026-11-25T10:00:00.000Z';
     await setMine(repo, true);
-    await putLog(deck.id, [review('2026-11-20T09:00:00.000Z', '你好')], 'a'.repeat(40), [], { readAt: READ });
+    await putLog(deck.id, [review('2026-11-20T09:00:00.000Z', '你好')], 'a'.repeat(40), [], { readAt: READ, checkedAt: CHECKED });
     await addUnsaved(deck.id, review('2026-12-01T09:00:00.000Z', '茶'));
     const saved = downloads();
     show(<DeckProgress deck={deck} />);
     const group = await progress();
     const where = () => within(group).getByText(/^Export gives this deck's log\./).textContent;
-    expect(where()).toContain(`This device last read the repo's log ${readTime(READ)}. Commit it as hsk/words.reviews.tsv in a-course/decks (branch main), in place of the one there.`);
+    expect(where()).toContain(`This device last checked the repo's log ${readTime(CHECKED)}. Commit it as hsk/words.reviews.tsv in a-course/decks (branch main), in place of the one there.`);
     await userEvent.click(within(group).getByText('1 review kept on this device; export to save them to the repo.'));
     await userEvent.click(within(group).getByRole('button', { name: 'Export progress' }));
     expect((await within(group).findByRole('status')).textContent).toBe(
-      `Couldn't reach GitHub to check hsk/words.reviews.tsv (last read ${readTime(READ)}), so this file may leave out reviews committed there since. Replace the repo's log with it only if none were; else refresh the repo, then export again.`,
+      `Couldn't reach GitHub to check hsk/words.reviews.tsv (last checked ${readTime(CHECKED)}), so this file may leave out reviews committed there since. Replace the repo's log with it only if none were; else refresh the repo, then export again.`,
     );
     expect(saved.map((file) => file.name)).toEqual(['words.reviews.tsv']);
-    await waitFor(() => expect(where()).toContain(`This device last read the repo's log ${readTime(READ)}. Export couldn't reach GitHub to check it since`));
+    await waitFor(() => expect(where()).toContain(`This device last checked the repo's log ${readTime(CHECKED)}, and couldn't reach GitHub to check it since`));
     expect(where()).not.toContain('Commit it as');
     expect(where()).not.toContain('in place of the one there');
+  });
+
+  it("an Export that couldn't reach GitHub is still said after the app reloads, with a fresh store connection, and the line never names the file to commit in place (the final fix-wave re-review's N1 after an app reload)", async () => {
+    const READ = '2026-11-20T10:00:00.000Z';
+    await setMine(repo, true);
+    await putLog(deck.id, [review('2026-11-20T09:00:00.000Z', '你好')], 'a'.repeat(40), [], { readAt: READ });
+    await addUnsaved(deck.id, review('2026-12-01T09:00:00.000Z', '茶'));
+    downloads();
+    const view = show(<DeckProgress deck={deck} />);
+    const before = await progress();
+    await userEvent.click(within(before).getByText('1 review kept on this device; export to save them to the repo.'));
+    await userEvent.click(within(before).getByRole('button', { name: 'Export progress' }));
+    await within(before).findByRole('status');
+    view.unmount();
+    // The app reloads: every module afresh, so nothing kept in memory survives, and the store opens a new connection.
+    vi.resetModules();
+    const { AppDataProvider: Reloaded } = await import('../AppData');
+    const { DeckProgress: ReloadedProgress } = await import('./DeckProgress');
+    render(
+      <Reloaded>
+        <ReloadedProgress deck={deck} />
+      </Reloaded>,
+    );
+    const where = within(await progress()).getByText(/^Export gives this deck's log\./).textContent;
+    expect(where).not.toContain('Commit it as');
+    expect(where).not.toContain('in place of the one there');
+    expect(where).toContain(`This device last checked the repo's log ${readTime(READ)}, and couldn't reach GitHub to check it since`);
   });
 
   it("a copy the repo's log has changed since shows when it was read, and its Export warns with the time (R20; Task 14's review, spec I1)", async () => {
     const READ = '2026-11-20T10:00:00.000Z';
     await setMine(repo, true);
-    await putLog(deck.id, [review('2026-11-20T09:00:00.000Z', '你好')], 'a'.repeat(40), [], { readAt: READ, stale: true });
+    await putLog(deck.id, [review('2026-11-20T09:00:00.000Z', '你好')], 'a'.repeat(40), [], { readAt: READ, stale: 'changed' });
     await addUnsaved(deck.id, review('2026-12-01T09:00:00.000Z', '茶'));
     downloads();
     show(<DeckProgress deck={deck} />);
@@ -131,7 +158,7 @@ describe("a deck's progress in the Library (S25; start council goals 1 and 14)",
 
   it("says when the repo's log has lines it can't read, and refuses to export, naming them (reliability 3)", async () => {
     await setMine(repo, true);
-    await putLog(deck.id, [review('2026-11-20T09:00:00.000Z', '茶')], 'a'.repeat(40), [{ line: 2, message: 'x' }]);
+    await putLog(deck.id, [review('2026-11-20T09:00:00.000Z', '茶')], 'a'.repeat(40), [{ kind: 'unreadable', line: 2, message: 'x' }]);
     const saved = downloads();
     show(<DeckProgress deck={deck} />);
     const group = await progress();
@@ -215,8 +242,8 @@ describe("a deck's progress in the Library (S25; start council goals 1 and 14)",
 
   it("says a repo log over 10 MB in its own words, never \"line 0\" (Phase 2 Q&A R17; Task 13's close)", async () => {
     await setMine(repo, true);
-    const tooLarge = [{ line: 0, message: "hsk/words.reviews.tsv is over 10 MB, the most this app reads, so it isn't read." }];
-    await putLog(deck.id, [review('2026-11-20T09:00:00.000Z', '茶')], 'a'.repeat(40), tooLarge, { stale: true });
+    const tooLarge = [{ kind: 'too-large' as const, line: 0, message: "hsk/words.reviews.tsv is over 10 MB, the most this app reads, so it isn't read." }];
+    await putLog(deck.id, [review('2026-11-20T09:00:00.000Z', '茶')], 'a'.repeat(40), tooLarge, { stale: 'changed' });
     show(<DeckProgress deck={deck} />);
     const group = await progress();
     expect(

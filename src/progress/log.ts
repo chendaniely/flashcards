@@ -1,6 +1,5 @@
-import type { Issue } from '../format';
 import type { Grade } from '../study/types';
-import type { LogEvent } from './types';
+import type { LogEvent, LogNote } from './types';
 
 const GRADES: readonly string[] = ['again', 'hard', 'good', 'easy'];
 // UTC ISO 8601: the seconds optional, and up to three digits after them (more would be cut to the
@@ -124,11 +123,11 @@ export function readLogLine(line: string): LogEvent | string {
 
 /**
  * Problems added in line order, as every reader of logs reports them: the first MAX_LOG_PROBLEMS
- * named, then one issue, at the first line not named, counting the rest (Task 9's review, standards
- * I3). The progress file's import keeps one for the whole file (Task 9's re-review, N5).
+ * named, then one `unreadable` note, at the first line not named, counting the rest (Task 9's review,
+ * standards I3). The progress file's import keeps one for the whole file (Task 9's re-review, N5).
  */
-export function problemTally(): { add(problem: Issue): void; issues(): Issue[] } {
-  const named: Issue[] = [];
+export function problemTally(): { add(problem: LogNote): void; issues(): LogNote[] } {
+  const named: LogNote[] = [];
   let unnamed = 0;
   let firstUnnamed = 0;
   return {
@@ -139,16 +138,17 @@ export function problemTally(): { add(problem: Issue): void; issues(): Issue[] }
         unnamed += 1;
       }
     },
-    issues: () => (unnamed > 0 ? [...named, { line: firstUnnamed, message: `And ${unnamed} more lines this app can't read, from this one on.` }] : [...named]),
+    issues: () =>
+      unnamed > 0 ? [...named, { kind: 'unreadable', line: firstUnnamed, message: `And ${unnamed} more lines this app can't read, from this one on.` }] : [...named],
   };
 }
 
 /**
- * A log's readable events, in file order, and the lines it leaves out, each with its 1-based line
- * number and why, as problemTally keeps them: one pass, line by line, so one bad line never hides the
- * rest (start council reliability 3).
+ * A log's readable events, in file order, and the lines it leaves out, each an `unreadable` note with
+ * its 1-based line number and why, as problemTally keeps them: one pass, line by line, so one bad line
+ * never hides the rest (start council reliability 3).
  */
-export function readLog(text: string): { events: LogEvent[]; problems: Issue[] } {
+export function readLog(text: string): { events: LogEvent[]; problems: LogNote[] } {
   const events: LogEvent[] = [];
   const problems = problemTally();
   // As src/format reads a deck (table.ts, blocks.ts): a leading byte-order mark dropped, and CRLF or a CR
@@ -157,7 +157,7 @@ export function readLog(text: string): { events: LogEvent[]; problems: Issue[] }
   text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n').forEach((line, i) => {
     if (line.trim() === '') return;
     const read = readLogLine(line);
-    if (typeof read === 'string') problems.add({ line: i + 1, message: read });
+    if (typeof read === 'string') problems.add({ kind: 'unreadable', line: i + 1, message: read });
     else events.push(read);
   });
   return { events, problems: problems.issues() };
@@ -169,7 +169,7 @@ export function parseLog(text: string): LogEvent[] {
 }
 
 /** The lines parseLog leaves out, with their 1-based line numbers, as readLog names and counts them. The app never writes a log back without them. */
-export function logProblems(text: string): Issue[] {
+export function logProblems(text: string): LogNote[] {
   return readLog(text).problems;
 }
 

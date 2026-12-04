@@ -4,7 +4,7 @@
 // (the app shows a banner), and this tab lets the newer version through (council R4).
 import { deleteDB, openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { Issue } from '../format';
-import type { LogEvent } from '../progress/types';
+import type { LogEvent, LogNote } from '../progress/types';
 import type { PracticeChoices, ReviewChoices, SavedRepo, Settings, StudyMode } from './settings';
 import type { LoadedDeck } from './types';
 
@@ -26,18 +26,31 @@ export interface UnsavedRecord {
 }
 
 /**
+ * Why a cached log may not be the repo's log now (Phase 2 Q&A R20), written by refreshLogs alone and
+ * kept on the device, so it outlives a reload of the app (the Phase 2 end council's simplicity 1, with
+ * the final fix-wave re-review's N1): false, it was the repo's log at its last check; `changed`,
+ * GitHub's tree showed a newer log the app didn't read (over 10 MB, or the read failed); `unreached`, a
+ * refresh couldn't reach GitHub, or the device's store, to check it since.
+ */
+export type LogStale = false | 'changed' | 'unreached';
+
+/**
  * A deck's committed log as last read from GitHub: its readable events, its blob SHA (null: none
- * committed yet), and the lines it holds that the app can't read (start council reliability 3). Also
- * when it was read (null, or missing in a record from before Task 9a's fix round: never), and whether
- * GitHub's tree has since shown a newer log the app couldn't read (Phase 2 Q&A R20).
+ * committed yet), and its notes: the lines it holds that the app can't read (start council reliability
+ * 3), or that it is too large to read. Also when it was read (null, or missing in a record from before
+ * Task 9a's fix round: never); when a refresh last found it to be the repo's log (missing in a record
+ * from before the Phase 2 end: its read time; Task 14's re-review, N3); and why it may not be now
+ * (LogStale; `true` in a record from before the Phase 2 end: `changed`). A note with no kind, from
+ * before the Phase 2 end, is `too-large` on line 0 and `unreadable` on any other.
  */
 export interface LogRecord {
   deckId: string;
   events: LogEvent[];
   sha: string | null;
-  problems: Issue[];
+  problems: (LogNote | Issue)[];
   readAt?: string | null;
-  stale?: boolean;
+  checkedAt?: string | null;
+  stale?: LogStale | true;
 }
 
 export interface FlashcardsDB extends DBSchema {

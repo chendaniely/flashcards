@@ -1,7 +1,7 @@
 import type { Issue } from '../format';
 import { inRepo, repoKey, type RepoRef } from '../github';
-import type { LogEvent } from '../progress/types';
-import { openDb } from './db';
+import type { LogEvent, LogNote } from '../progress/types';
+import { openDb, type LogStale } from './db';
 
 // Reviews kept on the device, each deck's committed log as last read, and the repos the learner has
 // said hold their own progress. Until sign-in (Phase 7) nothing here is committed: every review stays
@@ -45,27 +45,57 @@ export async function progressDeckIds(): Promise<string[]> {
   return [...ids].sort();
 }
 
+/** A deck's cached committed log as getLog gives it: LogRecord, a record from before read as today's. */
+export interface CachedLog {
+  events: LogEvent[];
+  sha: string | null;
+  problems: LogNote[];
+  readAt: string | null;
+  checkedAt: string | null;
+  stale: LogStale;
+}
+
 /**
- * Caches a deck's committed log as just read: its readable events, its blob sha (null: no log
- * committed yet) and the lines it can't read (start council reliability 3). Only for a log that is
- * the learner's own. `read` says when it was read, now unless given (null: never), and whether a newer
- * log GitHub's tree showed went unread, no unless given (Phase 2 Q&A R20).
+ * Caches a deck's committed log: its readable events, its blob sha (null: no log committed yet) and
+ * its notes, the lines it can't read or that it is too large (start council reliability 3). Only for
+ * a log that is the learner's own, and only by refreshLogs. `read` says when it was read, now unless
+ * given (null: never); when it was last found to be the repo's log, its read time unless given; and why
+ * it may not be now, no reason unless given (Phase 2 Q&A R20; LogStale).
  */
 export async function putLog(
   deckId: string,
   events: LogEvent[],
   sha: string | null,
-  problems: Issue[] = [],
-  read: { readAt?: string | null; stale?: boolean } = {},
+  problems: LogNote[] = [],
+  read: { readAt?: string | null; checkedAt?: string | null; stale?: LogStale } = {},
 ): Promise<void> {
   const readAt = read.readAt === undefined ? new Date().toISOString() : read.readAt;
-  await (await openDb()).put('logs', { deckId, events, sha, problems, readAt, stale: read.stale ?? false });
+  const checkedAt = read.checkedAt === undefined ? readAt : read.checkedAt;
+  await (await openDb()).put('logs', { deckId, events, sha, problems, readAt, checkedAt, stale: read.stale ?? false });
 }
 
-/** The committed log cached for a deck, if any: what putLog kept, a record from before R20 read as never read and not stale. */
-export async function getLog(deckId: string): Promise<{ events: LogEvent[]; sha: string | null; problems: Issue[]; readAt: string | null; stale: boolean } | undefined> {
+/** A note as kept: a note from before the Phase 2 end has no kind, and its line 0 meant too large. */
+function noteOf(problem: LogNote | Issue): LogNote {
+  return 'kind' in problem ? problem : { kind: problem.line === 0 ? 'too-large' : 'unreadable', line: problem.line, message: problem.message };
+}
+
+/**
+ * The committed log cached for a deck, if any: what putLog kept. A record from before R20 reads as never
+ * read; one from before the Phase 2 end as last checked when it was read, a `true` stale as `changed`,
+ * and its notes by noteOf.
+ */
+export async function getLog(deckId: string): Promise<CachedLog | undefined> {
   const record = await (await openDb()).get('logs', deckId);
-  return record ? { events: record.events, sha: record.sha, problems: record.problems, readAt: record.readAt ?? null, stale: record.stale === true } : undefined;
+  if (!record) return undefined;
+  const readAt = record.readAt ?? null;
+  return {
+    events: record.events,
+    sha: record.sha,
+    problems: record.problems.map(noteOf),
+    readAt,
+    checkedAt: record.checkedAt === undefined ? readAt : record.checkedAt,
+    stale: record.stale === true ? 'changed' : (record.stale ?? false),
+  };
 }
 
 /** The repos answered "This repo's progress is mine", by repoKey; a record that isn't a list counts as none. */

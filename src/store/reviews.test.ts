@@ -41,17 +41,20 @@ describe('unsaved reviews', () => {
 
 describe('the cached committed log', () => {
   it('is stored per deck with its sha and the lines it cannot read, and replaced on the next put (start council reliability 3)', async () => {
-    const problem = { line: 2, message: '"great" is not a grade (again, hard, good or easy).' };
+    const problem = { kind: 'unreadable' as const, line: 2, message: '"great" is not a grade (again, hard, good or easy).' };
     expect(await getLog('deck-1')).toBeUndefined();
     const read = { readAt: '2026-12-02T08:00:00.000Z' };
+    const checked = { ...read, checkedAt: read.readAt };
     await putLog('deck-1', [review('2026-12-01T09:00:00.000Z', 'a')], 'a'.repeat(40), [], read);
     await putLog('deck-2', [review('2026-12-01T09:00:00.000Z', 'b')], 'c'.repeat(40), [problem], read);
     await putLog('deck-3', [], null, [], read);
-    expect(await getLog('deck-1')).toEqual({ events: [review('2026-12-01T09:00:00.000Z', 'a')], sha: 'a'.repeat(40), problems: [], ...read, stale: false });
-    expect(await getLog('deck-2')).toEqual({ events: [review('2026-12-01T09:00:00.000Z', 'b')], sha: 'c'.repeat(40), problems: [problem], ...read, stale: false });
-    expect(await getLog('deck-3')).toEqual({ events: [], sha: null, problems: [], ...read, stale: false });
-    await putLog('deck-2', [], 'b'.repeat(40), [], { readAt: null, stale: true });
-    expect(await getLog('deck-2')).toEqual({ events: [], sha: 'b'.repeat(40), problems: [], readAt: null, stale: true });
+    expect(await getLog('deck-1')).toEqual({ events: [review('2026-12-01T09:00:00.000Z', 'a')], sha: 'a'.repeat(40), problems: [], ...checked, stale: false });
+    expect(await getLog('deck-2')).toEqual({ events: [review('2026-12-01T09:00:00.000Z', 'b')], sha: 'c'.repeat(40), problems: [problem], ...checked, stale: false });
+    expect(await getLog('deck-3')).toEqual({ events: [], sha: null, problems: [], ...checked, stale: false });
+    await putLog('deck-2', [], 'b'.repeat(40), [], { readAt: null, checkedAt: null, stale: 'changed' });
+    expect(await getLog('deck-2')).toEqual({ events: [], sha: 'b'.repeat(40), problems: [], readAt: null, checkedAt: null, stale: 'changed' });
+    await putLog('deck-3', [], null, [], { ...read, checkedAt: '2026-12-02T09:00:00.000Z', stale: 'unreached' });
+    expect(await getLog('deck-3')).toEqual({ events: [], sha: null, problems: [], ...read, checkedAt: '2026-12-02T09:00:00.000Z', stale: 'unreached' });
   });
 
   it('keeps when it was read, now unless given, and reads a record from before that as never read (Phase 2 Q&A R20)', async () => {
@@ -59,8 +62,19 @@ describe('the cached committed log', () => {
     await putLog('deck-1', [], null);
     const readAt = (await getLog('deck-1'))?.readAt ?? '';
     expect(Date.parse(readAt)).toBeGreaterThanOrEqual(before);
+    expect((await getLog('deck-1'))?.checkedAt).toBe(readAt);
     await (await openDb()).put('logs', { deckId: 'deck-2', events: [], sha: 'a'.repeat(40), problems: [] });
-    expect(await getLog('deck-2')).toEqual({ events: [], sha: 'a'.repeat(40), problems: [], readAt: null, stale: false });
+    expect(await getLog('deck-2')).toEqual({ events: [], sha: 'a'.repeat(40), problems: [], readAt: null, checkedAt: null, stale: false });
+  });
+
+  it("reads a record from before the Phase 2 end as today's: checked when it was read, a true stale as changed, and notes by kind (the end council's simplicity 1 and 3)", async () => {
+    const readAt = '2026-12-02T08:00:00.000Z';
+    const tooLarge = 'hsk1/ch3.reviews.tsv is over 10 MB, the most this app reads, so it isn\'t read.';
+    const unreadable = '"great" is not a grade (again, hard, good or easy).';
+    await (await openDb()).put('logs', { deckId: 'deck-1', events: [], sha: 'a'.repeat(40), problems: [{ line: 0, message: tooLarge }], readAt, stale: true });
+    await (await openDb()).put('logs', { deckId: 'deck-2', events: [], sha: 'b'.repeat(40), problems: [{ line: 2, message: unreadable }], readAt, stale: false });
+    expect(await getLog('deck-1')).toEqual({ events: [], sha: 'a'.repeat(40), problems: [{ kind: 'too-large', line: 0, message: tooLarge }], readAt, checkedAt: readAt, stale: 'changed' });
+    expect(await getLog('deck-2')).toEqual({ events: [], sha: 'b'.repeat(40), problems: [{ kind: 'unreadable', line: 2, message: unreadable }], readAt, checkedAt: readAt, stale: false });
   });
 });
 

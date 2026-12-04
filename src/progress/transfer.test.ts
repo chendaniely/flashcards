@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { addUnsaved, addUnsavedEvents, listUnsaved, progressDeckIds, putDeck, putLog, resetDb, setMine, type LoadedDeck } from '../store';
 import { readLog, writeLog } from './log';
 import { loadReviewLogs, orphanedProgress, progressOf } from './mine';
-import { exportAllProgress, exportLog, importAllProgress, importProgress, isImportNote, LogFormatError, readTime } from './transfer';
+import { exportAllProgress, exportLog, importAllProgress, importProgress, LogFormatError, readTime } from './transfer';
 import type { LogEvent } from './types';
 
 // The store as it is, its reads and writes of reviews spied on so a test can count the work an import does.
@@ -30,19 +30,19 @@ describe("a deck's progress as its log file (S25)", () => {
     for (const e of kept) await addUnsaved(course.id, e);
     expect(await exportLog(course.id)).toEqual({ text: writeLog(kept), readAt: null, warning: null });
     const fromOtherDevice = writeLog([kept[0] as LogEvent, review('2026-12-03T09:00:00.000Z', '再见')]) + 'garbage\n';
-    expect(await importProgress(course, fromOtherDevice)).toEqual({ added: 1, problems: [{ line: 3, message: '"garbage" is not a UTC time like 2026-12-01T09:30:00.000Z.' }] });
+    expect(await importProgress(course, fromOtherDevice)).toEqual({ added: 1, problems: [{ kind: 'unreadable', line: 3, message: '"garbage" is not a UTC time like 2026-12-01T09:30:00.000Z.' }] });
     expect((await loadReviewLogs([course])).get(course.id)?.map((e) => e.key)).toEqual(['你好', '谢谢', '再见']);
   });
 
   it("keeps none of a deck's own log over 10 MB, or one that would make the deck's log so, and skips what a ticked repo's log already holds (Phase 2 Q&A R17, R19; Task 9a's review, spec M4)", async () => {
     expect(await importProgress(course, writeLog([review('2026-12-01T09:00:00.000Z', 'k'.repeat(10_000_000))]))).toEqual({
       added: 0,
-      problems: [{ line: 0, message: "This log is over 10 MB, the most this app reads, so it isn't read." }],
+      problems: [{ kind: 'too-large', line: 0, message: "This log is over 10 MB, the most this app reads, so it isn't read." }],
     });
     await addUnsaved(course.id, review('2026-12-01T09:00:00.000Z', 'k'.repeat(6_000_000)));
     expect(await importProgress(course, writeLog([review('2026-12-02T09:00:00.000Z', 'j'.repeat(5_000_000))]))).toEqual({
       added: 0,
-      problems: [{ line: 0, message: "This deck's reviews here would make its log over 10 MB, the most this app reads, so none of them is imported." }],
+      problems: [{ kind: 'deck-too-large', line: 0, message: "This deck's reviews here would make its log over 10 MB, the most this app reads, so none of them is imported." }],
     });
     await setMine(own.repo!, true);
     await putLog(own.id, [review('2026-11-20T09:00:00.000Z', '你好')], 'sha-1');
@@ -58,11 +58,11 @@ describe("a deck's progress as its log file (S25)", () => {
       `#deck\tA-Course/Decks@main:hsk1/ch3.txt\n${writeLog([review('2026-12-03T09:00:00.000Z', '再见')])}`;
     expect(await importProgress(ch4, file)).toEqual({
       added: 0,
-      problems: [{ line: 1, message: 'This progress file has nothing for this deck. Import it in Settings, with Import progress, for the decks it holds.' }],
+      problems: [{ kind: 'nothing-for-deck', line: 1, message: 'This progress file has nothing for this deck. Import it in Settings, with Import progress, for the decks it holds.' }],
     });
     expect(await importProgress(course, file)).toEqual({
       added: 2,
-      problems: [{ line: 3, message: "This progress file holds other decks' progress too: only this deck's was imported here. Import the whole file in Settings, with Import progress, for the rest." }],
+      problems: [{ kind: 'other-decks', line: 3, message: "This progress file holds other decks' progress too: only this deck's was imported here. Import the whole file in Settings, with Import progress, for the rest." }],
     });
     expect((await listUnsaved(course.id)).map((e) => e.key)).toEqual(['你好', '再见']);
     expect(await progressDeckIds()).toEqual([course.id]);
@@ -97,7 +97,7 @@ describe("a deck's progress as its log file (S25)", () => {
     });
   });
 
-  it("R20: for a repo that is mine whose log was never read, or changed on GitHub since it was, says so with the file, which isn't yet the one to commit in its place (Task 9a's review, standards I1, spec I2)", async () => {
+  it("R20: for a repo that is mine whose log was never read, changed on GitHub since it was, or couldn't be checked since, says so with the file, which isn't yet the one to commit in its place (Task 9a's review, standards I1, spec I2; the end council's simplicity 1)", async () => {
     await setMine(own.repo!, true);
     await addUnsaved(own.id, review('2026-12-01T09:00:00.000Z', '谢谢'));
     expect(await exportLog(own.id)).toEqual({
@@ -106,13 +106,20 @@ describe("a deck's progress as its log file (S25)", () => {
       warning: "hsk1/ch3.reviews.tsv hasn't been read from the repo yet, so this file may leave out reviews it holds. Refresh the repo, then export again before you commit this file in its place.",
     });
     expect(await progressOf(own)).toMatchObject({ mine: true, readAt: null, current: false });
-    await putLog(own.id, [review('2026-11-20T09:00:00.000Z', '你好')], 'sha-1', [], { readAt: '2026-11-30T12:00:00.000Z', stale: true });
+    await putLog(own.id, [review('2026-11-20T09:00:00.000Z', '你好')], 'sha-1', [], { readAt: '2026-11-30T12:00:00.000Z', stale: 'changed' });
     expect(await exportLog(own.id)).toEqual({
       text: writeLog([review('2026-11-20T09:00:00.000Z', '你好'), review('2026-12-01T09:00:00.000Z', '谢谢')]),
       readAt: '2026-11-30T12:00:00.000Z',
       warning: `hsk1/ch3.reviews.tsv has changed in the repo since this device read it (${readTime('2026-11-30T12:00:00.000Z')}), so this file may leave out reviews it holds. Refresh the repo, then export again before you commit this file in its place.`,
     });
     expect(await progressOf(own)).toMatchObject({ mine: true, readAt: '2026-11-30T12:00:00.000Z', current: false });
+    await putLog(own.id, [review('2026-11-20T09:00:00.000Z', '你好')], 'sha-1', [], { readAt: '2026-11-30T12:00:00.000Z', checkedAt: '2026-12-01T08:00:00.000Z', stale: 'unreached' });
+    expect(await exportLog(own.id)).toEqual({
+      text: writeLog([review('2026-11-20T09:00:00.000Z', '你好'), review('2026-12-01T09:00:00.000Z', '谢谢')]),
+      readAt: '2026-11-30T12:00:00.000Z',
+      warning: `Couldn't reach GitHub to check hsk1/ch3.reviews.tsv (last checked ${readTime('2026-12-01T08:00:00.000Z')}), so this file may leave out reviews committed there since. Replace the repo's log with it only if none were; else refresh the repo, then export again.`,
+    });
+    expect(await progressOf(own)).toMatchObject({ mine: true, checkedAt: '2026-12-01T08:00:00.000Z', stale: 'unreached', current: false });
     await putLog(own.id, [review('2026-11-20T09:00:00.000Z', '你好')], 'sha-2', [], { readAt: '2026-12-02T08:00:00.000Z' });
     expect(await exportLog(own.id)).toMatchObject({ readAt: '2026-12-02T08:00:00.000Z', warning: null });
     expect(await progressOf(own)).toMatchObject({ readAt: '2026-12-02T08:00:00.000Z', current: true });
@@ -120,21 +127,21 @@ describe("a deck's progress as its log file (S25)", () => {
 
   it("reliability 3: refuses when the repo's log has lines it can't read, naming them, so a commit can't drop them", async () => {
     await setMine(own.repo!, true);
-    await putLog(own.id, [review('2026-11-20T09:00:00.000Z', '你好')], 'sha-1', [{ line: 2, message: 'x' }, { line: 5, message: 'y' }]);
+    await putLog(own.id, [review('2026-11-20T09:00:00.000Z', '你好')], 'sha-1', [{ kind: 'unreadable', line: 2, message: 'x' }, { kind: 'unreadable', line: 5, message: 'y' }]);
     await expect(exportLog(own.id)).rejects.toThrow(LogFormatError);
     await expect(exportLog(own.id)).rejects.toThrow("hsk1/ch3.reviews.tsv has lines this app can't read (lines 2, 5). Fix them in the repo and refresh first, so the file you commit keeps them.");
   });
 
   it("refuses a repo's log over 10 MB in its own words, and names at most 100 lines, then where the rest start (Task 9's re-review, N5)", async () => {
     await setMine(own.repo!, true);
-    await putLog(own.id, [], null, [{ line: 0, message: "hsk1/ch3.reviews.tsv is over 10 MB, the most this app reads, so it isn't read." }]);
+    await putLog(own.id, [], null, [{ kind: 'too-large', line: 0, message: "hsk1/ch3.reviews.tsv is over 10 MB, the most this app reads, so it isn't read." }]);
     await expect(exportLog(own.id)).rejects.toThrow('hsk1/ch3.reviews.tsv is over 10 MB, the most this app reads, so it writes no file in its place. Make it smaller in the repo and refresh first.');
     await putLog(own.id, [], 'sha-2', readLog('x\n'.repeat(102)).problems);
     await expect(exportLog(own.id)).rejects.toThrow(`(lines ${Array.from({ length: 100 }, (_, i) => i + 1).join(', ')}, and more from line 101).`);
   });
 
   it("refuses nothing for a repo not ticked: a copy cached anyway isn't the learner's, and the export is the reviews kept here (Task 9's re-review, N5)", async () => {
-    await putLog(own.id, [review('2026-11-20T09:00:00.000Z', '你好')], 'sha-1', [{ line: 2, message: 'x' }]);
+    await putLog(own.id, [review('2026-11-20T09:00:00.000Z', '你好')], 'sha-1', [{ kind: 'unreadable', line: 2, message: 'x' }]);
     await addUnsaved(own.id, review('2026-12-01T09:00:00.000Z', '谢谢'));
     expect(await exportLog(own.id)).toEqual({ text: writeLog([review('2026-12-01T09:00:00.000Z', '谢谢')]), readAt: null, warning: null });
   });
@@ -183,8 +190,8 @@ describe('the progress file: every deck at once (start council reliability 4)', 
     const others = `#deck\t${hostile}\n#deck\t\n#deck\tsomeone/decks@main:../x.txt\n${writeLog([review('2026-12-03T09:00:00.000Z', 'x')])}`;
     const { problems, ...counts } = await importAllProgress(text + others);
     expect(counts).toEqual({ added: 1, decks: 1 });
-    expect(problems).toEqual([1, 5, 6, 7].map((line) => ({ line, message: named(line) })));
-    expect(problems.every(isImportNote)).toBe(true); // shown as given, never as a line it couldn't read (Task 14's review, spec I3)
+    // Each a note of its own kind, shown as given, never as a line it couldn't read (Task 14's review, spec I3).
+    expect(problems).toEqual([1, 5, 6, 7].map((line) => ({ kind: 'not-a-deck-id', line, message: named(line) })));
     expect(await listUnsaved(odd)).toEqual([review('2026-12-02T09:00:00.000Z', '谢谢')]);
     expect(await progressDeckIds()).toEqual([odd]);
   });
@@ -224,24 +231,24 @@ describe('the progress file: every deck at once (start council reliability 4)', 
     expect(await importAllProgress(`#deck\t${course.id}\n${' '.repeat(50_000_000)}\n`)).toEqual({
       added: 0,
       decks: 0,
-      problems: [{ line: 0, message: "This progress file is over 50 MB, the most this app reads, so it isn't read." }],
+      problems: [{ kind: 'too-large', line: 0, message: "This progress file is over 50 MB, the most this app reads, so it isn't read." }],
     });
     await addUnsaved(course.id, review('2026-12-01T09:00:00.000Z', 'k'.repeat(6_000_000)));
     const text = `#deck\t${course.id}\n${writeLog([review('2026-12-02T09:00:00.000Z', 'j'.repeat(5_000_000))])}#deck\t${own.id}\n${writeLog([review('2026-12-02T09:00:00.000Z', '你好')])}`;
     expect(await importAllProgress(text)).toEqual({
       added: 1,
       decks: 2,
-      problems: [{ line: 1, message: "This deck's reviews here would make its log over 10 MB, the most this app reads, so none of them is imported." }],
+      problems: [{ kind: 'deck-too-large', line: 1, message: "This deck's reviews here would make its log over 10 MB, the most this app reads, so none of them is imported." }],
     });
     expect(await listUnsaved(course.id)).toHaveLength(1);
   });
 
   it("names a line it can't read by its line in the file, and refuses a deck's own log", async () => {
     const text = `#deck\t${course.id}\n${writeLog([review('2026-12-01T09:00:00.000Z', '你好')])}oops\n`;
-    expect(await importAllProgress(text)).toEqual({ added: 1, decks: 1, problems: [{ line: 3, message: '"oops" is not a UTC time like 2026-12-01T09:30:00.000Z.' }] });
-    expect((await importAllProgress(writeLog([review('2026-12-01T09:00:00.000Z', '你好')]))).problems[0]?.message).toBe(
-      "This isn't a progress file: it names no deck. A deck's own log is imported from that deck in the Library.",
-    );
+    expect(await importAllProgress(text)).toEqual({ added: 1, decks: 1, problems: [{ kind: 'unreadable', line: 3, message: '"oops" is not a UTC time like 2026-12-01T09:30:00.000Z.' }] });
+    expect((await importAllProgress(writeLog([review('2026-12-01T09:00:00.000Z', '你好')]))).problems).toEqual([
+      { kind: 'not-a-progress-file', line: 1, message: "This isn't a progress file: it names no deck. A deck's own log is imported from that deck in the Library." },
+    ]);
   });
 
   it('names at most 100 lines across the whole file, those before the first #deck line too, and counts the rest (Task 9\'s re-review, N5)', async () => {
@@ -249,9 +256,9 @@ describe('the progress file: every deck at once (start council reliability 4)', 
     const { added, decks, problems } = await importAllProgress(text);
     expect({ added, decks }).toEqual({ added: 1, decks: 2 });
     expect(problems).toHaveLength(101);
-    expect(problems[0]).toEqual({ line: 1, message: 'A progress file starts with a #deck line naming the deck its lines belong to.' });
-    expect(problems[60]).toEqual({ line: 62, message: '"x" is not a UTC time like 2026-12-01T09:30:00.000Z.' });
-    expect(problems[100]).toEqual({ line: 103, message: "And 20 more lines this app can't read, from this one on." });
+    expect(problems[0]).toEqual({ kind: 'unreadable', line: 1, message: 'A progress file starts with a #deck line naming the deck its lines belong to.' });
+    expect(problems[60]).toEqual({ kind: 'unreadable', line: 62, message: '"x" is not a UTC time like 2026-12-01T09:30:00.000Z.' });
+    expect(problems[100]).toEqual({ kind: 'unreadable', line: 103, message: "And 20 more lines this app can't read, from this one on." });
   });
 
   it('reads the example in docs/deck-format.md as it says', async () => {

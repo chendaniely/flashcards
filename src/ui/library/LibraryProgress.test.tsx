@@ -2,7 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseDeck } from '../../format';
-import { forgetUnchecked, writeLog } from '../../progress';
+import { writeLog } from '../../progress';
 import { addUnsaved, listDecks, putDeck, resetDb, saveRepos, type LoadedDeck } from '../../store';
 import { FakeGitHub } from '../../test/fake-github';
 import { App } from '../App';
@@ -21,7 +21,6 @@ const deck: LoadedDeck = { id: 'a-course/decks@main:words.txt', repo, path: 'wor
 
 beforeEach(async () => {
   forgetRefreshes();
-  forgetUnchecked();
   await resetDb();
   await saveRepos([repo]);
   await putDeck(deck);
@@ -82,7 +81,7 @@ describe("a deck's line in the Library follows the mine box (Task 14's review, s
     const article = await screen.findByRole('article', { name: 'a-course/decks @ main decks' });
     const line = () => within(article).getByRole('group', { name: 'Progress: Words' });
     const COMMIT = /Commit it as words\.reviews\.tsv in a-course\/decks \(branch main\), in place of the one there\./;
-    const UNCHECKED = /Export couldn't reach GitHub to check it since/;
+    const UNCHECKED = /couldn't reach GitHub to check it since/;
     await within(article).findByRole('group', { name: 'Progress: Words' });
     await userEvent.click(within(article).getByRole('checkbox', { name: /This repo's progress is mine/ }));
     await waitFor(() => expect(line().textContent).toMatch(COMMIT));

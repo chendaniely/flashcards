@@ -3,7 +3,7 @@
 // keeps the rest on the device, and export is how they get to a repo. Also the one home of how the
 // app names a log's or a file's lines it can't read (Task 9's re-review, N5; Task 13's close).
 import type { Issue } from '../../format';
-import { isImportNote, MAX_LOG_PROBLEMS, type DeckProgressState } from '../../progress';
+import { MAX_LOG_PROBLEMS, type DeckProgressState, type LogNote } from '../../progress';
 
 export const reviews = (n: number): string => `${n} ${n === 1 ? 'review' : 'reviews'}`;
 
@@ -28,35 +28,36 @@ export function lineList(problems: Issue[]): string {
   return `${named.length === 1 ? 'line' : 'lines'} ${named.join(', ')}${rest ? `, and more from line ${rest.line}` : ''}`;
 }
 
-/** A log over 10 MB: one problem on line 0, said in its own words, never as "line 0" (Phase 2 Q&A R17; N5). */
-const tooLarge = (problems: Issue[]): Issue | undefined => problems.find((problem) => problem.line === 0);
+/** A log over 10 MB: its `too-large` note, said in its own words, never as "line 0" (Phase 2 Q&A R17; N5). */
+const tooLarge = (problems: LogNote[]): LogNote | undefined => problems.find((problem) => problem.kind === 'too-large');
 
 /** Review's sentence for a deck whose repo log the app can't read all of (start council reliability 3; Task 13). */
-export function unreadableNote(name: string, problems: Issue[]): string {
+export function unreadableNote(name: string, problems: LogNote[]): string {
   const large = tooLarge(problems);
   if (large) return `${name}: ${large.message} Make it smaller there, then refresh the repo in the Library.`;
   return `${name}: Review leaves out ${lineList(problems)} of the repo's review log, which the app can't read. Fix ${problems.length === 1 ? 'it' : 'them'} there, then refresh the repo in the Library.`;
 }
 
 /** The Library's sentence for the same (reliability 3): Review uses the rest, and the deck's export waits for the fix. */
-export function repoLogNote(problems: Issue[]): string {
+export function repoLogNote(problems: LogNote[]): string {
   const large = tooLarge(problems);
   if (large) return `${large.message} Review uses the copy read before; make the log smaller there before exporting.`;
   return `The repo's log has ${lineList(problems)} this app can't read: Review uses the rest. Fix them there before exporting.`;
 }
 
 /**
- * What an import says: what it imported, then how many lines it couldn't read, named by lineList
- * (past 100, "more than 100"), then each note in its own words (isImportNote: a file or deck over its
- * limit, never "line 0"; another deck's sections, left for Settings; not a progress file).
+ * What an import says: what it imported, then how many lines it couldn't read (its `unreadable` notes),
+ * named by lineList (past 100, "more than 100"), then each other note in its own words, by its kind: a
+ * file or deck over its limit, never "line 0"; another deck's sections, left for Settings; not a
+ * progress file; a #deck line naming no deck id.
  */
-export function importNote(imported: string, problems: Issue[]): string {
-  const unread = problems.filter((problem) => !isImportNote(problem));
+export function importNote(imported: string, problems: LogNote[]): string {
+  const unread = problems.filter((problem) => problem.kind === 'unreadable');
   const parts = [imported];
   if (unread.length > 0) {
     const count = unread.length > MAX_LOG_PROBLEMS ? `More than ${MAX_LOG_PROBLEMS} lines` : `${unread.length} ${unread.length === 1 ? 'line' : 'lines'}`;
     parts.push(`${count} couldn't be read (${lineList(unread)}).`);
   }
-  for (const note of problems.filter(isImportNote)) parts.push(note.message);
+  for (const note of problems.filter((problem) => problem.kind !== 'unreadable')) parts.push(note.message);
   return parts.join(' ');
 }

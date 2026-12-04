@@ -375,12 +375,15 @@ which it also writes back.
   a deck of a repo ticked as the learner's whose reviews its committed log already holds, else "N
   reviews kept on this device", with how to export them (start council goal 1). A deck's Export
   downloads its log (for a repo ticked as the learner's, the Library always says when the app last
-  read the repo's log, or that it never did, and the Export reads it again first; the file is named
-  as the one to commit beside the deck, replacing the one there, once the app has read that log and
-  seen no newer one it couldn't read; until then it says when the log was last read, or that it
-  never was, and warns that the file may leave out what the repo's log holds; when GitHub can't be
-  reached to check it, the Export and the Library say the log wasn't checked since that read time,
-  and no longer name the file as the one to commit: Phase 2 Q&A R20, decided without Dan); Import
+  checked the repo's log, or that it never read it, and the Export reads it again first; the file is
+  named as the one to commit beside the deck, replacing the one there, only while the app has read
+  that log and its last check found no newer one; when a check sees a newer log it couldn't read, it
+  says when the log was last read and warns that the file may leave out what the repo's log holds;
+  when any refresh (the Library's, Review's or an Export's) can't reach GitHub to check it, the
+  Export and the Library say the log wasn't checked since its last check, and no longer name the
+  file as the one to commit until a check succeeds. Why the copy may not be current is kept on the
+  device, so a reload of the app keeps it: Phase 2 Q&A R20, decided without Dan; the Phase 2 end
+  council's simplicity 1); Import
   merges a log into a deck by union, and from a progress file takes only that deck's lines, naming
   the rest as Settings' to import. Settings' "Export
   progress" downloads one progress file holding every deck's progress the device keeps, each deck's

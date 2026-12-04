@@ -2,8 +2,8 @@
 // in the repo's log, or kept on this device; whether its review log would be shared with another
 // deck's; how many cards' history no longer matches the deck; and, behind it, the log exported or
 // imported as .tsv.
-import { useContext, useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent } from 'react';
-import { exportLog, importProgress, logCollisions, logPath, markUnchecked, readTime, refreshLogs, subscribeUnchecked, uncheckedDecks } from '../../progress';
+import { useContext, useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { exportLog, importProgress, logCollisions, logPath, readTime, refreshLogs } from '../../progress';
 import { MAX_FILE_BYTES, repoName } from '../../github';
 import type { LoadedDeck } from '../../store';
 import { useAppData } from '../AppData';
@@ -18,17 +18,22 @@ export function progressFileName(deckPath: string): string {
 }
 
 /**
- * Where the export goes. For a repo ticked mine, always when this device last read the repo's log, or
- * that it never has; and the file to commit in place of the repo's log only while the copy is current
- * and the last Export didn't fail to reach GitHub (R20; Task 14's review, standards I1, spec I1).
+ * Where the export goes. For a repo ticked mine: that this device never read the repo's log; or when it
+ * last read a copy the repo's log has changed since; or when it last checked a copy and that it couldn't
+ * reach GitHub to check it since; or, only while the copy is current, when it last checked it and the
+ * file to commit in place of the repo's log (R20; Task 14's review, standards I1, spec I1, and
+ * re-review N1 and N3). The reason is the one refreshLogs keeps on the device, so a reload of the decks
+ * or of the app never loses it.
  */
-function whereItGoes(deck: LoadedDeck, info: Info, unchecked: boolean): string {
+function whereItGoes(deck: LoadedDeck, info: Info): string {
   if (!(info.mine && deck.repo)) return 'Keep it, or import it on another device.';
   if (info.readAt === null) return "This device hasn't read the repo's latest log: Export reads it first, and says if it can't.";
-  const read = `This device last read the repo's log ${readTime(info.readAt)}.`;
-  if (!info.current) return `${read} It has changed since: Export reads it again first, and says if it can't.`;
-  if (unchecked) return `${read} Export couldn't reach GitHub to check it since, so the file may leave out reviews committed there after that: replace the repo's log with it only if none were.`;
-  return `${read} Commit it as ${logPath(deck.path)} in ${repoName(deck.repo)}${deck.repo.branch ? ` (branch ${deck.repo.branch})` : ''}, in place of the one there.`;
+  if (info.stale === 'changed') return `This device last read the repo's log ${readTime(info.readAt)}. It has changed since: Export reads it again first, and says if it can't.`;
+  const checked = readTime(info.checkedAt ?? info.readAt);
+  if (info.stale === 'unreached') {
+    return `This device last checked the repo's log ${checked}, and couldn't reach GitHub to check it since: the file may leave out reviews committed there after that, so replace the repo's log with it only if none were.`;
+  }
+  return `This device last checked the repo's log ${checked}. Commit it as ${logPath(deck.path)} in ${repoName(deck.repo)}${deck.repo.branch ? ` (branch ${deck.repo.branch})` : ''}, in place of the one there.`;
 }
 
 export function DeckProgress({ deck }: { deck: LoadedDeck }) {
@@ -36,9 +41,6 @@ export function DeckProgress({ deck }: { deck: LoadedDeck }) {
   const [info, setInfo] = useState<Info | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [round, setRound] = useState(0);
-  // The decks whose last Export couldn't reach GitHub to check their log, by id, kept outside the page, so a
-  // reload of the decks (an offline Refresh among them) keeps the mark until refreshLogs checks the log (N1).
-  const unchecked = useSyncExternalStore(subscribeUnchecked, uncheckedDecks, uncheckedDecks);
   const sharing = logCollisions(decks).get(deck.id);
   // The Library's reads for this load, shared by the deck's rows (standards M1); the round this row last read at.
   const reads = useContext(ProgressReadsContext);
@@ -61,22 +63,13 @@ export function DeckProgress({ deck }: { deck: LoadedDeck }) {
 
   const exportIt = async () => {
     try {
-      // A ticked repo's log is read again first, so the file holds what the repo's log holds now. When
-      // the log has changed and couldn't be read, exportLog's warning says the file isn't yet the one to
-      // commit; when GitHub couldn't be reached at all, the copy is as last read, and that is said, with
-      // when (R20; Task 14's review, standards I1).
-      const missed = (await refreshLogs([deck])).includes(deck.id);
-      const { text, readAt, warning } = await exportLog(deck.id);
+      // A ticked repo's log is read again first, so the file holds what the repo's log holds now. When it
+      // has changed and couldn't be read, or GitHub couldn't be reached to check it, refreshLogs keeps why
+      // on the device, and exportLog's warning says so, with when (R20; Task 14's review, standards I1).
+      await refreshLogs([deck]);
+      const { text, warning } = await exportLog(deck.id);
       downloadBlob(progressFileName(deck.path), new Blob([text], { type: 'text/tab-separated-values;charset=utf-8' }));
-      const unverified = missed && warning === null ? readAt : null;
-      // Checked, refreshLogs has cleared the mark itself.
-      if (unverified !== null) markUnchecked(deck.id);
-      setNote(
-        warning ??
-          (unverified === null
-            ? null
-            : `Couldn't reach GitHub to check ${logPath(deck.path)} (last read ${readTime(unverified)}), so this file may leave out reviews committed there since. Replace the repo's log with it only if none were; else refresh the repo, then export again.`),
-      );
+      setNote(warning);
     } catch (error) {
       setNote(reasonOf(error));
     }
@@ -103,7 +96,7 @@ export function DeckProgress({ deck }: { deck: LoadedDeck }) {
   };
 
   if (info === null || (info.inRepo === 0 && info.kept === 0 && info.problems.length === 0)) return null;
-  const where = whereItGoes(deck, info, unchecked.has(deck.id));
+  const where = whereItGoes(deck, info);
   return (
     <details className="deck-progress" aria-label={`Progress: ${deck.deck.settings.deck}`}>
       <summary className="note">{progressWords(info)}</summary>

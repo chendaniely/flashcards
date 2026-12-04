@@ -4,26 +4,25 @@
 // field whose first character other than white space is =, +, -, @ or " carries a backslash and opens
 // as text in a spreadsheet (security 13); so does a deck id in a progress file's #deck line.
 import { deckKey, deckPathOf, deckRepoOf, isDeckId, MAX_FILE_BYTES } from '../github';
-import type { Issue } from '../format';
 import { addUnsavedEvents, listDeckIds, progressDeckIds } from '../store';
 import { escapeField, eventLine, logPath, MAX_LOG_PROBLEMS, mergeLogs, problemTally, readLog, readLogLine, unescapeField, writeLog } from './log';
 import { loadReviewLog, progressOf, type DeckPlace } from './mine';
-import type { LogEvent } from './types';
+import type { LogEvent, LogNote } from './types';
 
 /**
  * A committed log holds lines this app can't read, or is too large to read: any file the app writes in
  * its place would leave out what it holds, so it writes none until that's fixed (docs/deck-format.md,
- * Review logs; reliability 3). A log over 10 MB is named on line 0 (Phase 2 Q&A R17) and gets its own
- * sentence; past the first 100 lines named, the sentence says where the rest start (Task 9's
+ * Review logs; reliability 3). A log over 10 MB has a `too-large` note (Phase 2 Q&A R17) and gets its
+ * own sentence; past the first 100 lines named, the sentence says where the rest start (Task 9's
  * re-review, N5).
  */
 export class LogFormatError extends Error {
-  readonly problems: Issue[];
-  constructor(path: string, problems: Issue[]) {
+  readonly problems: LogNote[];
+  constructor(path: string, problems: LogNote[]) {
     const named = problems.slice(0, MAX_LOG_PROBLEMS).map((problem) => problem.line);
     const rest = problems[MAX_LOG_PROBLEMS];
     super(
-      problems.some((problem) => problem.line === 0)
+      problems.some((problem) => problem.kind === 'too-large')
         ? `${path} is over 10 MB, the most this app reads, so it writes no file in its place. Make it smaller in the repo and refresh first.`
         : `${path} has lines this app can't read (${named.length === 1 ? 'line' : 'lines'} ${named.join(', ')}${rest ? `, and more from line ${rest.line}` : ''}). Fix them in the repo and refresh first, so the file you commit keeps them.`,
     );
@@ -44,9 +43,9 @@ export interface LogExport {
   /** When the repo's committed log in it was read from GitHub, an ISO time; null when it never was, or the repo isn't ticked. */
   readAt: string | null;
   /**
-   * For a repo ticked "mine" whose committed log was never read, or has a newer version on GitHub the
-   * app saw and couldn't read: why this file isn't yet the one to commit in the log's place. Null
-   * otherwise, when it is (a repo ticked) or none is committed (any other deck).
+   * For a repo ticked "mine" whose committed log was never read, has a newer version on GitHub the app
+   * saw and couldn't read, or couldn't be checked since: why this file isn't yet the one to commit in
+   * the log's place. Null otherwise, when it is (a repo ticked) or none is committed (any other deck).
    */
   warning: string | null;
 }
@@ -57,41 +56,56 @@ export interface LogExport {
  * when that committed log has lines this app can't read or is too large, since committing this file
  * would drop them. The problems are progressOf's, so a copy cached for a repo not ticked refuses
  * nothing (Task 9's re-review, N5). For a repo ticked, it says when the committed log was read, and
- * warns while that copy isn't current (progressOf's current), since the file would leave out what the
- * repo's log holds (R20).
+ * warns while that copy isn't current (progressOf's current and stale), since the file would leave out
+ * what the repo's log holds: never read, changed since, or not checked since its last check (R20).
  */
 export async function exportLog(deckId: string): Promise<LogExport> {
   const path = deckPathOf(deckId);
-  const { mine, problems, readAt, current } = await progressOf({ id: deckId, repo: deckRepoOf(deckId), path });
+  const { mine, problems, readAt, checkedAt, stale, current } = await progressOf({ id: deckId, repo: deckRepoOf(deckId), path });
   if (problems.length > 0) throw new LogFormatError(logPath(path), problems);
   const text = writeLog(mergeLogs(await loadReviewLog(deckId), [])); // in time order, each line once, as a merge writes a log (standards M2)
   if (!mine || current) return { text, readAt, warning: null };
+  const log = logPath(path);
+  if (readAt !== null && stale === 'unreached') {
+    return {
+      text,
+      readAt,
+      warning: `Couldn't reach GitHub to check ${log} (last checked ${readTime(checkedAt ?? readAt)}), so this file may leave out reviews committed there since. Replace the repo's log with it only if none were; else refresh the repo, then export again.`,
+    };
+  }
   const why = readAt === null ? "hasn't been read from the repo yet" : `has changed in the repo since this device read it (${readTime(readAt)})`;
   return {
     text,
     readAt,
-    warning: `${logPath(path)} ${why}, so this file may leave out reviews it holds. Refresh the repo, then export again before you commit this file in its place.`,
+    warning: `${log} ${why}, so this file may leave out reviews it holds. Refresh the repo, then export again before you commit this file in its place.`,
   };
 }
 
 /** The most a progress file holds that the app reads: five decks' logs at the most a log holds (Phase 2 Q&A R19). */
 export const MAX_PROGRESS_FILE_BYTES = 50_000_000;
-const TOO_LARGE_FOR_DECK = "This deck's reviews here would make its log over 10 MB, the most this app reads, so none of them is imported.";
-const NOTHING_FOR_DECK = 'This progress file has nothing for this deck. Import it in Settings, with Import progress, for the decks it holds.';
-const OTHER_DECKS_TOO = "This progress file holds other decks' progress too: only this deck's was imported here. Import the whole file in Settings, with Import progress, for the rest.";
-const NOT_A_PROGRESS_FILE = "This isn't a progress file: it names no deck. A deck's own log is imported from that deck in the Library.";
-const NOTES = new Set([TOO_LARGE_FOR_DECK, NOTHING_FOR_DECK, OTHER_DECKS_TOO, NOT_A_PROGRESS_FILE]);
-
-/**
- * An import's problem that is a note in its own words, not a line it couldn't read: a file or a deck
- * over its size limit (on line 0, or at the deck's #deck line), another deck's sections left for
- * Settings' Import, a file that isn't a progress file, or a #deck line naming no deck id, its section
- * skipped. The import messages show each as given, never as "line 0" (Task 9a's and Task 13's closes,
- * for Task 14; Task 14's review, spec I3).
- */
-export function isImportNote(problem: Issue): boolean {
-  return problem.line === 0 || NOTES.has(problem.message) || problem.message === notADeckId(problem.line);
-}
+// An import's notes in their own words, each with its kind (NoteKind): the import messages show every
+// note but an `unreadable` one as given, never as "line 0" (Task 9a's and Task 13's closes, for Task 14;
+// Task 14's review, spec I3; the Phase 2 end council's simplicity 3).
+const deckTooLarge = (line: number): LogNote => ({
+  kind: 'deck-too-large',
+  line,
+  message: "This deck's reviews here would make its log over 10 MB, the most this app reads, so none of them is imported.",
+});
+const nothingForDeck = (line: number): LogNote => ({
+  kind: 'nothing-for-deck',
+  line,
+  message: 'This progress file has nothing for this deck. Import it in Settings, with Import progress, for the decks it holds.',
+});
+const otherDecks = (line: number): LogNote => ({
+  kind: 'other-decks',
+  line,
+  message: "This progress file holds other decks' progress too: only this deck's was imported here. Import the whole file in Settings, with Import progress, for the rest.",
+});
+const notAProgressFile: LogNote = {
+  kind: 'not-a-progress-file',
+  line: 1,
+  message: "This isn't a progress file: it names no deck. A deck's own log is imported from that deck in the Library.",
+};
 
 /** A text's size as UTF-8, in bytes, counted without encoding it: one byte a unit below U+0080, two below U+0800 or a surrogate pair's half, three otherwise. */
 function utf8Bytes(text: string): number {
@@ -117,13 +131,13 @@ function isOver(text: string, max: number): boolean {
  * other decks' as left for Settings' Import progress, so no deck takes another's reviews (Task 9a's
  * review, standards I2).
  */
-export async function importProgress(deck: DeckPlace, text: string): Promise<{ added: number; problems: Issue[] }> {
-  if (isOver(text, MAX_FILE_BYTES)) return { added: 0, problems: [{ line: 0, message: "This log is over 10 MB, the most this app reads, so it isn't read." }] };
+export async function importProgress(deck: DeckPlace, text: string): Promise<{ added: number; problems: LogNote[] }> {
+  if (isOver(text, MAX_FILE_BYTES)) return { added: 0, problems: [{ kind: 'too-large', line: 0, message: "This log is over 10 MB, the most this app reads, so it isn't read." }] };
   const lines = progressLines(text);
   if (lines !== null) return importDeckSections(deck, lines);
   const { events, problems } = readLog(text);
   const added = await addNew(deck.id, events);
-  return added === 'too large' ? { added: 0, problems: [{ line: 0, message: TOO_LARGE_FOR_DECK }, ...problems] } : { added, problems };
+  return added === 'too large' ? { added: 0, problems: [deckTooLarge(0), ...problems] } : { added, problems };
 }
 
 /**
@@ -151,8 +165,11 @@ async function addNew(deckId: string, events: LogEvent[]): Promise<number | 'too
 
 const DECK_LINE = '#deck\t';
 /** A #deck line naming no deck id the app makes: its whole section is skipped, so the note says so at its line, as given (Task 14's review, spec I3). */
-const notADeckId = (line: number): string =>
-  `The #deck line at line ${line} names no deck id this app makes (owner/repo@branch:path, or local: and a file name), so that deck's section was skipped: none of its lines were imported.`;
+const notADeckId = (line: number): LogNote => ({
+  kind: 'not-a-deck-id',
+  line,
+  message: `The #deck line at line ${line} names no deck id this app makes (owner/repo@branch:path, or local: and a file name), so that deck's section was skipped: none of its lines were imported.`,
+});
 
 /**
  * The progress file: every deck the device holds progress for, by id, each deck's log after a
@@ -203,7 +220,7 @@ type Gathered = Map<string, { line: number; events: LogEvent[] }>;
  * the file, the first 100 of them, and the rest counted (Task 9's re-review, N5; Task 9a's review,
  * standards I5).
  */
-function readProgressFile(lines: string[], ids: Map<string, string>): { decks: Gathered; problems: Issue[] } {
+function readProgressFile(lines: string[], ids: Map<string, string>): { decks: Gathered; problems: LogNote[] } {
   const decks: Gathered = new Map();
   const problems = problemTally();
   // Where the next log line's event goes: 'skipped' after a #deck line naming no deck id.
@@ -220,15 +237,15 @@ function readProgressFile(lines: string[], ids: Map<string, string>): { decks: G
         events = gathered.events;
       } else {
         events = 'skipped';
-        problems.add({ line: index + 1, message: notADeckId(index + 1) });
+        problems.add(notADeckId(index + 1));
       }
     } else if (line.trim() === '' || events === 'skipped') {
       // A blank line belongs to no event, and the lines of a #deck line naming no deck are named with it.
     } else if (events === undefined) {
-      problems.add({ line: index + 1, message: 'A progress file starts with a #deck line naming the deck its lines belong to.' });
+      problems.add({ kind: 'unreadable', line: index + 1, message: 'A progress file starts with a #deck line naming the deck its lines belong to.' });
     } else {
       const read = readLogLine(line);
-      if (typeof read === 'string') problems.add({ line: index + 1, message: read });
+      if (typeof read === 'string') problems.add({ kind: 'unreadable', line: index + 1, message: read });
       else events.push(read);
     }
   });
@@ -240,16 +257,14 @@ function readProgressFile(lines: string[], ids: Map<string, string>): { decks: G
  * are named, at the first #deck line naming one, as left for Settings' Import progress (Task 9a's
  * review, standards I2).
  */
-async function importDeckSections(deck: DeckPlace, lines: string[]): Promise<{ added: number; problems: Issue[] }> {
+async function importDeckSections(deck: DeckPlace, lines: string[]): Promise<{ added: number; problems: LogNote[] }> {
   const { decks, problems } = readProgressFile(lines, new Map([[deckKey(deck.id), deck.id]]));
   const own = decks.get(deck.id);
   const other = [...decks].find(([id]) => id !== deck.id);
   const added = own === undefined ? 0 : await addNew(deck.id, own.events);
-  const notes: Issue[] = [];
-  if (other !== undefined) {
-    notes.push({ line: other[1].line, message: own === undefined ? NOTHING_FOR_DECK : OTHER_DECKS_TOO });
-  }
-  if (added === 'too large') notes.push({ line: own?.line ?? 0, message: TOO_LARGE_FOR_DECK });
+  const notes: LogNote[] = [];
+  if (other !== undefined) notes.push(own === undefined ? nothingForDeck(other[1].line) : otherDecks(other[1].line));
+  if (added === 'too large') notes.push(deckTooLarge(own?.line ?? 0));
   return { added: added === 'too large' ? 0 : added, problems: [...problems, ...notes] };
 }
 
@@ -261,20 +276,20 @@ async function importDeckSections(deck: DeckPlace, lines: string[]): Promise<{ a
  * file's problems, each deck whose log they would take over 10 MB is named at its first #deck line,
  * none of its events kept. A file over 50 MB isn't read (Phase 2 Q&A R19).
  */
-export async function importAllProgress(text: string): Promise<{ added: number; decks: number; problems: Issue[] }> {
+export async function importAllProgress(text: string): Promise<{ added: number; decks: number; problems: LogNote[] }> {
   if (isOver(text, MAX_PROGRESS_FILE_BYTES)) {
-    return { added: 0, decks: 0, problems: [{ line: 0, message: "This progress file is over 50 MB, the most this app reads, so it isn't read." }] };
+    return { added: 0, decks: 0, problems: [{ kind: 'too-large', line: 0, message: "This progress file is over 50 MB, the most this app reads, so it isn't read." }] };
   }
   const lines = progressLines(text);
   if (lines === null) {
-    return { added: 0, decks: 0, problems: [{ line: 1, message: NOT_A_PROGRESS_FILE }] };
+    return { added: 0, decks: 0, problems: [notAProgressFile] };
   }
   const { decks, problems } = readProgressFile(lines, await idsOnDevice());
   let added = 0;
-  const tooLarge: Issue[] = [];
+  const tooLarge: LogNote[] = [];
   for (const [deckId, gathered] of decks) {
     const kept = await addNew(deckId, gathered.events);
-    if (kept === 'too large') tooLarge.push({ line: gathered.line, message: TOO_LARGE_FOR_DECK });
+    if (kept === 'too large') tooLarge.push(deckTooLarge(gathered.line));
     else added += kept;
   }
   return { added, decks: decks.size, problems: [...problems, ...tooLarge] };

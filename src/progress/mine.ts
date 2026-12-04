@@ -1,9 +1,7 @@
-import type { Issue } from '../format';
 import { APP_REPO, deckPathOf, deckRepoOf, entryKey, fileKey, listTree, MAX_FILE_BYTES, NotFoundError, readText, sameRepo, type RepoRef } from '../github';
-import { getLog, isMine, listUnsaved, progressDeckIds, putLog, type LoadedDeck } from '../store';
+import { getLog, isMine, listUnsaved, progressDeckIds, putLog, type CachedLog, type LoadedDeck, type LogStale } from '../store';
 import { eventLine, logPath, mergeLogs, readLog } from './log';
-import type { LogEvent } from './types';
-import { clearChecked } from './unchecked';
+import type { LogEvent, LogNote } from './types';
 
 /** Where a deck is, all these functions need of it: a whole deck, or just its id, repo and path. */
 export type DeckPlace = Pick<LoadedDeck, 'id' | 'repo' | 'path'>;
@@ -40,21 +38,25 @@ async function mineByBranch(decks: DeckPlace[]): Promise<{ repo: RepoRef; decks:
  * it, so a copy that was never read can be told from a repo with no log (Phase 2 Q&A R20). Lines this
  * app can't read are kept with the record, the readable events beside them (start council reliability
  * 3: never all or nothing), the first 100 named and the rest counted (readLog). A log over 10 MB is
- * never read: the record keeps the copy read before and names the log as too large (Phase 2 Q&A R17;
- * Task 9's review, standards I3). Each record keeps when it was read, and is marked stale when the tree
- * shows a newer log than the copy and the app couldn't read it (over 10 MB, or the read failed, a 404
- * included), until a read (R20). Once a read fails for any other reason (offline, refused, out of
- * requests), the repo's later logs aren't read: each one the tree shows changed is marked stale
- * instead, while the loop's other rules still settle the rest, a log a full tree no longer lists
- * included (Task 9a's re-review, P12 and P13; Task 14's review, standards M1 and M2). Best effort: the
- * tree unreachable (offline, a 403 or 429 limit, a 404, a 5xx), the cache stays as it was. Never reads a
- * log that isn't mine (S55).
+ * never read: the record keeps the copy read before, with a `too-large` note (Phase 2 Q&A R17; Task 9's
+ * review, standards I3). Never reads a log that isn't mine (S55).
  *
- * Returns the ids of the decks it couldn't check: those of a repo whose tree it couldn't list, or whose
- * cache the store refused partway (every deck given when the store refused the "mine" answers). Their
- * copies stay as last read, so a caller that exports one says the log wasn't checked, with when it was
- * last read (R20; Task 14's review, standards I1). Every other deck given was checked, and loses its
- * mark of an Export that couldn't check it (clearChecked; Task 14's re-review, N1). Never rejects.
+ * The one writer of why a copy may not be the repo's log (LogStale, kept on the device; the Phase 2
+ * end council's simplicity 1):
+ * - a copy the tree shows unchanged, or a log read now, is the repo's: no reason, checked now (a copy
+ *   checked keeps its read time apart; Task 14's re-review, N3);
+ * - `changed` when the tree shows a newer log than the copy and the app didn't read it: over 10 MB, or
+ *   the read failed, a 404 included. Once a read fails for any other reason (offline, refused, out of
+ *   requests), the repo's later changed logs aren't read but marked so too, while the loop's other
+ *   rules still settle the rest, a log a full tree no longer lists included (Task 9a's re-review, P12
+ *   and P13; Task 14's review, standards M1 and M2);
+ * - `unreached` when the tree couldn't be listed (offline, a 403 or 429 limit, a 404, a 5xx) or the
+ *   store refused partway: the decks not settled keep their copies, marked so unless already marked,
+ *   since `changed` says more (R20; N1 after an app reload).
+ * A deck with no copy has none to mark: never read already says so.
+ *
+ * Returns the ids of the decks it couldn't check: those marked `unreached`, or every deck given when the
+ * store refused the "mine" answers (nothing is marked then). Never rejects.
  */
 export async function refreshLogs(decks: DeckPlace[]): Promise<string[]> {
   let groups: Awaited<ReturnType<typeof mineByBranch>>;
@@ -69,9 +71,10 @@ export async function refreshLogs(decks: DeckPlace[]): Promise<string[]> {
     let next = 0; // the first of the group's decks not yet settled
     try {
       const { files, truncated } = await listTree(repo);
+      const now = new Date().toISOString();
       const listed = new Map(files.map((file) => [file.path, file]));
       // Set once a read fails other than by a 404: the rest are likely to fail too, and each try spends one
-      // of 60 requests an hour, so each later changed log is marked stale rather than read.
+      // of 60 requests an hour, so each later changed log is marked changed rather than read.
       let failed = false;
       for (const [index, deck] of group.entries()) {
         next = index;
@@ -79,23 +82,29 @@ export async function refreshLogs(decks: DeckPlace[]): Promise<string[]> {
         const file = listed.get(path);
         const cached = await getLog(deck.id);
         if (file === undefined) {
-          // Gone from GitHub, or never there (a partial list proves nothing): the cache follows the repo,
-          // a log named too large included, as a read that found no log (R20).
-          const readNone = cached !== undefined && cached.sha === null && cached.problems.length === 0 && !cached.stale && cached.readAt !== null;
-          if (!truncated && !readNone) await putLog(deck.id, [], null);
+          // A partial list proves nothing: the copy stays as it was.
+          if (truncated) continue;
+          // Gone from GitHub, or never there: the cache follows the repo, a log named too large included, as
+          // a read that found no log (R20); a copy that already is one is checked now.
+          const readNone = cached !== undefined && cached.sha === null && cached.problems.length === 0 && cached.stale !== 'changed' && cached.readAt !== null;
+          if (readNone) await confirm(deck.id, cached, now);
+          else await putLog(deck.id, [], null);
           continue;
         }
-        if (cached !== undefined && cached.sha === file.sha && !cached.stale && cached.readAt !== null) continue;
+        if (cached !== undefined && cached.sha === file.sha && cached.stale !== 'changed' && cached.readAt !== null) {
+          await confirm(deck.id, cached, now);
+          continue;
+        }
         if (file.size > MAX_FILE_BYTES) {
           // Not read, by the tree's size (Phase 2 Q&A R17): a real log is about 60 bytes a review, so
-          // 10 MB is years of daily study. The copy read before stays, with the log named, and stale (R20).
-          const tooLarge = [{ line: 0, message: `${path} is over 10 MB, the most this app reads, so it isn't read.` }];
-          await putLog(deck.id, cached?.events ?? [], cached?.sha ?? null, tooLarge, { readAt: cached?.readAt ?? null, stale: true });
+          // 10 MB is years of daily study. The copy read before stays, with the log named, and changed (R20).
+          const tooLarge: LogNote[] = [{ kind: 'too-large', line: 0, message: `${path} is over 10 MB, the most this app reads, so it isn't read.` }];
+          await putLog(deck.id, cached?.events ?? [], cached?.sha ?? null, tooLarge, { readAt: cached?.readAt ?? null, checkedAt: cached?.checkedAt ?? null, stale: 'changed' });
           continue;
         }
         // The tree shows a newer log than the copy. Not read after a failed read; else read, and if that
-        // fails (a 404 too: gone since the tree, or not a file), the copy is stale, so its export says so
-        // rather than offering itself as the file to commit in its place (R20).
+        // fails (a 404 too: gone since the tree, or not a file), the copy is marked changed, so its export
+        // says so rather than offering itself as the file to commit in its place (R20).
         let read: { text: string; sha: string } | null = null;
         if (!failed) {
           try {
@@ -105,7 +114,7 @@ export async function refreshLogs(decks: DeckPlace[]): Promise<string[]> {
           }
         }
         if (read === null) {
-          await markStale(deck.id, cached);
+          await mark(deck.id, cached, 'changed');
           continue;
         }
         const { events, problems } = readLog(read.text);
@@ -114,18 +123,29 @@ export async function refreshLogs(decks: DeckPlace[]): Promise<string[]> {
       next = group.length;
     } catch {
       // The tree unreachable (offline, refused, out of requests, gone), or the store refusing: Review goes
-      // on with the cached copy, and the decks not settled are named as not checked.
-      unchecked.push(...group.slice(next).map((deck) => deck.id));
+      // on with the cached copy, and each deck not settled is marked as not checked, best effort, since the
+      // store may be what failed.
+      for (const deck of group.slice(next)) {
+        unchecked.push(deck.id);
+        await getLog(deck.id).then((cached) => mark(deck.id, cached, 'unreached')).catch(() => undefined);
+      }
     }
   }
-  clearChecked(decks.map((deck) => deck.id), unchecked);
   return unchecked;
 }
 
-/** Marks a cached copy stale: the tree shows a newer log the app didn't read (R20). A deck never read already warns, and a copy marked stays so. */
-async function markStale(deckId: string, cached: Awaited<ReturnType<typeof getLog>>): Promise<void> {
-  if (cached === undefined || cached.stale) return;
-  await putLog(deckId, cached.events, cached.sha, cached.problems, { readAt: cached.readAt, stale: true });
+/** A copy the tree showed to be the repo's log: no reason, checked at `now`, read when it was. */
+async function confirm(deckId: string, cached: CachedLog, now: string): Promise<void> {
+  await putLog(deckId, cached.events, cached.sha, cached.problems, { readAt: cached.readAt, checkedAt: now, stale: false });
+}
+
+/**
+ * Marks why a cached copy may not be the repo's log (R20), its events, read and check times kept. A deck
+ * never read already warns, so it has no record to mark; `changed` is never weakened to `unreached`.
+ */
+async function mark(deckId: string, cached: CachedLog | undefined, stale: 'changed' | 'unreached'): Promise<void> {
+  if (cached === undefined || cached.stale === stale || cached.stale === 'changed') return;
+  await putLog(deckId, cached.events, cached.sha, cached.problems, { readAt: cached.readAt, checkedAt: cached.checkedAt, stale });
 }
 
 /** A deck's place read from its store id alone: progress whose deck is no longer on the device has nothing else. */
@@ -169,14 +189,17 @@ export interface DeckProgressState {
   inRepo: number;
   /** Review events kept on this device only: unsaved, and not already in the cached committed log. */
   kept: number;
-  /** The cached committed log's lines this app can't read (reliability 3): none unless mine. */
-  problems: Issue[];
+  /** The cached committed log's notes, the lines this app can't read or that it is too large (reliability 3): none unless mine. */
+  problems: LogNote[];
   /** When the cached committed log was read from GitHub, an ISO time; null when it never was, or not mine (Phase 2 Q&A R20). */
   readAt: string | null;
+  /** When a refresh last found the cached committed log to be the repo's, an ISO time; null when none has, or not mine (Task 14's re-review, N3). */
+  checkedAt: string | null;
+  /** Why the cached committed log may not be the repo's now, as refreshLogs kept it (LogStale): false unless mine. */
+  stale: LogStale;
   /**
-   * The cached committed log is the repo's as last seen: read, and no newer log seen since that the app
-   * couldn't read. Only then is the deck's export the file to commit in its log's place (R20). False
-   * unless mine.
+   * The cached committed log is the repo's as last checked: read, and no reason kept that it may not be.
+   * Only then is the deck's export the file to commit in its log's place (R20). False unless mine.
    */
   current: boolean;
 }
@@ -190,8 +213,18 @@ async function readProgress(deck: DeckPlace): Promise<{ progress: DeckProgressSt
   const unsaved = await listUnsaved(deck.id);
   const kept = unsaved.filter((e) => e.event === 'review' && !inLog.has(eventLine(e))).length;
   const readAt = cached?.readAt ?? null;
-  const current = cached !== undefined && readAt !== null && !cached.stale;
-  const progress = { mine, inRepo: committed.filter((e) => e.event === 'review').length, kept, problems: cached?.problems ?? [], readAt, current };
+  const stale = cached?.stale ?? false;
+  const current = cached !== undefined && readAt !== null && stale === false;
+  const progress = {
+    mine,
+    inRepo: committed.filter((e) => e.event === 'review').length,
+    kept,
+    problems: cached?.problems ?? [],
+    readAt,
+    checkedAt: cached?.checkedAt ?? null,
+    stale,
+    current,
+  };
   return { progress, committed, unsaved };
 }
 

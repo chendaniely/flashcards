@@ -72,11 +72,11 @@ describe('the review log layout (S21)', () => {
     expect(readLog(text)).toEqual({
       events: [],
       problems: [
-        { line: 1, message: 'A review line needs a direction like Hanzi>English.' },
-        { line: 2, message: 'A review line needs a direction like Hanzi>English.' },
+        { kind: 'unreadable', line: 1, message: 'A review line needs a direction like Hanzi>English.' },
+        { kind: 'unreadable', line: 2, message: 'A review line needs a direction like Hanzi>English.' },
       ],
     });
-    expect(logProblems('2026-12-01T09:30:00.000Z\tk\treview\t >B\tgood\n')).toEqual([{ line: 1, message: 'A review line needs a direction like Hanzi>English.' }]);
+    expect(logProblems('2026-12-01T09:30:00.000Z\tk\treview\t >B\tgood\n')).toEqual([{ kind: 'unreadable', line: 1, message: 'A review line needs a direction like Hanzi>English.' }]);
   });
 
   it('names a date or time that does not exist, never moving it to another moment (standards I3)', () => {
@@ -105,8 +105,8 @@ describe('the review log layout (S21)', () => {
     expect(readLog(text)).toEqual({
       events: [],
       problems: [
-        { line: 1, message: '"2026-12-01T09:30:00.1231Z" is not a UTC time like 2026-12-01T09:30:00.000Z.' },
-        { line: 2, message: '"2026-12-01T09:30:00.1239Z" is not a UTC time like 2026-12-01T09:30:00.000Z.' },
+        { kind: 'unreadable', line: 1, message: '"2026-12-01T09:30:00.1231Z" is not a UTC time like 2026-12-01T09:30:00.000Z.' },
+        { kind: 'unreadable', line: 2, message: '"2026-12-01T09:30:00.1239Z" is not a UTC time like 2026-12-01T09:30:00.000Z.' },
       ],
     });
     expect(parseLog('2026-12-01T09:30:00.5Z\tk\treview\tA>B\tgood\n')[0]?.time).toBe('2026-12-01T09:30:00.500Z');
@@ -125,7 +125,7 @@ describe('the review log layout (S21)', () => {
     expect(readLog(`${good}\r\r\n${again}\r\r\n`)).toEqual({ events: both, problems: [] });
     expect(readLog(`${good}\rnot a log line\r${again}`)).toEqual({
       events: both,
-      problems: [{ line: 2, message: '"not a log line" is not a UTC time like 2026-12-01T09:30:00.000Z.' }],
+      problems: [{ kind: 'unreadable', line: 2, message: '"not a log line" is not a UTC time like 2026-12-01T09:30:00.000Z.' }],
     });
   });
 
@@ -155,7 +155,7 @@ describe('the review log layout (S21)', () => {
         { time: '2026-12-01T09:30:00.000Z', key: 'k', event: 'review', direction: 'A>B', grade: 'good' },
         { time: '2026-12-01T09:31:00.000Z', key: 'k', event: 'review', direction: 'A>B', grade: 'again' },
       ],
-      problems: [{ line: 2, message: '"not a log line" is not a UTC time like 2026-12-01T09:30:00.000Z.' }],
+      problems: [{ kind: 'unreadable', line: 2, message: '"not a log line" is not a UTC time like 2026-12-01T09:30:00.000Z.' }],
     });
   });
 
@@ -195,7 +195,7 @@ describe('the review log layout (S21)', () => {
     expect(readLog(lines.join('\n'))).toEqual({
       events: [],
       problems: [review, review, 'A review line needs a key.', rename, rename, rename, rename, side, side, side, side].map(
-        (message, i) => ({ line: i + 1, message }),
+        (message, i) => ({ kind: 'unreadable', line: i + 1, message }),
       ),
     });
   });
@@ -224,9 +224,9 @@ describe('the review log layout (S21)', () => {
     const { events, problems } = readLog(text);
     expect(events).toHaveLength(1);
     expect(problems).toHaveLength(101);
-    expect(problems[0]).toEqual({ line: 1, message: `"${'y'.repeat(40)}…" is not a UTC time like 2026-12-01T09:30:00.000Z.` });
+    expect(problems[0]).toEqual({ kind: 'unreadable', line: 1, message: `"${'y'.repeat(40)}…" is not a UTC time like 2026-12-01T09:30:00.000Z.` });
     expect(problems[1]?.message).toBe(`"${'g'.repeat(40)}…" is not a grade (again, hard, good or easy).`);
     expect(problems[99]?.line).toBe(100);
-    expect(problems[100]).toEqual({ line: 101, message: "And 52 more lines this app can't read, from this one on." });
+    expect(problems[100]).toEqual({ kind: 'unreadable', line: 101, message: "And 52 more lines this app can't read, from this one on." });
   });
 });
