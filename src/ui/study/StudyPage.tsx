@@ -1,6 +1,6 @@
 // Study: Review, scheduled by FSRS from the review log (Phase 2), and Practice, the spike's free mode.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { loadReviewLogs, type LogEvent } from '../../progress';
+import { loadReviewLogs, logRewrites, type LogEvent } from '../../progress';
 import { useAppData } from '../AppData';
 import { href, useRoute } from '../router';
 import {
@@ -173,17 +173,20 @@ function Review({ only, params }: { only: string | null; params: URLSearchParams
   const [round, setRound] = useState(0);
   // The device's logs as Review opened, read once (Task 13's review, standards M4), beside the kept
   // choices: the first session's queue takes them. Only the first read is offered, and only once, so
-  // a later session, after grades kept since, reads its own.
-  const opening = useRef<Map<string, LogEvent[]> | null>(null);
+  // a later session, after grades kept since, reads its own. A read some refresh has changed the cache
+  // since (logRewrites moved) isn't offered either: the session reads the cache as it is now (the wave
+  // 4b standards review's I1).
+  const opening = useRef<{ logs: Map<string, LogEvent[]> | null; seen: number } | null>(null);
   const opened = useRef(false);
   const takeLogs = useCallback(() => {
-    const logs = opening.current;
+    const read = opening.current;
     opening.current = null;
-    return logs;
+    return read !== null && read.seen === logRewrites() ? read.logs : null;
   }, []);
   useEffect(() => {
     if (!ready) return;
     let live = true;
+    const seen = logRewrites();
     // Storage refused: the banner says so, and Review starts from no history and no kept choices.
     void Promise.all([
       getPracticeChoices().catch(() => null),
@@ -193,7 +196,7 @@ function Review({ only, params }: { only: string | null; params: URLSearchParams
       if (!live) return;
       if (!opened.current) {
         opened.current = true;
-        opening.current = logs;
+        opening.current = { logs, seen };
       }
       setPractice({ ...FIRST_CHOICES, ...practiceKept });
       setKept(reviewKept);

@@ -2,7 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseDeck } from '../../format';
-import { writeLog } from '../../progress';
+import { refreshLogs, writeLog } from '../../progress';
 import { addUnsaved, getLog, getPracticeChoices, getReviewChoices, getStudyMode, listUnsaved, putDeck, resetDb, savePracticeChoices, saveReviewChoices, setMine, type LoadedDeck } from '../../store';
 import { FakeGitHub } from '../../test/fake-github';
 import { App } from '../App';
@@ -202,6 +202,33 @@ describe('a repo whose progress is mine (S55, start council goals 2 and 6)', () 
     await grade('3', 'Review done');
     await waitFor(() => expect(within(progress()).getByRole('status').textContent).toBe('1 review kept on this device.'));
     expect(within(progress()).getByText(/to save them to the repo\./).textContent).toBe('Export them from the Library to save them to the repo.');
+  });
+
+  it("rebuilds when another writer changed the cached log after the first build, though its own refresh finds nothing new (the wave 4b standards review's I1)", async () => {
+    await putDeck(own);
+    await setMine(REPO, true);
+    const gh = github();
+    // Review's own tree request waits until the test lets it go; every other request is answered at once.
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let waiting = false;
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (...args) => {
+      if (!waiting && String(args[0]).includes('/git/trees/')) {
+        waiting = true;
+        await held;
+      }
+      return gh.fetch(...args);
+    }));
+    render(<App />);
+    expect(await screen.findByText('Card 1 · 2 left')).toBeTruthy();
+    await waitFor(() => expect(waiting).toBe(true));
+    // Another writer meanwhile (a Library refresh, a deck's Export): it reads the committed log into the cache.
+    expect((await refreshLogs([own])).changed).toEqual([own.id]);
+    release();
+    // Review's refresh then finds the cache already current, yet the queue is rebuilt: 茶 is due in days, so only 你好 is new.
+    expect(await screen.findByText('Card 1 · 1 left')).toBeTruthy();
   });
 
   it('keeps the queue once a card is graded, and the log waits for the next session', async () => {

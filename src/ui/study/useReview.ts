@@ -4,7 +4,7 @@
 // nothing has been graded; and a count of the reviews kept on this device only (start council goal 1).
 // Committing to GitHub, Save and auto save come with sign-in, in Phase 7.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { directionId, loadReviewLogs, progressOf, refreshLogs, replay, stateKey, type DeckProgressState, type LogEvent, type ScheduleState } from '../../progress';
+import { directionId, loadReviewLogs, logRewrites, progressOf, refreshLogs, replay, stateKey, type DeckProgressState, type LogEvent, type ScheduleState } from '../../progress';
 import { addUnsaved, askPersistentStorage, type LoadedDeck, type Settings } from '../../store';
 import { afterGrade, buildReview, reviewEvent, type Grade, type StudyItem } from '../../study';
 import { unreadableNote } from '../progress/words';
@@ -126,6 +126,9 @@ export function useReview(decks: LoadedDeck[], settings: Settings, takeLogs?: ()
     };
     void askPersistentStorage();
     void (async () => {
+      // The cache's changes so far: the first build's logs are as of this count, or newer (a handed-over
+      // read is offered only while the count hasn't moved since it was made).
+      const seen = logRewrites();
       try {
         // The first card comes from the device at once: studying needs no network (start council goal 6).
         await build(false);
@@ -138,9 +141,11 @@ export function useReview(decks: LoadedDeck[], settings: Settings, takeLogs?: ()
         // Then each log ticked as the learner's is read again in the background, and the queue rebuilt
         // with it only while nothing has been graded (goal 2: logs cached on every Review start), and
         // only when a deck's events or notes changed: otherwise the start replays each deck once (the
-        // Phase 2 end council's reliability 1).
+        // Phase 2 end council's reliability 1). A change any other writer made since the first build
+        // read the cache (a Library refresh, an Export, an earlier session's refresh) counts too, though
+        // this refresh then finds nothing new (the wave 4b standards review's I1).
         const { changed } = await refreshLogs(session.decks);
-        if (changed.length === 0) return;
+        if (changed.length === 0 && logRewrites() === seen) return;
         await build(true);
         await recount();
       } catch {

@@ -19,6 +19,19 @@ export async function logIsMine(deck: DeckPlace): Promise<boolean> {
   return isMine(repo);
 }
 
+/** How many deck copies any refreshLogs on this page has changed so far (logRewrites). */
+let rewritten = 0;
+
+/**
+ * How many times any refreshLogs on this page (Review's, the Library's, an Export's, a tick's) has
+ * changed a deck's cached events or notes. A reader that keeps it beside a read of the logs knows,
+ * when it has moved, that the read may be behind the cache, though its own refresh found nothing new
+ * (the wave 4b standards review's I1). Other tabs' writes aren't counted.
+ */
+export function logRewrites(): number {
+  return rewritten;
+}
+
 /** Groups decks whose log is mine by repo and branch: one tree each. */
 async function mineByBranch(decks: DeckPlace[]): Promise<{ repo: RepoRef; decks: DeckPlace[] }[]> {
   const groups = new Map<string, { repo: RepoRef; decks: DeckPlace[] }>();
@@ -63,7 +76,7 @@ async function mineByBranch(decks: DeckPlace[]): Promise<{ repo: RepoRef; decks:
  * review's I1). And `changed`, the ids of
  * the decks whose cached events or notes it rewrote, what Review replays and names, so Review rebuilds
  * only for those (the Phase 2 end council's reliability 1). A stale mark or a check time alone isn't a
- * change. Never rejects.
+ * change. Each change is counted in logRewrites too. Never rejects.
  */
 export async function refreshLogs(decks: DeckPlace[]): Promise<{ unchecked: string[]; changed: string[] }> {
   let groups: Awaited<ReturnType<typeof mineByBranch>>;
@@ -78,7 +91,9 @@ export async function refreshLogs(decks: DeckPlace[]): Promise<{ unchecked: stri
   /** Writes a deck's copy (putLog), and notes the deck as changed when its events or notes are new to Review. */
   const write = async (deckId: string, cached: CachedLog | undefined, events: LogEvent[], sha: string | null, problems: LogNote[] = [], read?: Parameters<typeof putLog>[4]): Promise<void> => {
     await putLog(deckId, events, sha, problems, read);
-    if (rewrites(cached, sha, events, problems)) changed.push(deckId);
+    if (!rewrites(cached, sha, events, problems)) return;
+    changed.push(deckId);
+    rewritten += 1;
   };
   for (const { repo, decks: group } of groups) {
     let next = 0; // the first of the group's decks not yet settled

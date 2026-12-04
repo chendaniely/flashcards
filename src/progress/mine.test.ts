@@ -5,7 +5,7 @@ import { addUnsaved, getLog, putLog, setMine, type LoadedDeck } from '../store';
 import { DB_NAME, DB_VERSION, resetDb, type FlashcardsDB } from '../store/db';
 import { FakeGitHub } from '../test/fake-github';
 import { writeLog } from './log';
-import { loadReviewLog, loadReviewLogs, logCollisions, logIsMine, orphanedProgress, progressOf, refreshLogs } from './mine';
+import { loadReviewLog, loadReviewLogs, logCollisions, logIsMine, logRewrites, orphanedProgress, progressOf, refreshLogs } from './mine';
 import type { LogEvent } from './types';
 
 // The store as it is, its read of a cached log spied on so a test can let another tab write in between.
@@ -203,6 +203,18 @@ describe('refreshLogs (start council goal 2)', () => {
     gh.setFile('deck-owner', 'decks', LOG4, 'x'.repeat(10_000_001));
     expect(await refreshLogs([own, ch4])).toEqual({ unchecked: [], changed: [own.id, ch4.id] });
     expect(await refreshLogs([own, ch4])).toEqual({ unchecked: [], changed: [] });
+  });
+
+  it("counts every change any refresh makes, so a reader can tell that another writer changed the cache since it read (the wave 4b standards review's I1)", async () => {
+    const start = logRewrites();
+    await refreshLogs([own]);
+    expect(logRewrites()).toBe(start + 1);
+    // Unchanged on GitHub, then GitHub out of reach: a check and a stale mark are no change.
+    vi.setSystemTime(new Date(LATER));
+    await refreshLogs([own]);
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => { throw new TypeError('Failed to fetch'); }));
+    await refreshLogs([own]);
+    expect(logRewrites()).toBe(start + 1);
   });
 
   it("writes a confirmed copy's check time only once it has moved by an hour or more, since the record holds the whole log (wave 4b's probe: 6 ms a deck, 23 ms at a phone's speed, at a year of history)", async () => {
