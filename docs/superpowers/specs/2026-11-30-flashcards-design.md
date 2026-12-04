@@ -65,11 +65,15 @@ computing outside the browser (D6).
   drawing's (`hljs…`, `name_`, `language-…`, `math-display`), of `aria-live` and its kin, of every
   role but `img`, `math`, `presentation` and `none`, of `tabindex` but `-1`, of the colours, fonts,
   sizes and backgrounds of old HTML (`color`, `bgcolor`, `face`, `size`, `background`, and `border`
-  but on a table), of MathML's `mathcolor`, `mathbackground` and `mathsize`, and of the ARIA
-  attributes that name another element by id, so deck HTML can't be coloured, announced or tabbed
-  to as the app's buttons or notices (council security F5; the Phase 2 end council's security F4),
-  though a picture in a deck can still look like anything. KaTeX's output goes in after the
-  cleaning (agent's ruling after the kickoff council, decided without Dan). Two more allowances,
+  but on a table), of MathML's `mathcolor`, `mathbackground` and `mathsize`, and of the attributes
+  that name another element by id (the ARIA references and a label's `for`); a `<details>` fold
+  shows as plain blocks, its summary first, nothing folded. So no deck HTML takes a widget, landmark
+  or notice role, a Tab stop ahead of the app's, a colour or background from old HTML, or a
+  reference to the app's elements (council security F5; the Phase 2 end council's security F4; the
+  wave 4a reviews). What stays: a deck's own links, and media with `controls`, keep their roles and
+  Tab stops, in the card's order; `<progress>` and `<meter>` keep theirs; and a picture in a deck
+  can still look like anything. KaTeX's output goes in after the cleaning (agent's ruling after the
+  kickoff council, decided without Dan). Two more allowances,
   each a planning call: `worker-src blob:` for the spreadsheet code's workers (Phase 3), and
   `'wasm-unsafe-eval'` so `sql.js` can compile, never `'unsafe-eval'` (Phase 4).
 - **All computing in the browser** (D6). Anything plain JavaScript can't do uses a WebAssembly
@@ -267,8 +271,10 @@ which it also writes back.
   app's own path, not the whole github.io host, and deck HTML can't carry style attributes,
   classes other than the renderers', live-region attributes, roles other than `img`, `math`,
   `presentation` and `none`, a `tabindex` but `-1`, old HTML's colours, fonts, sizes and
-  backgrounds, MathML's colours and size, or ARIA references by id (*Constraints*; agent's ruling
-  after the kickoff council, decided without Dan; the Phase 2 end council's security F4). Dependabot
+  backgrounds, a `border` but on a table, MathML's colours and size, or references by id (ARIA's,
+  and a label's `for`), and its `<details>` folds show as plain blocks (*Constraints*; agent's
+  ruling after the kickoff council, decided without Dan; the Phase 2 end council's security F4; the
+  wave 4a reviews). Dependabot
   watches the libraries. The token, request and sanitising code, with the URL rule the sanitiser
   applies (`resolveUrl` in `src/format/values.ts`; Phase 2 Q&A R22), is reviewed at Tier 1.
 

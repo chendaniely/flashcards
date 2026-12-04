@@ -90,10 +90,14 @@ the app's own drawing gives (the code highlighter's names, `language-…` and `m
 `img`, `math`, `presentation` or `none`, and a `tabindex` only when it is `-1`. The colours, fonts,
 sizes and backgrounds of old HTML (`color`, `bgcolor`, `face`, `size` and `background`) are dropped,
 and so is `border`, except on a table. So are MathML's `mathcolor`, `mathbackground` and `mathsize`
-in HTML a deck writes (a formula written as TeX keeps its colours), and the ARIA attributes that
-name another element by its id (`aria-describedby`, `aria-labelledby`, `aria-controls`,
-`aria-owns`, `aria-activedescendant`, `aria-details`, `aria-errormessage` and `aria-flowto`). So
-deck HTML can't pass for the app's buttons or notices.
+in HTML a deck writes (a formula written as TeX keeps its colours), and the attributes that name
+another element by its id (`aria-describedby`, `aria-labelledby`, `aria-controls`, `aria-owns`,
+`aria-activedescendant`, `aria-details`, `aria-errormessage`, `aria-flowto`, `aria-actions`, and a
+`<label>`'s `for`). A `<details>` fold shows as plain text: its `<summary>` as a paragraph, then
+the rest, nothing folded. So no deck HTML takes a control's, a landmark's or a notice's role, a Tab
+stop ahead of the app's, a colour from old HTML, or a reference to the app's own elements. What
+stays: a deck's links, and audio or video with `controls`, keep their roles and Tab stops, in the
+card's order, and `<progress>` and `<meter>` keep theirs. A picture can still look like anything.
 
 Leading and trailing spaces and blank lines around a value are dropped, in both formats.
 

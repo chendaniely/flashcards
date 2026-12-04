@@ -142,14 +142,18 @@ const FORBID_TAGS = [
  * layer over the app; council security F6), and the live-region attributes (a deck can't speak as an
  * app notice; see KEPT_ROLE). And so deck HTML can't pose as the app's controls (the Phase 2 end
  * council's security F4): the legacy colours, fonts, sizes and backgrounds that draw one (border
- * goes too, but on a table: deckOnly), MathML's own colours and size, and the ARIA attributes that
- * name other elements by id, which could point into the app's page (the app has id="suggested-grade").
+ * goes too, but on a table: deckOnly), MathML's own colours and size, and the attributes that name
+ * other elements by id, which could point into the app's page (the app has id="suggested-grade" and
+ * id="start-side"): the ARIA references, aria-actions included, and a label's for (the wave 4a
+ * reviews: standards I2, spec M4). A deck has nothing of its own to label: inputs and buttons are
+ * forbidden tags.
  */
 const FORBID_ATTR = [
   'style', 'overflow', 'autoplay', 'popover', 'popovertarget', 'popovertargetaction',
   'aria-live', 'aria-atomic', 'aria-relevant', 'aria-busy', 'aria-roledescription',
   'color', 'bgcolor', 'face', 'size', 'background', 'mathcolor', 'mathbackground', 'mathsize',
   'aria-describedby', 'aria-labelledby', 'aria-controls', 'aria-owns', 'aria-activedescendant', 'aria-details', 'aria-errormessage', 'aria-flowto',
+  'aria-actions', 'for',
 ];
 /**
  * The only roles deck HTML keeps, as the whole value: none is a control, a landmark, a notice or a
@@ -159,7 +163,7 @@ const FORBID_ATTR = [
  */
 const KEPT_ROLE = /^\s*(img|math|presentation|none)\s*$/i;
 /** Attributes that hold a URL: each one goes through resolveUrl, and is dropped when that refuses it. */
-const URL_ATTRIBUTES = new Set(['src', 'href', 'xlink:href', 'poster', 'background', 'cite', 'action', 'formaction', 'data', 'longdesc', 'ping']);
+const URL_ATTRIBUTES = new Set(['src', 'href', 'xlink:href', 'poster', 'cite', 'action', 'formaction', 'data', 'longdesc', 'ping']);
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -336,6 +340,7 @@ function draw(md: string, deckUrl: string, holdMedia?: (url: string) => { key: s
     const html = marked.parse(md, { async: false });
     deckUrlForHook = deckUrl;
     const clean = purify.sanitize(html, { FORBID_TAGS, FORBID_ATTR, ALLOW_DATA_ATTR: false, SANITIZE_NAMED_PROPS: true, RETURN_DOM_FRAGMENT: true });
+    unfold(clean);
     putFormulasIn(clean, current);
     // A template's content belongs to an inert document, so no image here is requested before the
     // page shows the HTML (a div would adopt the nodes into the live document, which loads them: N2).
@@ -352,6 +357,23 @@ function draw(md: string, deckUrl: string, holdMedia?: (url: string) => { key: s
     slots = null;
     deckUrlForHook = '';
     holdForHook = null;
+  }
+}
+
+/**
+ * A deck's folds as plain blocks: each <details> a <div>, each <summary> a <p>, their contents kept in
+ * order and their attributes dropped. A summary is a native control and a Tab stop that a screen reader
+ * may call a button, so a deck could pose as the app's controls with one (the wave 4a reviews:
+ * standards I2, spec M4); shown whole, nothing is folded away from a keyboard either. The new elements
+ * belong to the fragment's own document, so moving a fold's images into them adopts none into another,
+ * and requests none early (N2).
+ */
+function unfold(fragment: DocumentFragment): void {
+  for (const element of fragment.querySelectorAll('details, summary')) {
+    if (element.namespaceURI !== HTML_NS) continue;
+    const block = element.ownerDocument.createElement(element.localName === 'summary' ? 'p' : 'div');
+    block.append(...element.childNodes);
+    element.replaceWith(block);
   }
 }
 

@@ -148,6 +148,39 @@ test("a deck's link dressed as the Good button is neither a button nor the first
   expect(mathml).toEqual({ isMathML: true, color: 'x' });
 });
 
+test("a deck's <label for> names none of the app's controls (the wave 4a reviews: standards I2, spec M4)", async ({ page }) => {
+  await studyAttackDeck(page, '<label for="start-side">Good</label>');
+  // The app's own select keeps its own name, and clicking the deck's label doesn't reach it.
+  await expect(page.locator('#start-side')).toHaveAccessibleName('Start each card from');
+  await page.getByRole('article').getByText('Good', { exact: true }).click();
+  expect(await page.evaluate(() => document.activeElement?.id ?? null)).not.toBe('start-side');
+});
+
+test("a deck's fold is plain text with no Tab stop, its words shown at once (the wave 4a reviews: standards I2, spec M4)", async ({ page }) => {
+  await studyAttackDeck(page, '<details><summary>Good</summary>The hint.</details>');
+  const card = page.getByRole('article');
+  await expect(card.getByText('Good', { exact: true })).toBeVisible();
+  await expect(card.getByText('The hint.')).toBeVisible();
+  // Every Tab stop on the page, from the top: none is in the deck's HTML.
+  await page.evaluate(() => {
+    document.body.tabIndex = -1;
+    document.body.focus();
+    document.body.removeAttribute('tabindex');
+  });
+  const stops: { inCard: boolean; tag: string }[] = [];
+  for (let i = 0; i < 100; i += 1) {
+    await page.keyboard.press('Tab');
+    const stop = await page.evaluate(() => {
+      const active = document.activeElement;
+      return active === null || active === document.body ? null : { inCard: active.closest('article .value') !== null, tag: active.localName };
+    });
+    if (stop === null) break;
+    stops.push(stop);
+  }
+  expect(stops.length).toBeGreaterThan(3);
+  expect(stops.filter((stop) => stop.inCard)).toEqual([]);
+});
+
 test("a deck's own header, nav and aria-current link doesn't get the app's selected-tab style (security F5)", async ({ page }) => {
   await studyAttackDeck(page, '<header><nav><a href="https://example.org/" aria-current="page">Sign in again</a></nav></header>');
   const styles = await page.evaluate(() => {

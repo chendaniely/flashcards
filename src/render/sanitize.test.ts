@@ -340,6 +340,23 @@ describe("security F4: deck HTML can't pose as the app's controls (the Phase 2 e
     },
   );
 
+  it.each(['for', 'aria-actions'])("drops %s, which names an element by id, the app's too (the wave 4a reviews: standards I2, spec M4)", (name) => {
+    const box = render(`<label ${name}="start-side">Good</label>`);
+    expect(box.querySelector('label')?.hasAttribute(name)).toBe(false);
+    expect(box.textContent?.trim()).toBe('Good');
+  });
+
+  it('shows a fold as plain blocks: its summary a paragraph, the rest after it, nothing folded or focusable (the wave 4a reviews: standards I2, spec M4)', () => {
+    const box = render('<details open title="t"><summary>Good</summary>The hint. <details><summary>More</summary><b>Deeper.</b></details></details>');
+    expect(box.querySelector('details, summary')).toBeNull();
+    const top = box.firstElementChild;
+    expect(top?.localName).toBe('div');
+    expect(top?.attributes).toHaveLength(0);
+    expect([...box.querySelectorAll('p')].map((p) => p.textContent)).toEqual(['Good', 'More']);
+    expect(box.querySelector('div > div > b')?.textContent).toBe('Deeper.');
+    expect(box.textContent?.replace(/\s+/g, ' ').trim()).toBe('GoodThe hint. MoreDeeper.');
+  });
+
   it.each(['mathcolor', 'mathbackground', 'mathsize'])('drops MathML %s from deck MathML', (name) => {
     const box = render(`<math><mstyle ${name}="red"><mi ${name}="red">x</mi></mstyle></math>`);
     expect(box.querySelector(`[${name}]`)).toBeNull();
