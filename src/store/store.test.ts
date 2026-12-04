@@ -247,6 +247,13 @@ describe('settings and repos', () => {
     expect(await getReviewChoices()).toEqual({ leftOut: ['ch2'], added: ['recipe', 'ch1'] });
   });
 
+  it("reads this app's recipe decks in an old record's unticked as not left out, so they come back once no other deck is on the device (the wave 4b standards review's M2)", async () => {
+    // The old shape listed every deck present and not ticked as unticked, the recipes Review then left out unasked included.
+    const recipe = 'chendaniely/flashcards@main:decks/chinese/hsk1-first-words.txt';
+    await (await openDb()).put('meta', { ticked: ['learner/decks@main:ch1.txt'], unticked: [recipe, 'learner/decks@main:ch2.txt', 'local:pasted-1.txt'] } as unknown as string[], 'review');
+    expect(await getReviewChoices()).toEqual({ leftOut: ['learner/decks@main:ch2.txt', 'local:pasted-1.txt'], added: ['learner/decks@main:ch1.txt'] });
+  });
+
   it('keeps the Library repo list, empty at first', async () => {
     expect(await listRepos()).toEqual([]);
     await saveRepos([{ owner: 'learner', repo: 'chinese-decks', folder: 'hsk1' }]);

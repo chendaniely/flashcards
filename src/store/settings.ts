@@ -1,6 +1,6 @@
 // The app's settings, Practice's last choices and the Library's list of deck repos, each one record
 // in the meta store.
-import { entryKey, type RepoRef } from '../github';
+import { APP_REPO, deckRepoOf, entryKey, sameRepo, type RepoRef } from '../github';
 import type { PracticeOptions } from '../study';
 import { openDb } from './db';
 
@@ -73,19 +73,28 @@ export interface ReviewChoices {
 
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string');
 
+/** True for the id of one of this app's own recipe decks (APP_REPO, in any case). */
+const isRecipe = (id: string): boolean => {
+  const repo = deckRepoOf(id);
+  return repo !== null && sameRepo(repo, APP_REPO);
+};
+
 /**
  * Review's deck choices, or null before any were made. A record kept in the shape before Phase 2's
  * end, the decks ticked and every other deck then on the device, reads as the learner last saw it:
- * those unticked left out, those ticked kept in. Any other record (another version's, then a
- * rollback) reads as none, as listRepos and mineKeys read theirs, so Review never throws on it at
- * every visit (fails closed; final review, standards M9).
+ * those unticked left out, those ticked kept in; but this app's recipe decks aren't read as left out,
+ * since that shape listed every deck not ticked, so they come back once no other deck is on the
+ * device (the wave 4b standards review's M2; a recipe the learner did untick then can't be told
+ * apart). Any other record (another version's, then a rollback) reads as none, as listRepos and
+ * mineKeys read theirs, so Review never throws on it at every visit (fails closed; final review,
+ * standards M9).
  */
 export async function getReviewChoices(): Promise<ReviewChoices | null> {
   const record: unknown = await (await openDb()).get('meta', 'review');
   if (typeof record !== 'object' || record === null) return null;
   const { leftOut, added, ticked, unticked } = record as Record<string, unknown>;
   if (isStrings(leftOut) && isStrings(added)) return { leftOut, added };
-  return isStrings(ticked) && isStrings(unticked) ? { leftOut: unticked, added: ticked } : null;
+  return isStrings(ticked) && isStrings(unticked) ? { leftOut: unticked.filter((id) => !isRecipe(id)), added: ticked } : null;
 }
 
 export async function saveReviewChoices(choices: ReviewChoices): Promise<void> {
