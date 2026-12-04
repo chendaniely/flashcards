@@ -287,12 +287,14 @@ which it also writes back.
   it, and anything else Again.
 - **Review** is scheduled: the cards due today across the ticked decks, then new cards up to a
   daily limit (20 by default). Each direction is scheduled on its own, as Anki schedules each card
-  type. Review keeps its own ticked decks, apart from Practice's: by default every deck with review
-  history, plus the decks the learner ticks, less those unticked; before any choice is kept and with
-  no history anywhere, every deck from a repo or a paste; the bundled recipe decks only when no other
-  deck is on the device. Once a choice is kept, unticking every deck leaves none. New cards are dealt in turn across the ticked decks, each deck's in order,
-  and a card's directions are kept apart in the queue (agent's ruling at Phase 2's start, decided
-  without Dan; start council goal 4, 5 and 12). Study opens on the mode used last (Review or
+  type. Review keeps its own ticked decks, apart from Practice's: every deck on the device from a repo
+  or a paste, and the bundled recipe decks only when no other deck is on the device, whatever their
+  history. Unticking a deck leaves it out, kept as Review's list of decks left out, so a deck added
+  later joins on its own; a recipe the learner ticks joins; unticking every deck leaves none; the
+  daily new-card limit still caps the load (Dan, [phase 2 Q&A](../plans/2026-11-30-flashcards-phase-2-qa.md)
+  item 4, replacing the start council's goal 4 ruling). New cards are dealt in turn across the ticked
+  decks, deck by deck, each deck's in order (Dan, item 5), and a card's directions are kept apart in
+  the queue (agent's ruling at Phase 2's start, decided without Dan; start council goal 12). Study opens on the mode used last (Review or
   Practice) when the address names none; the Guide's "Study this" still opens Practice (agent's
   ruling at Phase 2's start, decided without Dan; start council goal 9).
 - **Answering** (Q&A 8): recall, reveal and grade by default. For short text sides (one line, no
@@ -650,3 +652,6 @@ site.
   (sign-in, private repos, committing progress and decks) moves to a new last phase, Phase 7, and
   Phase 2 becomes spaced repetition without a token (phase 2 Q&A item 3). The start council's
   rulings for Phase 2's remaining scope are on that page's *Decided without Dan*.
+- 2026-12-04: Review deals every deck from a repo or a paste, the recipes aside once another deck is
+  on the device, and keeps the decks unticked as left out, so a deck added later joins (phase 2 Q&A
+  item 4); new cards stay dealt deck by deck (item 5).

@@ -1170,12 +1170,12 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 > spread only reorders it and never shortens it, so `buildReview(…).length` still counts what Review
 > would show. Two gaps in this listing, from Task 12's spec review (M6):
 > - **Count only the decks Review would deal: Review's own choices.** Since Phase 2 (start council
->   goal 4, Q&A R4), Review keeps its own ticked decks. Count over
->   `reviewDeckIds(decks, history, await getReviewChoices())` (Phase 2 Task 13; `history` holds the
->   ids with a `review` event), not over every deck with a `review` event. Otherwise a deck the learner
->   unticked for Review still raises reminders. Keep this task's decision for a device with no
->   history: `reviewDeckIds` then gives every repo or pasted deck, and this task plans nothing while
->   no deck has a `review` event. The start council can change that.
+>   goal 4, Q&A R4; at its end, Dan's phase 2 Q&A item 4), Review keeps its own ticked decks. Count
+>   over `reviewDeckIds(decks, await getReviewChoices())` (Phase 2 Task 13, with this signature since
+>   the Phase 2 end: every deck from a repo or a paste, the recipes aside, less those left out), not
+>   over every deck with a `review` event. Otherwise a deck the learner unticked for Review still
+>   raises reminders. Keep this task's decision for a device with no history: this task plans nothing
+>   while no deck has a `review` event. The start council can change that.
 > - **Respect log collisions.** Then take `reviewable(those decks, decks).decks` (Phase 2 Task 12), so
 >   that two decks whose logs would be one file (council R7) count nothing, as Review shows nothing
 >   for them. Today each would count the whole shared log, since `loadReviewLogs` gives both the same

@@ -261,28 +261,37 @@ describe('grading in Review', () => {
   });
 });
 
-describe("Review's decks (start council goals 4 and 5)", () => {
+describe("Review's decks (Dan, phase 2 Q&A item 4)", () => {
   const recipe = loaded('chendaniely/flashcards@main:decks/chinese.txt', vocab('r', ['a']).deck, 'decks/chinese.txt', { owner: 'chendaniely', repo: 'flashcards', branch: 'main', folder: 'decks' });
   const repoDeck = loaded('learner/decks@main:ch1.txt', vocab('c', ['b']).deck, 'ch1.txt', { owner: 'learner', repo: 'decks', branch: 'main' });
   const pasted = loaded('local:pasted-1', vocab('p', ['c']).deck);
+  const later = loaded('learner/decks@main:ch2.txt', vocab('c2', ['d']).deck, 'ch2.txt', { owner: 'learner', repo: 'decks', branch: 'main' });
 
-  it('before any choice and any history: every deck from a repo or a paste, never the recipes', () => {
-    expect(reviewDeckIds([recipe, repoDeck, pasted], new Set(), null)).toEqual([repoDeck.id, pasted.id]);
+  it('every deck from a repo or a paste, never the recipes while another deck is on the device', () => {
+    expect(reviewDeckIds([recipe, repoDeck, pasted], null)).toEqual([repoDeck.id, pasted.id]);
   });
 
   it('the recipes when no other deck is on the device', () => {
-    expect(reviewDeckIds([recipe], new Set(), null)).toEqual([recipe.id]);
+    expect(reviewDeckIds([recipe], null)).toEqual([recipe.id]);
   });
 
-  it('every deck with history, a recipe included, and only those, until a choice is kept', () => {
-    expect(reviewDeckIds([recipe, repoDeck, pasted], new Set([recipe.id, pasted.id]), null)).toEqual([recipe.id, pasted.id]);
+  it("the end council's scenario: the recipes studied first, then a repo added: the repo's decks are dealt, and the recipes left out", () => {
+    expect(reviewDeckIds([recipe], null)).toEqual([recipe.id]);
+    expect(reviewDeckIds([recipe, repoDeck], null)).toEqual([repoDeck.id]);
   });
 
-  it('then the ticked decks, and any deck with history the choice didn\'t leave out', () => {
-    const kept = reviewChoicesFor([repoDeck.id], [repoDeck, pasted]);
-    expect(kept).toEqual({ ticked: [repoDeck.id], unticked: [pasted.id] });
-    // The recipe deck came later, with history (imported progress): it joins; the pasted deck stays out.
-    expect(reviewDeckIds([recipe, repoDeck, pasted], new Set([recipe.id, pasted.id]), kept)).toEqual([recipe.id, repoDeck.id]);
-    expect(reviewDeckIds([recipe, repoDeck, pasted], new Set(), { ticked: [], unticked: [repoDeck.id, pasted.id] })).toEqual([]);
+  it('an untick is kept as a deck left out, and stays; a deck added later joins on its own', () => {
+    const kept = reviewChoicesFor([pasted.id], [recipe, repoDeck, pasted]);
+    expect(kept).toEqual({ leftOut: [repoDeck.id], added: [] });
+    expect(reviewDeckIds([recipe, repoDeck, pasted, later], kept)).toEqual([pasted.id, later.id]);
+  });
+
+  it('a recipe ticked joins and stays; unticking every deck leaves none', () => {
+    const kept = reviewChoicesFor([recipe.id, repoDeck.id], [recipe, repoDeck, pasted]);
+    expect(kept).toEqual({ leftOut: [pasted.id], added: [recipe.id] });
+    expect(reviewDeckIds([recipe, repoDeck, pasted], kept)).toEqual([recipe.id, repoDeck.id]);
+    const none = reviewChoicesFor([], [recipe, repoDeck, pasted]);
+    expect(none).toEqual({ leftOut: [repoDeck.id, pasted.id], added: [] });
+    expect(reviewDeckIds([recipe, repoDeck, pasted], none)).toEqual([]);
   });
 });

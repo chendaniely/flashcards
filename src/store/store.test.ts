@@ -233,13 +233,18 @@ describe('settings and repos', () => {
 
   it("keeps Review's choices, none at first; a record not of their shape reads as none, never throwing later (fails closed; final review, standards M9)", async () => {
     expect(await getReviewChoices()).toBeNull();
-    await saveReviewChoices({ ticked: ['a'], unticked: ['b'] });
-    expect(await getReviewChoices()).toEqual({ ticked: ['a'], unticked: ['b'] });
-    // Another version's record, then a rollback: Review's render would throw at choices.ticked.includes on every visit.
-    for (const record of [{ ticked: 'a', unticked: [] }, { ticked: ['a'] }, { ticked: ['a'], unticked: [2] }, ['a'], 'review', null]) {
+    await saveReviewChoices({ leftOut: ['a'], added: ['b'] });
+    expect(await getReviewChoices()).toEqual({ leftOut: ['a'], added: ['b'] });
+    // Another version's record, then a rollback: Review's render would throw at choices.leftOut.includes on every visit.
+    for (const record of [{ leftOut: 'a', added: [] }, { leftOut: ['a'] }, { leftOut: ['a'], added: [2] }, { ticked: ['a'] }, { ticked: ['a'], unticked: [2] }, ['a'], 'review', null]) {
       await (await openDb()).put('meta', record as unknown as string[], 'review');
       expect(await getReviewChoices()).toBeNull();
     }
+  });
+
+  it("reads Review's choices kept in the shape before Phase 2's end (the decks ticked in, every other deck then present unticked) as they were shown: the unticked left out, the ticked kept in (Dan, phase 2 Q&A item 4)", async () => {
+    await (await openDb()).put('meta', { ticked: ['recipe', 'ch1'], unticked: ['ch2'] } as unknown as string[], 'review');
+    expect(await getReviewChoices()).toEqual({ leftOut: ['ch2'], added: ['recipe', 'ch1'] });
   });
 
   it('keeps the Library repo list, empty at first', async () => {

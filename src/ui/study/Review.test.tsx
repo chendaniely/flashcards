@@ -8,10 +8,11 @@ import { FakeGitHub } from '../../test/fake-github';
 import { App } from '../App';
 
 // These tests review their own decks: the bundled ones, always in the app's list since Phase 1's
-// wave 4a, are left out (as StudyPage.test.tsx leaves them out).
+// wave 4a, are left out (as StudyPage.test.tsx leaves them out), unless a test bundles its own.
+const bundled = vi.hoisted(() => ({ decks: [] as LoadedDeck[] }));
 vi.mock('../library/builtin', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../library/builtin')>();
-  return { ...actual, withBuiltinDecks: (stored: LoadedDeck[]) => stored };
+  return { ...actual, withBuiltinDecks: (stored: LoadedDeck[]) => [...bundled.decks, ...stored] };
 });
 
 // Counts the reads of the device's logs, passing each through: work is counted, never time.
@@ -48,6 +49,7 @@ function github(log: string | null = COMMITTED): FakeGitHub {
 beforeEach(async () => {
   // A fixed clock (council R16): "today" and the requeue can't move under the test at midnight.
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 1, 9) });
+  bundled.decks = [];
   await resetDb();
   window.location.hash = '#/study?mode=review';
 });
@@ -86,7 +88,7 @@ describe('Review (S20, S21)', () => {
     await putDeck(local);
     await putDeck(other);
     await addUnsaved(other.id, { time: new Date(2026, 10, 30, 9).toISOString(), key: '水', event: 'review', direction: 'English>Hanzi', grade: 'good' });
-    await saveReviewChoices({ ticked: [local.id], unticked: [other.id] });
+    await saveReviewChoices({ leftOut: [other.id], added: [] });
     render(<App />);
     expect(await screen.findByText('Card 1 · 2 left')).toBeTruthy();
     await waitFor(() => expect(within(progress()).getByRole('status').textContent).toBe('Nothing from these decks is kept on this device yet.'));
@@ -275,8 +277,10 @@ describe('a repo whose progress is mine (S55, start council goals 2 and 6)', () 
   });
 });
 
-describe("Review's decks (start council goals 4 and 9)", () => {
+describe("Review's decks (start council goals 4 and 9; Dan, phase 2 Q&A item 4)", () => {
   const other = loaded('local:other.txt', null, '#deck:Other\n#columns:English|Hanzi\n#key:Hanzi\nwater|水\nfire|火\n', 'other.txt');
+  // A bundled recipe deck: this app's own repo, as builtin.ts makes them.
+  const recipe = loaded('chendaniely/flashcards@main:decks/recipe.txt', { owner: 'chendaniely', repo: 'flashcards', branch: 'main', folder: 'decks' }, '#deck:Recipe\n#columns:English|Hanzi\n#key:Hanzi\nmountain|山\n', 'decks/recipe.txt');
 
   it("are its own: Practice's ticks don't change them, and its ticks don't change Practice's", async () => {
     await putDeck(local);
@@ -287,8 +291,39 @@ describe("Review's decks (start council goals 4 and 9)", () => {
     expect(await screen.findByText('Card 1 · 4 left')).toBeTruthy();
     await userEvent.click(screen.getByRole('checkbox', { name: /^Other/ }));
     expect(await screen.findByText('Card 1 · 2 left')).toBeTruthy();
-    await waitFor(async () => expect(await getReviewChoices()).toEqual({ ticked: [local.id], unticked: [other.id] }));
+    await waitFor(async () => expect(await getReviewChoices()).toEqual({ leftOut: [other.id], added: [] }));
     expect(await getPracticeChoices()).toEqual({ ...practice, deckIds: [local.id], hidden: [], typed: [] });
+  });
+
+  it("the end council's scenario: a recipe graded first, then a repo added: the repo's deck is dealt, and the recipe left out", async () => {
+    bundled.decks = [recipe];
+    const first = render(<App />);
+    expect(await screen.findByText('Card 1 · 1 left')).toBeTruthy();
+    await grade('3', 'Review done');
+    first.unmount();
+    // The Library's refresh stores the repo's deck.
+    await putDeck(own);
+    render(<App />);
+    expect(await screen.findByText('Card 1 · 2 left')).toBeTruthy();
+    expect((screen.getByRole('checkbox', { name: /^Recipe/ }) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole('checkbox', { name: /^Words/ }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('an untick stays at the next visit, and a deck added later joins on its own', async () => {
+    await putDeck(local);
+    await putDeck(other);
+    const first = render(<App />);
+    expect(await screen.findByText('Card 1 · 4 left')).toBeTruthy();
+    await userEvent.click(screen.getByRole('checkbox', { name: /^Other/ }));
+    expect(await screen.findByText('Card 1 · 2 left')).toBeTruthy();
+    await waitFor(async () => expect(await getReviewChoices()).toEqual({ leftOut: [other.id], added: [] }));
+    first.unmount();
+    // A chapter added later, with one card: it joins, and Other stays out.
+    await putDeck(loaded('local:later.txt', null, '#deck:Later\n#columns:English|Hanzi\n#key:Hanzi\nsun|日\n', 'later.txt'));
+    render(<App />);
+    expect(await screen.findByText('Card 1 · 3 left')).toBeTruthy();
+    expect((screen.getByRole('checkbox', { name: /^Other/ }) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole('checkbox', { name: /^Later/ }) as HTMLInputElement).checked).toBe(true);
   });
 
   it('Study opens on the mode used last; an address naming a deck opens Practice and keeps nothing', async () => {

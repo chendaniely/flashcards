@@ -157,30 +157,23 @@ function Practice({ only, params }: { only: string | null; params: URLSearchPara
   );
 }
 
-/** The decks with any review in the logs Review read for them (start council goal 4); none when they couldn't be read. */
-function withHistory(logs: Map<string, LogEvent[]> | null): Set<string> {
-  return new Set([...(logs ?? [])].filter(([, events]) => events.some((e) => e.event === 'review')).map(([id]) => id));
-}
-
 /**
  * Review with its study settings. Its decks are its own, kept apart from Practice's (start council
- * goal 4): every deck with history and every deck ticked for Review, less those unticked; before any
- * choice and any history, every deck from a repo or a paste, and this app's recipe decks only when
- * no other deck is on the device (goal 5). How much each tap shows and the sides typed are
- * Practice's, read and kept with its choices. An address naming a deck reviews that deck alone and
- * keeps nothing.
+ * goal 4): every deck from a repo or a paste, and this app's recipe decks only when no other deck is
+ * on the device, plus the decks the learner ticked in, less those left out (Dan, phase 2 Q&A item
+ * 4). How much each tap shows and the sides typed are Practice's, read and kept with its choices. An
+ * address naming a deck reviews that deck alone and keeps nothing.
  */
 function Review({ only, params }: { only: string | null; params: URLSearchParams }) {
   const { decks, settings, setSettings, ready } = useAppData();
   const [practice, setPractice] = useState<PracticeChoices | null>(null);
   const [kept, setKept] = useState<ReviewChoices | null>(null);
-  const [history, setHistory] = useState<Set<string> | null>(null);
   // A visit an address opened changes only itself (standards M3): its ticks live here.
   const [visit, setVisit] = useState<string[] | null>(only === null ? null : [only]);
   const [round, setRound] = useState(0);
-  // The device's logs as Review opened, read once (Task 13's review, standards M4): they pick Review's
-  // decks (history), then build the first session's queue, which takes them. Only the first read is
-  // offered, and only once, so a later session, after grades kept since, reads its own.
+  // The device's logs as Review opened, read once (Task 13's review, standards M4), beside the kept
+  // choices: the first session's queue takes them. Only the first read is offered, and only once, so
+  // a later session, after grades kept since, reads its own.
   const opening = useRef<Map<string, LogEvent[]> | null>(null);
   const opened = useRef(false);
   const takeLogs = useCallback(() => {
@@ -204,15 +197,14 @@ function Review({ only, params }: { only: string | null; params: URLSearchParams
       }
       setPractice({ ...FIRST_CHOICES, ...practiceKept });
       setKept(reviewKept);
-      setHistory(withHistory(logs));
     });
     return () => {
       live = false;
     };
   }, [ready, decks]);
 
-  if (practice === null || history === null) return <p className="note">Loading decks…</p>;
-  const ids = visit ?? reviewDeckIds(decks, history, kept);
+  if (practice === null) return <p className="note">Loading decks…</p>;
+  const ids = visit ?? reviewDeckIds(decks, kept);
   const ticked = decks.filter((loaded) => ids.includes(loaded.id));
   const full: StudyChoices = { ...practice, deckIds: ticked.map((loaded) => loaded.id) };
   const change = (next: StudyChoices) => {

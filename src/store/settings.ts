@@ -60,27 +60,32 @@ export async function savePracticeChoices(choices: PracticeChoices): Promise<voi
 }
 
 /**
- * Review's own deck choices (start council goal 4), apart from Practice's: the decks ticked when the
- * learner last chose, and those left out. Review studies every ticked deck and every deck with
- * history, less those left out; how much each tap shows and the typed sides stay Practice's.
+ * Review's own deck choices (start council goal 4), apart from Practice's: what the learner changed
+ * from the decks Review deals unasked (Dan, phase 2 Q&A item 4). Review deals every other deck, so a
+ * deck added later joins on its own; how much each tap shows and the typed sides stay Practice's.
  */
 export interface ReviewChoices {
-  ticked: string[];
-  unticked: string[];
+  /** Decks the learner unticked: Review leaves them out. */
+  leftOut: string[];
+  /** Decks Review doesn't deal unasked (this app's recipes, while another deck is on the device) that the learner ticked. */
+  added: string[];
 }
 
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string');
 
 /**
- * Review's deck choices, or null before any were made. A record not of their shape (another
- * version's, then a rollback) reads as none, as listRepos and mineKeys read theirs, so Review never
- * throws on it at every visit (fails closed; final review, standards M9).
+ * Review's deck choices, or null before any were made. A record kept in the shape before Phase 2's
+ * end, the decks ticked and every other deck then on the device, reads as the learner last saw it:
+ * those unticked left out, those ticked kept in. Any other record (another version's, then a
+ * rollback) reads as none, as listRepos and mineKeys read theirs, so Review never throws on it at
+ * every visit (fails closed; final review, standards M9).
  */
 export async function getReviewChoices(): Promise<ReviewChoices | null> {
   const record: unknown = await (await openDb()).get('meta', 'review');
   if (typeof record !== 'object' || record === null) return null;
-  const { ticked, unticked } = record as Partial<Record<keyof ReviewChoices, unknown>>;
-  return isStrings(ticked) && isStrings(unticked) ? { ticked, unticked } : null;
+  const { leftOut, added, ticked, unticked } = record as Record<string, unknown>;
+  if (isStrings(leftOut) && isStrings(added)) return { leftOut, added };
+  return isStrings(ticked) && isStrings(unticked) ? { leftOut: unticked, added: ticked } : null;
 }
 
 export async function saveReviewChoices(choices: ReviewChoices): Promise<void> {

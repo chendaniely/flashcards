@@ -17,7 +17,7 @@ export const RECIPES: Recipe[] = [
   {
     path: 'decks/chinese/hsk1-first-words.txt',
     title: 'Chinese vocabulary: HSK 1',
-    what: 'A table deck: English, Hanzi, Pinyin, a spoken tts: side and an example sentence. Its key is Hanzi and Pinyin together, so 行 xíng and 行 háng are two cards. In Study settings, start each card from the Hanzi, the English or the Audio; its three directions are what Review schedules, each on its own; switch Study to Review to study them on a schedule. Try typing the Pinyin with tone numbers: cha2 becomes chá.',
+    what: 'A table deck: English, Hanzi, Pinyin, a spoken tts: side and an example sentence. Its key is Hanzi and Pinyin together, so 行 xíng and 行 háng are two cards. In Study settings, start each card from the Hanzi, the English or the Audio; its three directions are what Review schedules, each on its own; switch Study to Review to study them on a schedule (once you have decks of your own, tick it in Review\'s Study settings). Try typing the Pinyin with tone numbers: cha2 becomes chá.',
   },
   {
     path: 'decks/chemistry/named-reactions.md',
@@ -96,6 +96,11 @@ export function GuidePage() {
         <a href={href('/study?mode=review')}>Review, on the Study page</a>, shows the cards due today across its ticked decks,
         then new cards up to a daily limit, each direction of a card on its own schedule. Practice, beside it, leaves the
         schedule alone.
+      </p>
+      <p>
+        It deals from every deck you add from a repo or paste; the recipes below only while you have no deck of your own, or
+        once you tick them in Review&apos;s Study settings. Untick a deck there to leave it out: it stays out, and a deck you
+        add later joins on its own.
       </p>
       <p>
         Each grade is kept on this device first. For now the app doesn&apos;t write to GitHub, so you save your progress

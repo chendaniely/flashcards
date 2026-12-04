@@ -78,7 +78,7 @@ sequenceDiagram
     P->>G: listTree, one per repo and branch, then readText(the deck's .reviews.tsv) only for a log whose sha changed, with no token
     P->>S: putLog(deck, readable events, sha, unreadable lines named, read and checked now). A log a full tree doesn't list is a read with nothing in it; a copy the tree shows unchanged is checked now, its read time kept (N3). The reason a copy may not be the repo's is kept on the record, written here only: 'changed' when the tree showed a newer log it couldn't read (over 10 MB, or the read failed, a 404 included), and after a read fails otherwise, for the repo's later changed logs, which aren't read (Task 14); 'unreached' when the tree couldn't be listed or the store refused partway, never over 'changed' (R20; the Phase 2 end council's simplicity 1)
   end
-  R->>P: loadReviewLogs(every deck on the device) (built, Task 13): the cached log (repos marked mine only) merged with the unsaved events, from the device only, read once as Review opens, to pick Review's decks (those with history) and to build its first queue
+  R->>P: loadReviewLogs(every deck on the device) (built, Task 13): the cached log (repos marked mine only) merged with the unsaved events, from the device only, read once as Review opens, beside Review's kept deck choices (reviewDeckIds), to build its first queue
   R->>P: buildReview (built, Task 12): replay(log + unsaved), once a deck, the states handed to buildReview → the due directions, then new ones dealt in turn across the decks, a card's directions kept apart, the first card shows from the device at once
   R->>P: refreshLogs(Review's decks) in the background, once the first card shows (built, Task 13): as the Library's above, for decks whose repo is ticked mine, then loadReviewLogs again, and the queue is rebuilt only while nothing is graded, and only if it changed
   R->>S: addUnsaved(review event, at the time it counted), before the card moves on (built, Task 13), refused, the card stays and Review says why
@@ -359,8 +359,8 @@ export function progressDeckIds(): Promise<string[]>;                      // ev
 export function isMine(ref: RepoRef): Promise<boolean>;                    // the Library's "This repo's progress is mine", by repoKey (any case, branch or folder); no until answered, and a record that isn't a list counts as none (S55)
 export function setMine(ref: RepoRef, mine: boolean): Promise<void>;     // no also forgets the repo's cached logs (every branch and spelling, inRepo) in the same transaction (a read already under way may cache one again, which no reader counts, since each asks the answer: Task 9's re-review, N2); unsaved reviews stay (Task 9's review, standards I1)
 // Built (Task 13, settings.ts): Review's own decks, kept apart from Practice's (start council goal 4), and Study's last mode (goal 9); no DB version bump
-export interface ReviewChoices { ticked: string[]; unticked: string[] }    // meta 'review': the decks ticked when the learner last chose, and every other deck then on the device
-export function getReviewChoices(): Promise<ReviewChoices | null>;         // null before any choice, and for a record not of that shape (both lists of strings), so Review never throws on it (fails closed; final review, standards M9)
+export interface ReviewChoices { leftOut: string[]; added: string[] }      // meta 'review' (since the Phase 2 end; Dan, phase 2 Q&A item 4): the decks the learner unticked, left out, and the decks Review doesn't deal unasked (the recipes while another deck is here) the learner ticked in
+export function getReviewChoices(): Promise<ReviewChoices | null>;         // null before any choice, and for a record of neither shape, so Review never throws on it (fails closed; final review, standards M9); the shape kept before the Phase 2 end, { ticked, unticked }, reads as { leftOut: unticked, added: ticked }, as the learner last saw it
 export function saveReviewChoices(choices: ReviewChoices): Promise<void>;
 export type StudyMode = 'review' | 'practice';                             // meta 'mode'
 export function getStudyMode(): Promise<StudyMode | null>;                 // null before any mode was chosen
@@ -434,9 +434,9 @@ export function reviewEvent(item: StudyItem, grade: Grade, now: Date, typed?: Re
 export function afterGrade(queue: StudyItem[], index: number, prev: ScheduleState | undefined, e: ReviewEvent, retention: number): { state: ScheduleState; queue: StudyItem[] };  // the new schedule (applyReview); an item due again before the next local midnight comes back three cards later (requeueAgain)
 export function startOfDay(now: Date): Date;      // local midnight at the start of now's day
 export function startOfNextDay(now: Date): Date;  // the next local midnight, a calendar day on: 23 or 25 hours on a day the clocks change
-// Built (Task 13), in review.ts: Review's own decks (start council goals 4 and 5)
-export function reviewDeckIds(decks: DeckPlace[], history: Set<string>, choices: ReviewChoices | null): string[];  // every deck with history and every deck ticked for Review, less those unticked; before any choice and any history, every deck from a repo or a paste, and this app's recipe decks (APP_REPO) only when no other deck is on the device
-export function reviewChoicesFor(ids: string[], present: DeckPlace[]): ReviewChoices;  // what to keep when Review's ticks change: the ticked decks, and every other deck present, unticked; a deck added later joins once it has history
+// Built (Task 13), in review.ts: Review's own decks (start council goal 4); since the Phase 2 end, Dan's phase 2 Q&A item 4
+export function reviewDeckIds(decks: DeckPlace[], choices: ReviewChoices | null): string[];  // the decks dealt unasked (every deck from a repo or a paste; this app's recipe decks, APP_REPO, only when no other deck is on the device, history or not) and those added, less those left out: a deck added later joins on its own
+export function reviewChoicesFor(ids: string[], present: DeckPlace[]): ReviewChoices;  // what to keep when Review's ticks change: each deck dealt unasked that isn't ticked, left out; each other deck ticked, added; nothing of the rest
 ```
 
 ### `src/ui` (Phase 1: shell, Settings, About, Study, Library, Guide; Phase 2: Review, built in Task 13; Review's settings, each deck's progress, export and import, storage use and the download helper, built in Task 14)

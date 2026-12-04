@@ -9,7 +9,17 @@ describe('the Guide on Review and progress (final review, spec F1)', () => {
     render(<GuidePage />);
     expect(screen.queryByText(/comes later/)).toBeNull();
     const hsk = screen.getByRole('article', { name: 'Chinese vocabulary: HSK 1' });
-    expect(within(hsk).getByText(/its three directions are what Review schedules, each on its own; switch Study to Review to study them on a schedule\./)).toBeTruthy();
+    expect(
+      within(hsk).getByText(/its three directions are what Review schedules, each on its own; switch Study to Review to study them on a schedule \(once you have decks of your own, tick it in Review's Study settings\)\./),
+    ).toBeTruthy();
+  });
+
+  it("says which decks Review deals: every deck from a repo or a paste, the recipes aside, an untick kept, a later deck joining (Dan, phase 2 Q&A item 4)", () => {
+    render(<GuidePage />);
+    const decks = screen.getByText(/^It deals from every deck/);
+    expect(decks.textContent).toBe(
+      "It deals from every deck you add from a repo or paste; the recipes below only while you have no deck of your own, or once you tick them in Review's Study settings. Untick a deck there to leave it out: it stays out, and a deck you add later joins on its own.",
+    );
   });
 
   it('says Review is on the Study page, and how progress is saved: export, commit by hand, import', () => {

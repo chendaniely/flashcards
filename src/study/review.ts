@@ -210,22 +210,34 @@ export function afterGrade(
 }
 
 /**
- * The decks Review studies when the address names none (start council goals 4 and 5): every deck
- * with history and every deck ticked for Review, less those unticked. Before any choice is kept and
- * while no deck has history, every deck from a repo or a paste; this app's own recipe decks only
- * when no other deck is on the device (they would take the day's new cards from the learner's own).
+ * The decks Review deals unasked (Dan, phase 2 Q&A item 4): every deck from a repo or a paste; this
+ * app's own recipe decks only when no other deck is on the device, history or not (they would take the
+ * day's new cards from the learner's own).
  */
-export function reviewDeckIds(decks: DeckPlace[], history: Set<string>, choices: ReviewChoices | null): string[] {
-  const picked = decks.filter((deck) => (history.has(deck.id) || choices?.ticked.includes(deck.id)) && !choices?.unticked.includes(deck.id));
-  if (choices !== null || decks.some((deck) => history.has(deck.id))) return picked.map((deck) => deck.id);
+function dealtUnasked(decks: DeckPlace[]): Set<string> {
   const own = decks.filter((deck) => deck.repo === null || !sameRepo(deck.repo, APP_REPO));
-  return (own.length > 0 ? own : decks).map((deck) => deck.id);
+  return new Set((own.length > 0 ? own : decks).map((deck) => deck.id));
 }
 
 /**
- * What to keep when the Review panel's ticks change: the decks ticked, and every other deck on the
- * device, left out. A deck added later joins once it has history (another device's log, an import).
+ * The decks Review studies when the address names none (Dan, phase 2 Q&A item 4): those it deals
+ * unasked and those the learner ticked in, less those the learner left out. A deck added later joins
+ * on its own; once every deck is unticked, none is dealt.
+ */
+export function reviewDeckIds(decks: DeckPlace[], choices: ReviewChoices | null): string[] {
+  const unasked = dealtUnasked(decks);
+  return decks.filter((deck) => (unasked.has(deck.id) || choices?.added.includes(deck.id)) && !choices?.leftOut.includes(deck.id)).map((deck) => deck.id);
+}
+
+/**
+ * What to keep when the Review panel's ticks change: each deck Review deals unasked and the learner
+ * unticked, left out; each other deck the learner ticked, added. Nothing is kept of a deck the ticks
+ * leave as dealt unasked, so one added later joins.
  */
 export function reviewChoicesFor(ids: string[], present: DeckPlace[]): ReviewChoices {
-  return { ticked: [...ids], unticked: present.filter((deck) => !ids.includes(deck.id)).map((deck) => deck.id) };
+  const unasked = dealtUnasked(present);
+  return {
+    leftOut: present.filter((deck) => unasked.has(deck.id) && !ids.includes(deck.id)).map((deck) => deck.id),
+    added: present.filter((deck) => !unasked.has(deck.id) && ids.includes(deck.id)).map((deck) => deck.id),
+  };
 }
