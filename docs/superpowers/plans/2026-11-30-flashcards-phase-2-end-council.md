@@ -1090,4 +1090,26 @@ builds on it. **Minor** means fix when convenient (the phase-end list).
 
 ## Decisions
 
-Pending: each claim is checked against the code first.
+A separate verifier checked each Important claim against the code, with reproductions in Chromium
+(`.superpowers/sdd/…/council-end-verify.md`, git-ignored): 12 confirmed, 3 partly true. Severity
+is the verified one. **4a** and **4b** are phase end step 4's fix waves (4a: Tier 1; 4b: Tier 2
+and 3); **Fwd** is step 5's forward look; **Retro** is step 6.
+
+| Finding | Verified | Severity | Decision |
+|---|---|---|---|
+| Goal 1: Review narrows to decks with history | confirmed | Important | Dan (Q&A item 4): every deck, recipes aside. 4b |
+| Goal 2: new cards dealt deck by deck | confirmed, worse (25 decks starve other subjects) | Important | Dan (Q&A item 5): keep deck by deck. Closed |
+| Goal 3: a deck's Import needs history on the device | confirmed | Important | 4b: the Import shows for every deck; Settings' refusal points at it |
+| Goal 4: `words.reviews (1).tsv` | partly: listed as skipped, not read as a deck | Minor | 4b: a clear skip reason, and Export says the file's name to commit |
+| Goal 5: the daily save loop until Phase 7 | confirmed (a phase-order choice) | Dan | Dan (Q&A item 6): keep Phase 7 last; 4b: the Guide explains both saving paths |
+| Reliability 1 (with 6, simplicity 13): Review's start replays every deck twice | confirmed | Important | 4b: `refreshLogs` reports what changed and Review skips the rebuild when nothing did |
+| Reliability 2: GitHub answers cached 60 s | confirmed in Chromium | Important | 4a: `cache: 'no-cache'` in `src/github/client.ts` (Tier 1) |
+| Reliability 3, 4: Phase 6 reminders replay 7×; clipboard size | confirmed; partly (1 MB unverified) | Important (Phase 6) | Fwd: Phase 6 notes |
+| Reliability 5: Phase 7's per-tab save lock | partly (no Phase 2 loss) | Minor | Fwd: Phase 7 note |
+| Security F1: an unbounded progress file | confirmed | Minor (the learner imports it) | 4a: cap the decks one file may add, check `local:` names, cap the left-behind list |
+| Security F4: deck HTML still poses as app controls | confirmed in Chromium | Important | 4a: drop legacy presentational attributes, widget roles, positive `tabindex`, ARIA id references and MathML colours; the spec's sentences true |
+| Security F5: `make add` doesn't bound transitive packages | confirmed | Important before Phase 3 | Fwd: a check before Phase 3's first `make add` |
+| Security F6: tiers missed learner-data and dependency changes | confirmed | Process | Retro: AGENTS.md's Tier 1 line names them |
+| Simplicity 1 (with N1's app-reload row, simplicity 3, Task 14 N3): currency held three ways | confirmed | Important | 4a: one stored reason (`false`, `'changed'`, `'unreached'`) written only by `refreshLogs`; `unchecked.ts` deleted; note kinds, not `line: 0` |
+| Simplicity 2: the S55 rule written twice | confirmed | Minor | 4a, with simplicity 1 (same file) |
+| The other Minors | mostly confirmed | Minor | the phase-end list, or the retro's carried list |

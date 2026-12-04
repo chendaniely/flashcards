@@ -31,7 +31,7 @@ fake-indexeddb 6.2.8, Playwright 1.65.1, idb 8.0.4 (all pinned by Phase 1); new 
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Phase end, step 3: The phase-end council.
+**Now:** Phase end, step 4: The phase-end list worked through.
 
 ***
 
@@ -10136,7 +10136,7 @@ Read the skill's `references/phase-end.md` before step 1.
 - [x] **2. The rest of the ledger copied into the plan:** whatever
   `.superpowers/sdd/2026-11-30-flashcards-phase-2/progress.md` holds that no closing commit carries,
   under its task, before superpowers deletes its workspace.
-- [ ] **3. The phase-end council:** four read-only reviewers (goal fit and scenarios, reliability,
+- [x] **3. The phase-end council:** four read-only reviewers (goal fit and scenarios, reliability,
   security, simplicity) on the whole branch, the report committed first in
   `docs/superpowers/plans/2026-11-30-flashcards-phase-2-end-council.md`; each claim checked against
   the code; each finding a severity and a decision.
