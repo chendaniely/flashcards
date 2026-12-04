@@ -518,8 +518,8 @@ export interface ShownCard { index: number; item: StudyItem }        // the card
 // refused, the card stays and the reason shows (council R5); a store held by an older tab waits. The busy flag is let go in a finally (reliability 8). askPersistentStorage as it starts (R22).
 // A grade whose shown card is no longer the current one (a key read after the last grade was kept, before the next card drew) is dropped, never given to the next card;
 // a key pressed while the card's grade is still being kept is let go, and said ("Still keeping your grade on this device…", ReviewState.waiting) until it is kept or refused
-// The device's logs are read once as Review opens (Task 13's review, standards M4): StudyPage's Review reads them to pick its decks and offers that read, once, through takeLogs,
-// to its first session's queue; a later session (new ticks, a restart) reads its own, with the grades kept since. The read is kept with logRewrites as it began, and
+// The device's logs are read once as Review opens (Task 13's review, standards M4): StudyPage's Review reads them beside its kept choices (its decks come from
+// reviewDeckIds, which reads no log, since the Phase 2 end) and offers that read, once, through takeLogs, to its first session's queue; a later session (new ticks, a restart) reads its own, with the grades kept since. The read is kept with logRewrites as it began, and
 // offered only while that count hasn't moved; the session keeps the count as its first build reads, and after its refreshLogs rebuilds when that refresh changed a deck
 // or the count moved, so a change another writer (a Library refresh, an Export, an earlier session's refresh) made meanwhile isn't missed (the wave 4b standards review's I1)
 export function useReview(decks: LoadedDeck[], settings: Settings, takeLogs?: () => Map<string, LogEvent[]> | null): { review: ReviewState; kept: KeptState; item: StudyItem | undefined; grade(g: Grade, typed?: Record<string, string>, shown?: ShownCard): void; reveal(all: boolean): void };
