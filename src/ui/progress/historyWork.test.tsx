@@ -3,9 +3,10 @@
 // replays each deck at most once; Review's start, when the background refresh finds nothing changed,
 // replays each deck once in all (the Phase 2 end council's reliability 1); a Library load reads each
 // deck's history once, shared by its rows, with no FSRS replay at all; and a grade reads only the
-// graded deck's history again. The counts don't depend on the history's size, so it is kept small
-// enough to run quickly (the end council's simplicity 13).
-import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
+// graded deck's history again. The counts don't depend on the history's size, so it is smaller than
+// before (the end council's simplicity 13), and the long waits are on the work counted, never a clock
+// (reliability 6): until().
+import { act, getConfig, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Deck } from '../../format';
 import { logPath, schedulerFor, type LogEvent } from '../../progress';
@@ -20,13 +21,34 @@ import { useReview } from '../study/useReview';
 // deck's logs for a queue, and what each background refresh found. Each passes through.
 const work = vi.hoisted(() => {
   const counts = { replays: new Map<string, number>(), unmatched: new Map<string, number>(), reads: [] as string[], loads: 0, refreshed: [] as unknown[] };
+  /** The waits pending: each settles once its condition holds (until). */
+  const waiting: { done: () => boolean; settle: () => void }[] = [];
+  /** Settles each wait whose condition now holds: run after every piece of work the mocks count. */
+  const tick = () => {
+    for (const wait of [...waiting]) {
+      if (!wait.done()) continue;
+      waiting.splice(waiting.indexOf(wait), 1);
+      wait.settle();
+    }
+  };
   /** The deck a history is from: its keys are "d<deck>c<card>". */
   const tally = (into: Map<string, number>, events: { key: string }[]) => {
     const deck = events[0]?.key.split('c')[0];
     if (deck !== undefined) into.set(deck, (into.get(deck) ?? 0) + 1);
+    tick();
   };
-  return Object.assign(counts, { tally });
+  return Object.assign(counts, { tally, tick, waiting });
 });
+
+/**
+ * Settles once `done` holds, looked at after each piece of work the mocks count: no wall clock bounds
+ * the wait, only the test's own timeout, so a slow machine waits longer rather than failing (the Phase
+ * 2 end council's reliability 6; the wave 4b spec review's M3).
+ */
+function until(done: () => boolean): Promise<void> {
+  // Waited as waitFor waits (Testing Library's asyncWrapper), so React renders meanwhile with no act warning.
+  return getConfig().asyncWrapper(() => (done() ? Promise.resolve() : new Promise<void>((settle) => work.waiting.push({ done, settle }))));
+}
 vi.mock('../../progress/mine', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../progress/mine')>();
   return {
@@ -38,6 +60,7 @@ vi.mock('../../progress/mine', async (importOriginal) => {
     refreshLogs: async (...args: Parameters<typeof actual.refreshLogs>) => {
       const found = await actual.refreshLogs(...args);
       work.refreshed.push(found);
+      work.tick();
       return found;
     },
   };
@@ -62,10 +85,12 @@ vi.mock('../../store', async (importOriginal) => {
     ...actual,
     listUnsaved: (deckId: string) => {
       work.reads.push(`listUnsaved ${deckId}`);
+      work.tick();
       return actual.listUnsaved(deckId);
     },
     getLog: (deckId: string) => {
       work.reads.push(`getLog ${deckId}`);
+      work.tick();
       return actual.getLog(deckId);
     },
   };
@@ -139,8 +164,10 @@ describe("the work a learner's history costs, 10 decks × 30 cards × a year (fi
     vi.stubGlobal('fetch', gh.fetch);
     work.reads.length = 0;
     const { result } = renderHook(() => useReview(decks, DEFAULT_SETTINGS));
-    await waitFor(() => expect(result.current.review.loading).toBe(false), { timeout: 15_000 });
-    await waitFor(() => expect(work.refreshed).toHaveLength(1), { timeout: 15_000 });
+    // The first build has replayed every deck, then the background refresh has answered.
+    await until(() => work.replays.size === DECKS);
+    await waitFor(() => expect(result.current.review.loading).toBe(false));
+    await until(() => work.refreshed.length === 1);
     expect(work.refreshed[0]).toEqual({ unchecked: [], changed: [] });
     expect(gh.requests).toEqual(['/repos/learner/decks/git/trees/main?recursive=1']);
     // Read for the queue, counted, and checked against the tree: no second read for a rebuild, and no second replay.
@@ -163,7 +190,8 @@ describe("the work a learner's history costs, 10 decks × 30 cards × a year (fi
       ),
     );
     const { result } = renderHook(() => useReview(decks, DEFAULT_SETTINGS));
-    await waitFor(() => expect(result.current.review.loading).toBe(false), { timeout: 15_000 });
+    await until(() => work.replays.size === DECKS);
+    await waitFor(() => expect(result.current.review.loading).toBe(false));
     // Soft, so a failure here still shows what the grade reads below.
     expect.soft(Object.fromEntries(work.replays)).toEqual(Object.fromEntries(decks.map((_, n) => [`d${n}`, 1])));
     const firstBuild = Object.fromEntries(work.replays);
@@ -195,7 +223,9 @@ describe("the work a learner's history costs, 10 decks × 30 cards × a year (fi
     const fsrs = vi.spyOn(schedulerFor(DEFAULT_SETTINGS.retention), 'review');
     window.location.hash = '#/library';
     render(<App />);
-    await waitFor(() => expect(screen.getAllByRole('group', { name: /^Progress: Deck \d$/ })).toHaveLength(2 * DECKS), { timeout: 15_000 });
+    // Every deck's history read and counted against its deck, then its two rows drawn.
+    await until(() => work.unmatched.size === DECKS);
+    await waitFor(() => expect(screen.getAllByRole('group', { name: /^Progress: Deck \d$/ })).toHaveLength(2 * DECKS));
     expect(fsrs.mock.calls.length).toBe(0);
     expect(work.replays.size).toBe(0);
     expect(Object.fromEntries(work.unmatched)).toEqual(Object.fromEntries(decks.map((_, n) => [`d${n}`, 1])));
