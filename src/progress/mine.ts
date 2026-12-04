@@ -153,31 +153,53 @@ function placeOf(deckId: string): DeckPlace {
   return { id: deckId, repo: deckRepoOf(deckId), path: deckPathOf(deckId) };
 }
 
+/** What counts as the learner's for a deck (counted): the committed log that counts, null when none can, and its unsaved events. */
+interface Counted {
+  committed: CachedLog | null;
+  unsaved: LogEvent[];
+}
+
+/** A cached log as never read, made afresh each time: what counts for a deck whose repo is ticked "mine" before any log of it is cached. */
+const neverRead = (): CachedLog => ({ events: [], sha: null, problems: [], readAt: null, checkedAt: null, stale: false });
+
 /**
- * The learner's events for a deck, the one rule every reader here follows: while its repo is ticked
- * "mine", its cached committed log merged with its unsaved events; otherwise its unsaved events
- * alone, so a log cached while the learner said "mine" never counts once they say it isn't (S55;
- * Task 9's review, standards I1).
+ * What counts as the learner's for a deck, the one rule every reader here follows (S55; Task 9's review,
+ * standards I1), decided once, as a pure function of one read of the device (the Phase 2 end council's
+ * simplicity 2): while its repo is ticked "mine", its cached committed log (never read, when none is
+ * cached) counts beside its unsaved events; otherwise no committed log counts, only its unsaved events,
+ * so a log cached while the learner said "mine" never counts once they say it isn't.
  */
-async function learnerEvents(deck: DeckPlace): Promise<LogEvent[]> {
-  const unsaved = await listUnsaved(deck.id);
-  if (!(await logIsMine(deck))) return unsaved;
-  return mergeLogs((await getLog(deck.id))?.events ?? [], unsaved);
-}
-
-/** A deck id's events as the learner's, its deck on the device or not (export, and progress left behind): learnerEvents, the repo read from the id. */
-export async function loadReviewLog(deckId: string): Promise<LogEvent[]> {
-  return learnerEvents(placeOf(deckId));
+function counted(read: { mine: boolean; cached: CachedLog | undefined; unsaved: LogEvent[] }): Counted {
+  return { committed: read.mine ? (read.cached ?? neverRead()) : null, unsaved: read.unsaved };
 }
 
 /**
- * Each deck's events for Review (and Phase 6's reminders), by learnerEvents: for a deck whose log is
+ * One read of a deck on the device, as counted: the only place a reader here asks the "mine" answer and
+ * the cache, which it reads only when it can count. Reads the device only, so it works offline.
+ */
+async function readCounted(deck: DeckPlace): Promise<Counted> {
+  const mine = await logIsMine(deck);
+  return counted({ mine, cached: mine ? await getLog(deck.id) : undefined, unsaved: await listUnsaved(deck.id) });
+}
+
+/** The learner's events: the committed log that counts merged with the unsaved events, or the unsaved events alone. */
+function eventsOf({ committed, unsaved }: Counted): LogEvent[] {
+  return committed === null ? unsaved : mergeLogs(committed.events, unsaved);
+}
+
+/** A deck id's events as the learner's, its deck on the device or not (export, and progress left behind): counted's rule, the repo read from the id. */
+export async function loadReviewLog(deckId: string): Promise<LogEvent[]> {
+  return eventsOf(await readCounted(placeOf(deckId)));
+}
+
+/**
+ * Each deck's events for Review (and Phase 6's reminders), by counted's rule: for a deck whose log is
  * mine, its cached committed log merged with its unsaved events; for any other, its unsaved events
  * alone. Reads the device only, so it works offline.
  */
 export async function loadReviewLogs(decks: DeckPlace[]): Promise<Map<string, LogEvent[]>> {
   const logs = new Map<string, LogEvent[]>();
-  for (const deck of decks) logs.set(deck.id, await learnerEvents(deck));
+  for (const deck of decks) logs.set(deck.id, eventsOf(await readCounted(deck)));
   return logs;
 }
 
@@ -204,43 +226,34 @@ export interface DeckProgressState {
   current: boolean;
 }
 
-/** One read of a deck's progress: its state, with the cached committed log (none unless mine) and the unsaved events it came from. */
-async function readProgress(deck: DeckPlace): Promise<{ progress: DeckProgressState; committed: LogEvent[]; unsaved: LogEvent[] }> {
-  const mine = await logIsMine(deck);
-  const cached = mine ? await getLog(deck.id) : undefined;
-  const committed = cached?.events ?? [];
-  const inLog = new Set(committed.map(eventLine));
-  const unsaved = await listUnsaved(deck.id);
-  const kept = unsaved.filter((e) => e.event === 'review' && !inLog.has(eventLine(e))).length;
-  const readAt = cached?.readAt ?? null;
-  const stale = cached?.stale ?? false;
-  const current = cached !== undefined && readAt !== null && stale === false;
-  const progress = {
-    mine,
-    inRepo: committed.filter((e) => e.event === 'review').length,
-    kept,
-    problems: cached?.problems ?? [],
-    readAt,
-    checkedAt: cached?.checkedAt ?? null,
-    stale,
-    current,
+/** A deck's progress from what counts as the learner's: no merge of its events, so a grade's count stays cheap. */
+function progressFrom({ committed, unsaved }: Counted): DeckProgressState {
+  const log = committed ?? neverRead();
+  const inLog = new Set(log.events.map(eventLine));
+  return {
+    mine: committed !== null,
+    inRepo: log.events.filter((e) => e.event === 'review').length,
+    kept: unsaved.filter((e) => e.event === 'review' && !inLog.has(eventLine(e))).length,
+    problems: log.problems,
+    readAt: log.readAt,
+    checkedAt: log.checkedAt,
+    stale: log.stale,
+    current: committed !== null && log.readAt !== null && log.stale === false,
   };
-  return { progress, committed, unsaved };
 }
 
 /** A deck's progress: whether its log is mine, what the repo's log holds, what is kept on this device only, and whether the cached log is current. */
 export async function progressOf(deck: DeckPlace): Promise<DeckProgressState> {
-  return (await readProgress(deck)).progress;
+  return progressFrom(await readCounted(deck));
 }
 
 /**
- * progressOf and the learner's events (learnerEvents' rule) from one read of the device: the
- * Library's line needs both, and reads each deck's unsaved events and cached log once (final review,
- * standards M1).
+ * progressOf and the learner's events (counted's rule) from one read of the device: the Library's line
+ * needs both, and reads each deck's unsaved events and cached log once (final review, standards M1).
  */
 export async function progressWithEvents(deck: DeckPlace): Promise<{ progress: DeckProgressState; events: LogEvent[] }> {
-  const { progress, committed, unsaved } = await readProgress(deck);
-  return { progress, events: progress.mine ? mergeLogs(committed, unsaved) : unsaved };
+  const read = await readCounted(deck);
+  return { progress: progressFrom(read), events: eventsOf(read) };
 }
 
 /**
