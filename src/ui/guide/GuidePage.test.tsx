@@ -22,13 +22,26 @@ describe('the Guide on Review and progress (final review, spec F1)', () => {
     );
   });
 
-  it('says Review is on the Study page, and how progress is saved: export, commit by hand, import', () => {
+  it('says Review is on the Study page', () => {
     render(<GuidePage />);
     expect(screen.getByRole('heading', { level: 3, name: 'Review and your progress' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Review, on the Study page' }).getAttribute('href')).toBe('#/study?mode=review');
-    const saving = screen.getByText(/^Each grade is kept on this device first\./);
-    expect(saving.textContent).toMatch(/Export progress/);
-    expect(saving.textContent).toMatch(/Commit it by hand beside the deck/);
-    expect(saving.textContent).toMatch(/Import progress/);
+  });
+
+  it("explains both ways to keep progress until the app writes to GitHub, and that writing needs a token, which comes in Phase 7 (Dan, phase 2 Q&A item 6)", () => {
+    render(<GuidePage />);
+    expect(screen.getByText(/^Each grade is kept on this device first\./).textContent).toMatch(
+      /The app doesn't write to GitHub yet: writing to a repo, even a public one, needs a sign-in token, and sign-in comes in a later version of the app \(Phase 7 of its plan\)\./,
+    );
+    const file = screen.getByText('One progress file for every deck, to move between devices.').closest('li')?.textContent ?? '';
+    expect(file).toMatch(/Settings' Export progress downloads one file holding every deck's reviews/);
+    expect(file).toMatch(/by AirDrop or a cloud drive, then use Import progress in Settings there/);
+    const log = screen.getByText("A deck's log, kept beside it in its repo.").closest('li')?.textContent ?? '';
+    expect(log).toMatch(/use its Export progress: it downloads the deck's review log/);
+    expect(log).toMatch(/Commit it by hand beside the deck in your own repo, under exactly that name/);
+    expect(log).toMatch(/words\.reviews \(1\)\.tsv/);
+    expect(log).toMatch(/This repo's progress is mine/);
+    expect(log).toMatch(/Review reads it as your log/);
+    expect(log).toMatch(/A deck's Import progress, which every deck has/);
   });
 });

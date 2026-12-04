@@ -461,7 +461,10 @@ which it also writes back.
 
 ## The site and the architecture (D6)
 
-**Pages:** Study (Review, Practice), Library, Editor, Import / Export, Guide (how decks work, the
+**Pages:** Study (Review, Practice), Library, Editor, Import / Export, Guide (how decks work; Review,
+and until Phase 7 both ways to keep progress, Settings' one progress file moved between devices and
+imported there, and a deck's Export committed by hand beside the deck under exactly its log's name,
+saying that writing to GitHub needs the token Phase 7 brings (Dan, phase 2 Q&A item 6); the
 four recipes each with "Study this", the photo-to-table prompt, a link to the spec), About (what it
 is; what leaves the device: the app's own requests go only to GitHub, media a deck names by a full
 URL loads from that address, and online voices are used only once allowed; what works offline; that
@@ -659,4 +662,5 @@ site.
   rulings for Phase 2's remaining scope are on that page's *Decided without Dan*.
 - 2026-12-04: Review deals every deck from a repo or a paste, the recipes aside once another deck is
   on the device, and keeps the decks unticked as left out, so a deck added later joins (phase 2 Q&A
-  item 4); new cards stay dealt deck by deck (item 5).
+  item 4); new cards stay dealt deck by deck (item 5); Phase 7 stays last, and until then the Guide
+  explains both ways to keep progress (item 6).

@@ -1,5 +1,6 @@
-// The Guide: how decks work, Review and how progress is saved until the app commits it (export,
-// commit by hand, import), four recipes to study and copy, and the photo-to-deck prompt.
+// The Guide: how decks work, Review and the decks it deals, both ways to keep progress until the app
+// commits it (Settings' progress file between devices, a deck's log committed by hand; Dan, phase 2
+// Q&A item 6), four recipes to study and copy, and the photo-to-deck prompt.
 import { useState } from 'react';
 import { href, navigate } from '../router';
 import { builtinFile, builtinId } from '../library/builtin';
@@ -103,13 +104,27 @@ export function GuidePage() {
         add later joins on its own.
       </p>
       <p>
-        Each grade is kept on this device first. For now the app doesn&apos;t write to GitHub, so you save your progress
-        yourself: in the Library, a deck that has history shows its progress, with Export progress, which downloads its review
-        log (<code>words.txt</code> gives <code>words.reviews.tsv</code>). Commit it by hand beside the deck in your own repo,
-        and tick &ldquo;This repo&apos;s progress is mine&rdquo; on that repo, so Review reads it back from there. Import
-        progress reads such a file back in, on this device or another, merging it. Settings&apos; Export progress and Import
-        progress do the same for every deck at once, in one file.
+        Each grade is kept on this device first. The app doesn&apos;t write to GitHub yet: writing to a repo, even a public
+        one, needs a sign-in token, and sign-in comes in a later version of the app (Phase 7 of its plan). Until then, keep
+        your progress in one of two ways, or both:
       </p>
+      <ul>
+        <li>
+          <strong>One progress file for every deck, to move between devices.</strong> Settings&apos; Export progress downloads
+          one file holding every deck&apos;s reviews. Move it to your other phone, by AirDrop or a cloud drive, then use Import
+          progress in Settings there: it merges, so neither phone&apos;s reviews are lost. Keep a copy as a backup too: a phone
+          may clear what a site keeps after days unused.
+        </li>
+        <li>
+          <strong>A deck&apos;s log, kept beside it in its repo.</strong> In the Library, open the deck&apos;s progress line
+          and use its Export progress: it downloads the deck&apos;s review log (<code>words.txt</code> gives{' '}
+          <code>words.reviews.tsv</code>). Commit it by hand beside the deck in your own repo, under exactly that name: a
+          browser that downloaded it before may save it as <code>words.reviews (1).tsv</code>, so rename it first. Tick
+          &ldquo;This repo&apos;s progress is mine&rdquo; on that repo, on each device you study on, and Review reads it as your
+          log there.
+          A deck&apos;s Import progress, which every deck has, reads such a file into that deck, on this device or another.
+        </li>
+      </ul>
 
       <h3>Recipes</h3>
       <p>
