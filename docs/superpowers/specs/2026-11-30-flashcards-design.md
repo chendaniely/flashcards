@@ -68,12 +68,14 @@ computing outside the browser (D6).
   but on a table), of MathML's `mathcolor`, `mathbackground` and `mathsize`, and of the attributes
   that name another element by id (the ARIA references, `aria-labeledby` too, a misspelling Chromium
   follows, a label's `for`, a cell's `headers` and `commandfor`); a `<details>` fold
-  shows as plain blocks, its summary first, nothing folded. So no deck HTML takes a widget, landmark
-  or notice role, a Tab stop ahead of the app's, a colour or background from old HTML, or a
+  shows as plain blocks, its summary first, nothing folded. So no deck HTML sets a widget, landmark
+  or notice `role`, a Tab stop ahead of the app's, a colour or background from old HTML, or a
   reference to the app's elements (council security F5; the Phase 2 end council's security F4; the
   wave 4a reviews; Phase 2 Q&A R26, decided without Dan). What stays: a deck's own links, and media with `controls`, keep their roles and
-  Tab stops, in the card's order; `<progress>` and `<meter>` keep theirs; and a picture in a deck
-  can still look like anything. KaTeX's output goes in after the cleaning (agent's ruling after the
+  Tab stops, in the card's order; `<progress>` and `<meter>` keep theirs; a deck's own `<nav>`,
+  `<main>`, `<aside>`, labelled `<section>` and `<search>` elements are still landmarks, inside the
+  card, beside the app's (wave 4a's re-review, N1); and a picture in a deck can still look like
+  anything. KaTeX's output goes in after the cleaning (agent's ruling after the
   kickoff council, decided without Dan). Two more allowances,
   each a planning call: `worker-src blob:` for the spreadsheet code's workers (Phase 3), and
   `'wasm-unsafe-eval'` so `sql.js` can compile, never `'unsafe-eval'` (Phase 4).

@@ -95,10 +95,12 @@ another element by its id (`aria-describedby`, `aria-labelledby`, `aria-controls
 `aria-activedescendant`, `aria-details`, `aria-errormessage`, `aria-flowto`, `aria-actions`,
 `aria-labeledby`, a misspelling Chromium follows, a `<label>`'s `for`, a cell's `headers` and
 `commandfor`). A `<details>` fold shows as plain text: its `<summary>` as a paragraph, then
-the rest, nothing folded. So no deck HTML takes a control's, a landmark's or a notice's role, a Tab
+the rest, nothing folded. So no deck HTML sets a control's, a landmark's or a notice's `role`, a Tab
 stop ahead of the app's, a colour from old HTML, or a reference to the app's own elements. What
 stays: a deck's links, and audio or video with `controls`, keep their roles and Tab stops, in the
-card's order, and `<progress>` and `<meter>` keep theirs. A picture can still look like anything.
+card's order, and `<progress>` and `<meter>` keep theirs. A deck's own `<nav>`, `<main>`, `<aside>`,
+labelled `<section>` and `<search>` elements are still landmarks, inside the card. A picture can
+still look like anything.
 
 Leading and trailing spaces and blank lines around a value are dropped, in both formats.
 
