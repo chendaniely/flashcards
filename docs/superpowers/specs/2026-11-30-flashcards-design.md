@@ -66,7 +66,8 @@ computing outside the browser (D6).
   role but `img`, `math`, `presentation` and `none`, of `tabindex` but `-1`, of the colours, fonts,
   sizes and backgrounds of old HTML (`color`, `bgcolor`, `face`, `size`, `background`, and `border`
   but on a table), of MathML's `mathcolor`, `mathbackground` and `mathsize`, and of the attributes
-  that name another element by id (the ARIA references and a label's `for`); a `<details>` fold
+  that name another element by id (the ARIA references, `aria-labeledby` too, a misspelling Chromium
+  follows, a label's `for`, a cell's `headers` and `commandfor`); a `<details>` fold
   shows as plain blocks, its summary first, nothing folded. So no deck HTML takes a widget, landmark
   or notice role, a Tab stop ahead of the app's, a colour or background from old HTML, or a
   reference to the app's elements (council security F5; the Phase 2 end council's security F4; the

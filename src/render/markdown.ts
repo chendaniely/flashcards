@@ -144,16 +144,17 @@ const FORBID_TAGS = [
  * council's security F4): the legacy colours, fonts, sizes and backgrounds that draw one (border
  * goes too, but on a table: deckOnly), MathML's own colours and size, and the attributes that name
  * other elements by id, which could point into the app's page (the app has id="suggested-grade" and
- * id="start-side"): the ARIA references, aria-actions included, and a label's for (the wave 4a
- * reviews: standards I2, spec M4). A deck has nothing of its own to label: inputs and buttons are
- * forbidden tags.
+ * id="start-side"): the ARIA references, aria-actions included, a label's for (the wave 4a
+ * reviews: standards I2, spec M4), aria-labeledby, a misspelling Chromium follows as
+ * aria-labelledby, a cell's headers and commandfor (wave 4a's re-review, N2). A deck has nothing of
+ * its own to label: inputs and buttons are forbidden tags.
  */
 const FORBID_ATTR = [
   'style', 'overflow', 'autoplay', 'popover', 'popovertarget', 'popovertargetaction',
   'aria-live', 'aria-atomic', 'aria-relevant', 'aria-busy', 'aria-roledescription',
   'color', 'bgcolor', 'face', 'size', 'background', 'mathcolor', 'mathbackground', 'mathsize',
   'aria-describedby', 'aria-labelledby', 'aria-controls', 'aria-owns', 'aria-activedescendant', 'aria-details', 'aria-errormessage', 'aria-flowto',
-  'aria-actions', 'for',
+  'aria-actions', 'for', 'aria-labeledby', 'headers', 'commandfor',
 ];
 /**
  * The only roles deck HTML keeps, as the whole value: none is a control, a landmark, a notice or a

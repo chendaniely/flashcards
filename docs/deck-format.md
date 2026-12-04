@@ -92,8 +92,9 @@ sizes and backgrounds of old HTML (`color`, `bgcolor`, `face`, `size` and `backg
 and so is `border`, except on a table. So are MathML's `mathcolor`, `mathbackground` and `mathsize`
 in HTML a deck writes (a formula written as TeX keeps its colours), and the attributes that name
 another element by its id (`aria-describedby`, `aria-labelledby`, `aria-controls`, `aria-owns`,
-`aria-activedescendant`, `aria-details`, `aria-errormessage`, `aria-flowto`, `aria-actions`, and a
-`<label>`'s `for`). A `<details>` fold shows as plain text: its `<summary>` as a paragraph, then
+`aria-activedescendant`, `aria-details`, `aria-errormessage`, `aria-flowto`, `aria-actions`,
+`aria-labeledby`, a misspelling Chromium follows, a `<label>`'s `for`, a cell's `headers` and
+`commandfor`). A `<details>` fold shows as plain text: its `<summary>` as a paragraph, then
 the rest, nothing folded. So no deck HTML takes a control's, a landmark's or a notice's role, a Tab
 stop ahead of the app's, a colour from old HTML, or a reference to the app's own elements. What
 stays: a deck's links, and audio or video with `controls`, keep their roles and Tab stops, in the

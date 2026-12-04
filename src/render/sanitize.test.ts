@@ -346,6 +346,20 @@ describe("security F4: deck HTML can't pose as the app's controls (the Phase 2 e
     expect(box.textContent?.trim()).toBe('Good');
   });
 
+  it("drops aria-labeledby, the misspelling Chromium follows as aria-labelledby, so a deck link can't take its name from the app's select (wave 4a's re-review, N2)", () => {
+    const box = render('<a href="https://example.org/" aria-labeledby="start-side">x</a>');
+    expect(box.querySelector('a')?.hasAttribute('aria-labeledby')).toBe(false);
+    expect(box.querySelector('a')?.textContent).toBe('x');
+  });
+
+  it.each([
+    ['headers', '<table><tr><td headers="start-side">x</td></tr></table>', 'td'],
+    ['commandfor', '<span commandfor="start-side">x</span>', 'span'],
+  ])("drops %s, another attribute that names an element by id (wave 4a's re-review, N2)", (name, html, tag) => {
+    const box = render(html);
+    expect(box.querySelector(tag)?.hasAttribute(name)).toBe(false);
+  });
+
   it('shows a fold as plain blocks: its summary a paragraph, the rest after it, nothing folded or focusable (the wave 4a reviews: standards I2, spec M4)', () => {
     const box = render('<details open title="t"><summary>Good</summary>The hint. <details><summary>More</summary><b>Deeper.</b></details></details>');
     expect(box.querySelector('details, summary')).toBeNull();
