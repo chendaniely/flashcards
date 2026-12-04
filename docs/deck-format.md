@@ -86,8 +86,14 @@ event attribute, are removed before anything is shown. Only a link (`<a>`, or `[
 a link target (`href`), and it opens in a new tab; a `#fragment` link shows as its text. `style`, `autoplay`
 and `popover` are dropped: a sound plays as Settings' autoplay says. A `class` keeps only the names
 the app's own drawing gives (the code highlighter's names, `language-…` and `math-display`), and
-`aria-live` and its kin, the `<output>` element and the dialog and live-region
-roles are dropped, so deck HTML can't pass for the app's buttons or notices.
+`aria-live` and its kin and the `<output>` element are dropped. A `role` is kept only when it is
+`img`, `math`, `presentation` or `none`, and a `tabindex` only when it is `-1`. The colours, fonts,
+sizes and backgrounds of old HTML (`color`, `bgcolor`, `face`, `size` and `background`) are dropped,
+and so is `border`, except on a table. So are MathML's `mathcolor`, `mathbackground` and `mathsize`
+in HTML a deck writes (a formula written as TeX keeps its colours), and the ARIA attributes that
+name another element by its id (`aria-describedby`, `aria-labelledby`, `aria-controls`,
+`aria-owns`, `aria-activedescendant`, `aria-details`, `aria-errormessage` and `aria-flowto`). So
+deck HTML can't pass for the app's buttons or notices.
 
 Leading and trailing spaces and blank lines around a value are dropped, in both formats.
 

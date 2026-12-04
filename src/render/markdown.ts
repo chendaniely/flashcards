@@ -140,14 +140,24 @@ const FORBID_TAGS = [
  * Attributes removed everywhere: style (fake prompts), SVG's overflow (paints outside its box),
  * autoplay (a deck's sound plays only as Settings' autoplay says), and popover with its invokers (a
  * layer over the app; council security F6), and the live-region attributes (a deck can't speak as an
- * app notice; see NOTICE_ROLE).
+ * app notice; see KEPT_ROLE). And so deck HTML can't pose as the app's controls (the Phase 2 end
+ * council's security F4): the legacy colours, fonts, sizes and backgrounds that draw one (border
+ * goes too, but on a table: deckOnly), MathML's own colours and size, and the ARIA attributes that
+ * name other elements by id, which could point into the app's page (the app has id="suggested-grade").
  */
 const FORBID_ATTR = [
   'style', 'overflow', 'autoplay', 'popover', 'popovertarget', 'popovertargetaction',
   'aria-live', 'aria-atomic', 'aria-relevant', 'aria-busy', 'aria-roledescription',
+  'color', 'bgcolor', 'face', 'size', 'background', 'mathcolor', 'mathbackground', 'mathsize',
+  'aria-describedby', 'aria-labelledby', 'aria-controls', 'aria-owns', 'aria-activedescendant', 'aria-details', 'aria-errormessage', 'aria-flowto',
 ];
-/** Every live-region and dialog role (the app's own notices use alert): a deck's HTML never carries one; <output>, an implicit live region, is in FORBID_TAGS (council security F5, by ear). */
-const NOTICE_ROLE = /(^|\s)(alert|alertdialog|dialog|status|log|marquee|timer)(\s|$)/i;
+/**
+ * The only roles deck HTML keeps, as the whole value: none is a control, a landmark, a notice or a
+ * dialog, so a deck can neither be announced as a button nor speak as an app notice (the app's own
+ * notices use alert; <output>, an implicit live region, is in FORBID_TAGS; council security F5, by
+ * ear; the Phase 2 end council's security F4, in Chromium).
+ */
+const KEPT_ROLE = /^\s*(img|math|presentation|none)\s*$/i;
 /** Attributes that hold a URL: each one goes through resolveUrl, and is dropped when that refuses it. */
 const URL_ATTRIBUTES = new Set(['src', 'href', 'xlink:href', 'poster', 'background', 'cite', 'action', 'formaction', 'data', 'longdesc', 'ping']);
 
@@ -175,9 +185,13 @@ purify.addHook('uponSanitizeAttribute', (_node, event) => {
 // notices inside a card (council security F5).
 export const RENDERER_CLASS = /^(hljs(-[\w-]+)?|[a-z]+_+|language-[\w+#.-]+|math-display)$/;
 // Only while a deck's HTML is cleaned (slots is set): cleanSvg's SMILES drawing keeps its own classes.
-purify.addHook('uponSanitizeAttribute', (_node, event) => {
+// A role only from KEPT_ROLE; tabindex only as -1, so a deck takes no Tab stop ahead of the app's; and
+// border only on a table, where it rules the cells (the Phase 2 end council's security F4).
+purify.addHook('uponSanitizeAttribute', (node, event) => {
   if (!slots) return;
-  if (event.attrName === 'role' && NOTICE_ROLE.test(event.attrValue.trim())) event.keepAttr = false;
+  if (event.attrName === 'role' && !KEPT_ROLE.test(event.attrValue)) event.keepAttr = false;
+  if (event.attrName === 'tabindex' && event.attrValue.trim() !== '-1') event.keepAttr = false;
+  if (event.attrName === 'border' && node.localName !== 'table') event.keepAttr = false;
   if (event.attrName !== 'class') return;
   const kept = event.attrValue.split(/\s+/).filter((name) => RENDERER_CLASS.test(name));
   if (kept.length === 0) event.keepAttr = false;

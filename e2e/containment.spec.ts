@@ -124,6 +124,30 @@ test('raw SVG, MathML and formulas the sanitiser missed paint nothing outside th
   for (const contain of result.contain) expect(contain).toContain('paint');
 });
 
+test("a deck's link dressed as the Good button is neither a button nor the first Tab stop, and a formula's MathML still renders (the Phase 2 end council's security F4)", async ({ page }) => {
+  await studyAttackDeck(
+    page,
+    '<a href="https://example.org/" role="button" tabindex="1" aria-label="Good" aria-describedby="suggested-grade" bgcolor="#2d6a4f" color="white">Good</a> $\\textcolor{red}{x}$',
+  );
+  const card = page.getByRole('article');
+  await expect(card.getByRole('link', { name: 'Good' })).toHaveCount(1);
+  await expect(card.getByRole('button', { name: 'Good' })).toHaveCount(0);
+  // From the top of the page, the first Tab stop is the app's, never the deck's link.
+  await page.evaluate(() => {
+    document.body.tabIndex = -1;
+    document.body.focus();
+    document.body.removeAttribute('tabindex');
+  });
+  await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => document.activeElement?.closest('article .value') === null)).toBe(true);
+  // KaTeX's own MathML goes in after the cleaning: Chromium reads it as MathML, \textcolor's mathcolor kept.
+  const mathml = await page.evaluate(() => {
+    const math = document.querySelector('article .katex-mathml math');
+    return { isMathML: math instanceof MathMLElement, color: math?.querySelector('[mathcolor="red"]')?.textContent ?? null };
+  });
+  expect(mathml).toEqual({ isMathML: true, color: 'x' });
+});
+
 test("a deck's own header, nav and aria-current link doesn't get the app's selected-tab style (security F5)", async ({ page }) => {
   await studyAttackDeck(page, '<header><nav><a href="https://example.org/" aria-current="page">Sign in again</a></nav></header>');
   const styles = await page.evaluate(() => {

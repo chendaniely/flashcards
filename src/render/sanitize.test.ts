@@ -73,7 +73,7 @@ describe('S07: renderMarkdown removes everything that could run', () => {
       '<svg><a href="javascript:alert(1)"><text>one</text></a><a xlink:href="http://evil.example"><text>two</text></a>' +
         '<filter><feImage href="https://evil.example/x.png"/></filter></svg>' +
         '<map name="m"><area href="https://evil.example" shape="rect"></map><dialog open>fake</dialog>' +
-        '<video poster="javascript:alert(2)"></video><table background="poster.png"><tr><td>x</td></tr></table>',
+        '<video poster="javascript:alert(2)"></video><blockquote cite="source.html">q</blockquote><table background="poster.png"><tr><td>x</td></tr></table>',
     );
     const html = box.innerHTML.toLowerCase();
     expect(html).not.toContain('javascript:');
@@ -81,7 +81,9 @@ describe('S07: renderMarkdown removes everything that could run', () => {
     expect(html).not.toMatch(/<(feimage|area|map|dialog)/);
     for (const link of box.querySelectorAll('a')) expect(link.getAttribute('href')).toBeNull();
     expect(box.querySelector('video')?.getAttribute('poster')).toBeNull();
-    expect(box.querySelector('table')?.getAttribute('background')).toBe('https://raw.githubusercontent.com/someone/decks/main/poster.png');
+    expect(box.querySelector('blockquote')?.getAttribute('cite')).toBe('https://raw.githubusercontent.com/someone/decks/main/source.html');
+    // A background draws a control, so it goes whatever its URL (the Phase 2 end council's security F4).
+    expect(box.querySelector('table')?.hasAttribute('background')).toBe(false);
   });
 
   it("S24: prefixes ids and names, so a deck's elements can't stand in for the app's", () => {
@@ -230,7 +232,7 @@ describe('security F5: deck HTML keeps only the classes the app draws with', () 
 });
 
 describe('security F5: deck HTML cannot speak as an app notice to a screen reader', () => {
-  it('drops aria-live and the alert, alertdialog and status roles, and keeps other roles', () => {
+  it('drops aria-live and the alert, alertdialog and status roles, and keeps role="img"', () => {
     const box = render(
       '<span role="alert">a</span><span role="Status">b</span><span role="img alertdialog">c</span><span aria-live="assertive">d</span>' +
         '<span role="img" aria-label="x">e</span>',
@@ -292,5 +294,73 @@ describe('security F5: every live-region and dialog role, output and live attrib
   it('keeps role="img" and role="math"', () => {
     const box = render('<span role="img" aria-label="a">x</span><span role="math">y</span>');
     expect([...box.querySelectorAll('span')].map((span) => span.getAttribute('role'))).toEqual(['img', 'math']);
+  });
+});
+
+describe("security F4: deck HTML can't pose as the app's controls (the Phase 2 end council)", () => {
+  it.each(['color', 'bgcolor', 'face', 'size', 'background'])('drops the presentational %s, wherever it is', (name) => {
+    const box = render(
+      `<font ${name}="red">a</font><table ${name}="red"><tr><td ${name}="red">b</td></tr></table><hr ${name}="7"><div ${name}="red">c</div>`,
+    );
+    expect(box.querySelector(`[${name}]`)).toBeNull();
+    expect(box.textContent?.trim()).toBe('abc');
+  });
+
+  it('keeps border on a table, and drops it everywhere else', () => {
+    const box = render('<table border="1"><tr><td border="1">a</td></tr></table><img border="9" src="x.png"><div border="2">b</div>');
+    expect([...box.querySelectorAll('[border]')].map((element) => `${element.localName}=${element.getAttribute('border')}`)).toEqual(['table=1']);
+  });
+
+  it.each(['button', 'link', 'checkbox', 'radio', 'tab', 'menuitem', 'switch', 'slider', 'textbox', 'combobox', 'option', 'spinbutton', 'menuitemcheckbox', 'searchbox', 'banner', 'navigation'])(
+    'drops role="%s"',
+    (role) => {
+      const box = render(`<span role="${role}">x</span><a href="https://example.org/" role="${role}">y</a>`);
+      expect(box.querySelector('[role]')).toBeNull();
+    },
+  );
+
+  it('keeps only the roles img, math, presentation and none, never a list that names another', () => {
+    const box = render(
+      '<span role="img" aria-label="a">1</span><span role="MATH">2</span><span role="presentation">3</span><span role=" none ">4</span>' +
+        '<span role="img button">5</span><span role="none link">6</span>',
+    );
+    expect([...box.querySelectorAll('span')].map((span) => span.getAttribute('role'))).toEqual(['img', 'MATH', 'presentation', 'none', null, null]);
+  });
+
+  it('drops tabindex but -1, so a deck takes no Tab stop ahead of the app', () => {
+    const box = render(['1', '0', '99', ' 2', '-2', 'x', '-1'].map((value) => `<a href="https://example.org/" tabindex="${value}">t</a>`).join(''));
+    expect([...box.querySelectorAll('a')].map((link) => link.getAttribute('tabindex'))).toEqual([null, null, null, null, null, null, '-1']);
+  });
+
+  it.each(['aria-describedby', 'aria-labelledby', 'aria-controls', 'aria-owns', 'aria-activedescendant', 'aria-details', 'aria-errormessage', 'aria-flowto'])(
+    'drops %s, which could point into the app by its ids',
+    (name) => {
+      const box = render(`<span ${name}="suggested-grade">x</span>`);
+      expect(box.querySelector('span')?.hasAttribute(name)).toBe(false);
+    },
+  );
+
+  it.each(['mathcolor', 'mathbackground', 'mathsize'])('drops MathML %s from deck MathML', (name) => {
+    const box = render(`<math><mstyle ${name}="red"><mi ${name}="red">x</mi></mstyle></math>`);
+    expect(box.querySelector(`[${name}]`)).toBeNull();
+    expect(box.querySelector('math mi')?.textContent).toBe('x');
+  });
+
+  it("keeps KaTeX's own output whole: its MathML, \\textcolor's mathcolor and its HTML's style, put in after the cleaning", () => {
+    const box = render('$\\textcolor{red}{x} + y$');
+    const math = box.querySelector('span.math .katex-mathml math');
+    expect(math?.namespaceURI).toBe('http://www.w3.org/1998/Math/MathML');
+    expect(math?.querySelector('[mathcolor="red"]')?.textContent).toBe('x');
+    expect(math?.querySelector('annotation[encoding="application/x-tex"]')?.textContent).toBe('\\textcolor{red}{x} + y');
+    expect(box.querySelector('span.math .katex-html [style*="color"]')).toBeTruthy();
+  });
+
+  it("the reviewer's case: a link dressed as the Good button keeps its text and its link, and nothing that makes it a control", () => {
+    const box = render(
+      '<a href="https://example.org/" role="button" tabindex="1" aria-label="Good" aria-describedby="suggested-grade" bgcolor="#2d6a4f" color="white">Good</a>',
+    );
+    const link = box.querySelector('a');
+    expect(link?.getAttributeNames().sort()).toEqual(['aria-label', 'href', 'rel', 'target']);
+    expect(link?.textContent).toBe('Good');
   });
 });
