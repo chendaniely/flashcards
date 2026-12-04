@@ -70,7 +70,7 @@ computing outside the browser (D6).
   shows as plain blocks, its summary first, nothing folded. So no deck HTML takes a widget, landmark
   or notice role, a Tab stop ahead of the app's, a colour or background from old HTML, or a
   reference to the app's elements (council security F5; the Phase 2 end council's security F4; the
-  wave 4a reviews). What stays: a deck's own links, and media with `controls`, keep their roles and
+  wave 4a reviews; Phase 2 Q&A R26, decided without Dan). What stays: a deck's own links, and media with `controls`, keep their roles and
   Tab stops, in the card's order; `<progress>` and `<meter>` keep theirs; and a picture in a deck
   can still look like anything. KaTeX's output goes in after the cleaning (agent's ruling after the
   kickoff council, decided without Dan). Two more allowances,
@@ -84,7 +84,7 @@ computing outside the browser (D6).
 - **GitHub's API limits:** 60 requests an hour per device without a token, 5,000 with one. The app
   never takes an answer from the browser's cache without asking GitHub (`no-cache`), so a read is
   never a minute behind; an unchanged answer (a 304) still counts toward the 60 (the Phase 2 end
-  council's reliability 2).
+  council's reliability 2; Phase 2 Q&A R29, decided without Dan).
 
 ## Approaches
 
@@ -274,7 +274,7 @@ which it also writes back.
   backgrounds, a `border` but on a table, MathML's colours and size, or references by id (ARIA's,
   and a label's `for`), and its `<details>` folds show as plain blocks (*Constraints*; agent's
   ruling after the kickoff council, decided without Dan; the Phase 2 end council's security F4; the
-  wave 4a reviews). Dependabot
+  wave 4a reviews; Phase 2 Q&A R26). Dependabot
   watches the libraries. The token, request and sanitising code, with the URL rule the sanitiser
   applies (`resolveUrl` in `src/format/values.ts`; Phase 2 Q&A R22), is reviewed at Tier 1.
 
@@ -400,9 +400,10 @@ which it also writes back.
   says when the log was last read and warns that the file may leave out what the repo's log holds;
   when any refresh (the Library's, Review's or an Export's) can't reach GitHub to check it, the
   Export and the Library say the log wasn't checked since its last check, and no longer name the
-  file as the one to commit until a check succeeds. Why the copy may not be current is kept on the
-  device, so a reload of the app keeps it: Phase 2 Q&A R20, decided without Dan; the Phase 2 end
-  council's simplicity 1); a deck's Import, which every deck has, history on the device or not (the
+  file as the one to commit until a check succeeds; the Export warns from its own refresh's answer
+  too, so a store that couldn't keep the mark still warns. Why the copy may not be current is kept
+  on the device, so a reload of the app keeps it: Phase 2 Q&A R20 and R30, decided without Dan; the
+  Phase 2 end council's simplicity 1; the wave 4a standards review's I1); a deck's Import, which every deck has, history on the device or not (the
   Phase 2 end council's goal fit 3), merges a log into the deck by union, and from a progress file takes only that deck's lines, naming
   the rest as Settings' to import. Settings' "Export
   progress" downloads one progress file holding every deck's progress the device keeps, each deck's
@@ -417,7 +418,8 @@ which it also writes back.
   most 1,000 characters, no `\`, C0 or C1 control character, mark that turns the text's direction,
   or empty, `.` or `..` folder, which a paste's typed file name is held to as well), one import adds at most 1,000 decks the device doesn't have,
   naming the rest as skipped, and the Library lists at most 1,000 decks' progress left behind, saying
-  so, while Settings' Export progress saves every deck's (the Phase 2 end council's security F1).
+  so, while Settings' Export progress saves every deck's (the Phase 2 end council's security F1;
+  Phase 2 Q&A R27 and R28, decided without Dan).
   The app never
   writes a log back without a line it can't read: the Export of a deck whose committed log has such
   lines is refused, naming them, until they are fixed, and so is the Export of a deck whose
