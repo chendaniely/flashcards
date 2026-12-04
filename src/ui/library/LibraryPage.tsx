@@ -206,7 +206,7 @@ function PasteDeck({ onSaved }: { onSaved(deck: LoadedDeck): Promise<void> }) {
     // Only a name localDeckId's rule takes, so a progress file can carry this deck's reviews back (the
     // Phase 2 end council's security F1).
     if (!isLocalName(fileName)) {
-      setErrors([`A file name has at most ${MAX_LOCAL_NAME.toLocaleString('en')} characters, with no \\ or control character, and no empty, "." or ".." folder in it.`]);
+      setErrors([`A file name has at most ${MAX_LOCAL_NAME.toLocaleString('en')} characters, with no \\, control character or mark that turns the text's direction, and no empty, "." or ".." folder in it.`]);
       return;
     }
     // A deck with no name of its own is named after the file it gets.

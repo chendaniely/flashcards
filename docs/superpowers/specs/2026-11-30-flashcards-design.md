@@ -414,8 +414,8 @@ which it also writes back.
   deck's own log over 10 MB, and keeps none of a deck's reviews from a file when they would make
   that deck's log over 10 MB, naming each (Phase 2 Q&A R19, decided without Dan). A progress file
   is bounded too: a `local:` id names a deck only as the app names one (`localDeckId`'s rule: at
-  most 1,000 characters, no `\`, control character, or empty, `.` or `..` folder, which a paste's
-  typed file name is held to as well), one import adds at most 1,000 decks the device doesn't have,
+  most 1,000 characters, no `\`, C0 or C1 control character, mark that turns the text's direction,
+  or empty, `.` or `..` folder, which a paste's typed file name is held to as well), one import adds at most 1,000 decks the device doesn't have,
   naming the rest as skipped, and the Library lists at most 1,000 decks' progress left behind, saying
   so, while Settings' Export progress saves every deck's (the Phase 2 end council's security F1).
   The app never

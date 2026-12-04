@@ -75,6 +75,18 @@ describe('one home for repo ids, keys and paths (phase 1 end council, simplicity
     }
   });
 
+  it("refuses a C0 or C1 control character, and every mark or override that turns the text's direction, so a name can't reorder what the Library shows after it (the wave 4a reviews: spec M3, standards M3)", () => {
+    const controls = ['\u007f', '\u0080', '\u0085', '\u009f'];
+    const direction = ['؜', '‎', '‏', '‪', '‫', '‬', '‭', '‮', '⁦', '⁧', '⁨', '⁩'];
+    for (const char of [...controls, ...direction]) {
+      expect(isLocalName(`a${char}b.txt`)).toBe(false);
+      expect(isDeckId(localDeckId(`a${char}b.txt`))).toBe(false);
+    }
+    expect(isLocalName('‮txt.exe')).toBe(false);
+    // Other text, right-to-left scripts and joiners included, is a name.
+    for (const name of ['قاموس.txt', 'עברית.txt', 'emoji 👩‍🔬.txt', 'é.txt']) expect(isLocalName(name)).toBe(true);
+  });
+
   it('keys a Library entry by its repo in any case, and its branch and folder as typed', () => {
     expect(entryKey({ owner: 'Learner', repo: 'Chinese', branch: 'main', folder: 'hsk1' })).toBe('learner/chinese@main:hsk1');
     expect(entryKey({ owner: 'learner', repo: 'chinese' })).toBe('learner/chinese@:');

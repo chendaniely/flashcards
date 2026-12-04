@@ -434,8 +434,9 @@ replace it only if nothing was committed since.
 The app's Settings page exports every deck's progress in one file, for a backup or another device,
 and imports it back, merging as above. Each deck's log lines follow a line of `#deck`, a tab, and the
 deck's id: `owner/repo@branch:path` for a deck from a repo, `local:<file name>` for one kept on the
-device only, the file name as the app makes one: at most 1,000 characters, with no `\` or control
-character, and no empty, `.` or `..` folder. The id is written as a field is, its escapes and its
+device only, the file name as the app makes one: at most 1,000 characters, with no `\`, no control
+character (C0 or C1), no mark that turns the text's direction (U+061C, U+200E, U+200F, U+202A to
+U+202E, U+2066 to U+2069), and no empty, `.` or `..` folder. The id is written as a field is, its escapes and its
 backslash before a formula sign included. A `#deck` line naming anything else is named at its line,
 and its whole section is skipped: none of the lines under it is imported, and the import says so in
 those words. An id finds its deck with the owner and repo in any case, as GitHub reads them, and the

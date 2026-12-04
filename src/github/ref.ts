@@ -47,13 +47,22 @@ export function localDeckId(fileName: string): string {
 export const MAX_LOCAL_NAME = 1_000;
 
 /**
+ * A C0 or C1 control character, or a mark, embedding, override or isolate that turns the text's
+ * direction (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069): one in a name reorders
+ * what the Library shows after it.
+ */
+const CONTROL_OR_DIRECTION = /[\p{Cc}؜‎‏‪-‮⁦-⁩]/u;
+
+/**
  * localDeckId's rule: a name the app makes a deck kept on this device under, a paste's file name or an
- * imported deck's path. A safeSegments path (no \, control character, or empty, . or .. folder) of at
- * most MAX_LOCAL_NAME characters, so a progress file can't keep progress under a name the app never
- * makes (the Phase 2 end council's security F1).
+ * imported deck's path. A safeSegments path (no \, or empty, . or .. folder) of at most MAX_LOCAL_NAME
+ * characters, with no C0 or C1 control character and no mark that turns the text's direction, so a
+ * progress file can't keep progress under a name the app never makes (the Phase 2 end council's
+ * security F1; the wave 4a reviews: spec M3, standards M3). safeSegments, which repo paths use too,
+ * stays as it was.
  */
 export function isLocalName(name: string): boolean {
-  return name.length > 0 && name.length <= MAX_LOCAL_NAME && safeSegments(name);
+  return name.length > 0 && name.length <= MAX_LOCAL_NAME && safeSegments(name) && !CONTROL_OR_DIRECTION.test(name);
 }
 
 /** A deck id's path: "owner/repo@main:hsk1/ch3.txt" → "hsk1/ch3.txt"; "local:words.csv" → "words.csv". No owner, repo or branch name holds a ":". */
