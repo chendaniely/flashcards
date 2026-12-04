@@ -74,6 +74,22 @@ export async function putLog(
   await (await openDb()).put('logs', { deckId, events, sha, problems, readAt, checkedAt, stale: read.stale ?? false });
 }
 
+/**
+ * Writes a check of a deck's cached log: checked at `checkedAt`, no reason it may not be current. In
+ * one transaction, and only while the record is the copy the caller read (`seen`: its sha and read
+ * time) and no newer reason says the log changed, so a refresh that read the record before another
+ * tab, or another refresh, kept a newer read never writes the older copy back as current (the wave 4a
+ * standards review's M1). Leaves the events as stored. True when it wrote.
+ */
+export async function confirmLog(deckId: string, seen: { sha: string | null; readAt: string | null }, checkedAt: string): Promise<boolean> {
+  const tx = (await openDb()).transaction('logs', 'readwrite');
+  const record = await tx.store.get(deckId);
+  const same = record !== undefined && record.sha === seen.sha && (record.readAt ?? null) === seen.readAt && record.stale !== 'changed' && record.stale !== true;
+  if (same) await tx.store.put({ ...record, checkedAt, stale: false });
+  await tx.done;
+  return same;
+}
+
 /** A note as kept: a note from before the Phase 2 end has no kind, and its line 0 meant too large. */
 function noteOf(problem: LogNote | Issue): LogNote {
   return 'kind' in problem ? problem : { kind: problem.line === 0 ? 'too-large' : 'unreadable', line: problem.line, message: problem.message };

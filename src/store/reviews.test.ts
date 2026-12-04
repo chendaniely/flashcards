@@ -1,8 +1,8 @@
 import { openDB } from 'idb';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { LogEvent } from '../progress/types';
-import { openDb, resetDb, SupersededError } from './db';
-import { addUnsaved, addUnsavedEvents, getLog, isMine, listUnsaved, progressDeckIds, putLog, setMine } from './reviews';
+import { DB_NAME, DB_VERSION, openDb, resetDb, SupersededError } from './db';
+import { addUnsaved, addUnsavedEvents, confirmLog, getLog, isMine, listUnsaved, progressDeckIds, putLog, setMine } from './reviews';
 
 const review = (time: string, key: string): LogEvent => ({ time, key, event: 'review', direction: 'A>B', grade: 'good' });
 
@@ -65,6 +65,27 @@ describe('the cached committed log', () => {
     expect((await getLog('deck-1'))?.checkedAt).toBe(readAt);
     await (await openDb()).put('logs', { deckId: 'deck-2', events: [], sha: 'a'.repeat(40), problems: [] });
     expect(await getLog('deck-2')).toEqual({ events: [], sha: 'a'.repeat(40), problems: [], readAt: null, checkedAt: null, stale: false });
+  });
+
+  it("confirmLog writes a check only while the record is the copy that was read, and never clears 'changed' (the wave 4a standards review's M1)", async () => {
+    const READ = '2026-12-02T08:00:00.000Z';
+    const NOW = '2026-12-02T10:00:00.000Z';
+    await putLog('deck-1', [review('2026-12-01T09:00:00.000Z', 'a')], 'a'.repeat(40), [], { readAt: READ, stale: 'unreached' });
+    const seen = { sha: 'a'.repeat(40), readAt: READ };
+    expect(await confirmLog('deck-1', seen, NOW)).toBe(true);
+    expect(await getLog('deck-1')).toEqual({ events: [review('2026-12-01T09:00:00.000Z', 'a')], sha: 'a'.repeat(40), problems: [], readAt: READ, checkedAt: NOW, stale: false });
+    // Another tab, on its own connection, keeps a newer read: the check of the older copy is dropped.
+    const other = await openDB(DB_NAME, DB_VERSION);
+    await other.put('logs', { deckId: 'deck-1', events: [], sha: 'b'.repeat(40), problems: [], readAt: NOW, checkedAt: NOW, stale: false });
+    other.close();
+    expect(await confirmLog('deck-1', seen, '2026-12-02T11:00:00.000Z')).toBe(false);
+    expect(await getLog('deck-1')).toMatchObject({ sha: 'b'.repeat(40), readAt: NOW, checkedAt: NOW });
+    // A newer reason that the log changed stays; so does no record at all.
+    await putLog('deck-1', [], 'b'.repeat(40), [], { readAt: NOW, stale: 'changed' });
+    expect(await confirmLog('deck-1', { sha: 'b'.repeat(40), readAt: NOW }, '2026-12-02T11:00:00.000Z')).toBe(false);
+    expect(await getLog('deck-1')).toMatchObject({ stale: 'changed' });
+    expect(await confirmLog('deck-2', seen, NOW)).toBe(false);
+    expect(await getLog('deck-2')).toBeUndefined();
   });
 
   it("reads a record from before the Phase 2 end as today's: checked when it was read, a true stale as changed, and notes by kind (the end council's simplicity 1 and 3)", async () => {

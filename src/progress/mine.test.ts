@@ -1,11 +1,18 @@
+import { openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APP_REPO, deckId, localDeckId, type RepoRef } from '../github';
 import { addUnsaved, getLog, putLog, setMine, type LoadedDeck } from '../store';
-import { resetDb } from '../store/db';
+import { DB_NAME, DB_VERSION, resetDb, type FlashcardsDB } from '../store/db';
 import { FakeGitHub } from '../test/fake-github';
 import { writeLog } from './log';
 import { loadReviewLog, loadReviewLogs, logCollisions, logIsMine, orphanedProgress, progressOf, refreshLogs } from './mine';
 import type { LogEvent } from './types';
+
+// The store as it is, its read of a cached log spied on so a test can let another tab write in between.
+vi.mock('../store', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../store')>();
+  return { ...actual, getLog: vi.fn(actual.getLog) };
+});
 
 const review = (time: string, key: string): LogEvent => ({ time, key, event: 'review', direction: 'Hanzi>English', grade: 'good' });
 const committed = [review('2026-11-20T09:00:00.000Z', '你好')];
@@ -27,6 +34,7 @@ const LATER = '2026-12-02T09:00:00.000Z';
 
 let gh: FakeGitHub;
 beforeEach(async () => {
+  vi.mocked(getLog).mockReset(); // back to the real getLog (restoreMocks leaves a vi.fn's own implementations)
   await resetDb();
   gh = new FakeGitHub({
     repos: [
@@ -235,6 +243,28 @@ describe('refreshLogs (start council goal 2)', () => {
     expect(gh.requests).toEqual(['/repos/deck-owner/decks/git/trees/main?recursive=1']);
     expect(await getLog(own.id)).toEqual({ events: committed, sha, problems: [], readAt: NOW, checkedAt: LATEST, stale: false });
     expect(await progressOf(own)).toMatchObject({ readAt: NOW, checkedAt: LATEST, stale: false, current: true });
+  });
+
+  it("a check writes its time only over the copy it read: another tab's newer read in between stays (the wave 4a standards review's M1)", async () => {
+    await refreshLogs([own]);
+    // An hour and more later, so this refresh's check would be written (CHECK_WRITE_GAP_MS).
+    vi.setSystemTime(new Date('2026-12-02T10:00:00.000Z'));
+    const newer = { deckId: own.id, events: [...committed, review('2026-12-02T08:30:00.000Z', '谢谢')], sha: 'b'.repeat(40), problems: [], readAt: LATER, checkedAt: LATER, stale: false as const };
+    // Another tab, on its own connection, keeps a newer read between this refresh's read of the record and its check.
+    const other = await openDB<FlashcardsDB>(DB_NAME, DB_VERSION);
+    const { getLog: realGetLog } = await vi.importActual<typeof import('../store')>('../store');
+    vi.mocked(getLog).mockImplementationOnce(async (deckId) => {
+      const read = await realGetLog(deckId);
+      await other.put('logs', newer);
+      return read;
+    });
+    try {
+      // This refresh's tree still shows the older log, the one its copy holds: the check would confirm it.
+      await refreshLogs([own]);
+    } finally {
+      other.close();
+    }
+    expect(await getLog(own.id)).toEqual({ events: newer.events, sha: newer.sha, problems: [], readAt: LATER, checkedAt: LATER, stale: false });
   });
 
   it("R20: a copy the tree showed changed stays 'changed' through a refresh that can't reach GitHub, the stronger reason kept", async () => {

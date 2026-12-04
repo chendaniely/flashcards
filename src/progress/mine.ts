@@ -1,5 +1,5 @@
 import { APP_REPO, deckPathOf, deckRepoOf, entryKey, fileKey, listTree, MAX_FILE_BYTES, NotFoundError, readText, sameRepo, type RepoRef } from '../github';
-import { getLog, isMine, listUnsaved, progressDeckIds, putLog, type CachedLog, type LoadedDeck, type LogStale } from '../store';
+import { confirmLog, getLog, isMine, listUnsaved, progressDeckIds, putLog, type CachedLog, type LoadedDeck, type LogStale } from '../store';
 import { eventLine, logPath, mergeLogs, readLog } from './log';
 import type { LogEvent, LogNote } from './types';
 
@@ -169,12 +169,14 @@ const CHECK_WRITE_GAP_MS = 60 * 60 * 1000;
 /**
  * A copy the tree showed to be the repo's log: no reason, checked at `now`, read when it was. Not
  * written when nothing would change but a check time less than CHECK_WRITE_GAP_MS on from the one kept
- * (a kept one ahead of the clock is written again).
+ * (a kept one ahead of the clock is written again). Written by confirmLog, only while the record is
+ * still the copy read here, so a newer read another tab or refresh kept in between stays (the wave 4a
+ * standards review's M1).
  */
 async function confirm(deckId: string, cached: CachedLog, now: string): Promise<void> {
   const since = cached.checkedAt === null ? Number.NaN : Date.parse(now) - Date.parse(cached.checkedAt);
   if (cached.stale === false && since >= 0 && since < CHECK_WRITE_GAP_MS) return;
-  await putLog(deckId, cached.events, cached.sha, cached.problems, { readAt: cached.readAt, checkedAt: now, stale: false });
+  await confirmLog(deckId, { sha: cached.sha, readAt: cached.readAt }, now);
 }
 
 /**
