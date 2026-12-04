@@ -138,6 +138,16 @@ describe('request', () => {
     expect(new Headers(init.headers).get('Accept')).toBe('application/vnd.github+json');
   });
 
+  it("never answers from the browser's cache: every read is revalidated, whatever the caller asks (the Phase 2 end council's reliability 2)", async () => {
+    const fetch = vi.fn(async () => new Response('{}'));
+    vi.stubGlobal('fetch', fetch);
+    await request('/repos/learner/decks/git/trees/main?recursive=1');
+    await requestJson('/repos/learner/decks/contents/words.reviews.tsv');
+    await request('/rate_limit', { cache: 'force-cache' });
+    const modes = (fetch.mock.calls as unknown as [URL, RequestInit][]).map(([, init]) => init.cache);
+    expect(modes).toEqual(['no-cache', 'no-cache', 'no-cache']);
+  });
+
   it('S17: refuses, before sending, a path that could leave the API: another host, a backslash, . or ..', async () => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);

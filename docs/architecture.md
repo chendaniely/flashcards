@@ -225,7 +225,9 @@ export const MAX_FILE_BYTES: number;                                   // 10_000
 export const APP_REPO: RepoRef;                                        // chendaniely/flashcards, decks/
 // Every request goes through request(): it refuses, before sending, a path with another host, a // start,
 // a backslash, a . or .. segment, or any control character or space; sends no cookies and no referrer;
-// maps 404 to NotFoundError, a rate-limit 403/429 to RateLimitError (no requests left: at the reset time,
+// never takes an answer from the browser's cache without asking GitHub (`cache: 'no-cache'`, whatever the
+// caller asks: GitHub's max-age=60 could hide a log committed in the last minute; a 304 still counts toward
+// the 60 an hour; the Phase 2 end council's reliability 2); maps 404 to NotFoundError, a rate-limit 403/429 to RateLimitError (no requests left: at the reset time,
 // or within the hour when GitHub gives none; or a retry-after), anything else to StatusError.
 export function request(path: string, init?: RequestInit): Promise<Response>;
 export function requestJson<T>(path: string, init?: RequestInit): Promise<T>;   // a body that isn't JSON: a fixed sentence, never a quote

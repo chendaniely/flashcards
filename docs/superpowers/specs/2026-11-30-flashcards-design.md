@@ -73,7 +73,10 @@ computing outside the browser (D6).
 - **Fully vibed** (setup answer 5): the agent rules on conflicts, logging each as "decided without
   Dan", and merges a phase PR once CI is green and the phase end is done. Never-relaxed stops stay
   Dan's.
-- **GitHub's API limits:** 60 requests an hour per device without a token, 5,000 with one.
+- **GitHub's API limits:** 60 requests an hour per device without a token, 5,000 with one. The app
+  never takes an answer from the browser's cache without asking GitHub (`no-cache`), so a read is
+  never a minute behind; an unchanged answer (a 304) still counts toward the 60 (the Phase 2 end
+  council's reliability 2).
 
 ## Approaches
 

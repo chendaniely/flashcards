@@ -36,8 +36,9 @@ function unsafePath(path: string): boolean {
 
 /**
  * Sends one request to GitHub's API. `path` starts with "/" and may carry a query; anything that
- * could leave the API's paths is refused before it is sent. No cookies, no referrer, and at most
- * REQUEST_TIMEOUT_MS for the headers. Errors: a 404 is NotFoundError; a 403 or 429 for the rate
+ * could leave the API's paths is refused before it is sent. No cookies, no referrer, never an answer
+ * from the browser's cache without asking GitHub (`no-cache`), and at most REQUEST_TIMEOUT_MS for the
+ * headers. Errors: a 404 is NotFoundError; a 403 or 429 for the rate
  * limit (no requests left, or a retry-after) is RateLimitError; a timeout is RequestTimeoutError; any other failure is StatusError,
  * naming the status and the path, never a header or the response body.
  */
@@ -92,7 +93,10 @@ async function exchange<T>(
   signal: AbortSignal,
   read: (response: Response, path: string) => Promise<T>,
 ): Promise<T> {
-  const response = await fetch(url, { ...init, headers, credentials: 'omit', referrerPolicy: 'no-referrer', signal });
+  // `no-cache`: GitHub answers with max-age=60, and an answer from the browser's cache could hide a log
+  // another device committed in the last minute (the Phase 2 end council's reliability 2). Every answer is
+  // revalidated by its ETag instead; a 304 still counts toward the 60 requests an hour.
+  const response = await fetch(url, { ...init, headers, cache: 'no-cache', credentials: 'omit', referrerPolicy: 'no-referrer', signal });
   if (response.ok) return read(response, url.pathname);
 
   if (response.status === 404) throw new NotFoundError(`GitHub has nothing at ${url.pathname}.`);
