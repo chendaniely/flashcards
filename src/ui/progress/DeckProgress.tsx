@@ -24,14 +24,16 @@ export function progressFileName(deckPath: string): string {
  * reach GitHub to check it since; or, only while the copy is current, when it last checked it and the
  * file to commit in place of the repo's log (R20; Task 14's review, standards I1, spec I1, and
  * re-review N1 and N3). The reason is the one refreshLogs keeps on the device, so a reload of the decks
- * or of the app never loses it.
+ * or of the app never loses it; `unchecked`, this row's last Export's refresh named the deck as not
+ * checked, says so too while the store couldn't keep the mark (the wave 4a standards review's I1). The
+ * file is named only while progressOf says current, whatever else the record holds (its M4).
  */
-function whereItGoes(deck: LoadedDeck, info: Info): string {
+function whereItGoes(deck: LoadedDeck, info: Info, unchecked: boolean): string {
   if (!(info.mine && deck.repo)) return 'Keep it, or import it on another device.';
   if (info.readAt === null) return "This device hasn't read the repo's latest log: Export reads it first, and says if it can't.";
   if (info.stale === 'changed') return `This device last read the repo's log ${readTime(info.readAt)}. It has changed since: Export reads it again first, and says if it can't.`;
   const checked = readTime(info.checkedAt ?? info.readAt);
-  if (info.stale === 'unreached') {
+  if (unchecked || !info.current) {
     return `This device last checked the repo's log ${checked}, and couldn't reach GitHub to check it since: the file may leave out reviews committed there after that, so replace the repo's log with it only if none were.`;
   }
   // The exact name: a browser that has the file already saves the next download as "words.reviews (1).tsv",
@@ -45,6 +47,11 @@ export function DeckProgress({ deck }: { deck: LoadedDeck }) {
   const [info, setInfo] = useState<Info | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [round, setRound] = useState(0);
+  // The deck, as loaded, whose Export's refresh named it as not checked: its line says so even when the
+  // store couldn't keep the mark (the wave 4a standards review's I1). A reload of the decks makes a new
+  // deck object, and the line follows the stored record again, which a later check may have cleared.
+  const [uncheckedFor, setUncheckedFor] = useState<LoadedDeck | null>(null);
+  const unchecked = uncheckedFor === deck;
   const sharing = logCollisions(decks).get(deck.id);
   // The Library's reads for this load, shared by the deck's rows (standards M1); the round this row last read at.
   const reads = useContext(ProgressReadsContext);
@@ -70,8 +77,11 @@ export function DeckProgress({ deck }: { deck: LoadedDeck }) {
       // A ticked repo's log is read again first, so the file holds what the repo's log holds now. When it
       // has changed and couldn't be read, or GitHub couldn't be reached to check it, refreshLogs keeps why
       // on the device, and exportLog's warning says so, with when (R20; Task 14's review, standards I1).
-      await refreshLogs([deck]);
-      const { text, warning } = await exportLog(deck.id);
+      // Its answer goes along too, so a store that couldn't keep the mark still gets the warning (the wave
+      // 4a standards review's I1).
+      const missed = (await refreshLogs([deck])).unchecked.includes(deck.id);
+      setUncheckedFor(missed ? deck : null);
+      const { text, warning } = await exportLog(deck.id, { unchecked: missed });
       downloadBlob(progressFileName(deck.path), new Blob([text], { type: 'text/tab-separated-values;charset=utf-8' }));
       setNote(warning);
     } catch (error) {
@@ -115,7 +125,7 @@ export function DeckProgress({ deck }: { deck: LoadedDeck }) {
           {info.unmatched > 0 && (
             <p className="note">{`History for ${info.unmatched} ${info.unmatched === 1 ? 'card' : 'cards'} no longer matches this deck: a key or a direction's sides were changed outside the editor.`}</p>
           )}
-          <p className="note">{`Export gives this deck's log. ${whereItGoes(deck, info)} ${SPREADSHEET_NOTE}`}</p>
+          <p className="note">{`Export gives this deck's log. ${whereItGoes(deck, info, unchecked)} ${SPREADSHEET_NOTE}`}</p>
         </>
       ) : (
         <p className="note">{`Import brings in this deck's log, ${progressFileName(deck.path)}, exported on another device.`}</p>

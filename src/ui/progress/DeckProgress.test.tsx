@@ -9,6 +9,12 @@ import { FakeGitHub } from '../../test/fake-github';
 import { AppDataProvider } from '../AppData';
 import { DeckProgress } from './DeckProgress';
 
+// The store as it is, the cache's writes spied on so a test can make the store refuse them.
+vi.mock('../../store', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../store')>();
+  return { ...actual, putLog: vi.fn(actual.putLog) };
+});
+
 const result = parseDeck('#deck:Words\n#columns:English|Hanzi\n#key:Hanzi\ntea|茶\nhello|你好\n', 'words.txt');
 if (!result.ok) throw new Error('fixture');
 const repo = { owner: 'a-course', repo: 'decks', branch: 'main' };
@@ -34,6 +40,7 @@ function downloads() {
 }
 
 beforeEach(async () => {
+  vi.mocked(putLog).mockReset(); // back to the real putLog (restoreMocks leaves a vi.fn's own implementations)
   await resetDb();
   await putDeck(deck);
   // Offline unless a test says otherwise: a ticked repo's Export reads its logs first (R20), and no test reaches GitHub.
@@ -145,6 +152,27 @@ describe("a deck's progress in the Library (S25; start council goals 1 and 14)",
     expect(where).not.toContain('Commit it as');
     expect(where).not.toContain('in place of the one there');
     expect(where).toContain(`This device last checked the repo's log ${readTime(READ)}, and couldn't reach GitHub to check it since`);
+  });
+
+  it("an Export that couldn't reach GitHub warns, and the line stops naming the file to commit, even when the store refused to keep the mark (the wave 4a standards review's I1)", async () => {
+    const READ = '2026-11-20T10:00:00.000Z';
+    await setMine(repo, true);
+    await putLog(deck.id, [review('2026-11-20T09:00:00.000Z', '你好')], 'a'.repeat(40), [], { readAt: READ });
+    await addUnsaved(deck.id, review('2026-12-01T09:00:00.000Z', '茶'));
+    const saved = downloads();
+    // Offline, and the store full: the refresh names the deck as not checked, and can't keep its mark.
+    vi.mocked(putLog).mockRejectedValue(new DOMException('The quota has been exceeded.', 'QuotaExceededError'));
+    show(<DeckProgress deck={deck} />);
+    const group = await progress();
+    const where = () => within(group).getByText(/^Export gives this deck's log\./).textContent;
+    await userEvent.click(within(group).getByText('1 review kept on this device; export to save them to the repo.'));
+    await userEvent.click(within(group).getByRole('button', { name: 'Export progress' }));
+    expect((await within(group).findByRole('status')).textContent).toBe(
+      `Couldn't reach GitHub to check hsk/words.reviews.tsv (last checked ${readTime(READ)}), so this file may leave out reviews committed there since. Replace the repo's log with it only if none were; else refresh the repo, then export again.`,
+    );
+    expect(saved.map((file) => file.name)).toEqual(['words.reviews.tsv']);
+    await waitFor(() => expect(where()).toContain(`This device last checked the repo's log ${readTime(READ)}, and couldn't reach GitHub to check it since`));
+    expect(where()).not.toContain('Commit it as');
   });
 
   it("a copy the repo's log has changed since shows when it was read, and its Export warns with the time (R20; Task 14's review, spec I1)", async () => {

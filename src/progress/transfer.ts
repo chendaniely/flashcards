@@ -58,10 +58,16 @@ export interface LogExport {
  * nothing (Task 9's re-review, N5). For a repo ticked, it says when the committed log was read, and
  * warns while that copy isn't current (progressOf's current and stale), since the file would leave out
  * what the repo's log holds: never read, changed since, or not checked since its last check (R20).
+ * `check.unchecked`: the caller's refresh named the deck as not checked (refreshLogs' `unchecked`), so
+ * it warns so even when the store couldn't keep that mark and the record still calls the copy current
+ * (the wave 4a standards review's I1: a full store must not make the Export fail open).
  */
-export async function exportLog(deckId: string): Promise<LogExport> {
+export async function exportLog(deckId: string, check: { unchecked?: boolean } = {}): Promise<LogExport> {
   const path = deckPathOf(deckId);
-  const { mine, problems, readAt, checkedAt, stale, current } = await progressOf({ id: deckId, repo: deckRepoOf(deckId), path });
+  const progress = await progressOf({ id: deckId, repo: deckRepoOf(deckId), path });
+  const { mine, problems, readAt, checkedAt } = progress;
+  const stale = check.unchecked === true && progress.stale === false ? 'unreached' : progress.stale;
+  const current = progress.current && check.unchecked !== true;
   if (problems.length > 0) throw new LogFormatError(logPath(path), problems);
   const text = writeLog(mergeLogs(await loadReviewLog(deckId), [])); // in time order, each line once, as a merge writes a log (standards M2)
   if (!mine || current) return { text, readAt, warning: null };

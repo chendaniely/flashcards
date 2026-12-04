@@ -56,8 +56,11 @@ async function mineByBranch(decks: DeckPlace[]): Promise<{ repo: RepoRef; decks:
  * A deck with no copy has none to mark: never read already says so. A confirmed copy's check time is
  * written only once it has moved by an hour or more (CHECK_WRITE_GAP_MS).
  *
- * Returns `unchecked`, the ids of the decks it couldn't check: those marked `unreached`, or every deck
- * given when the store refused the "mine" answers (nothing is marked then); and `changed`, the ids of
+ * Returns `unchecked`, the ids of the decks it couldn't check, every one named whether or not its mark
+ * was written: a deck with no copy, one already `changed`, and one whose mark the store refused are
+ * named too, and every deck given when the store refused the "mine" answers (nothing is marked then).
+ * A caller that exports one warns from this answer, not the record alone (the wave 4a standards
+ * review's I1). And `changed`, the ids of
  * the decks whose cached events or notes it rewrote, what Review replays and names, so Review rebuilds
  * only for those (the Phase 2 end council's reliability 1). A stale mark or a check time alone isn't a
  * change. Never rejects.

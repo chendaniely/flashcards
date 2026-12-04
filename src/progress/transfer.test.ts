@@ -2,14 +2,16 @@ import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { addUnsaved, addUnsavedEvents, listUnsaved, openDb, progressDeckIds, putDeck, putLog, resetDb, setMine, type LoadedDeck } from '../store';
 import { readLog, writeLog } from './log';
-import { loadReviewLogs, MAX_LEFT_BEHIND, orphanedProgress, progressOf } from './mine';
+import { FakeGitHub } from '../test/fake-github';
+import { loadReviewLogs, MAX_LEFT_BEHIND, orphanedProgress, progressOf, refreshLogs } from './mine';
 import { exportAllProgress, exportLog, importAllProgress, importProgress, LogFormatError, readTime } from './transfer';
 import type { LogEvent } from './types';
 
-// The store as it is, its reads and writes of reviews spied on so a test can count the work an import does.
+// The store as it is, its reads and writes of reviews spied on so a test can count the work an import does,
+// and its cache's writes so a test can make the store refuse them.
 vi.mock('../store', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../store')>();
-  return { ...actual, addUnsavedEvents: vi.fn(actual.addUnsavedEvents), listUnsaved: vi.fn(actual.listUnsaved) };
+  return { ...actual, addUnsavedEvents: vi.fn(actual.addUnsavedEvents), listUnsaved: vi.fn(actual.listUnsaved), putLog: vi.fn(actual.putLog) };
 });
 
 const review = (time: string, key: string): LogEvent => ({ time, key, event: 'review', direction: 'Hanzi>English', grade: 'good' });
@@ -21,6 +23,7 @@ const course = deck('a-course', 'hsk1/ch3.txt');
 const own = deck('deck-owner', 'hsk1/ch3.txt');
 
 beforeEach(async () => {
+  vi.mocked(putLog).mockReset(); // back to the real putLog (restoreMocks leaves a vi.fn's own implementations)
   await resetDb();
 });
 
@@ -95,6 +98,25 @@ describe("a deck's progress as its log file (S25)", () => {
       readAt: '2026-12-02T08:00:00.000Z',
       warning: null,
     });
+  });
+
+  it("R20: a refresh that couldn't check the log still makes the Export warn when the store refused to keep the mark (the wave 4a standards review's I1, its probe A)", async () => {
+    const READ = '2026-12-01T08:00:00.000Z';
+    await setMine(own.repo!, true);
+    await putLog(own.id, [review('2026-11-20T09:00:00.000Z', '你好')], 'sha-1', [], { readAt: READ });
+    // GitHub holds a newer log than the copy, and the store is full: neither the read nor the mark is kept.
+    const gh = new FakeGitHub({ repos: [{ owner: 'deck-owner', repo: 'decks', branch: 'main', files: [{ path: 'hsk1/ch3.reviews.tsv', text: writeLog([review('2026-12-02T09:00:00.000Z', '谢谢')]) }] }] });
+    vi.stubGlobal('fetch', gh.fetch);
+    vi.mocked(putLog).mockRejectedValue(new DOMException('The quota has been exceeded.', 'QuotaExceededError'));
+    const { unchecked } = await refreshLogs([own]);
+    expect(unchecked).toEqual([own.id]);
+    expect(await progressOf(own)).toMatchObject({ current: true, stale: false });
+    const { warning } = await exportLog(own.id, { unchecked: unchecked.includes(own.id) });
+    expect(warning).toBe(
+      `Couldn't reach GitHub to check hsk1/ch3.reviews.tsv (last checked ${readTime(READ)}), so this file may leave out reviews committed there since. Replace the repo's log with it only if none were; else refresh the repo, then export again.`,
+    );
+    // A refresh that checked it leaves the file the one to commit.
+    expect((await exportLog(own.id, { unchecked: false })).warning).toBeNull();
   });
 
   it("R20: for a repo that is mine whose log was never read, changed on GitHub since it was, or couldn't be checked since, says so with the file, which isn't yet the one to commit in its place (Task 9a's review, standards I1, spec I2; the end council's simplicity 1)", async () => {
