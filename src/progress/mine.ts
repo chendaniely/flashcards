@@ -176,8 +176,8 @@ function rewrites(cached: CachedLog | undefined, sha: string | null, events: Log
 /**
  * How far a confirmed copy's check time must move before it is written again. The record holds the
  * whole log, and writing it back costs about 6 ms a deck on a desktop, 23 ms at a phone's speed, at a
- * year of history (wave 4b's probe of the Phase 2 end council's reliability 1). So "last checked" is
- * at most this much older than the last check, which fails safe.
+ * year of history (phase end step 4's wave 4b probe, measuring wave 4a's concern 3). So "last checked"
+ * is at most this much older than the last check, which fails safe (Phase 2 Q&A R32).
  */
 const CHECK_WRITE_GAP_MS = 60 * 60 * 1000;
 
