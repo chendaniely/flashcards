@@ -280,7 +280,7 @@ describe('the progress file: every deck at once (start council reliability 4)', 
     const text = `#deck\t${course.id}\n${writeLog([review('2026-12-01T09:00:00.000Z', '你好')])}oops\n`;
     expect(await importAllProgress(text)).toEqual({ added: 1, decks: 1, problems: [{ kind: 'unreadable', line: 3, message: '"oops" is not a UTC time like 2026-12-01T09:30:00.000Z.' }] });
     expect((await importAllProgress(writeLog([review('2026-12-01T09:00:00.000Z', '你好')]))).problems).toEqual([
-      { kind: 'not-a-progress-file', line: 1, message: "This isn't a progress file: it names no deck. A deck's own log is imported from that deck in the Library." },
+      { kind: 'not-a-progress-file', line: 1, message: "This isn't a progress file: it names no deck. A deck's own log is imported with Import progress on that deck's line in the Library, which every deck has." },
     ]);
   });
 

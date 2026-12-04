@@ -26,6 +26,26 @@ async function addRepo(page: Page) {
   return repo;
 }
 
+test("a second device's first import: the deck's log goes straight into a deck with no history there (the Phase 2 end council's goal fit 3)", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 1, 9));
+  const violations = cspViolations(page);
+  await fakeGitHub(page, REPOS);
+  const repo = await addRepo(page);
+
+  // Both cards reviewed Easy yesterday on another device, and exported from that deck there.
+  const log = writeLog(['茶', '你好'].map((key): LogEvent => ({ time: new Date(2026, 10, 30, 9).toISOString(), key, event: 'review', direction: 'English>Hanzi', grade: 'easy' })));
+  const line = repo.getByRole('group', { name: 'Progress: Words' });
+  await line.getByText('No progress on this device yet.').click();
+  await line.getByLabel('Import progress').setInputFiles({ name: 'words.reviews.tsv', mimeType: 'text/tab-separated-values', buffer: Buffer.from(log) });
+  await expect(line.getByText('Imported 2 events.')).toBeVisible();
+  await expect(line.getByText('2 reviews kept on this device only; export to keep a copy.')).toBeVisible();
+
+  // Review schedules by them: neither card is new, and neither is due today.
+  await page.goto('#/study?mode=review');
+  await expect(page.getByText('Nothing to review today')).toBeVisible();
+  expect(violations).toEqual([]);
+});
+
 test("reviews exported on one device, Settings' progress file and the deck's log, import on another (final review, standards M14)", async ({ page, browser, baseURL }) => {
   // A fixed clock (council R16): both reviews are made at this time.
   const at = new Date(2026, 11, 1, 9);
@@ -75,7 +95,7 @@ test("reviews exported on one device, Settings' progress file and the deck's log
     await second.getByLabel('Import progress').setInputFiles({ name: allFile.suggestedFilename(), mimeType: 'text/tab-separated-values', buffer: Buffer.from(progressFile) });
     await expect(second.getByText('Imported 1 event for 1 deck.')).toBeVisible();
 
-    // The deck's line now shows, and its Import adds what the deck's log has that the device doesn't.
+    // The deck's line now counts that review, and its Import adds what the deck's log has that the device doesn't.
     await second.goto('#/library');
     const secondLine = there.getByRole('group', { name: 'Progress: Words' });
     await secondLine.getByText('1 review kept on this device only; export to keep a copy.').click();

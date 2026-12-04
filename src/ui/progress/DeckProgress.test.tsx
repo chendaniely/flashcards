@@ -41,10 +41,17 @@ beforeEach(async () => {
 });
 
 describe("a deck's progress in the Library (S25; start council goals 1 and 14)", () => {
-  it('shows nothing for a deck with no history', async () => {
+  it("a deck with no history on this device: a folded line with Import alone, so a second device can take the deck's log (the Phase 2 end council's goal fit 3)", async () => {
     show(<DeckProgress deck={deck} />);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(screen.queryByRole('group', { name: 'Progress: Words' })).toBeNull();
+    const group = await progress();
+    expect(within(group).getByText('No progress on this device yet.')).toBeTruthy();
+    expect(within(group).getByText("Import brings in this deck's log, words.reviews.tsv, exported on another device.")).toBeTruthy();
+    expect(within(group).queryByRole('button', { name: 'Export progress' })).toBeNull();
+    const file = new File([writeLog([review('2026-12-01T09:00:00.000Z', '茶'), review('2026-12-01T09:01:00.000Z', '你好')])], 'words.reviews.tsv', { type: 'text/tab-separated-values' });
+    await userEvent.upload(within(group).getByLabelText('Import progress'), file);
+    expect(await within(await progress()).findByText('Imported 2 events.')).toBeTruthy();
+    expect(await within(await progress()).findByText('2 reviews kept on this device only; export to keep a copy.')).toBeTruthy();
+    expect(await listUnsaved(deck.id)).toHaveLength(2);
   });
 
   it("someone else's repo: kept on this device only, with the count", async () => {

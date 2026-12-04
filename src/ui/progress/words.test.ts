@@ -52,7 +52,7 @@ describe("importNote: what an import says it left out (Task 9a's and Task 13's c
   it("says a file that isn't a progress file in its own words, not as a line it couldn't read", async () => {
     const { problems } = await importAllProgress('tea\t茶\n');
     expect(importNote('Imported 0 events for 0 decks.', problems)).toBe(
-      "Imported 0 events for 0 decks. This isn't a progress file: it names no deck. A deck's own log is imported from that deck in the Library.",
+      "Imported 0 events for 0 decks. This isn't a progress file: it names no deck. A deck's own log is imported with Import progress on that deck's line in the Library, which every deck has.",
     );
   });
 });

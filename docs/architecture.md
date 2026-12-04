@@ -482,7 +482,9 @@ export function readInfo(deck: LoadedDeck): Promise<Info>;
 export type ProgressReads = WeakMap<LoadedDeck, Promise<Info>>;      // by deck object: one load's rows share it
 export const ProgressReadsContext: React.Context<ProgressReads | null>;
 export function sharedRead(reads: ProgressReads, deck: LoadedDeck): Promise<Info>; // the first row that asks makes the read; the deck's other rows share it
-// progress/DeckProgress.tsx, built (Task 14): in each DeckList row, nothing until the deck has history (sharedRead, or its own readInfo after an Export or Import in the row); then a <details> named "Progress: <deck>" whose summary is progressWords,
+// progress/DeckProgress.tsx, built (Task 14): in each DeckList row, once the deck is read (sharedRead, or its own readInfo after an Export or Import in the row; nothing while the store fails),
+// a <details> named "Progress: <deck>". With no history on this device, its summary is "No progress on this device yet." and it holds Import alone, so a second device takes the
+// deck's log there (since the Phase 2 end; the end council's goal fit 3); one <details> either way, so an import that gives the deck history leaves it open. With history, its summary is progressWords,
 // with the repo log's unreadable lines (repoLogNote), a shared log (logCollisions, council R7), history no longer matching (unmatchedHistory), and where the export goes:
 // for a repo ticked mine, by progressOf's reason (LogStale, kept on the device by refreshLogs): "This device hasn't read the repo's latest log…"; or when it last read a copy that has
 // changed since ('changed'); or when it last checked it (readTime of checkedAt) and that it couldn't reach GitHub to check it since ('unreached'); and the file to commit in place of it

@@ -104,7 +104,8 @@ const otherDecks = (line: number): LogNote => ({
 const notAProgressFile: LogNote = {
   kind: 'not-a-progress-file',
   line: 1,
-  message: "This isn't a progress file: it names no deck. A deck's own log is imported from that deck in the Library.",
+  // Every deck's line has Import, history or not (the Phase 2 end council's goal fit 3).
+  message: "This isn't a progress file: it names no deck. A deck's own log is imported with Import progress on that deck's line in the Library, which every deck has.",
 };
 
 /** A text's size as UTF-8, in bytes, counted without encoding it: one byte a unit below U+0080, two below U+0800 or a surrogate pair's half, three otherwise. */

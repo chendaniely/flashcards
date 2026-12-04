@@ -1,7 +1,8 @@
-// A deck's progress in the Library, shown only once the deck has history (start council goal 14):
-// in the repo's log, or kept on this device; whether its review log would be shared with another
-// deck's; how many cards' history no longer matches the deck; and, behind it, the log exported or
-// imported as .tsv.
+// A deck's progress in the Library, folded (start council goal 14): once the deck has history, in the
+// repo's log, or kept on this device; whether its review log would be shared with another deck's; how
+// many cards' history no longer matches the deck; and, behind it, the log exported or imported as
+// .tsv. A deck with no history on this device has Import alone, so another device's log can come in
+// (the Phase 2 end council's goal fit 3).
 import { useContext, useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { exportLog, importProgress, logCollisions, logPath, readTime, refreshLogs } from '../../progress';
 import { MAX_FILE_BYTES, repoName } from '../../github';
@@ -95,21 +96,33 @@ export function DeckProgress({ deck }: { deck: LoadedDeck }) {
     setRound(round + 1);
   };
 
-  if (info === null || (info.inRepo === 0 && info.kept === 0 && info.problems.length === 0)) return null;
-  const where = whereItGoes(deck, info);
+  // A store that fails (closed, refused, superseded) shows no line.
+  if (info === null) return null;
+  // A deck with no history on this device still has a line, folded, with Import alone: a second device
+  // takes the deck's log there (the Phase 2 end council's goal fit 3). One <details> either way, so an
+  // import that gives the deck history leaves it open.
+  const history = info.inRepo > 0 || info.kept > 0 || info.problems.length > 0;
   return (
     <details className="deck-progress" aria-label={`Progress: ${deck.deck.settings.deck}`}>
-      <summary className="note">{progressWords(info)}</summary>
-      {info.problems.length > 0 && <p className="note error">{repoLogNote(info.problems)}</p>}
-      {sharing && <p className="note error">{`Shares its review log with ${sharing.join(', ')}: Review leaves both out until one is renamed.`}</p>}
-      {info.unmatched > 0 && (
-        <p className="note">{`History for ${info.unmatched} ${info.unmatched === 1 ? 'card' : 'cards'} no longer matches this deck: a key or a direction's sides were changed outside the editor.`}</p>
+      <summary className="note">{history ? progressWords(info) : 'No progress on this device yet.'}</summary>
+      {history ? (
+        <>
+          {info.problems.length > 0 && <p className="note error">{repoLogNote(info.problems)}</p>}
+          {sharing && <p className="note error">{`Shares its review log with ${sharing.join(', ')}: Review leaves both out until one is renamed.`}</p>}
+          {info.unmatched > 0 && (
+            <p className="note">{`History for ${info.unmatched} ${info.unmatched === 1 ? 'card' : 'cards'} no longer matches this deck: a key or a direction's sides were changed outside the editor.`}</p>
+          )}
+          <p className="note">{`Export gives this deck's log. ${whereItGoes(deck, info)} ${SPREADSHEET_NOTE}`}</p>
+        </>
+      ) : (
+        <p className="note">{`Import brings in this deck's log, ${progressFileName(deck.path)}, exported on another device.`}</p>
       )}
-      <p className="note">{`Export gives this deck's log. ${where} ${SPREADSHEET_NOTE}`}</p>
       <span className="row">
-        <button type="button" className="btn small" onClick={() => void exportIt()}>
-          Export progress
-        </button>
+        {history && (
+          <button type="button" className="btn small" onClick={() => void exportIt()}>
+            Export progress
+          </button>
+        )}
         <label className="btn small">
           Import progress
           <input type="file" accept=".tsv,text/tab-separated-values" className="visually-hidden" onChange={(event) => void importIt(event)} />
