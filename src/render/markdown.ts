@@ -15,7 +15,7 @@ import yaml from 'highlight.js/lib/languages/yaml';
 import katex from 'katex';
 import { Marked, type TokenizerAndRendererExtension } from 'marked';
 import { markedHighlight } from 'marked-highlight';
-import { resolveUrl } from './classify';
+import { resolveUrl } from '../format';
 
 const LANGUAGES = { bash, javascript, json, plaintext, python, r, sql, typescript, yaml };
 for (const [name, language] of Object.entries(LANGUAGES)) hljs.registerLanguage(name, language);
@@ -131,19 +131,40 @@ const marked = new Marked(
   { gfm: true, breaks: true, extensions: [blockMath, inlineMath] },
 );
 
-/** Tags removed outright (their text stays as plain text, except for style, iframe and the like): forms, frames, embeds, styles, dialogs, image maps, SVG references and MathML's mpadded. */
+/** Tags removed outright (their text stays as plain text, except for style, iframe and the like): forms, frames, embeds, styles, dialogs, output (an implicit live region), image maps, SVG references and MathML's mpadded. */
 const FORBID_TAGS = [
   'style', 'form', 'input', 'button', 'textarea', 'select', 'option', 'iframe', 'frame', 'object', 'embed', 'link',
-  'meta', 'base', 'use', 'image', 'feImage', 'foreignObject', 'dialog', 'map', 'area', 'mpadded',
+  'meta', 'base', 'use', 'image', 'feImage', 'foreignObject', 'dialog', 'map', 'area', 'mpadded', 'output',
 ];
 /**
  * Attributes removed everywhere: style (fake prompts), SVG's overflow (paints outside its box),
  * autoplay (a deck's sound plays only as Settings' autoplay says), and popover with its invokers (a
- * layer over the app; council security F6).
+ * layer over the app; council security F6), and the live-region attributes (a deck can't speak as an
+ * app notice; see KEPT_ROLE). And so deck HTML can't pose as the app's controls (the Phase 2 end
+ * council's security F4): the legacy colours, fonts, sizes and backgrounds that draw one (border
+ * goes too, but on a table: deckOnly), MathML's own colours and size, and the attributes that name
+ * other elements by id, which could point into the app's page (the app has id="suggested-grade" and
+ * id="start-side"): the ARIA references, aria-actions included, a label's for (the wave 4a
+ * reviews: standards I2, spec M4), aria-labeledby, a misspelling Chromium follows as
+ * aria-labelledby, a cell's headers and commandfor (wave 4a's re-review, N2). A deck has nothing of
+ * its own to label: inputs and buttons are forbidden tags.
  */
-const FORBID_ATTR = ['style', 'overflow', 'autoplay', 'popover', 'popovertarget', 'popovertargetaction'];
+const FORBID_ATTR = [
+  'style', 'overflow', 'autoplay', 'popover', 'popovertarget', 'popovertargetaction',
+  'aria-live', 'aria-atomic', 'aria-relevant', 'aria-busy', 'aria-roledescription',
+  'color', 'bgcolor', 'face', 'size', 'background', 'mathcolor', 'mathbackground', 'mathsize',
+  'aria-describedby', 'aria-labelledby', 'aria-controls', 'aria-owns', 'aria-activedescendant', 'aria-details', 'aria-errormessage', 'aria-flowto',
+  'aria-actions', 'for', 'aria-labeledby', 'headers', 'commandfor',
+];
+/**
+ * The only roles deck HTML keeps, as the whole value: none is a control, a landmark, a notice or a
+ * dialog, so a deck can neither be announced as a button nor speak as an app notice (the app's own
+ * notices use alert; <output>, an implicit live region, is in FORBID_TAGS; council security F5, by
+ * ear; the Phase 2 end council's security F4, in Chromium).
+ */
+const KEPT_ROLE = /^\s*(img|math|presentation|none)\s*$/i;
 /** Attributes that hold a URL: each one goes through resolveUrl, and is dropped when that refuses it. */
-const URL_ATTRIBUTES = new Set(['src', 'href', 'xlink:href', 'poster', 'background', 'cite', 'action', 'formaction', 'data', 'longdesc', 'ping']);
+const URL_ATTRIBUTES = new Set(['src', 'href', 'xlink:href', 'poster', 'cite', 'action', 'formaction', 'data', 'longdesc', 'ping']);
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -161,6 +182,25 @@ purify.addHook('uponSanitizeAttribute', (_node, event) => {
   if (!slots || !event.attrValue.includes('MATHSLOT')) return;
   const { nonce: current, tex } = slots;
   event.attrValue = event.attrValue.replace(new RegExp(`MATHSLOT${current}N(\\d+)X`, 'g'), (_, index: string) => tex[Number(index)] ?? '');
+});
+
+// A class survives only as a name the app's own drawing gives: the highlighter's hljs, hljs-… and a
+// sub-scope's trailing-underscore name (class_, inherited__), a code block's language-…, and a
+// display formula's math-display. A deck's own class could dress its HTML as the app's buttons or
+// notices inside a card (council security F5).
+export const RENDERER_CLASS = /^(hljs(-[\w-]+)?|[a-z]+_+|language-[\w+#.-]+|math-display)$/;
+// Only while a deck's HTML is cleaned (slots is set): cleanSvg's SMILES drawing keeps its own classes.
+// A role only from KEPT_ROLE; tabindex only as -1, so a deck takes no Tab stop ahead of the app's; and
+// border only on a table, where it rules the cells (the Phase 2 end council's security F4).
+purify.addHook('uponSanitizeAttribute', (node, event) => {
+  if (!slots) return;
+  if (event.attrName === 'role' && !KEPT_ROLE.test(event.attrValue)) event.keepAttr = false;
+  if (event.attrName === 'tabindex' && event.attrValue.trim() !== '-1') event.keepAttr = false;
+  if (event.attrName === 'border' && node.localName !== 'table') event.keepAttr = false;
+  if (event.attrName !== 'class') return;
+  const kept = event.attrValue.split(/\s+/).filter((name) => RENDERER_CLASS.test(name));
+  if (kept.length === 0) event.keepAttr = false;
+  else event.attrValue = kept.join(' ');
 });
 
 // After DOMPurify has removed every dangerous attribute: resolve each URL attribute against the
@@ -301,6 +341,7 @@ function draw(md: string, deckUrl: string, holdMedia?: (url: string) => { key: s
     const html = marked.parse(md, { async: false });
     deckUrlForHook = deckUrl;
     const clean = purify.sanitize(html, { FORBID_TAGS, FORBID_ATTR, ALLOW_DATA_ATTR: false, SANITIZE_NAMED_PROPS: true, RETURN_DOM_FRAGMENT: true });
+    unfold(clean);
     putFormulasIn(clean, current);
     // A template's content belongs to an inert document, so no image here is requested before the
     // page shows the HTML (a div would adopt the nodes into the live document, which loads them: N2).
@@ -317,6 +358,23 @@ function draw(md: string, deckUrl: string, holdMedia?: (url: string) => { key: s
     slots = null;
     deckUrlForHook = '';
     holdForHook = null;
+  }
+}
+
+/**
+ * A deck's folds as plain blocks: each <details> a <div>, each <summary> a <p>, their contents kept in
+ * order and their attributes dropped. A summary is a native control and a Tab stop that a screen reader
+ * may call a button, so a deck could pose as the app's controls with one (the wave 4a reviews:
+ * standards I2, spec M4); shown whole, nothing is folded away from a keyboard either. The new elements
+ * belong to the fragment's own document, so moving a fold's images into them adopts none into another,
+ * and requests none early (N2).
+ */
+function unfold(fragment: DocumentFragment): void {
+  for (const element of fragment.querySelectorAll('details, summary')) {
+    if (element.namespaceURI !== HTML_NS) continue;
+    const block = element.ownerDocument.createElement(element.localName === 'summary' ? 'p' : 'div');
+    block.append(...element.childNodes);
+    element.replaceWith(block);
   }
 }
 

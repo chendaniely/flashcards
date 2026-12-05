@@ -3,8 +3,7 @@
 import { readFileSync } from 'node:fs';
 import katex from 'katex';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { parseDeck, studySides, validateDeck, type Deck } from './format';
-import { classifyValue, valueBody } from './render/classify';
+import { classifyValue, parseDeck, studySides, validateDeck, valueBody, type Deck } from './format';
 import { drawSmiles } from './render/smiles';
 
 function deck(path: string): Deck {

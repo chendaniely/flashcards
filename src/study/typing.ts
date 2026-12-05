@@ -1,5 +1,5 @@
 // Typed answers: which sides can be typed, and how close a typed answer is (Q&A 8).
-import { classifyValue } from '../render/classify';
+import { classifyValue } from '../format';
 import { pinyinFromNumbers } from './pinyin';
 import type { Suggestion } from './types';
 
@@ -42,14 +42,45 @@ function suggest(answer: string, expected: string): Suggestion {
   return 'again';
 }
 
+/** A leading "to", optional in a gloss and in a typed answer. */
+const LEADING_TO = /^\s*to\s+/i;
+
 /**
- * Checks a typed answer: exact (ignoring case, spaces and punctuation) suggests Good; a wrong tone
- * or a one-letter slip, Hard; anything else, Again. Tone numbers are read as pinyin when that
- * scores at least as well, and `shown` is the answer as it was read ("cha2" → "chá").
+ * The forms a side's value accepts as exact (goal F6): the whole value, and each `;`-separated part,
+ * with and without its words in parentheses, and with and without a leading "to" ("to eat" → "eat").
+ */
+function accepted(expected: string): string[] {
+  const forms = new Set([expected]);
+  for (const part of expected.split(';')) {
+    const whole = part.trim();
+    const bare = whole.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+    for (const form of [whole, bare, whole.replace(LEADING_TO, ''), bare.replace(LEADING_TO, '')]) if (form !== '') forms.add(form);
+  }
+  return [...forms];
+}
+
+/** The best suggestion for an answer, as typed or without a leading "to", against any accepted form. */
+function bestSuggestion(answer: string, forms: string[]): Suggestion {
+  let best: Suggestion = 'again';
+  for (const typed of new Set([answer, answer.replace(LEADING_TO, '')])) {
+    for (const form of forms) {
+      const suggestion = suggest(typed, form);
+      if (RANK[suggestion] > RANK[best]) best = suggestion;
+    }
+  }
+  return best;
+}
+
+/**
+ * Checks a typed answer: exact (ignoring case, spaces and punctuation) against any form the side
+ * accepts suggests Good; a wrong tone or a one-letter slip, Hard; anything else, Again. Tone
+ * numbers are read as pinyin when that scores at least as well, and `shown` is the answer as it
+ * was read ("cha2" → "chá").
  */
 export function checkTyped(typed: string, expected: string): { suggestion: Suggestion; shown: string } {
   const converted = pinyinFromNumbers(typed);
-  const asPinyin = suggest(converted, expected);
-  const asTyped = suggest(typed, expected);
+  const forms = accepted(expected);
+  const asPinyin = bestSuggestion(converted, forms);
+  const asTyped = bestSuggestion(typed, forms);
   return RANK[asPinyin] >= RANK[asTyped] ? { suggestion: asPinyin, shown: converted.trim() } : { suggestion: asTyped, shown: typed.trim() };
 }

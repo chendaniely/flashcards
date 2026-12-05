@@ -3,7 +3,7 @@ import { FakeGitHub } from '../test/fake-github';
 import { request, REQUEST_TIMEOUT_MS, requestJson } from './client';
 import { FileTooLargeError, NotFoundError, RateLimitError, RequestTimeoutError, StatusError } from './errors';
 import { rawPrefix, rawUrl, repoPathFromRawUrl } from './raw';
-import { defaultBranch, listFiles, listTree, readBytes, readText } from './repo';
+import { defaultBranch, forkOf, listFiles, listTree, readBytes, readText } from './repo';
 
 /** A fake api.github.com with these repos, in place of the global fetch. */
 function github(...repos: ConstructorParameters<typeof FakeGitHub>[0]['repos']): FakeGitHub {
@@ -41,6 +41,17 @@ describe('listFiles', () => {
     expect(await defaultBranch({ owner: 'learner', repo: 'once' })).toBe('trunk');
     expect(await defaultBranch({ owner: 'Learner', repo: 'Once' })).toBe('trunk');
     expect(fake.requests).toHaveLength(1);
+  });
+
+  it("names the repo a fork was made from, from the answer defaultBranch reads, asked once per repo (Task 9's review, standards I4)", async () => {
+    const fake = github(
+      { owner: 'learner', repo: 'course-fork', branch: 'main', fork: { owner: 'teacher', repo: 'course' }, files: [] },
+      { owner: 'teacher', repo: 'course', branch: 'main', files: [] },
+    );
+    expect(await defaultBranch({ owner: 'learner', repo: 'course-fork' })).toBe('main');
+    expect(await forkOf({ owner: 'Learner', repo: 'Course-Fork' })).toEqual({ owner: 'teacher', repo: 'course' });
+    expect(await forkOf({ owner: 'teacher', repo: 'course' })).toBeNull();
+    expect(fake.requests).toEqual(['/repos/learner/course-fork', '/repos/teacher/course']);
   });
 
   it('R19: an empty repo has no files, and a truncated tree says so', async () => {
@@ -125,6 +136,16 @@ describe('request', () => {
     expect(init.credentials).toBe('omit');
     expect(init.referrerPolicy).toBe('no-referrer');
     expect(new Headers(init.headers).get('Accept')).toBe('application/vnd.github+json');
+  });
+
+  it("never answers from the browser's cache: every read is revalidated, whatever the caller asks (the Phase 2 end council's reliability 2)", async () => {
+    const fetch = vi.fn(async () => new Response('{}'));
+    vi.stubGlobal('fetch', fetch);
+    await request('/repos/learner/decks/git/trees/main?recursive=1');
+    await requestJson('/repos/learner/decks/contents/words.reviews.tsv');
+    await request('/rate_limit', { cache: 'force-cache' });
+    const modes = (fetch.mock.calls as unknown as [URL, RequestInit][]).map(([, init]) => init.cache);
+    expect(modes).toEqual(['no-cache', 'no-cache', 'no-cache']);
   });
 
   it('S17: refuses, before sending, a path that could leave the API: another host, a backslash, . or ..', async () => {

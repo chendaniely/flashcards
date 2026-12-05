@@ -16,7 +16,7 @@ vi.mock('../library/builtin', async (importOriginal) => {
 function loaded(id: string, fileName: string, text: string): LoadedDeck {
   const result = parseDeck(text, fileName);
   if (!result.ok) throw new Error(result.errors[0].message);
-  return { id, repo: null, path: fileName, url: `https://example.org/${fileName}`, sha: null, deck: result.deck, fetchedAt: '2026-11-30T00:00:00Z' };
+  return { id, repo: null, path: fileName, url: `https://example.org/${fileName}`, sha: null, deck: result.deck, flagged: result.flagged, fetchedAt: '2026-11-30T00:00:00Z' };
 }
 
 const HSK = loaded('hsk', 'hsk.txt', '#deck:HSK 1\n#columns:English|Hanzi|Pinyin\n#key:Hanzi\ntea|茶|chá\nhello|你好|nǐ hǎo\n');
@@ -38,6 +38,9 @@ async function openStudy() {
   // Deck order and the Hanzi side first, so the test knows which card shows.
   await userEvent.click(screen.getByRole('radio', { name: 'Deck order' }));
   await userEvent.selectOptions(screen.getByLabelText('Start each card from'), 'Hanzi');
+  // The session restarts with each choice: wait for its card, so no test reads the page between
+  // (listing run R5).
+  await screen.findByRole('article');
 }
 
 const card = () => screen.getByRole('article');

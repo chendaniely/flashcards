@@ -1,6 +1,7 @@
 // Reading public deck repos: the default branch, the file list, and file contents.
 import { requestJson } from './client';
 import { FileTooLargeError, NotFoundError, StatusError } from './errors';
+import { encodePath, repoApiPath, repoKey } from './ref';
 import type { RepoFile, RepoRef } from './types';
 
 /** This app's own repo, whose decks/ folder the Library always lists (bundled with the app). */
@@ -9,21 +10,42 @@ export const APP_REPO: RepoRef = { owner: 'chendaniely', repo: 'flashcards', bra
 /** The largest file the app reads, deck or media. */
 export const MAX_FILE_BYTES = 10_000_000;
 
-const repoPath = (ref: RepoRef): string => `/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}`;
-const encodePath = (path: string): string => path.split('/').map(encodeURIComponent).join('/');
+/** What the app reads of GitHub's answer for a repo: its default branch, and the repo a fork was made from. */
+interface RepoAnswer {
+  default_branch: string;
+  fork?: unknown;
+  parent?: { name?: unknown; owner?: { login?: unknown } | null } | null;
+}
 
-const branches = new Map<string, Promise<string>>();
+const answers = new Map<string, Promise<RepoAnswer>>();
+
+/** GitHub's answer for a repo, asked once per repo per session (a failed ask is asked again). */
+function repoAnswer(ref: RepoRef): Promise<RepoAnswer> {
+  const key = repoKey(ref);
+  let answer = answers.get(key);
+  if (!answer) {
+    answer = requestJson<RepoAnswer>(repoApiPath(ref));
+    answer.catch(() => answers.delete(key));
+    answers.set(key, answer);
+  }
+  return answer;
+}
 
 /** The repo's default branch, asked once per repo per session. */
-export function defaultBranch(ref: RepoRef): Promise<string> {
-  const key = `${ref.owner}/${ref.repo}`.toLowerCase();
-  let branch = branches.get(key);
-  if (!branch) {
-    branch = requestJson<{ default_branch: string }>(repoPath(ref)).then((repo) => repo.default_branch);
-    branch.catch(() => branches.delete(key));
-    branches.set(key, branch);
-  }
-  return branch;
+export async function defaultBranch(ref: RepoRef): Promise<string> {
+  return (await repoAnswer(ref)).default_branch;
+}
+
+/**
+ * The repo a fork was made from, as GitHub's answer for the repo names it; null for a repo that isn't
+ * a fork. It is the answer defaultBranch reads, so after a refresh with no branch typed it costs no
+ * request. A fork carries its parent's files, review logs included (Task 9's review, standards I4).
+ */
+export async function forkOf(ref: RepoRef): Promise<Pick<RepoRef, 'owner' | 'repo'> | null> {
+  const { fork, parent } = await repoAnswer(ref);
+  const owner = parent?.owner?.login;
+  const repo = parent?.name;
+  return fork === true && typeof owner === 'string' && typeof repo === 'string' ? { owner, repo } : null;
 }
 
 /**
@@ -35,7 +57,7 @@ export async function listTree(ref: RepoRef): Promise<{ files: RepoFile[]; trunc
   const branch = ref.branch ?? (await defaultBranch(ref));
   let tree: { tree: { path: string; type: string; sha: string; size?: number }[]; truncated?: boolean };
   try {
-    tree = await requestJson(`${repoPath(ref)}/git/trees/${encodeURIComponent(branch)}?recursive=1`);
+    tree = await requestJson(`${repoApiPath(ref)}/git/trees/${encodeURIComponent(branch)}?recursive=1`);
   } catch (error) {
     // GitHub answers 409 for a repo with no commits yet.
     if (error instanceof StatusError && error.status === 409) return { files: [], truncated: false };
@@ -68,7 +90,7 @@ function fromBase64(base64: string): Uint8Array {
 export async function readBytes(ref: RepoRef, path: string): Promise<{ bytes: Uint8Array; sha: string }> {
   const query = ref.branch ? `?ref=${encodeURIComponent(ref.branch)}` : '';
   const file = await requestJson<{ type?: string; sha: string; size?: number; encoding?: string; content?: string }>(
-    `${repoPath(ref)}/contents/${encodePath(path)}${query}`,
+    `${repoApiPath(ref)}/contents/${encodePath(path)}${query}`,
   );
   if (Array.isArray(file) || file.type !== 'file') throw new NotFoundError(`${path} isn't a file.`);
   // The size cap fails closed: a file that doesn't say how large it is is refused.
@@ -77,7 +99,7 @@ export async function readBytes(ref: RepoRef, path: string): Promise<{ bytes: Ui
   let bytes: Uint8Array;
   if (file.encoding === 'base64' && file.content !== undefined) bytes = fromBase64(file.content);
   else {
-    const blob = await requestJson<{ content: string }>(`${repoPath(ref)}/git/blobs/${encodeURIComponent(file.sha)}`);
+    const blob = await requestJson<{ content: string }>(`${repoApiPath(ref)}/git/blobs/${encodeURIComponent(file.sha)}`);
     bytes = fromBase64(blob.content);
   }
   if (bytes.length > MAX_FILE_BYTES) throw new FileTooLargeError(path, bytes.length);

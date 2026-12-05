@@ -10,7 +10,7 @@ function loaded(id: string, sides: string[], rows: string[][], tags?: string): L
     settings: { deck: id, sides, key: [sides[0]], directions: [{ prompt: sides[0], reveal: sides.slice(1) }], ...(tags ? { tags } : {}) },
     cards: rows.map((row) => ({ values: Object.fromEntries(sides.filter((side) => side !== tags).map((side, i) => [side, row[i] ?? ''])), tags: [] })),
   };
-  return { id, repo: null, path: `${id}.txt`, url: `https://example.org/${id}.txt`, sha: null, deck, fetchedAt: '2026-11-30T00:00:00Z' };
+  return { id, repo: null, path: `${id}.txt`, url: `https://example.org/${id}.txt`, sha: null, deck, flagged: [], fetchedAt: '2026-11-30T00:00:00Z' };
 }
 
 const hsk = loaded('hsk', ['English', 'Hanzi', 'Pinyin', 'Audio'], [

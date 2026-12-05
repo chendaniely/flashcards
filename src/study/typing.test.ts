@@ -88,3 +88,27 @@ describe('typeable', () => {
     expect(typeable(value)).toBe(expected);
   });
 });
+
+describe('goal F6: a gloss with alternatives, words in parentheses, or "to"', () => {
+  it.each([
+    ['eat', 'to eat'],
+    ['ok', 'OK; all right'],
+    ['all right', 'OK; all right'],
+    ['row', 'row; line (of text)'],
+    ['line', 'row; line (of text)'],
+    ['Chinese', 'Chinese (language)'],
+    ['to eat', 'eat'],
+  ])('"%s" matches "%s" exactly', (typed, expected) => {
+    expect(checkTyped(typed, expected).suggestion).toBe('good');
+  });
+
+  it('still asks for the words: another word is Again, a slip in one alternative Hard', () => {
+    expect(checkTyped('drink', 'to eat').suggestion).toBe('again');
+    expect(checkTyped('lin', 'row; line (of text)').suggestion).toBe('hard');
+    expect(checkTyped('thanks', 'thank you').suggestion).toBe('again');
+  });
+
+  it('applies the one-letter slip to the form without "to": "cat" for "to eat" is Hard', () => {
+    expect(checkTyped('cat', 'to eat').suggestion).toBe('hard');
+  });
+});

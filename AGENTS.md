@@ -22,8 +22,9 @@ contract is `docs/deck-format.md` (Phase 1 writes it). Rules that hold in every 
 - **The GitHub token lives in memory only:** never in `localStorage`, `sessionStorage`, IndexedDB,
   a URL, a log, an error message or a test fixture.
 - **Deck text is never inserted as raw HTML:** Markdown is rendered, then cleaned.
-- **Tier 1** covers any change to `src/github/`, the sanitising in `src/render/`, and the Content
-  Security Policy.
+- **Tier 1** covers any change to `src/github/`, the sanitising in `src/render/` and the URL rule it
+  applies (`src/format/values.ts`'s `resolveUrl`), the Content Security Policy, any change that stores,
+  merges or deletes a learner's data on the device, and any new runtime dependency.
 
 ## Commands
 

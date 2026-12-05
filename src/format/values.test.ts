@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyValue, mediaRefs, resolveUrl, valueBody } from './classify';
+import { classifyValue, mediaRefs, resolveUrl, valueBody } from './values';
 
 describe('classifyValue', () => {
   it.each([

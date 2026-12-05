@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { DEFAULT_SETTINGS, getSettings, listDecks, saveSettings, SupersededError, type LoadedDeck, type Settings } from '../store';
 import { withBuiltinDecks } from './library/builtin';
+import { finishRemovals } from './library/refresh';
 import { notify } from './notices';
 
 export interface AppData {
@@ -47,7 +48,10 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([getSettings(), listDecks()]).then(
+    // A Remove the app closed during is finished before the first list (rereview 4a, Minor 2); if
+    // finishing fails, its marks stay for the next start, and the list is read either way.
+    const listed = finishRemovals().then(listDecks, listDecks);
+    Promise.all([getSettings(), listed]).then(
       ([savedSettings, savedDecks]) => {
         if (cancelled) return;
         setSettingsState(savedSettings);

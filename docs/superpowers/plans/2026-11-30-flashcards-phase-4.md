@@ -14,6 +14,36 @@
 
 ***
 
+> **Forward (Phase 2 start):** Phase 2's Task 0 is now three tasks: 0a (`src/github/ref.ts`:
+> `entryKey`, `localDeckId`, `localMediaKey`, `mediaKey` and the rest), 0b (`LoadedDeck.flagged`
+> required, `src/format/values.ts`, the barrels) and 0c (deck HTML's classes); a "Phase 2's Task 0"
+> below means those, and the names are unchanged. Nothing in this plan needs a token, so Dan's move
+> of all token work to Phase 7 (phase 2 Q&A item 3) changes nothing here but Task 9's note.
+
+> **Forward (Phase 2 end):** checked at Phase 2's end, step 5, against what Phases 1–2 built
+> (`phase-2` at 45968cb) and against Phase 3's plan as that step rewrote it. Each task's own note
+> says what changed there.
+> - **Task 1:** its `make add` calls now run Phase 3's Task 0 supply-chain check, which lists every
+>   package the lockfile gains and refuses one published less than 14 days ago.
+> - **Task 8:** Phase 3's "Study on this device" refuses, keeping nothing, a deck whose path
+>   `isLocalName` won't take (Phase 2 Q&A R27), so an `.apkg` deck's folder path is held to it too.
+>   "Save to a repo" is Phase 7's, so the task's intro and commit message no longer say this task
+>   saves to a repo.
+> - **Task 9:** Phase 3's `ExportPanel` listing now takes the ticked decks from
+>   `useAppData().decks`, so `ApkgCardTypes` gets them as `LoadedDeck`s, without `loadDecks`.
+> - **Task 10:** the forward look reaches Phase 7.
+> - **The Tier 1 line:** AGENTS.md's now also names the sanitiser's URL rule, `resolveUrl` (Phase 2
+>   Q&A R22). This plan changes none of `src/github/`, the sanitising or `resolveUrl`, so Task 7 is
+>   still its only Tier 1 task.
+> - **Checked, nothing to change:** no listing here names `unchecked.ts`, `isImportNote`,
+>   `refreshLogs`, `putLog`, `confirmLog`, a cached log's `stale`, Review's choices or GitHub's
+>   reads. Task 4's hostile-HTML test asserts only what must be absent, so deck HTML's new drops
+>   (R26) can't break it. `renderMarkdown(md, deckUrl, holdMedia?)`, `getDeckMedia`,
+>   `localMediaKey`, `localDeckUrl`, `putMedia`, `sniffMediaType`, `vite.config.ts`'s `workbox` block,
+>   `src/csp.ts` and `ci.yml`'s pins are as this plan quotes them. Every deck an `.apkg` adds joins
+>   Review on its own, as every deck now does (Dan's Phase 2 Q&A item 4); no listing here needs to
+>   change for it.
+
 ## Global Constraints
 
 Every task's requirements include these. Quotes are the spec's words; "council" points at `docs/superpowers/specs/2026-11-30-flashcards-kickoff-council.md`, *Decisions*.
@@ -31,7 +61,7 @@ Every task's requirements include these. Quotes are the spec's words; "council" 
 - **No raw deck HTML:** "Values are never inserted as raw HTML: Markdown is rendered, then cleaned (D3)." Anki HTML becomes Markdown before it is stored; Markdown sent to Anki goes through Phase 3's `markdownToHtml`, which escapes raw HTML and keeps only `https:` and relative link targets.
 - **One network module:** "`src/github/` is the only module that makes requests." `src/convert/` makes none; `sql.js` loads from a bundled chunk, never a CDN ("every library is bundled at a pinned version, with no runtime CDN"). The chunk is left out of the service worker's precache (council Y4), so the first `.apkg` on a device needs the network once, and the app says so.
 - **The token** lives in memory only: never in a fixture, a test, a log or an error message.
-- **Tier 1** covers the Content Security Policy (Task 7).
+- **Tier 1** covers the Content Security Policy (Task 7). AGENTS.md's line: "**Tier 1** covers any change to `src/github/`, the sanitising in `src/render/` and the URL rule it applies (`src/format/values.ts`'s `resolveUrl`), and the Content Security Policy." This plan touches no other part of it.
 - **Pinned versions** (published on or before 2026-11-16): `sql.js` 1.16.0, `fflate` 0.8.3, `fzstd` 0.1.1, `@types/sql.js` 1.4.11 (dev), `@hpcc-js/wasm-zstd` 1.17.0 (dev); Python `anki` 26.9.4 in the script's PEP 723 block (Phase 3's). Phase 1 pins `marked` 18.2.1, Vite 8.3.8, Vitest 5.1.0; Phase 3 pins `turndown` and its xlsx libraries, which resolve `fflate` to the same single 0.8.3 (council R20).
 - **fflate's sync API** (`unzipSync`, `zipSync`): an `.apkg` is read and written in one pass over bytes already in memory, so workers gain nothing; the sync `unzipSync` also takes the size filter above.
 - **Commands** go through `make`. `make test ARGS=<file>` runs one test file. Phase 4 adds no target: it extends Phase 3's `make anki-check`.
@@ -84,6 +114,12 @@ Agent's calls, each a design choice the spec and the council leave open; a revie
 **Tier:** 2 · **Scenarios:** S33, S34 (the layouts' facts)
 
 > **Forward (Phase 1 end):** Step 3 adds the five pins through Phase 1's `make add` (pinned exactly, no install scripts; `DEV=1` for the test-only two; end council security F3), not a bare `npm install`.
+
+> **Forward (Phase 2 end):** Step 3's two `make add` calls run Phase 3's Task 0 supply-chain check (`build/supply-check.ts`). It lists every package the lockfile gains, with its publish date, and refuses the change if one was published less than 14 days ago, comes from a host other than `registry.npmjs.org`, or has no integrity hash. npm resolves no version newer than 14 days (`--before`), so an exact pin newer than that stops npm with `ETARGET`. Either way, nothing is added. In a scratch run on 2026-12-04, after Phase 3's three adds, both calls passed:
+> - the first listed `fzstd` 0.1.1 (published 2024-03-15) and `sql.js` 1.16.0 (2026-11-10). `fflate` 0.8.3 was already in the lockfile from Phase 3, so it gained no entry;
+> - the second listed `@hpcc-js/wasm-zstd` 1.17.0 (2026-10-21), `@types/emscripten` 1.41.6 (2026-09-01) and `@types/sql.js` 1.4.11 (2026-03-27).
+>
+> Copy both lists into Step 6's commit body. On a refusal the task stops, as Phase 3's Task 1 note says: an age refusal waits, or a ruling pins an older version, logged as decided without Dan; another host or a missing integrity hash is a stop for Dan.
 
 Listing run: at Phase 4's start (consumes code from Phases 1–3). While planning, on 2026-11-30, this task's listings ran green against real exports from `anki` 26.9.4 (see *Checked while planning*).
 
@@ -3553,9 +3589,21 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 > **Forward (Phase 1 end):** Phase 1's service worker precaches with `globPatterns: ['**/*.{js,css,html,svg,png,woff2}']`, so every JavaScript chunk, sql.js's inline build included, goes into the precache unless something leaves it out: `globIgnores` is what keeps sql.js out, and the e2e test fails without it once the `.apkg` case reaches sql.js. The inline build carries its WebAssembly inside the JavaScript; no `.wasm` file is emitted, and `globPatterns` names no `.wasm` either. The test now also checks that the worker lists no `.wasm` file. Consumes names the current `workbox` block (`registerType: 'prompt'`, the cross-site image cache), which this task leaves as it is.
 
+> **Forward (Phase 2 end):**
+> - **A device deck's path takes `localDeckId`'s rule.** Phase 3's `studyHere`, as its plan now
+>   reads, checks every deck's `suggestedPath` with `isLocalName` (`src/github`: a `safeSegments`
+>   path of at most 1,000 characters, with no control character and no mark that turns the text's
+>   direction; Phase 2 Q&A R27). If one fails, it keeps nothing and answers `{ kind: 'refused',
+>   errors }`, which the page lists under "Study errors". Task 5's paths (`fileBase` per deck level,
+>   then `suggestedPath`) hold only letters, digits, `-`, `/` and the extension's `.`, so only a deck nested deep enough,
+>   or named long enough, to pass 1,000 characters is refused. The e2e test's four decks pass.
+> - **"Save to a repo" is Phase 7's** (Phase 2 Q&A item 3; Phase 3's plan moves it to Phase 7's
+>   Task 11), so the paragraph below and Step 5's commit message speak of studying here only.
+>   Phase 7's save commits an `.apkg` deck's media as it does any import's.
+
 Listing run: at Phase 4's start (consumes code from Phases 1–3).
 
-Phase 3's Import page needs no change: it previews whatever `readImport` returns, and its "Study on this device" and "Save to a repo" store or commit each `ImportedDeck`'s media beside the deck, through Phase 1's allowlist. This task also keeps sql.js, which the import path now reaches, out of the service worker's precache (council Y4).
+Phase 3's Import page needs no change: it previews whatever `readImport` returns, and its "Study on this device" stores each `ImportedDeck`'s media beside the deck, through Phase 1's allowlist (Phase 7's "Save to a repo" commits them the same way). This task also keeps sql.js, which the import path now reaches, out of the service worker's precache (council Y4).
 
 **Files:**
 - Modify: `src/convert/import.ts` (the `.apkg` case), `src/convert/index.ts` (the barrel)
@@ -3679,8 +3727,8 @@ feat(import): 🤖 import .apkg packages on the Import page
 
 readImport reads .apkg files through readApkgImport, so the Import page
 previews each Anki deck and note type as its own deck, warnings included,
-and studies them on this device or saves them to a repo with their media
-beside them, as it does any import. sql.js's chunk stays out of the service
+and studies them on this device with their media beside them, as it does
+any import. sql.js's chunk stays out of the service
 worker's precache (council Y4). An e2e test imports a newer-layout package
 built in the test, checks the four previews, studies them here, and checks
 the service worker's precache list.
@@ -3728,6 +3776,13 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ### Task 9: .apkg on the Export page, with a card type picker
 
+> **Forward (Phase 2 start):** Phase 2's Task 8a no longer keeps per-deck summaries (Phase 2 start
+> council, simplicity 3; spec S67): `useAppData().decks` stays Phase 1's `LoadedDeck[]`, with every
+> card, and there is no `DeckSummary`, `listDeckSummaries` or `useAppData().loadDecks`. So the
+> Forward (Phase 1 end) note's last line no longer holds: Phase 3's `ExportPanel` hands `Settings`
+> the ticked decks straight from `useAppData().decks`, not through `loadDecks`; `ApkgCardTypes`
+> still gets `LoadedDeck`s.
+
 **Tier:** 2 · **Scenarios:** S35, S37
 
 > **Forward (Phase 1 end):**
@@ -3735,6 +3790,15 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 > - The stored picture's key is Phase 2's `localMediaKey(deckId, path)`: `mediaKey` now takes a repo only.
 > - `mediaRefs` comes from the `src/format` barrel (Phase 2's Task 0 moved it from `src/render/classify`).
 > - Phase 3's `ExportPanel` passes `Settings` the ticked decks loaded whole (`useAppData().loadDecks`, Phase 2's Task 8a), so `ApkgCardTypes` still gets `LoadedDeck`s.
+
+> **Forward (Phase 2 end):** Phase 3's plan now lists `ExportPanel` as the Phase 2 start note above
+> describes: the ticked decks are `useAppData().decks` filtered by id, in the list's order, each
+> labelled `<deck.settings.deck> (<repoName(repo)> | this device)`. `Settings` gets those decks,
+> and its value resets when the format or the ticked decks change. Export hands the same decks to
+> `build` and saves each file with `downloadBlob` (`src/ui/download.ts`, which revokes the URL
+> after 40 s). So the Phase 1 end note's last bullet is void, and this task's Consumes line and
+> listings hold as written. `apkgExportFiles` builds its `Blob` from bytes, not text, so it has no
+> use for `download.ts`'s new `textBlob`.
 
 Listing run: at Phase 4's start (consumes code from Phases 1–3).
 
@@ -4228,7 +4292,7 @@ Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it
 
 - [ ] **4. The phase-end list worked through:** each row fixed in its own commit at the tier of what it touches, or moved to the spec's Later with a reason. Docs: README's *Planned* (Anki `.apkg` import and export built), `docs/architecture.md` (the overview's `src/convert` node solid for its `.apkg` part, its label naming sql.js, fflate and fzstd; the Phase 4 interface block true to the code), the Guide's or About's format lists if they name import and export formats.
 
-- [ ] **5. The forward look** over Phases 5 and 6: their plans rewritten to fit what was built. Phase 5 (the editor) consumes Phase 3's import and save paths, which `.apkg` decks now use; Phase 6 (Android) runs sql.js in Capacitor's WebView under the same `<meta>` policy (`'wasm-unsafe-eval'` included) and must not expect an `.apkg` import offline before a first online use (sql.js isn't precached).
+- [ ] **5. The forward look** over Phases 5 to 7: their plans rewritten to fit what was built. Phase 5 (the editor) consumes Phase 3's import path, which `.apkg` decks now use; Phase 6 (Android) runs sql.js in Capacitor's WebView under the same `<meta>` policy (`'wasm-unsafe-eval'` included) and must not expect an `.apkg` import offline before a first online use (sql.js isn't precached); Phase 7's Task 11 saves imports to a repo, an `.apkg` deck's media included. (Forward, Phase 2 end: Phase 7 joined the list, since it now holds Import's save.)
 
 - [ ] **6. The retro,** `docs/superpowers/plans/2026-11-30-flashcards-phase-4-retro.md`: departures (each Built differently note and ruling), items carried forward, metrics per tier from the closing commits (`git log --format='%h %s%n%b' --grep='close Task' "$(git merge-base main HEAD)..HEAD"` and the reopen and escaped-bug greps), and starting over; then the retuning rules, their changes written into Phase 5's plan and the retro.
 

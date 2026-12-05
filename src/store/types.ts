@@ -18,10 +18,10 @@ export interface LoadedDeck {
   deck: Deck;
   /**
    * What parseDeck flagged when the file was read (an empty or repeated key, two directions with one
-   * start), each message starting "Line N:", for the Library to show. Absent on a deck kept before
-   * flags were stored: the Library then checks the deck again, without lines.
+   * start), each message starting "Line N:", for the Library to show; empty when nothing was. No
+   * build before this one shipped a deck without it (simplicity 4).
    */
-  flagged?: Issue[];
+  flagged: Issue[];
   /** When it was read, ISO 8601. */
   fetchedAt: string;
 }

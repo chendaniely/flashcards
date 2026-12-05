@@ -1,5 +1,31 @@
 # Changelog
 
+## 2026-12-04: Phase 2, spaced repetition
+
+- **Review** schedules cards with FSRS, on the Study page beside Practice. It deals every deck on
+  the device (the bundled recipes once nothing else is there), due cards first, then new cards in
+  turn deck by deck. It keeps a card's directions apart, works offline, and shows the first card
+  from the device at once.
+- **The review log** is a plain-text file beside each deck. One unreadable line never hides the rest,
+  impossible dates are named rather than moved, and no field opens as a spreadsheet formula. Logs are
+  read from public repos (no token needed to read) and kept on the device.
+- **"This repo's progress is mine"** decides whose log counts as yours. It's off by default, so a
+  student never takes a teacher's log; ticking a fork warns you.
+- **Saving without a token:**
+  - **Export progress** writes every deck into one file to move between phones and import there.
+  - **A deck's Export** is a file to commit by hand beside the deck. It warns when the repo's current
+    log couldn't be checked.
+  - **Import** reads either back without losing or overwriting a review.
+- **Storage stays bounded:**
+  - a large repo asks for a folder before reading;
+  - a full refresh prunes media no deck still names;
+  - a Remove cut short by closing the app finishes at the next start;
+  - Settings shows how much the device holds.
+- **Typed answers** accept any listed alternative, ignore words in parentheses, and treat a leading
+  "to" as optional.
+- **Deck HTML** can no longer pose as the app's own buttons, labels or alerts.
+- Sign-in, private repos and saving to GitHub come last, in Phase 7.
+
 ## 2026-12-01: Phase 1, the study app
 
 - **The app goes live** at <https://chendaniely.github.io/flashcards/> as a static site on GitHub

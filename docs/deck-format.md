@@ -1,9 +1,10 @@
 # The deck format
 
-**Version 1** (2026-11-30). This page is the contract for deck files: what the flashcards app
+**Version 2** (2026-12-02). This page is the contract for deck files: what the flashcards app
 reads and writes, and what a script in R, Python or anything else should write. A later version
 only adds rules; a file that follows version 1 always reads the same way. Every example below
-that names a file is read by a test (`src/format/spec-examples.test.ts`), so the examples and the
+that names a file is read by a test (`src/format/spec-examples.test.ts`), and the review log's
+example is read and written back by another (`src/progress/log.test.ts`), so the examples and the
 app can't drift apart.
 
 ## A deck
@@ -83,9 +84,29 @@ work offline. Put sounds beside the deck to study them anywhere.
 **Values are never raw HTML.** HTML inside a value is cleaned: tags that can run code, and every
 event attribute, are removed before anything is shown. Only a link (`<a>`, or `[text](url)`) keeps
 a link target (`href`), and it opens in a new tab; a `#fragment` link shows as its text. `style`, `autoplay`
-and `popover` are dropped: a sound plays as Settings' autoplay says.
+and `popover` are dropped: a sound plays as Settings' autoplay says. A `class` keeps only the names
+the app's own drawing gives (the code highlighter's names, `language-…` and `math-display`), and
+`aria-live` and its kin and the `<output>` element are dropped. A `role` is kept only when it is
+`img`, `math`, `presentation` or `none`, and a `tabindex` only when it is `-1`. The colours, fonts,
+sizes and backgrounds of old HTML (`color`, `bgcolor`, `face`, `size` and `background`) are dropped,
+and so is `border`, except on a table. So are MathML's `mathcolor`, `mathbackground` and `mathsize`
+in HTML a deck writes (a formula written as TeX keeps its colours), and the attributes that name
+another element by its id (`aria-describedby`, `aria-labelledby`, `aria-controls`, `aria-owns`,
+`aria-activedescendant`, `aria-details`, `aria-errormessage`, `aria-flowto`, `aria-actions`,
+`aria-labeledby`, a misspelling Chromium follows, a `<label>`'s `for`, a cell's `headers` and
+`commandfor`). A `<details>` fold shows as plain text: its `<summary>` as a paragraph, then
+the rest, nothing folded. So no deck HTML sets a control's, a landmark's or a notice's `role`, a Tab
+stop ahead of the app's, a colour from old HTML, or a reference to the app's own elements. What
+stays: a deck's links, and audio or video with `controls`, keep their roles and Tab stops, in the
+card's order, and `<progress>` and `<meter>` keep theirs. A deck's own `<nav>`, `<main>`, `<aside>`,
+labelled `<section>` and `<search>` elements are still landmarks, inside the card. A picture can
+still look like anything.
 
 Leading and trailing spaces and blank lines around a value are dropped, in both formats.
+
+**A typed answer** (when the study settings type a side) matches the value when it matches any of
+its `;`-separated parts, ignoring case, spaces, punctuation, words in parentheses and a leading
+"to": `eat` matches `to eat`, and `row` matches `row; line (of text)`.
 
 ## The table format
 
@@ -293,11 +314,13 @@ A deck that fails one of these checks is listed with the reason and its line, an
 
 A card whose key is empty (any of its key sides blank), or repeats another card's key, is
 **flagged**: the Library shows its line and reason, Practice still studies the deck, and Review
-leaves that card out until the key is fixed (a key of two sides often is the fix).
+leaves out every card with that key, the first one included, so no two cards share a history, until
+the key is fixed (a key of two sides often is the fix).
 
 A deck whose two directions share both a prompt side and the first side they reveal is flagged the
-same way: the Library shows the line of the `directions` setting, and Practice still studies the deck. A
-direction's review history is tied to that pair, so change one of the two to tell them apart.
+same way: the Library shows the line of the `directions` setting, Practice still studies the deck,
+and Review leaves out every direction sharing that pair until one is changed. A direction's review
+history is tied to that pair, so change one of the two to tell them apart.
 
 ```text file=duplicate-key.txt cards=2 key=Hanzi sides=English,Hanzi flagged-line=4
 #columns:English|Hanzi
@@ -334,7 +357,114 @@ with separators, or hold empty rows: a `.csv` with semicolons and no commas in i
 read with semicolons, trailing separators on `#` lines are dropped, and rows with no values are
 skipped.
 
+## Review logs
+
+Progress is a plain-text log beside its deck: `hsk1/chapter-3.txt` → `hsk1/chapter-3.reviews.tsv`
+(the deck's file name with `.reviews.tsv` for its extension). A file whose name ends `.reviews.tsv`
+is a log: the app never reads it as a deck. A log saved under another name, such as
+`chapter-3.reviews (1).tsv` (a browser's name for a second download), is read as neither: the
+Library lists it as skipped, with the name to give it. The app reads, merges and writes it; a person or a
+script can read it too. UTF-8, one line per event, fields separated by a tab, no header line. A
+byte-order mark at the start is ignored, and a line may end in LF, CRLF or CR alone; a blank line
+is skipped:
+
+| Event | Fields |
+|---|---|
+| a review | time, key, `review`, direction, grade, typed answer (only when one was typed) |
+| a key renamed | time, old key, `rename`, new key |
+| a side renamed | time, nothing, `rename-side`, old side name, new side name |
+
+- **time:** UTC, ISO 8601, ending in `Z`, as `2026-12-01T09:30:00.000Z`. By hand, the seconds and
+  milliseconds may be left out, and the milliseconds written with fewer than three digits (`.5` is
+  `.500`); the app writes every time back in the long form. A time with more than three digits
+  after the seconds, or one that doesn't exist (February 30, `T24:00`, month 13, a year before
+  0100), is a line the app can't read: it is named, never moved to another moment. A review the
+  device dates at or before its direction's last one (a clock set back) is logged 1 ms after that
+  one, the time it counted at, so the log replays it in the order it was made.
+- **key:** the card's key: its value on the key side, or the key sides' values joined with ` · `
+  (`行 · xíng`).
+- **direction:** written in full, `Prompt>Shown,Shown`, for people reading the log; one with no
+  prompt or no `>` is a line the app can't read. The app uses
+  only the prompt side and the first side shown: a direction's history belongs to the card's key,
+  its prompt side and its first revealed side, so adding sides, or changing the sides revealed
+  after the first, starts nothing over; changing the first revealed side starts it over.
+- **grade:** `again`, `hard`, `good` or `easy`.
+- **typed answer:** `Side: answer`, several joined by `; `.
+- **renames:** after a `rename` or `rename-side`, the old name's history belongs to the new one,
+  and so does a review logged later under the old name (by a device that hadn't seen the rename, or
+  for a card added by hand under that name), until a rename gives the old name to another card; an
+  old side name's, until a `rename-side` onto that name. A rename *from* an old name (a device that
+  hadn't seen the first rename renames the card again) moves no history: the card the old name was
+  sent to keeps its reviews, and from then on the old name means the rename's new name. After `a`
+  renamed to `b` and then `a` renamed to `c`, `b` keeps the reviews logged under `a` so far, and a
+  review logged later under `a` joins `c`. A `rename-side` from an old side name does the same.
+- A tab, a line break or a backslash inside a field is written `\t`, `\n` or `\\` (a carriage
+  return `\r`); any other backslash is kept as written. A field whose first character other than
+  white space (a space, a no-break space, …) is `=`, `+`, `-`, `@` or `"` is written with a
+  backslash before it (`\=SUM(A1:A3)`,
+  `\"=1+1"`), so a spreadsheet opening the file shows it as text and never runs it as a formula
+  (a spreadsheet drops a leading `"` before it looks); readers drop that backslash at the start of
+  a field, and only there.
+
+```tsv
+2026-12-01T09:30:00.000Z	你好	review	Hanzi>English,Pinyin,Audio	good
+2026-12-01T09:31:12.000Z	茶	review	English>Hanzi,Pinyin	hard	Pinyin: chá
+2026-12-01T09:32:00.000Z	\=SUM(A1:A3)	review	Formula>Meaning	easy
+2026-12-02T10:00:00.000Z	茶	rename	茶叶
+2026-12-02T10:01:00.000Z		rename-side	English	Meaning
+```
+
+Two logs merge by union: each distinct line once, in time order (lines with the same time by their
+text). The app never writes a log back without a line it can't read: it names the line (the first
+100 such lines by number, then how many more), and that deck's own export (its log, from the
+Library) is refused until the line is fixed. A log over 10 MB isn't read: the app names it as too
+large and keeps the copy it read before, and that deck's own export is refused until it is
+smaller; at about 60 bytes a review, 10 MB is years of daily study for one deck. An import keeps
+none of a log's lines that would make the deck's log over 10 MB. Until the app can sign in to
+GitHub (a later version of the app), it reads a committed log only from a repo the learner has marked as
+theirs ("This repo's progress is mine", in the Library), keeps every review on the device, and
+exports a deck's progress as this same file, to commit beside the deck by hand; anyone else's
+progress stays on their device and exports the same way. For a repo marked as theirs, the Library
+says when the app last checked the repo's log, to within the hour, or that it never has read it, and the export reads
+the log again first. The export is the file to commit in place of the repo's log only while the app
+has read that log and its last check found no newer one; when a check sees a newer log it couldn't
+read, it says when it last read the log. When GitHub can't be reached to check the log, the export
+and the Library say so, with when the log was last checked, until a check succeeds: the file can
+replace it only if nothing was committed since.
+
+### A progress file
+
+The app's Settings page exports every deck's progress in one file, for a backup or another device,
+and imports it back, merging as above. Each deck's log lines follow a line of `#deck`, a tab, and the
+deck's id: `owner/repo@branch:path` for a deck from a repo, `local:<file name>` for one kept on the
+device only, the file name as the app makes one: at most 1,000 characters, with no `\`, no control
+character (C0 or C1), no mark that turns the text's direction (U+061C, U+200E, U+200F, U+202A to
+U+202E, U+2066 to U+2069), and no empty, `.` or `..` folder. The id is written as a field is, its escapes and its
+backslash before a formula sign included. A `#deck` line naming anything else is named at its line,
+and its whole section is skipped: none of the lines under it is imported, and the import says so in
+those words. An id finds its deck with the owner and repo in any case, as GitHub reads them, and the
+branch and path as written. A byte-order mark, line ends and blank lines are read as in a log.
+Several sections may name one deck: they are read as one. One import adds at most 1,000 decks the
+device has neither a deck nor progress for; the sections of any more are skipped, and the import
+names them from the first one's line (importing the file again adds up to 1,000 more). The app reads
+no progress file over 50 MB, and keeps none of a deck's lines from one when they would make that
+deck's log over 10 MB; it names either. It is
+not a file to commit: a deck's own log is exported from that deck in the Library, and that deck's
+Import, given a progress file, takes only that deck's lines and names the rest as Settings' to
+import. It holds what the device has, so a deck whose committed log has lines the app can't read
+gives its readable lines, and the rest stay in the repo.
+
+```tsv progress-file decks=2 events=3
+#deck	learner/chinese@main:hsk1/chapter-3.txt
+2026-12-01T09:30:00.000Z	你好	review	Hanzi>English,Pinyin,Audio	good
+2026-12-01T09:31:12.000Z	茶	review	English>Hanzi,Pinyin	hard	Pinyin: chá
+#deck	local:pasted-1.txt
+2026-12-02T08:00:00.000Z	\=SUM(A1)	review	Formula>Meaning	again
+```
+
 ## Versions
 
 - **1** (2026-11-30): the table and block formats, the six settings (a key of one or more
   sides), the four drawn kinds of value, and backslash escapes in the block format.
+- **2** (2026-12-02): review logs, `<deck>.reviews.tsv`, beside each deck; a progress
+  file of every deck's log, each after a #deck line.

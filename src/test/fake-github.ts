@@ -6,7 +6,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 
 export interface FakeFile { path: string; text?: string; bytes?: Buffer }
-export interface FakeRepo { owner: string; repo: string; branch: string; files: FakeFile[] }
+/** `fork` names the repo this one was forked from: GitHub's answer for the repo then says so, with that parent. */
+export interface FakeRepo { owner: string; repo: string; branch: string; files: FakeFile[]; fork?: { owner: string; repo: string } }
 export interface FakeResponse { status: number; body: unknown; headers?: Record<string, string> }
 
 /** A token made fresh for each test, so a search of the page's storage can't match anything else. */
@@ -101,7 +102,9 @@ export class FakeGitHub {
     if (!state) return notFound();
 
     if (rest === '') {
-      return { status: 200, body: { name: state.def.repo, full_name: `${state.def.owner}/${state.def.repo}`, private: false, default_branch: state.def.branch } };
+      const { fork } = state.def;
+      const parent = fork ? { parent: { name: fork.repo, full_name: `${fork.owner}/${fork.repo}`, owner: { login: fork.owner } } } : {};
+      return { status: 200, body: { name: state.def.repo, full_name: `${state.def.owner}/${state.def.repo}`, private: false, default_branch: state.def.branch, fork: fork !== undefined, ...parent } };
     }
     let g = /^\/git\/trees\/(.+)$/.exec(rest);
     if (g) {

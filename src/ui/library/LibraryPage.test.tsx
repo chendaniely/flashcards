@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseDeck } from '../../format';
-import { getDeck, listDecks, listRepos, putDeck, resetDb, saveRepos, type LoadedDeck } from '../../store';
+import { getDeck, listDecks, listRemovals, listRepos, openDb, putDeck, resetDb, saveRepos, type LoadedDeck } from '../../store';
 import { FakeGitHub } from '../../test/fake-github';
 import { App } from '../App';
 import { PHOTO_PROMPT } from '../guide/photoPrompt';
@@ -33,9 +33,33 @@ describe('parseRepoInput', () => {
       expect(parseRepoInput(text)).toBeNull();
     }
   });
+
+  it('Task 0a standards M5: refuses a branch with a ":", as git does, but not a folder with one', () => {
+    expect(parseRepoInput('https://github.com/learner/decks/tree/a:b/hsk1')).toBeNull();
+    expect(parseRepoInput('https://github.com/learner/decks/tree/main/a:b')).toEqual({ owner: 'learner', repo: 'decks', branch: 'main', folder: 'a:b' });
+  });
 });
 
 describe('Add', () => {
+  it('reliability 7: a whole repo of more than 10 MB of deck files asks for a folder first, and Read them all reads it', async () => {
+    const files = Array.from({ length: 7 }, (_, i) => ({ path: `f${i}.csv`, text: 'a,b\n1,2\n' }));
+    const fake = new FakeGitHub({ repos: [{ owner: 'learner', repo: 'course', branch: 'main', files }] });
+    // GitHub's first tree says each file is 1.5 MB: 10.5 MB in all.
+    fake.answer('/repos/learner/course/git/trees/main', {
+      status: 200,
+      body: { truncated: false, tree: files.map(({ path }) => ({ path, type: 'blob', sha: fake.sha('learner', 'course', path), size: 1_500_000 })) },
+    });
+    vi.stubGlobal('fetch', fake.fetch);
+    render(<App />);
+    await userEvent.type(await screen.findByLabelText('Repo'), 'learner/course');
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    const entry = await screen.findByRole('article', { name: 'learner/course decks' });
+    expect((await within(entry).findByRole('status')).textContent).toMatch(/^This repo holds 7 files that could be decks, 10\.5 MB in all, so none was read yet\./);
+    expect(await listDecks()).toEqual([]);
+    await userEvent.click(within(entry).getByRole('button', { name: 'Read them all' }));
+    await waitFor(async () => expect(await listDecks()).toHaveLength(7));
+  });
+
   it('F4: refuses this app\'s own repo with a sentence, since its decks are bundled', async () => {
     render(<App />);
     await userEvent.type(await screen.findByLabelText('Repo'), 'https://github.com/chendaniely/Flashcards');
@@ -43,15 +67,26 @@ describe('Add', () => {
     expect((await screen.findByRole('alert')).textContent).toBe("That is this app's own repo, and its decks are already here, built in.");
   });
 
-  it('S17: refuses ., .., backslashes and control characters in the branch field', async () => {
+  it('Task 0a standards I2: one repo is one entry: a second spelling of a repo in the Library is refused, naming the entry it matches', async () => {
+    vi.stubGlobal('fetch', new FakeGitHub({ repos: [{ owner: 'learner', repo: 'decks', branch: 'main', files: [] }] }).fetch);
+    await saveRepos([{ owner: 'learner', repo: 'decks', folder: 'hsk1' }]);
+    render(<App />);
+    await userEvent.type(await screen.findByLabelText('Repo'), 'https://github.com/Learner/Decks');
+    await userEvent.type(screen.getByLabelText('Folder'), 'hsk2');
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('That repo is in the Library already as learner/decks · hsk1/: add it spelled learner/decks.');
+    expect(await listRepos()).toEqual([{ owner: 'learner', repo: 'decks', folder: 'hsk1' }]);
+  });
+
+  it('S17: refuses ., .., backslashes, control characters and (standards M5) a ":" in the branch field', async () => {
     render(<App />);
     await userEvent.type(await screen.findByLabelText('Repo'), 'learner/decks');
-    for (const branch of ['..', '.', 'a\\b', 'a\tb']) {
+    for (const branch of ['..', '.', 'a\\b', 'a\tb', 'a:b']) {
       await userEvent.clear(screen.getByLabelText('Branch'));
       await userEvent.type(screen.getByLabelText('Branch'), branch === 'a\tb' ? 'a' : branch);
       if (branch === 'a\tb') fireEvent.change(screen.getByLabelText('Branch'), { target: { value: branch } });
       await userEvent.click(screen.getByRole('button', { name: 'Add' }));
-      expect((await screen.findByRole('alert')).textContent).toBe('Write the branch as a name like main, without . .. or backslashes.');
+      expect((await screen.findByRole('alert')).textContent).toBe('Write the branch as a name like main, without . .., a colon or backslashes.');
     }
   });
 
@@ -97,6 +132,34 @@ describe('Remove', () => {
     act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
+
+  it("standards M2: an entry the app can't read hides no other entry, and Add and Remove keep it", async () => {
+    const odd = { owner: 'learner', name: 'from-another-version' };
+    const saved = async () => (await openDb()).get('meta', 'repos');
+    await (await openDb()).put('meta', [{ owner: 'learner', repo: 'one' }, odd] as never, 'repos');
+    vi.stubGlobal('fetch', new FakeGitHub({ repos: [{ owner: 'learner', repo: 'two', branch: 'main', files: [deckFile('b')] }] }).fetch);
+    render(<App />);
+    expect(await screen.findByRole('article', { name: 'learner/one decks' })).toBeTruthy();
+    await addRepo('two');
+    await waitFor(async () => expect(await getDeck('learner/two@main:b.txt')).toBeTruthy());
+    expect(await saved()).toEqual([{ owner: 'learner', repo: 'one' }, { owner: 'learner', repo: 'two' }, odd]);
+    await userEvent.click(within(screen.getByRole('article', { name: 'learner/one decks' })).getByRole('button', { name: 'Remove' }));
+    await waitFor(async () => expect(await saved()).toEqual([{ owner: 'learner', repo: 'two' }, odd]));
+  });
+
+  it('rereview 4a Minor 2: Remove marks the entry before its wait, and clears the mark once its decks are gone', async () => {
+    const { release } = heldGitHub([{ repo: 'marked', files: ['a', 'b'] }], '/marked/contents/b.txt');
+    render(<App />);
+    await addRepo('marked');
+    await waitFor(async () => expect(await getDeck('learner/marked@main:a.txt')).toBeTruthy());
+    await userEvent.click(within(screen.getByRole('article', { name: 'learner/marked decks' })).getByRole('button', { name: 'Remove' }));
+    // The app closed now would leave the mark, and its next start would finish the Remove.
+    await waitFor(async () => expect(await listRemovals()).toEqual([{ owner: 'learner', repo: 'marked' }]));
+    expect(await listRepos()).toEqual([]);
+    release();
+    await waitFor(async () => expect(await listRemovals()).toEqual([]));
+    expect(await listDecks()).toEqual([]);
+  });
 
   it('R5: Remove right after Add, while its refresh is reading, leaves no deck of the repo behind', async () => {
     const { release } = heldGitHub([{ repo: 'race', files: ['a', 'b'] }], '/race/contents/b.txt');
@@ -395,6 +458,27 @@ describe('Paste a deck', () => {
     // A deck with no name of its own is named after its file.
     expect(kept.find((loaded) => loaded.id === 'local:pasted-2.txt')?.deck.settings.deck).toBe('pasted-2');
     expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("refuses a typed file name the app wouldn't keep a deck's progress under, saying why, and keeps nothing (the Phase 2 end council's security F1)", async () => {
+    render(<App />);
+    for (const fileName of ['notes/../words.txt', 'a//b.txt', `${'x'.repeat(1_000)}.txt`, '‮txt.exe.txt', 'a\u0085b.txt']) {
+      const box = await screen.findByRole('form', { name: 'Paste a deck' });
+      const name = within(box).getByRole('textbox', { name: /File name/ });
+      await userEvent.clear(name);
+      await userEvent.click(name);
+      await userEvent.paste(fileName);
+      const text = box.querySelector('textarea') as HTMLTextAreaElement;
+      await userEvent.clear(text);
+      await userEvent.click(text);
+      await userEvent.paste('#columns:English|Hanzi\ntea|茶\n');
+      await userEvent.click(within(box).getByRole('button', { name: 'Study this deck' }));
+      expect((await within(box).findByRole('alert')).textContent).toBe(
+        'A file name has at most 1,000 characters, with no \\, control character or mark that turns the text\'s direction, and no empty, "." or ".." folder in it.',
+      );
+    }
+    expect(window.location.hash).toBe('#/library');
+    expect((await listDecks()).filter((loaded) => loaded.repo === null)).toEqual([]);
   });
 
   it("S63, S05: a pasted deck's flags show under On this device, with their lines", async () => {

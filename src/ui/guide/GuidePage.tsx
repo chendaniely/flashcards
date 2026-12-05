@@ -1,4 +1,6 @@
-// The Guide: how decks work, four recipes to study and copy, and the photo-to-deck prompt.
+// The Guide: how decks work, Review and the decks it deals, both ways to keep progress until the app
+// commits it (Settings' progress file between devices, a deck's log committed by hand; Dan, phase 2
+// Q&A item 6), four recipes to study and copy, and the photo-to-deck prompt.
 import { useState } from 'react';
 import { href, navigate } from '../router';
 import { builtinFile, builtinId } from '../library/builtin';
@@ -16,7 +18,7 @@ export const RECIPES: Recipe[] = [
   {
     path: 'decks/chinese/hsk1-first-words.txt',
     title: 'Chinese vocabulary: HSK 1',
-    what: 'A table deck: English, Hanzi, Pinyin, a spoken tts: side and an example sentence. Its key is Hanzi and Pinyin together, so 行 xíng and 行 háng are two cards. In Study settings, start each card from the Hanzi, the English or the Audio; its three directions are for Review, which comes later. Try typing the Pinyin with tone numbers: cha2 becomes chá.',
+    what: 'A table deck: English, Hanzi, Pinyin, a spoken tts: side and an example sentence. Its key is Hanzi and Pinyin together, so 行 xíng and 行 háng are two cards. In Study settings, start each card from the Hanzi, the English or the Audio; its three directions are what Review schedules, each on its own; switch Study to Review to study them on a schedule (once you have decks of your own, tick it in Review\'s Study settings). Try typing the Pinyin with tone numbers: cha2 becomes chá.',
   },
   {
     path: 'decks/chemistry/named-reactions.md',
@@ -89,6 +91,40 @@ export function GuidePage() {
         Put decks in a GitHub repo and add it in the <a href={href('/library')}>Library</a>. Every rule, with examples, is in{' '}
         <a href={SPEC_URL} target="_blank" rel="noopener noreferrer">the deck format spec</a>.
       </p>
+
+      <h3>Review and your progress</h3>
+      <p>
+        <a href={href('/study?mode=review')}>Review, on the Study page</a>, shows the cards due today across its ticked decks,
+        then new cards up to a daily limit, each direction of a card on its own schedule. Practice, beside it, leaves the
+        schedule alone.
+      </p>
+      <p>
+        It deals from every deck you add from a repo or paste; the recipes below only while you have no deck of your own, or
+        once you tick them in Review&apos;s Study settings. Untick a deck there to leave it out: it stays out, and a deck you
+        add later joins on its own.
+      </p>
+      <p>
+        Each grade is kept on this device first. The app doesn&apos;t write to GitHub yet: writing to a repo, even a public
+        one, needs a sign-in token, and sign-in comes in a later version of the app (Phase 7 of its plan). Until then, keep
+        your progress in one of two ways, or both:
+      </p>
+      <ul>
+        <li>
+          <strong>One progress file for every deck, to move between devices.</strong> Settings&apos; Export progress downloads
+          one file holding every deck&apos;s reviews. Move it to your other phone, by AirDrop or a cloud drive, then use Import
+          progress in Settings there: it merges, so neither phone&apos;s reviews are lost. Keep a copy as a backup too: a phone
+          may clear what a site keeps after days unused.
+        </li>
+        <li>
+          <strong>A deck&apos;s log, kept beside it in its repo.</strong> In the Library, open the deck&apos;s progress line
+          and use its Export progress: it downloads the deck&apos;s review log (<code>words.txt</code> gives{' '}
+          <code>words.reviews.tsv</code>). Commit it by hand beside the deck in your own repo, under exactly that name: a
+          browser that downloaded it before may save it as <code>words.reviews (1).tsv</code>, so rename it first. Tick
+          &ldquo;This repo&apos;s progress is mine&rdquo; on that repo, on each device you study on, and Review reads it as your
+          log there.
+          A deck&apos;s Import progress, which every deck has, reads such a file into that deck, on this device or another.
+        </li>
+      </ul>
 
       <h3>Recipes</h3>
       <p>

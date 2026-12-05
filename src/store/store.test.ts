@@ -6,13 +6,16 @@ import {
   DB_NAME,
   DB_VERSION,
   DEFAULT_SETTINGS,
+  forgetSkipped,
   getDeck,
   getMedia,
   getPracticeChoices,
+  getReviewChoices,
   getSettings,
-  hasMedia,
+  getSkipped,
   listDecks,
   listRepos,
+  localMediaKey,
   mediaKey,
   MediaTypeError,
   onDbTrouble,
@@ -23,7 +26,9 @@ import {
   resetDb,
   savePracticeChoices,
   saveRepos,
+  saveReviewChoices,
   saveSettings,
+  saveSkipped,
   sniffMediaType,
   SupersededError,
 } from '.';
@@ -43,6 +48,7 @@ const loaded = (path: string): LoadedDeck => ({
   url: `https://raw.githubusercontent.com/learner/decks/main/${path}`,
   sha: 'b1',
   deck,
+  flagged: [],
   fetchedAt: '2026-11-30T12:00:00.000Z',
 });
 
@@ -68,6 +74,14 @@ describe('decks', () => {
     await removeDeck('learner/decks@main:a.txt');
     expect((await listDecks()).map((d) => d.path)).toEqual(['b.txt']);
   });
+
+  it('reads a deck stored before flags existed as flagging nothing', async () => {
+    const old = loaded('old.txt') as Partial<LoadedDeck>;
+    delete old.flagged;
+    await (await openDb()).put('decks', old as LoadedDeck);
+    expect((await getDeck(loaded('old.txt').id))?.flagged).toEqual([]);
+    expect((await listDecks()).map((d) => d.flagged)).toEqual([[]]);
+  });
 });
 
 describe('media', () => {
@@ -76,7 +90,7 @@ describe('media', () => {
   it('S3: keys a file by repo, branch, path and blob sha, or by local deck', () => {
     expect(mediaKey({ owner: 'learner', repo: 'decks', branch: 'main' }, 'hsk1/audio/nihao.mp3', 'abc123')).toBe('learner/decks@main:hsk1/audio/nihao.mp3#abc123');
     expect(mediaKey({ owner: 'learner', repo: 'decks', branch: 'main' }, 'hsk1/audio/nihao.mp3', null)).toBe('learner/decks@main:hsk1/audio/nihao.mp3');
-    expect(mediaKey(null, 'media/cat.png', null, 'local:pasted.txt')).toBe('local:local:pasted.txt:media/cat.png');
+    expect(localMediaKey('local:pasted.txt', 'media/cat.png')).toBe('local:local:pasted.txt:media/cat.png');
   });
 
   it('S3: two different files never share a key', () => {
@@ -89,17 +103,17 @@ describe('media', () => {
 
   it('keeps a file by its key and gives back a Blob typed by its bytes', async () => {
     const key = mediaKey({ owner: 'learner', repo: 'decks', branch: 'main' }, 'audio/nihao.mp3', 'abc123');
-    expect(await hasMedia(key)).toBe(false);
-    await putMedia(key, new Blob([MP3], { type: 'text/html' }));
+    expect(await getMedia(key)).toBeUndefined();
+    // Given back typed, so a first showing needn't read it again (simplicity 10).
+    expect((await putMedia(key, new Blob([MP3], { type: 'text/html' }))).type).toBe('audio/mpeg');
     const blob = await getMedia(key);
     expect(blob?.type).toBe('audio/mpeg');
     expect([...new Uint8Array(await blob!.arrayBuffer())]).toEqual([...MP3]);
-    expect(await hasMedia(key)).toBe(true);
   });
 
   it('S5: refuses anything that is not a picture or sound on the list, whatever it claims', async () => {
     await expect(putMedia('k', new Blob(['<html><script>alert(1)</script>'], { type: 'image/png' }))).rejects.toBeInstanceOf(MediaTypeError);
-    expect(await hasMedia('k')).toBe(false);
+    expect(await getMedia('k')).toBeUndefined();
   });
 
   it('S5: knows each allowed type by its bytes', () => {
@@ -187,6 +201,20 @@ describe('persistent storage', () => {
   });
 });
 
+describe('skipped-file memos', () => {
+  it("Task 0a: forgetSkipped(ref) forgets a repo's memos on every branch, the repo in any case, and nothing else", async () => {
+    const memo = { 'README.md': { sha: 's1', reason: 'No front matter.' } };
+    const gone = ['learner/decks@main:', 'learner/decks@feature/x:', 'Learner/Decks@dev:'];
+    const kept = ['learner/decks-2@main:', 'other/decks@main:'];
+    for (const prefix of [...gone, ...kept]) await saveSkipped(prefix, memo);
+    await saveSettings({ ...DEFAULT_SETTINGS, theme: 'dark' });
+    await forgetSkipped({ owner: 'learner', repo: 'decks' });
+    for (const prefix of gone) expect(await getSkipped(prefix)).toEqual({});
+    for (const prefix of kept) expect(await getSkipped(prefix)).toEqual(memo);
+    expect(await getSettings()).toEqual({ ...DEFAULT_SETTINGS, theme: 'dark' });
+  });
+});
+
 describe('settings and repos', () => {
   it('starts from the defaults and keeps what is saved', async () => {
     expect(await getSettings()).toEqual(DEFAULT_SETTINGS);
@@ -201,6 +229,29 @@ describe('settings and repos', () => {
     const choices = { deckIds: ['hsk'], start: { kind: 'side', side: 'Hanzi' }, hidden: ['Example'], order: 'deck', reveal: 'all', typed: ['Pinyin'] } as const;
     await savePracticeChoices({ ...choices, deckIds: [...choices.deckIds], hidden: [...choices.hidden], typed: [...choices.typed] });
     expect(await getPracticeChoices()).toEqual(choices);
+  });
+
+  it("keeps Review's choices, none at first; a record not of their shape reads as none, never throwing later (fails closed; final review, standards M9)", async () => {
+    expect(await getReviewChoices()).toBeNull();
+    await saveReviewChoices({ leftOut: ['a'], added: ['b'] });
+    expect(await getReviewChoices()).toEqual({ leftOut: ['a'], added: ['b'] });
+    // Another version's record, then a rollback: Review's render would throw at choices.leftOut.includes on every visit.
+    for (const record of [{ leftOut: 'a', added: [] }, { leftOut: ['a'] }, { leftOut: ['a'], added: [2] }, { ticked: ['a'] }, { ticked: ['a'], unticked: [2] }, ['a'], 'review', null]) {
+      await (await openDb()).put('meta', record as unknown as string[], 'review');
+      expect(await getReviewChoices()).toBeNull();
+    }
+  });
+
+  it("reads Review's choices kept in the shape before Phase 2's end (the decks ticked in, every other deck then present unticked) as they were shown: the unticked left out, the ticked kept in (Dan, phase 2 Q&A item 4)", async () => {
+    await (await openDb()).put('meta', { ticked: ['recipe', 'ch1'], unticked: ['ch2'] } as unknown as string[], 'review');
+    expect(await getReviewChoices()).toEqual({ leftOut: ['ch2'], added: ['recipe', 'ch1'] });
+  });
+
+  it("reads this app's recipe decks in an old record's unticked as not left out, so they come back once no other deck is on the device (the wave 4b standards review's M2)", async () => {
+    // The old shape listed every deck present and not ticked as unticked, the recipes Review then left out unasked included.
+    const recipe = 'chendaniely/flashcards@main:decks/chinese/hsk1-first-words.txt';
+    await (await openDb()).put('meta', { ticked: ['learner/decks@main:ch1.txt'], unticked: [recipe, 'learner/decks@main:ch2.txt', 'local:pasted-1.txt'] } as unknown as string[], 'review');
+    expect(await getReviewChoices()).toEqual({ leftOut: ['learner/decks@main:ch2.txt', 'local:pasted-1.txt'], added: ['learner/decks@main:ch1.txt'] });
   });
 
   it('keeps the Library repo list, empty at first', async () => {

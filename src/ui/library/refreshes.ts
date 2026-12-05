@@ -1,7 +1,7 @@
 // The Library's refreshes, one per entry, kept outside the page: a refresh goes on while the learner
 // is on another page, and the Library they come back to shows it busy, starts no second one beside
 // it, and its Remove stops it (council reliability 5; wave 4a's Standards review, I2). Keyed by the
-// entry's repoKey.
+// entry's entryKey (src/github).
 import { useSyncExternalStore } from 'react';
 import { errorMessage } from './messages';
 import type { RefreshReport } from './refresh';

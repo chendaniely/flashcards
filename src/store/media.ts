@@ -1,7 +1,7 @@
 // Media files kept for offline study. Only pictures and sounds on one allowlist are kept, checked
 // by their bytes, never by name or by the type a file claims (council S5); each is stored under a
 // key naming where it came from (repo, branch, path and blob SHA; council S3).
-import type { RepoRef } from '../github';
+import { isRepoMedia, type RepoRef } from '../github';
 import { openDb } from './db';
 
 /** The media types the app keeps, everywhere media is stored. */
@@ -40,25 +40,13 @@ export function sniffMediaType(bytes: Uint8Array): MediaType | null {
   return null;
 }
 
-/**
- * Where a media file came from: `${owner}/${repo}@${branch}:${path}#${sha}` for a repo's file
- * (no `#…` when the SHA isn't known yet), `local:${deckId}:${path}` for a deck on this device only.
- * `path` is the file's path from the repo's (or the local deck's) root.
- */
-export function mediaKey(repo: RepoRef | null, path: string, sha: string | null, deckId?: string): string {
-  // Every part is percent-encoded (slashes in a path kept), so no two inputs make one key.
-  const encodedPath = path.split('/').map(encodeURIComponent).join('/');
-  if (!repo) return `local:${deckId ?? ''}:${encodedPath}`;
-  const branch = repo.branch === undefined ? '' : `@${encodeURIComponent(repo.branch)}`;
-  return `${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}${branch}:${encodedPath}${sha ? `#${encodeURIComponent(sha)}` : ''}`;
-}
-
-/** Keeps a media file under its key, typed by its bytes; MediaTypeError for anything else. */
-export async function putMedia(key: string, blob: Blob): Promise<void> {
+/** Keeps a media file under its key (src/github's mediaKey or localMediaKey), typed by its bytes, and gives it back so typed; MediaTypeError for anything else. */
+export async function putMedia(key: string, blob: Blob): Promise<Blob> {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const type = sniffMediaType(bytes);
   if (!type) throw new MediaTypeError(key);
   await (await openDb()).put('media', { url: key, type, bytes });
+  return new Blob([bytes], { type });
 }
 
 export async function getMedia(key: string): Promise<Blob | undefined> {
@@ -66,18 +54,31 @@ export async function getMedia(key: string): Promise<Blob | undefined> {
   return record ? new Blob([record.bytes as Uint8Array<ArrayBuffer>], { type: record.type }) : undefined;
 }
 
-/** True when the media file is kept already, without reading its bytes into a Blob. */
-export async function hasMedia(key: string): Promise<boolean> {
-  return (await (await openDb()).getKey('media', key)) !== undefined;
+/**
+ * Deletes the media kept for a repo, on the ref's branch or on every branch when it names none, the
+ * repo in any case (src/github's isRepoMedia), so a repo the Library once spelled two ways leaves no
+ * file behind. Reads keys only, in one transaction.
+ */
+export async function forgetMedia(repo: RepoRef): Promise<void> {
+  const tx = (await openDb()).transaction('media', 'readwrite');
+  for (const key of await tx.store.getAllKeys()) if (isRepoMedia(key, repo)) await tx.store.delete(key);
+  await tx.done;
 }
 
 /**
- * Deletes the media kept for a repo, by key range: on the ref's branch, or on every branch when it
- * names none. The prefixes come from mediaKey, so they follow its layout.
+ * Deletes the repo's media on every branch, the repo in any case (isRepoMedia, as forgetMedia),
+ * except the keys in `keep` and a file kept under no SHA (named before a refresh saw it): a full
+ * refresh's pruning (phase 1 end council, reliability 6). Reads keys only, in one transaction.
+ * Returns how many files it deleted.
  */
-export async function forgetMedia(repo: RepoRef): Promise<void> {
-  const repoOnly = mediaKey({ owner: repo.owner, repo: repo.repo }, '', null); // "owner/repo:"
-  const prefixes = repo.branch === undefined ? [repoOnly, `${repoOnly.slice(0, -1)}@`] : [mediaKey(repo, '', null)];
-  const db = await openDb();
-  for (const prefix of prefixes) await db.delete('media', IDBKeyRange.bound(prefix, `${prefix}\uffff`));
+export async function pruneMedia(repo: RepoRef, keep: Set<string>): Promise<number> {
+  const tx = (await openDb()).transaction('media', 'readwrite');
+  let removed = 0;
+  for (const key of await tx.store.getAllKeys()) {
+    if (!isRepoMedia(key, { owner: repo.owner, repo: repo.repo }) || keep.has(key) || !key.includes('#')) continue;
+    await tx.store.delete(key);
+    removed += 1;
+  }
+  await tx.done;
+  return removed;
 }

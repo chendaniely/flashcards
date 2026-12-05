@@ -3,12 +3,13 @@
 // newer version opened in another tab, a blocked open and a failed one are reported to listeners
 // (the app shows a banner), and this tab lets the newer version through (council R4).
 import { deleteDB, openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { RepoRef } from '../github';
-import type { PracticeChoices, Settings } from './settings';
+import type { Issue } from '../format';
+import type { LogEvent, LogNote } from '../progress/types';
+import type { PracticeChoices, ReviewChoices, SavedRepo, Settings, StudyMode } from './settings';
 import type { LoadedDeck } from './types';
 
 export const DB_NAME = 'flashcards';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 export interface MediaRecord {
   /** The media key (mediaKey); the store's key path keeps its first name. */
@@ -17,10 +18,50 @@ export interface MediaRecord {
   bytes: Uint8Array;
 }
 
+/** A review or rename kept on the device (Phase 2); `id` keeps them in the order they were added. */
+export interface UnsavedRecord {
+  id?: number;
+  deckId: string;
+  event: LogEvent;
+}
+
+/**
+ * Why a cached log may not be the repo's log now (Phase 2 Q&A R20), written by refreshLogs alone and
+ * kept on the device, so it outlives a reload of the app (the Phase 2 end council's simplicity 1, with
+ * the final fix-wave re-review's N1): false, it was the repo's log at its last check; `changed`,
+ * GitHub's tree showed a newer log the app didn't read (over 10 MB, or the read failed); `unreached`, a
+ * refresh couldn't reach GitHub, or the device's store, to check it since.
+ */
+export type LogStale = false | 'changed' | 'unreached';
+
+/**
+ * A deck's committed log as last read from GitHub: its readable events, its blob SHA (null: none
+ * committed yet), and its notes: the lines it holds that the app can't read (start council reliability
+ * 3), or that it is too large to read. Also when it was read (null, or missing in a record from before
+ * Task 9a's fix round: never); when a refresh last found it to be the repo's log (missing in a record
+ * from before the Phase 2 end: its read time; Task 14's re-review, N3); and why it may not be now
+ * (LogStale; `true` in a record from before the Phase 2 end: `changed`). A note with no kind, from
+ * before the Phase 2 end, is `too-large` on line 0 and `unreadable` on any other.
+ */
+export interface LogRecord {
+  deckId: string;
+  events: LogEvent[];
+  sha: string | null;
+  problems: (LogNote | Issue)[];
+  readAt?: string | null;
+  checkedAt?: string | null;
+  stale?: LogStale | true;
+}
+
 export interface FlashcardsDB extends DBSchema {
   decks: { key: string; value: LoadedDeck };
   media: { key: string; value: MediaRecord };
-  meta: { key: 'settings' | 'practice' | 'repos' | `skipped:${string}`; value: Settings | PracticeChoices | RepoRef[] | Record<string, { sha: string; reason: string }> };
+  meta: {
+    key: 'settings' | 'practice' | 'review' | 'mode' | 'repos' | 'mine' | `skipped:${string}`;
+    value: Settings | PracticeChoices | ReviewChoices | StudyMode | SavedRepo[] | Record<string, { sha: string; reason: string }> | string[];
+  };
+  unsaved: { key: number; value: UnsavedRecord; indexes: { deckId: string } };
+  logs: { key: string; value: LogRecord };
 }
 
 /**
@@ -73,6 +114,10 @@ export function openDb(): Promise<IDBPDatabase<FlashcardsDB>> {
           db.createObjectStore('decks', { keyPath: 'id' });
           db.createObjectStore('media', { keyPath: 'url' });
           db.createObjectStore('meta');
+        }
+        if (oldVersion < 2) {
+          db.createObjectStore('unsaved', { keyPath: 'id', autoIncrement: true }).createIndex('deckId', 'deckId');
+          db.createObjectStore('logs', { keyPath: 'deckId' });
         }
       },
       blocked() {

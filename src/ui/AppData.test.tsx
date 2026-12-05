@@ -64,7 +64,7 @@ describe('a newer version of the app in another tab', () => {
   it('R3: reloading the decks after it takes the database keeps the decks showing', async () => {
     const read = parseDeck('#columns:English|Hanzi\ntea|茶\n', 'mine.txt');
     if (!read.ok) throw new Error('fixture does not read');
-    await putDeck({ id: 'local:mine.txt', repo: null, path: 'mine.txt', url: 'https://local.invalid/mine.txt', sha: null, deck: read.deck, fetchedAt: '2026-12-01T00:00:00.000Z' });
+    await putDeck({ id: 'local:mine.txt', repo: null, path: 'mine.txt', url: 'https://local.invalid/mine.txt', sha: null, deck: read.deck, flagged: read.flagged, fetchedAt: '2026-12-01T00:00:00.000Z' });
     function Decks() {
       const { decks, reloadDecks } = useAppData();
       return (
