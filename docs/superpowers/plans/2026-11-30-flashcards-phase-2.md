@@ -31,7 +31,7 @@ fake-indexeddb 6.2.8, Playwright 1.65.1, idb 8.0.4 (all pinned by Phase 1); new 
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Phase end, step 6: The retro.
+**Now:** Phase end, step 7: The CHANGELOG entry and the spec's status line.
 
 ***
 
@@ -10151,7 +10151,7 @@ Read the skill's `references/phase-end.md` before step 1.
   guard over `keysWithHistory`, Phase 6's reminders over `loadReviewLogs` and `buildReview` and its
   backup beside the progress file, Phase 7's listings against `mine.ts`, `reviews.ts`, Review's
   "Progress" region and the Library as built); each change named in the commit.
-- [ ] **6. The retro:** `docs/superpowers/plans/2026-11-30-flashcards-phase-2-retro.md`, its four
+- [x] **6. The retro:** `docs/superpowers/plans/2026-11-30-flashcards-phase-2-retro.md`, its four
   parts, the metrics tallied from the closing commits, and the retuning rules applied to Phase 3's
   tiers.
 - [ ] **7. A dated `CHANGELOG.md` entry,** and the spec's status line: `Phase 2 PR open (#N)`, the
