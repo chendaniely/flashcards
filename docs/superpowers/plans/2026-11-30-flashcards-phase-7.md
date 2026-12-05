@@ -11,8 +11,9 @@ commit decks from Import and the editor.
 path checks inside Phase 1's `request()`, `canWrite` and `isPublicRepo`, and `commitFiles` over
 GitHub's Git Data API. `src/progress/` gains `canCommitLog` (Phase 2's "This repo's progress is mine",
 confirmed by the token), one read, merge, commit and retry helper that saving and the editor share
-(`commitWithLogs`), `saveAllProgress` and `AutoSaver`. `src/store/` gains unsaved records by id and
-the public-repo answer. `src/ui/` adds the sign-in page and the header's sign-in status, saving in
+(`commitWithLogs`), `saveAllProgress` and `AutoSaver`; every cached log, a refresh's or a save's, is
+written through `mine.ts`'s one writer (`cacheLog`). `src/store/` gains unsaved records by id, the
+public-repo answer, and a cached log written only over the copy its writer read (`putLogOver`). `src/ui/` adds the sign-in page and the header's sign-in status, saving in
 Review's Progress region, and the Library's hint beside the "mine" answer. Phase 2 built everything
 else this rests on without a token: the log, its replay, Review, the device's cache, export and
 import. `scripts/verify_github.py` (`make verify-github`, Dan's alone) checks GitHub's real answers
@@ -70,7 +71,15 @@ and Dan's answer on the origin, with where it lands. "Now" means this plan's lis
   with no lock against a save; two saves or a refresh and a save can meet. `refreshLogs`' read and
   put take the per-repo lock a save holds, with `serialised` moved into `commitWithLogs` so the
   editor's commits hold it too, and a refresh that read before a save landed doesn't undo it (a
-  test). Task 8, at Phase 7's start (it quotes Phase 2's `refreshLogs` as built).
+  test). Task 8, at Phase 7's start (it quotes Phase 2's `refreshLogs` as built). **Rewritten at
+  Phase 2's end** (its end council's reliability 5: a per-tab lock can't stop another tab's
+  refresh): every write of a cached log, `refreshLogs`' and a save's, goes through `mine.ts`'s one
+  writer, `cacheLog`, over the copy the writer read only (the store's `putLogOver`, Phase 2's
+  `confirmLog` rule for new content), so no tab's older read replaces a newer copy; a save deletes
+  only the records of the decks whose cache took its write. A test with a second IndexedDB
+  connection for each writer. Task 8, **now** (it quotes `mine.ts` as built at 45968cb).
+  `serialised` stays in `save.ts`, for one tab's saves; whether the editor's commits hold it is Task
+  11's.
 - **Reliability 3, the commit side** (Important): a cached log with unreadable lines counts as no
   cache for a save, which reads GitHub's copy and refuses with `LogFormatError`. Task 8, **now**.
 - **Security 2** (Important): a token typed into the login field reaches an error message and the
@@ -187,12 +196,22 @@ The moved tasks' listings ran on 2026-12-02 in the scratch build of Phase 2's st
 merged plus Phase 2's tasks, `ts-fsrs` 6.0.0 installed with `--ignore-scripts`): each task's line
 gives its counts. The changes made since, for Phase 2's re-plan (the "mine" answer in place of
 `logIsMine`'s sign-in check, the store's moved parts, reliability 1 and 3) and for Dan's item 2,
-have not run, and nor have Tasks 7 and 10. Task 1's script and its tests ran offline. Every listing
+have not run, and nor have Tasks 7 and 10. Task 1's script and its tests ran offline. Phase 2's end
+(step 5, the forward look) rewrote parts of Tasks 2, 3, 6, 7, 8 and 10 against Phase 2 as built at
+45968cb, each named in its `Forward (Phase 2 end)` note; those haven't run either. Every listing
 runs again at Phase 7's start, against Phase 6 as merged.
 
 ***
 
 ### Task 1: Dan's start checks: make verify-github
+
+> **Forward (Phase 2 end):** the `Makefile`'s `.PHONY` and `check:` lines, CI's tests job and
+> AGENTS.md's *Commands* lines match this listing's quotes at 45968cb; Phase 2 changed none of them
+> (its end changed AGENTS.md's Tier 1 line, which this task doesn't quote). Later phases will: the
+> Phase 3 plan adds `anki-check` to `.PHONY` and *Commands* and changes `add` (its supply check), and
+> the Phase 6 plan adds `build-android` and `apk`; so Phase 7's start quotes those lines as Phase 6
+> leaves them, adding only `test-scripts` and `verify-github`. Phase 2's `no-cache` (R29) changes
+> nothing here: the script talks to GitHub on its own, from Dan's shell.
 
 > **Forward (Phase 2 start):** new. Phase 2's Tasks 3, 4 and 5 each had a "Verify at Phase 2's
 > start" check that needs real tokens and a write to a real repo; the start council (goal 8, security
@@ -918,6 +937,15 @@ overwritten; a classic token not detected is only missing its warning. S17, S19 
 
 ### Task 2: The shared GitHub fake: sign-in, private repos and commits
 
+> **Forward (Phase 2 end):** checked against `src/test/fake-github.ts` and `e2e/fake-github.ts` at
+> 45968cb. Phase 2's Task 9 (1cf5137, ruling R18) gave `FakeRepo` a `fork?: { owner; repo }` and the
+> repo's answer `fork` and `parent`, which `forkOf` reads and the Library's fork warning tests use;
+> the whole-file listing below lacked both, so writing it whole would have broken those tests. Both are
+> now in the listing, beside `private?` and `permissions`. Every other line of Phase 1's and Phase 2's
+> parts matches the files as they are. Phase 2's `exchange()` now sends every request with
+> `cache: 'no-cache'` (R29); the fake's `fetch` builds a `Request` from that `init` as before, and
+> answers no conditional request differently, so nothing here changes for it.
+
 > **Forward (Phase 2 start):** moved here from Phase 2's Task 1 when Dan put all token work in this
 > last phase (Phase 2 Q&A item 3). Phase 2 tested only against Phase 1's read-only fake (`requests`,
 > `answer`, `setFile`, `sha`, `file`), so this task extends Phase 1's files as they are then. The
@@ -1061,7 +1089,8 @@ request's CORS preflight itself (checked in a scratch probe: the route handler n
   import { createHash, randomUUID } from 'node:crypto';
 
   export interface FakeFile { path: string; text?: string; bytes?: Buffer }
-  export interface FakeRepo { owner: string; repo: string; branch: string; files: FakeFile[]; private?: boolean }
+  /** `fork` names the repo this one was forked from: GitHub's answer for the repo then says so, with that parent. */
+  export interface FakeRepo { owner: string; repo: string; branch: string; files: FakeFile[]; fork?: { owner: string; repo: string }; private?: boolean }
   export interface FakeResponse { status: number; body: unknown; headers?: Record<string, string> }
   export interface FakeCall { method: string; path: string; authorized: boolean }
   export interface FakeCommit { owner: string; repo: string; message: string; paths: string[] }
@@ -1182,11 +1211,13 @@ request's CORS preflight itself (checked in a scratch probe: the route handler n
 
       if (method === 'GET') {
         if (rest === '') {
+          const { fork } = state.def;
+          const parent = fork ? { parent: { name: fork.repo, full_name: `${fork.owner}/${fork.repo}`, owner: { login: fork.owner } } } : {};
           return {
             status: 200,
             body: {
               name: state.def.repo, full_name: `${state.def.owner}/${state.def.repo}`, private: state.def.private ?? false,
-              default_branch: state.def.branch,
+              default_branch: state.def.branch, fork: fork !== undefined, ...parent,
               ...(authorized ? { permissions: { admin: canPush, maintain: canPush, push: canPush, triage: canPush, pull: true } } : {}),
             },
           };
@@ -1458,6 +1489,17 @@ request's CORS preflight itself (checked in a scratch probe: the route handler n
 
 ### Task 3: The memory-only token, sent only to api.github.com
 
+> **Forward (Phase 2 end):** checked against `client.ts`, `errors.ts`, `index.ts` and
+> `refresh.test.ts` at 45968cb. Phase 2's end moved this task's no-token half into `exchange()`
+> already (add2e9f, Phase 2 Q&A R29: `cache: 'no-cache'` on every request, after the caller's
+> `init`); the whole-file `client.ts` listing kept the behaviour but dropped its comment, so the
+> comment is back in `exchange()`, beside the token's `no-store`, and "What changes in `request()`"
+> and the commit message now say the `no-cache` half is Phase 2's. The `no-cache` half of "keeps
+> nothing in the browser's cache …" passes on Phase 2's code (it pins it, as Phase 2's
+> `read.test.ts` "never answers from the browser's cache …" does); Step 2's expected failure, from
+> `signIn`, is unchanged. Every `replace` quote here (`RateLimitError`, `StatusError`, the barrel's
+> errors line, the refresh test's M1 line) matches the files as they are.
+
 > **Forward (Phase 2 start):** moved here from Phase 2's Task 2 (Phase 2 Q&A item 3). From Phase 2's
 > start council, for Phase 7's start to apply to this listing (the list at this plan's head): security
 > 2 (never echo the typed login; refuse one that isn't GitHub-shaped), 3 (refuse a token with
@@ -1527,7 +1569,8 @@ What changes in `request()`:
 - With a token: `Authorization: Bearer …`; `cache: 'no-store'`, so nothing authenticated reaches
   the disk cache (council S7); `redirect: 'manual'`, so a redirect is refused, never followed.
   Without one: `cache: 'no-cache'`, every answer revalidated, so a save never works from GitHub's
-  60-second copy.
+  60-second copy. That half is Phase 2's already (`exchange()` since add2e9f, Phase 2 Q&A R29),
+  set after the caller's `init` so no caller can loosen it; this task keeps it, and keeps its comment.
 - A 401 is `AuthRequiredError`.
 - A 403 or 429 with `retry-after` is `RateLimitError(…, true)`, GitHub's secondary limit (council
   R17).
@@ -2060,6 +2103,11 @@ What changes in `request()`:
     arrived: () => void,
     read: (response: Response, path: string) => Promise<T>,
   ): Promise<T> {
+    // Set after the caller's `init`, so no caller can loosen either. With the token, `no-store`: nothing
+    // authenticated reaches the disk cache (council S7). Without it, `no-cache`: GitHub answers with
+    // max-age=60, and an answer from the browser's cache could hide a log another device committed in the
+    // last minute (the Phase 2 end council's reliability 2; Phase 2 Q&A R29). Every answer is revalidated
+    // by its ETag instead; a 304 still counts toward the 60 requests an hour.
     const response = await fetch(url, {
       ...init,
       headers,
@@ -2215,9 +2263,10 @@ What changes in `request()`:
   owner; nothing writes it to storage, a URL, a log or an error message (S17), and a classic token is
   reported so the page can warn. request() sends it only with its owner's repos, reading the owner
   from the normalised path and refusing dot segments and backslashes; it refuses any origin but
-  api.github.com before fetch (S18), follows no redirect and caches nothing while carrying the token,
-  and revalidates every other answer. A 403 with retry-after is GitHub's secondary limit, and any
-  other refusal carries GitHub's own sentence (council S7, S17, R11, R17).
+  api.github.com before fetch (S18), and follows no redirect and caches nothing while carrying the
+  token; every other answer is still revalidated, as Phase 2 made it (R29). A 403 with retry-after
+  is GitHub's secondary limit, and any other refusal carries GitHub's own sentence (council S7, S17,
+  R11, R17).
 
   New tests failed first with: TypeError: signIn is not a function
 
@@ -2943,6 +2992,18 @@ change has an `expectedSha` or deletes] → `POST git/blobs` per written file �
 
 ### Task 6: The sign-in page, Forget token, and private repos in the Library
 
+> **Forward (Phase 2 end):** checked against `pages.tsx`, `Header.tsx`, `messages.ts`,
+> `refresh.test.ts`, `GuidePage.tsx` and `e2e/library.spec.ts` at 45968cb: every quote here matches.
+> Phase 2's end added three sentences that say the app waits for sign-in: the Guide's "Each grade is
+> kept on this device first. The app doesn't write to GitHub yet: … sign-in comes in a later version
+> of the app (Phase 7 of its plan)." (Dan's Q&A item 6, pinned by `GuidePage.test.tsx`), Settings'
+> "Until sign-in comes, …" and the Library's help under "This repo's progress is mine". This task's
+> sign-in makes "sign-in comes later" stale, while what they say of the reviews (kept on this
+> device, exported by hand) stays true until Task 10 brings saving; so Task 10 rewrites all three,
+> with the Guide's test, and this task's close logs that as a ruling (decided without Dan: one
+> phase, one PR, nothing released between). This task's Guide paragraph, on a private repo's token,
+> goes after "the deck format spec", before "Review and your progress", as the quote places it.
+
 > **Forward (Phase 2 start):** moved here from Phase 2's Task 5 (Phase 2 Q&A item 3). **Applied
 > now, Dan's decision (Phase 2 Q&A item 2: stay on the shared origin, narrow the token):** the sign-in
 > page and the Guide tell the learner to make a fine-grained token limited to the deck repos ("Only
@@ -3620,6 +3681,17 @@ classic token not detected is still a token GitHub accepts, only without the war
 
 ### Task 7: Whose log counts once signed in, and the public-repo answer
 
+> **Forward (Phase 2 end):** checked against `src/store/{db,reviews,index}.ts`, `src/progress/mine.ts`
+> and `src/github/ref.ts` at 45968cb. `logIsMine`, `isMine`, `setMine` (an untick forgets the repo's
+> cached logs in the same transaction, R23), `DeckPlace` and `repoKey` are as this task consumes
+> them, and `getLog` and the cached log's currency (`stale`, `checkedAt`) aren't touched here.
+> Changed: the `db.ts` meta replace now quotes the line as Phase 5's Task 8 leaves it (Phase 2's line
+> plus `` `draft:${string}` `` and `KeptDraft`), and keeps both, since Phase 5 comes first; the test's
+> deck ids come from `deckId` and `localDeckId` (Phase 2's one home for ids: a `local:` id must pass
+> `isLocalName`, R27). Phase 2's phase-end row Task 9's re-review O3 (an untick after a save drops the
+> device's copy of committed reviews) gets its line in `writable.ts`'s header and the failing-closed
+> checklist line, as in Task 8.
+
 > **Forward (Phase 2 start):** new, from the token parts of Phase 2's Tasks 8 and 9 (Phase 2 Q&A
 > item 3). Phase 2 decides whose log counts without a token: each Library entry's answer "This repo's
 > progress is mine", default no, keyed by `repoKey` (ruling logged on Phase 2's Q&A page, *Decided
@@ -3660,10 +3732,10 @@ the answer. What it costs if wrong: a learner who ticks someone else's public re
 
 **Interfaces:**
 - Consumes: Phase 2's Task 8's `openDb`, `resetDb`, `addUnsaved`, `listUnsaved`, `isMine`, `setMine`
-  and `db.ts`'s meta line as Phase 2's Task 13 leaves it; Phase 2's Task 9's `logIsMine` (repo not
+  and `db.ts`'s meta line as Phase 5's Task 8 leaves it; Phase 2's Task 9's `logIsMine` (repo not
   null, not `APP_REPO`, answered "mine"), `DeckPlace`, and the Library's checkbox "This repo's
   progress is mine"; Phase 2's Task 6's `logPath`, `writeLog`; Phase 2's Task 0a's `repoKey`,
-  `repoName`, `sameRepo`; Phase 1's `APP_REPO`, `readText`, `NotFoundError`; Task 3's `signIn`,
+  `repoName`, `sameRepo`, `deckId`, `localDeckId`; Phase 1's `APP_REPO`, `readText`, `NotFoundError`; Task 3's `signIn`,
   `signOut`; Task 4's `canWrite`; Task 6's `useSignedIn`; Task 2's `FakeGitHub`, `fakeToken`.
 - Produces:
   - `src/store` (`saving.ts`): `type RepoChoice = 'commit' | 'device'`;
@@ -3735,7 +3807,7 @@ the answer. What it costs if wrong: a learner who ticks someone else's public re
 
   ```ts
   import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-  import { APP_REPO, signIn, signOut, type RepoRef } from '../github';
+  import { APP_REPO, deckId, localDeckId, signIn, signOut, type RepoRef } from '../github';
   import { setMine, setRepoChoice, type LoadedDeck } from '../store';
   import { resetDb } from '../store/db';
   import { FakeGitHub, fakeToken } from '../test/fake-github';
@@ -3750,7 +3822,7 @@ the answer. What it costs if wrong: a learner who ticks someone else's public re
   const courseRepo = { owner: 'a-course', repo: 'decks', branch: 'main' };
 
   function loaded(repo: RepoRef | null, path = 'hsk1/ch3.txt'): LoadedDeck {
-    const id = repo ? `${repo.owner}/${repo.repo}@${repo.branch ?? 'main'}:${path}` : `local:${path}`;
+    const id = repo ? deckId(repo, repo.branch ?? 'main', path) : localDeckId(path);
     return {
       id, repo, path, url: `https://example.test/${path}`, sha: null, flagged: [], fetchedAt: '2026-11-30T00:00:00.000Z',
       deck: { format: 'table', settings: { deck: 'd', sides: ['Hanzi', 'English'], key: ['Hanzi'], directions: [{ prompt: 'Hanzi', reveal: ['English'] }] }, cards: [] },
@@ -3934,12 +4006,13 @@ the answer. What it costs if wrong: a learner who ticks someone else's public re
   }
   ```
 
-  In `src/store/db.ts`, the meta line as Phase 2's Task 13 leaves it, replace
+  In `src/store/db.ts`, the meta line as Phase 5's Task 8 leaves it (Phase 2's line, as it is at
+  45968cb, plus Phase 5's `` `draft:${string}` `` and `KeptDraft`), replace
 
   ```ts
     meta: {
-      key: 'settings' | 'practice' | 'review' | 'mode' | 'repos' | 'mine' | `skipped:${string}`;
-      value: Settings | PracticeChoices | ReviewChoices | StudyMode | SavedRepo[] | Record<string, { sha: string; reason: string }> | string[];
+      key: 'settings' | 'practice' | 'review' | 'mode' | 'repos' | 'mine' | `skipped:${string}` | `draft:${string}`;
+      value: Settings | PracticeChoices | ReviewChoices | StudyMode | SavedRepo[] | Record<string, { sha: string; reason: string }> | string[] | KeptDraft;
     };
   ```
 
@@ -3947,8 +4020,8 @@ the answer. What it costs if wrong: a learner who ticks someone else's public re
 
   ```ts
     meta: {
-      key: 'settings' | 'practice' | 'review' | 'mode' | 'repos' | 'mine' | 'publicLogs' | `skipped:${string}`;
-      value: Settings | PracticeChoices | ReviewChoices | StudyMode | SavedRepo[] | Record<string, { sha: string; reason: string }> | string[] | Record<string, 'commit' | 'device'>;
+      key: 'settings' | 'practice' | 'review' | 'mode' | 'repos' | 'mine' | 'publicLogs' | `skipped:${string}` | `draft:${string}`;
+      value: Settings | PracticeChoices | ReviewChoices | StudyMode | SavedRepo[] | Record<string, { sha: string; reason: string }> | string[] | KeptDraft | Record<string, 'commit' | 'device'>;
     };
   ```
 
@@ -3967,7 +4040,10 @@ the answer. What it costs if wrong: a learner who ticks someone else's public re
   // log by the learner's own answer, "This repo's progress is mine" (logIsMine), signed in or out.
   // Committing to that log also needs the token to confirm it: write access to the repo, and, for a
   // public repo, the learner's yes to making the progress public (council G3). The app offers the
-  // answer when the token can write; it never gives it (S55).
+  // answer when the token can write; it never gives it (S55). Unticking still forgets the repo's
+  // cached logs (Phase 2 Q&A R23), and once Task 8's save has deleted the records it committed, that
+  // cache is the device's only copy of them: GitHub keeps them, but offline they are missing until the
+  // repo is ticked again and refreshed (Phase 2's phase-end list, Task 9's re-review O3).
   import { APP_REPO, canWrite, NotFoundError, readText, sameRepo, type RepoRef } from '../github';
   import { getRepoChoice, isMine } from '../store';
   import { logPath } from './log';
@@ -4077,7 +4153,7 @@ the answer. What it costs if wrong: a learner who ticks someone else's public re
   - **Secrets:** no token handled here; the hint names a repo and a login state, never a token.
   - **Permissions** (start council, security 5): commits and caches only for repos the learner answered "mine"; commits only with the signed-in token's push; never `APP_REPO`; never a public repo answered "device" (tests for each); the app never sets "mine" itself (test).
   - **Network exposure:** one `GET /repos/{owner}/{repo}` per repo per sign-in (`canWrite`'s cache) and the log's read; nothing for this app's own decks (test).
-  - **Failing closed:** a malformed `'publicLogs'` record reads as no answer, so the question is asked again, never "commit"; any failure in the hint shows nothing; a repo answered "mine" without write access keeps its progress on the device.
+  - **Failing closed:** a malformed `'publicLogs'` record reads as no answer, so the question is asked again, never "commit"; any failure in the hint shows nothing; a repo answered "mine" without write access keeps its progress on the device; an untick after Task 8's save forgets the cached log, the device's only copy of the reviews that save committed, which GitHub keeps (Phase 2's phase-end list, Task 9's re-review O3: say so in the review, or the ruling that leaves it).
   - **Injection:** repo names are rendered as React text; keys go through `repoKey`.
   - **Logging:** none added.
 
@@ -4109,6 +4185,45 @@ the answer. What it costs if wrong: a learner who ticks someone else's public re
 ***
 
 ### Task 8: Saving progress: one read, merge, commit and retry helper
+
+> **Forward (Phase 2 end):** rewritten against `src/progress/{mine,transfer,log}.ts` and
+> `src/store/{reviews,index}.ts` at 45968cb (the wave 4a spec review's M12; the end council's
+> reliability 5):
+> - **One writer of the cache, written only over the copy read.** Phase 2's end keeps a cached log's
+>   currency on its record (`stale: false | 'changed' | 'unreached'`, `checkedAt`; R20, R30, R32),
+>   written by `refreshLogs` alone, and its check by `confirmLog` only over the copy it read. This
+>   listing's `commitWithLogs` called `putLog` itself, a second writer that also wrote over whatever
+>   was there. Now the store gains `putLogOver` (one transaction; written only while the record is the
+>   copy the writer read: `confirmLog`'s rule, for new content), and `mine.ts` gains `cacheLog`, the
+>   one writer through which `refreshLogs`' writes, its `mark`, and a save's write all go. A save's
+>   write is the repo's log at the sha it just committed, so it keeps no reason (`stale: false`, read
+>   and checked now); Phase 2's Q&A R20 says the reason is "written by `refreshLogs` alone", so this
+>   task's close logs a ruling beside it (the Docs line below).
+> - **The cross-tab guard** (reliability 5): the plan's `serialised` is a per-tab lock, so a refresh
+>   in another tab (or Android's installed app beside a Chrome tab) could put an older read over a
+>   save's copy after the save had deleted its records: those reviews were then nowhere on the device.
+>   Compare-and-set is the guard: IndexedDB runs readwrite transactions on a store one at a time
+>   across tabs, so no older read replaces a newer copy, and a save deletes the records of a deck only
+>   when its cache took the save's write (`held`); the others wait for the next save, which finds them
+>   on GitHub (reliability 1's path). A Web Lock would only spare a duplicate try between tabs, and
+>   jsdom has none, so it isn't added. `serialised` stays in `save.ts` for one tab's saves. Two tests,
+>   each with a second IndexedDB connection as "another tab": a refresh's write
+>   (`mine.test.ts`), and a save's (`save.test.ts`). Phase 2's two tests that make the store refuse
+>   the cache's writes (`transfer.test.ts`, `DeckProgress.test.tsx`) spied on `putLog`, which
+>   `refreshLogs` no longer calls; they spy on `putLogOver` now.
+> - **Names as built.** `LogFormatError`'s replace quotes the class as Phase 2's end left it
+>   (`LogNote[]`, the `too-large` kind; the line-0 sentinel is gone) and keeps it; the test's
+>   `putLog(…, [{ line: 2, … }])` gains `kind: 'unreadable'`, which `LogNote` requires; `remoteLog`
+>   reads with `readLog` (events and notes in one pass); `getLog` gives `{ events, sha, problems:
+>   LogNote[], readAt, checkedAt, stale: LogStale }`; `refreshLogs` returns `{ unchecked, changed }`
+>   (these tests ignore it). The tests' deck ids come from `deckId` and `localDeckId`, the one home for
+>   ids (a `local:` id must pass `isLocalName`).
+> - **Phase 2's phase-end row (Task 9 re-review O3):** once a save deletes the records it committed,
+>   the cached log is the device's only copy of those reviews until the next refresh, and unticking the
+>   repo forgets it (R23): a line in `save.ts` says so, and the security checklist's failing-closed
+>   line.
+> - The note below that `putLog` keeps its four arguments is superseded: a save writes through
+>   `cacheLog`.
 
 > **Forward (Phase 2 start):** moved here from Phase 2's Task 10 (Phase 2 Q&A item 3), without
 > `transfer.ts` (export and import need no token: Phase 2's Task 9a builds them, and this task's
@@ -4155,20 +4270,33 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
 **Files:**
 - Create: `src/progress/commit.ts` (`commitWithLogs`), `src/progress/save.ts`
 - Modify: `src/progress/index.ts`, `src/progress/transfer.ts` (`LogFormatError`'s third argument;
-  Phase 2's Task 9a's close)
-- Test: `src/progress/commit.test.ts`, `src/progress/save.test.ts`
+  Phase 2's Task 9a's close), `src/progress/mine.ts` (`cacheLog`, the one writer; `refreshLogs`'
+  writes and `mark` through it), `src/store/reviews.ts` (`putLogOver`), `src/store/index.ts`
+- Test: `src/progress/commit.test.ts`, `src/progress/save.test.ts`, `src/progress/mine.test.ts`
+  (Phase 2's: one `describe` block appended); Phase 2's `src/progress/transfer.test.ts` and
+  `src/ui/progress/DeckProgress.test.tsx` (their store-refusal spies move from `putLog` to
+  `putLogOver`)
 
 **Interfaces:**
 - Consumes: Task 5's `commitFiles`, `FileChange`, `ConflictError` (with `path`); Task 4's
   `isPublicRepo`; Task 7's `canCommitLog`, `readCommittedLog`, `listUnsavedRecords`, `deleteUnsaved`,
-  `getRepoChoice(ref)`; Phase 2's Task 9's `DeckPlace`, `refreshLogs`, `loadReviewLogs`; Phase 2's
-  Task 9a's `importProgress` and `LogFormatError`; Phase 2's Task 0a's `repoPrefix`; Phase 2's Task
-  8's `getLog` (`{ events, sha, problems, readAt, stale }`, the last two from Task 9a's fix round),
-  `putLog`, `addUnsaved`, `listUnsaved`, `setMine`; Phase 2's Task 6's
-  log functions.
+  `getRepoChoice(ref)`; Phase 2's Task 9's `DeckPlace`, `refreshLogs` (returning `{ unchecked: string[];
+  changed: string[] }` since Phase 2's end), `loadReviewLogs`; Phase 2's Task 9a's `importProgress`
+  and `LogFormatError` (`problems: LogNote[]`); Phase 2's Task 0a's `repoPrefix`, `deckId`,
+  `localDeckId`; Phase 2's Task 8's `getLog` (`CachedLog`: `{ events, sha, problems: LogNote[], readAt,
+  checkedAt, stale: LogStale }`, the currency fields from Task 9a's fix round and Phase 2's end),
+  `putLog`, `confirmLog` (its rule), `addUnsaved`, `listUnsaved`, `setMine`, `DB_NAME`, `DB_VERSION`,
+  `FlashcardsDB`; Phase 2's Task 6's log functions (`readLog`, `writeLog`, `mergeLogs`, `logPath`,
+  `parseLog`).
 - Produces:
+  - **Added (Phase 2's end council, reliability 5):** in `src/store`,
+    `putLogOver(deckId, seen: { sha: string | null; readAt: string | null } | undefined, events, sha, problems?, read?): Promise<boolean>`
+    (`putLog`'s arguments after `seen`; written only while the record is `seen`, undefined meaning
+    none; true when it wrote); in `src/progress/mine.ts`,
+    `cacheLog(deckId, seen: CachedLog | undefined, events, sha, problems?, read?): Promise<'refused' | 'unchanged' | 'changed'>`,
+    the one writer of a cached log, which counts a change in `logRewrites`.
   - **Added (council Y9; Task 11's deck commits, the editor's included, save through it):**
-    `commitWithLogs(plan: CommitPlan, opts?: RetryOptions): Promise<{ commitSha: string | null; shas: Record<string, string>; logs: Map<string, LogEvent[]> }>`,
+    `commitWithLogs(plan: CommitPlan, opts?: RetryOptions): Promise<{ commitSha: string | null; shas: Record<string, string>; logs: Map<string, LogEvent[]>; held: Set<string> }>`,
     with `interface LogAddition { deck: DeckPlace; add: LogEvent[] }`,
     `interface CommitPlan { repo: RepoRef; logs: LogAddition[]; extra?: (attempt: number) => FileChange[]; message: string }`,
     `interface RetryOptions { pause?: (ms: number) => Promise<void>; tries?: number }`. Each log's
@@ -4179,13 +4307,18 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
     re-reads every log from GitHub, merges, waits 1–3 s (`pause`) and tries again, three tries in
     all; a conflict over an extra file, or any other refusal, comes straight back (council R11).
     Each log is cached with its new sha, and every log read from GitHub is cached even when there
-    was nothing to commit (reliability 1). `commitSha` is null when there was nothing to commit.
+    was nothing to commit (reliability 1), through `cacheLog`, over the copy read at the start only.
+    `held` names the decks whose cache now holds their `add`: written, or already holding it. A deck
+    whose cache another tab or refresh changed meanwhile isn't in it, and its caller keeps those
+    events unsaved (Phase 2's end council, reliability 5). `commitSha` is null when there was
+    nothing to commit.
   - `saveProgress(deck: DeckPlace, opts?: RetryOptions): Promise<SaveResult>` and **added**
     `saveAllProgress(decks: DeckPlace[], opts?: RetryOptions): Promise<Map<string, SaveResult>>`,
     with **added** `type SaveResult = 'saved' | 'nothing' | 'local-only' | 'ask'` (`'ask'` extends
     the architecture's union: a public repo with no answer yet, nothing sent; council G3). All of a
     repo's changed logs go in one commit (council R17); afterwards exactly the records committed
-    are deleted, by id (council R3). One save per repo runs at a time.
+    are deleted, by id (council R3), of the decks in `held` only. One save per repo runs at a time
+    in a tab; across tabs, the cache's compare-and-set keeps every review.
   - **Changed:** Phase 2's `LogFormatError(path, problems, refused: 'export' | 'save' = 'export')`, a
     save's sentence beside the export's. **Added:** `commitMessage(deckPaths: string | string[], reviews: number): string`
     (`flashcards: 23 reviews of hsk1/chapter-3`; several decks: `… of hsk1/ch3, hsk1/ch4`).
@@ -4195,7 +4328,7 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
 
   ```ts
   import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-  import { ConflictError, signIn, signOut, StatusError } from '../github';
+  import { ConflictError, deckId, signIn, signOut, StatusError } from '../github';
   import { getLog, putLog, type LoadedDeck } from '../store';
   import { resetDb } from '../store/db';
   import { FakeGitHub, fakeToken } from '../test/fake-github';
@@ -4209,7 +4342,7 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
   const review = (time: string, key: string): LogEvent => ({ time, key, event: 'review', direction: 'Hanzi>English', grade: 'good' });
   const committed = [review('2026-11-20T09:00:00.000Z', '你好')];
   const deckAt = (path: string): LoadedDeck => ({
-    id: `deck-owner/decks@main:${path}`, repo, path, url: `https://example.test/${path}`, sha: null, flagged: [], fetchedAt: '2026-11-30T00:00:00.000Z',
+    id: deckId(repo, repo.branch, path), repo, path, url: `https://example.test/${path}`, sha: null, flagged: [], fetchedAt: '2026-11-30T00:00:00.000Z',
     deck: { format: 'table', settings: { deck: path, sides: ['Hanzi', 'English'], key: ['Hanzi'], directions: [{ prompt: 'Hanzi', reveal: ['English'] }] }, cards: [] },
   });
   const ch3 = deckAt('hsk1/ch3.txt');
@@ -4299,13 +4432,14 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
       gh.setFile('deck-owner', 'decks', 'hsk1/ch3.reviews.tsv', writeLog([...committed, graded]));
       const result = await commitWithLogs({ repo, logs: [{ deck: ch3, add: [graded] }], message: 'm' }, noPause);
       expect(result.commitSha).toBeNull();
+      expect(result.held).toEqual(new Set([ch3.id]));
       expect(gh.commits).toEqual([]);
       expect(await getLog(ch3.id)).toMatchObject({ events: [...committed, graded], sha: gh.sha('deck-owner', 'decks', 'hsk1/ch3.reviews.tsv'), problems: [], stale: false });
     });
 
     it('treats a cached log with unreadable lines as no cache: reads GitHub\'s, and refuses (start council, reliability 3)', async () => {
       gh.setFile('deck-owner', 'decks', 'hsk1/ch3.reviews.tsv', `${writeLog(committed)}a line someone typed\n`);
-      await putLog(ch3.id, committed, gh.sha('deck-owner', 'decks', 'hsk1/ch3.reviews.tsv') ?? null, [{ line: 2, message: '"a line someone typed" is not a UTC time like 2026-12-01T09:30:00.000Z.' }]);
+      await putLog(ch3.id, committed, gh.sha('deck-owner', 'decks', 'hsk1/ch3.reviews.tsv') ?? null, [{ kind: 'unreadable', line: 2, message: '"a line someone typed" is not a UTC time like 2026-12-01T09:30:00.000Z.' }]);
       const err = await commitWithLogs({ repo, logs: [{ deck: ch3, add: [review('2026-12-01T09:00:00.000Z', '再见')] }], message: 'm' }, noPause).catch((e: unknown) => e);
       expect(err).toBeInstanceOf(LogFormatError);
       expect(gh.commits).toEqual([]);
@@ -4324,10 +4458,11 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
   `src/progress/save.test.ts` (S24, S55, S60; council R3, R17):
 
   ```ts
+  import { openDB } from 'idb';
   import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-  import { APP_REPO, signIn, signOut, type RepoRef } from '../github';
+  import { APP_REPO, deckId, localDeckId, signIn, signOut, type RepoRef } from '../github';
   import { addUnsaved, getLog, getRepoChoice, listUnsaved, putLog, setMine, setRepoChoice, type LoadedDeck } from '../store';
-  import { resetDb } from '../store/db';
+  import { DB_NAME, DB_VERSION, resetDb, type FlashcardsDB } from '../store/db';
   import { FakeGitHub, fakeToken } from '../test/fake-github';
   import { parseLog, writeLog } from './log';
   import { loadReviewLogs, refreshLogs } from './mine';
@@ -4342,7 +4477,7 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
   const noPause = { pause: async () => undefined };
 
   function loaded(repo: RepoRef | null, path = 'hsk1/ch3.txt'): LoadedDeck {
-    const id = repo ? `${repo.owner}/${repo.repo}@${repo.branch ?? 'main'}:${path}` : `local:${path}`;
+    const id = repo ? deckId(repo, repo.branch ?? 'main', path) : localDeckId(path);
     return {
       id, repo, path, url: `https://example.test/${path}`, sha: null, flagged: [], fetchedAt: '2026-11-30T00:00:00.000Z',
       deck: { format: 'table', settings: { deck: 'd', sides: ['Hanzi', 'English'], key: ['Hanzi'], directions: [{ prompt: 'Hanzi', reveal: ['English'] }] }, cards: [] },
@@ -4462,6 +4597,37 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
       const [a, b] = await Promise.all([saveProgress(own, noPause), saveProgress(own, noPause)]);
       expect([a, b].sort()).toEqual(['nothing', 'saved']);
       expect(gh.commits).toHaveLength(1);
+    });
+
+    it("keeps the reviews unsaved when another tab cached a newer copy while the save ran; the next save lets them go (Phase 2's end council, reliability 5)", async () => {
+      await answerMine();
+      await signIn('deck-owner', token);
+      await refreshLogs([own]);
+      const graded = review('2026-12-01T09:00:00.000Z', '谢谢');
+      await addUnsaved(own.id, graded);
+      // Another tab, on its own connection, caches its own read of the log while this save's commit lands.
+      const theirs = { deckId: own.id, events: committed, sha: 'd'.repeat(40), problems: [], readAt: '2026-12-01T09:00:30.000Z', checkedAt: '2026-12-01T09:00:30.000Z', stale: false as const };
+      const other = await openDB<FlashcardsDB>(DB_NAME, DB_VERSION);
+      const inner = gh.fetch;
+      vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input, init) => {
+        const answer = await inner(input, init);
+        if (init?.method === 'PATCH') await other.put('logs', theirs);
+        return answer;
+      }));
+      try {
+        expect(await saveProgress(own, noPause)).toBe('saved');
+      } finally {
+        other.close();
+      }
+      // The save didn't write over the other tab's copy, which may not hold its review: the review stays kept here.
+      expect((await getLog(own.id))?.sha).toBe(theirs.sha);
+      expect(await listUnsaved(own.id)).toEqual([graded]);
+      // The next save finds the review on GitHub already, caches GitHub's log, and only then lets it go.
+      vi.stubGlobal('fetch', gh.fetch);
+      expect(await saveProgress(own, noPause)).toBe('saved');
+      expect(await listUnsaved(own.id)).toEqual([]);
+      expect(gh.commits).toHaveLength(1);
+      expect((await getLog(own.id))?.events).toEqual([...committed, graded]);
     });
   });
 
@@ -4584,27 +4750,29 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
   ```
 
 - [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/progress/commit.test.ts`, then
-  `make test ARGS=src/progress/save.test.ts`. Expected: FAIL, `Error: Failed to resolve import
-  "./commit" from "src/progress/commit.test.ts". Does the file exist?`, and the same for `"./save"`
-  in `save.test.ts`.
-- [ ] **Step 3: Write the code.** First Phase 2's `src/progress/transfer.ts`, as its Task 9a left it:
+  `make test ARGS=src/progress/save.test.ts`, then `make test ARGS=src/progress/mine.test.ts`.
+  Expected: FAIL, `Error: Failed to resolve import "./commit" from "src/progress/commit.test.ts".
+  Does the file exist?`, and the same for `"./save"` in `save.test.ts`; in `mine.test.ts`, the new
+  test alone, on Phase 2's `putLog`: `expected { unchecked: [], changed: [ 'deck-owner/decks@main:hsk1/ch3.txt' ] }
+  to deeply equal { unchecked: [], changed: [] }` (the refresh wrote its older read over the save's copy).
+- [ ] **Step 3: Write the code.** First Phase 2's `src/progress/transfer.ts`, as Phase 2's end left it:
   one `LogFormatError`, with a save's sentence beside the export's. Replace
 
   ```ts
   /**
    * A committed log holds lines this app can't read, or is too large to read: any file the app writes in
    * its place would leave out what it holds, so it writes none until that's fixed (docs/deck-format.md,
-   * Review logs; reliability 3). A log over 10 MB is named on line 0 (Phase 2 Q&A R17) and gets its own
-   * sentence; past the first 100 lines named, the sentence says where the rest start (Task 9's
+   * Review logs; reliability 3). A log over 10 MB has a `too-large` note (Phase 2 Q&A R17) and gets its
+   * own sentence; past the first 100 lines named, the sentence says where the rest start (Task 9's
    * re-review, N5).
    */
   export class LogFormatError extends Error {
-    readonly problems: Issue[];
-    constructor(path: string, problems: Issue[]) {
+    readonly problems: LogNote[];
+    constructor(path: string, problems: LogNote[]) {
       const named = problems.slice(0, MAX_LOG_PROBLEMS).map((problem) => problem.line);
       const rest = problems[MAX_LOG_PROBLEMS];
       super(
-        problems.some((problem) => problem.line === 0)
+        problems.some((problem) => problem.kind === 'too-large')
           ? `${path} is over 10 MB, the most this app reads, so it writes no file in its place. Make it smaller in the repo and refresh first.`
           : `${path} has lines this app can't read (${named.length === 1 ? 'line' : 'lines'} ${named.join(', ')}${rest ? `, and more from line ${rest.line}` : ''}). Fix them in the repo and refresh first, so the file you commit keeps them.`,
       );
@@ -4616,18 +4784,18 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
   /**
    * A committed log holds lines this app can't read, or is too large to read: any file the app writes in
    * its place would leave out what it holds, so it writes none until that's fixed (docs/deck-format.md,
-   * Review logs; reliability 3). A log over 10 MB is named on line 0 (Phase 2 Q&A R17) and gets its own
-   * sentence; past the first 100 lines named, the sentence says where the rest start (Task 9's
+   * Review logs; reliability 3). A log over 10 MB has a `too-large` note (Phase 2 Q&A R17) and gets its
+   * own sentence; past the first 100 lines named, the sentence says where the rest start (Task 9's
    * re-review, N5). What was refused, an export or (Phase 7) a save, chooses the sentence: one class for
    * both (simplicity 9).
    */
   export class LogFormatError extends Error {
-    readonly problems: Issue[];
-    constructor(path: string, problems: Issue[], refused: 'export' | 'save' = 'export') {
+    readonly problems: LogNote[];
+    constructor(path: string, problems: LogNote[], refused: 'export' | 'save' = 'export') {
       const named = problems.slice(0, MAX_LOG_PROBLEMS).map((problem) => problem.line);
       const rest = problems[MAX_LOG_PROBLEMS];
       const lines = `${named.length === 1 ? 'line' : 'lines'} ${named.join(', ')}${rest ? `, and more from line ${rest.line}` : ''}`;
-      const tooLarge = problems.some((problem) => problem.line === 0);
+      const tooLarge = problems.some((problem) => problem.kind === 'too-large');
       if (refused === 'save') {
         super(
           tooLarge
@@ -4643,13 +4811,296 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
       }
   ```
 
+  Then the cache's one writer (Phase 2's end council, reliability 5). Add to the end of Phase 2's
+  `src/store/reviews.ts`:
+
+  ```ts
+
+  /**
+   * Caches a deck's committed log over the copy the caller read, and only over it: confirmLog's rule, for
+   * a write of new content. In one transaction, written only while the record is still `seen` (its sha
+   * and read time; undefined: no record yet), so a newer copy another tab, refresh or save cached in
+   * between is never replaced by an older one. IndexedDB runs one readwrite transaction on a store at a
+   * time, across tabs, so once a save deletes the reviews it committed, no tab's older read can drop them
+   * from the device (the Phase 2 end council's reliability 5). The arguments after `seen` are putLog's.
+   * True when it wrote. Only mine.ts's cacheLog, and refreshLogs' mark, call it.
+   */
+  export async function putLogOver(
+    deckId: string,
+    seen: { sha: string | null; readAt: string | null } | undefined,
+    events: LogEvent[],
+    sha: string | null,
+    problems: LogNote[] = [],
+    read: { readAt?: string | null; checkedAt?: string | null; stale?: LogStale } = {},
+  ): Promise<boolean> {
+    const readAt = read.readAt === undefined ? new Date().toISOString() : read.readAt;
+    const checkedAt = read.checkedAt === undefined ? readAt : read.checkedAt;
+    const tx = (await openDb()).transaction('logs', 'readwrite');
+    const record = await tx.store.get(deckId);
+    const same = seen === undefined ? record === undefined : record !== undefined && record.sha === seen.sha && (record.readAt ?? null) === seen.readAt;
+    if (same) await tx.store.put({ deckId, events, sha, problems, readAt, checkedAt, stale: read.stale ?? false });
+    await tx.done;
+    return same;
+  }
+  ```
+
+  In Phase 2's `src/store/index.ts`, replace
+
+  ```ts
+  export { addUnsaved, addUnsavedEvents, confirmLog, getLog, isMine, listUnsaved, progressDeckIds, putLog, setMine, type CachedLog } from './reviews';
+  ```
+
+  with
+
+  ```ts
+  export { addUnsaved, addUnsavedEvents, confirmLog, getLog, isMine, listUnsaved, progressDeckIds, putLog, putLogOver, setMine, type CachedLog } from './reviews';
+  ```
+
+  In Phase 2's `src/progress/mine.ts`, replace
+
+  ```ts
+  import { confirmLog, getLog, isMine, listUnsaved, progressDeckIds, putLog, type CachedLog, type LoadedDeck, type LogStale } from '../store';
+  ```
+
+  with
+
+  ```ts
+  import { confirmLog, getLog, isMine, listUnsaved, progressDeckIds, putLogOver, type CachedLog, type LoadedDeck, type LogStale } from '../store';
+  ```
+
+  then, after `logRewrites()`'s closing `}`, add
+
+  ```ts
+
+  /**
+   * The one writer of a deck's cached committed log: refreshLogs' writes, and (Phase 7) a save's, go
+   * through it. It writes only over the copy the caller read (`seen`, getLog's answer then; undefined
+   * when none was cached), in one transaction (the store's putLogOver: confirmLog's rule, for new
+   * content), so an older read never replaces a newer copy another tab, refresh or save cached in
+   * between; a write it refuses is left to the next refresh, or the next save (the Phase 2 end council's
+   * reliability 5). `read` is putLog's: read now, checked now, no reason it may not be current, unless
+   * given; a save's copy is the repo's log at the sha it just committed, so it gives none. A write that
+   * changes what Review replays or names is counted (logRewrites).
+   */
+  export async function cacheLog(
+    deckId: string,
+    seen: CachedLog | undefined,
+    events: LogEvent[],
+    sha: string | null,
+    problems: LogNote[] = [],
+    read?: Parameters<typeof putLogOver>[5],
+  ): Promise<'refused' | 'unchanged' | 'changed'> {
+    const over = seen === undefined ? undefined : { sha: seen.sha, readAt: seen.readAt };
+    if (!(await putLogOver(deckId, over, events, sha, problems, read))) return 'refused';
+    if (!rewrites(seen, sha, events, problems)) return 'unchanged';
+    rewritten += 1;
+    return 'changed';
+  }
+  ```
+
+  then, in `refreshLogs`' doc comment, replace
+
+  ```ts
+   * The one writer of why a copy may not be the repo's log (LogStale, kept on the device; the Phase 2
+   * end council's simplicity 1):
+  ```
+
+  with
+
+  ```ts
+   * The one writer of why a copy may not be the repo's log (LogStale, kept on the device; the Phase 2
+   * end council's simplicity 1), through cacheLog, over the copy it read only; a save's commit writes
+   * through cacheLog too (Phase 7), and keeps no reason, since its copy is the repo's log at the sha it
+   * wrote:
+  ```
+
+  then replace its `write`
+
+  ```ts
+    /** Writes a deck's copy (putLog), and notes the deck as changed when its events or notes are new to Review. */
+    const write = async (deckId: string, cached: CachedLog | undefined, events: LogEvent[], sha: string | null, problems: LogNote[] = [], read?: Parameters<typeof putLog>[4]): Promise<void> => {
+      await putLog(deckId, events, sha, problems, read);
+      if (!rewrites(cached, sha, events, problems)) return;
+      changed.push(deckId);
+      rewritten += 1;
+    };
+  ```
+
+  with
+
+  ```ts
+    /**
+     * Writes a deck's copy through cacheLog, over the copy read here only, and notes the deck as changed
+     * when its events or notes are new to Review. A write refused because another tab, refresh or save
+     * cached a newer copy meanwhile changes nothing: that copy stays, for the next refresh to check.
+     */
+    const write = async (deckId: string, cached: CachedLog | undefined, events: LogEvent[], sha: string | null, problems: LogNote[] = [], read?: Parameters<typeof putLogOver>[5]): Promise<void> => {
+      if ((await cacheLog(deckId, cached, events, sha, problems, read)) === 'changed') changed.push(deckId);
+    };
+  ```
+
+  and, in `mark`, replace
+
+  ```ts
+    await putLog(deckId, cached.events, cached.sha, cached.problems, { readAt: cached.readAt, checkedAt: cached.checkedAt, stale });
+  ```
+
+  with
+
+  ```ts
+    // Over the copy read only: a newer copy another tab or a save cached meanwhile is never put back to this one.
+    await putLogOver(deckId, { sha: cached.sha, readAt: cached.readAt }, cached.events, cached.sha, cached.problems, { readAt: cached.readAt, checkedAt: cached.checkedAt, stale });
+  ```
+
+  Add to the end of Phase 2's `src/progress/mine.test.ts` (its store mock, `openDB`, `DB_NAME`,
+  `DB_VERSION`, `FlashcardsDB`, `own`, `ownRepo`, `committed`, `review`, `LOG`, `NOW`, `LATER` and
+  `gh` are the file's own):
+
+  ```ts
+
+  describe("a refresh never puts an older read over a newer copy (Phase 2's end council, reliability 5; Phase 7's Task 8)", () => {
+    beforeEach(async () => {
+      vi.useFakeTimers({ now: new Date(NOW), toFake: ['Date'] });
+      await setMine(ownRepo, true);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("another tab's save, landing between this refresh's read of the cache and its write, stays", async () => {
+      await refreshLogs([own]);
+      // Another device commits, so this refresh will read a newer log than the copy it holds.
+      const phone = review('2026-12-02T07:30:00.000Z', '谢谢');
+      gh.setFile('deck-owner', 'decks', LOG, writeLog([...committed, phone]));
+      // Another tab's save, on its own connection, commits the learner's review on top and caches it; it has
+      // deleted its unsaved record, so this copy is the device's only one of that review.
+      const graded = review('2026-12-02T07:45:00.000Z', '再见');
+      const saved = { deckId: own.id, events: [...committed, phone, graded], sha: 'c'.repeat(40), problems: [], readAt: LATER, checkedAt: LATER, stale: false as const };
+      const other = await openDB<FlashcardsDB>(DB_NAME, DB_VERSION);
+      const { getLog: realGetLog } = await vi.importActual<typeof import('../store')>('../store');
+      vi.mocked(getLog).mockImplementationOnce(async (deckId) => {
+        const read = await realGetLog(deckId);
+        await other.put('logs', saved);
+        return read;
+      });
+      try {
+        // This refresh read the cache before the save landed, and reads GitHub's log without the save's review.
+        expect(await refreshLogs([own])).toEqual({ unchecked: [], changed: [] });
+      } finally {
+        other.close();
+      }
+      expect(await getLog(own.id)).toEqual({ events: saved.events, sha: saved.sha, problems: [], readAt: LATER, checkedAt: LATER, stale: false });
+    });
+  });
+  ```
+
+  Two of Phase 2's tests make the store refuse the cache's writes by spying on `putLog`, which
+  `refreshLogs` no longer calls: they spy on `putLogOver` now, so they still refuse what
+  `refreshLogs` writes. In `src/progress/transfer.test.ts`, replace
+
+  ```ts
+  import { addUnsaved, addUnsavedEvents, listUnsaved, openDb, progressDeckIds, putDeck, putLog, resetDb, setMine, type LoadedDeck } from '../store';
+  ```
+
+  with
+
+  ```ts
+  import { addUnsaved, addUnsavedEvents, listUnsaved, openDb, progressDeckIds, putDeck, putLog, putLogOver, resetDb, setMine, type LoadedDeck } from '../store';
+  ```
+
+  then
+
+  ```ts
+    return { ...actual, addUnsavedEvents: vi.fn(actual.addUnsavedEvents), listUnsaved: vi.fn(actual.listUnsaved), putLog: vi.fn(actual.putLog) };
+  ```
+
+  with
+
+  ```ts
+    return { ...actual, addUnsavedEvents: vi.fn(actual.addUnsavedEvents), listUnsaved: vi.fn(actual.listUnsaved), putLogOver: vi.fn(actual.putLogOver) };
+  ```
+
+  then
+
+  ```ts
+    vi.mocked(putLog).mockReset(); // back to the real putLog (restoreMocks leaves a vi.fn's own implementations)
+  ```
+
+  with
+
+  ```ts
+    vi.mocked(putLogOver).mockReset(); // back to the real putLogOver (restoreMocks leaves a vi.fn's own implementations)
+  ```
+
+  and, in "R20: a refresh that couldn't check the log still makes the Export warn when the store
+  refused to keep the mark …",
+
+  ```ts
+      vi.mocked(putLog).mockRejectedValue(new DOMException('The quota has been exceeded.', 'QuotaExceededError'));
+  ```
+
+  with
+
+  ```ts
+      vi.mocked(putLogOver).mockRejectedValue(new DOMException('The quota has been exceeded.', 'QuotaExceededError'));
+  ```
+
+  In `src/ui/progress/DeckProgress.test.tsx`, replace
+
+  ```ts
+  import { addUnsaved, listUnsaved, putDeck, putLog, resetDb, setMine, type LoadedDeck } from '../../store';
+  ```
+
+  with
+
+  ```ts
+  import { addUnsaved, listUnsaved, putDeck, putLog, putLogOver, resetDb, setMine, type LoadedDeck } from '../../store';
+  ```
+
+  then
+
+  ```ts
+    return { ...actual, putLog: vi.fn(actual.putLog) };
+  ```
+
+  with
+
+  ```ts
+    return { ...actual, putLogOver: vi.fn(actual.putLogOver) };
+  ```
+
+  then
+
+  ```ts
+    vi.mocked(putLog).mockReset(); // back to the real putLog (restoreMocks leaves a vi.fn's own implementations)
+  ```
+
+  with
+
+  ```ts
+    vi.mocked(putLogOver).mockReset(); // back to the real putLogOver (restoreMocks leaves a vi.fn's own implementations)
+  ```
+
+  and, in "an Export that couldn't reach GitHub warns, and the line stops naming the file to commit,
+  even when the store refused to keep the mark …",
+
+  ```ts
+      vi.mocked(putLog).mockRejectedValue(new DOMException('The quota has been exceeded.', 'QuotaExceededError'));
+  ```
+
+  with
+
+  ```ts
+      vi.mocked(putLogOver).mockRejectedValue(new DOMException('The quota has been exceeded.', 'QuotaExceededError'));
+  ```
+
   `src/progress/commit.ts`:
 
   ```ts
   import { commitFiles, ConflictError, type FileChange, type RepoRef } from '../github';
-  import { getLog, putLog } from '../store';
-  import { logPath, logProblems, mergeLogs, parseLog, writeLog } from './log';
-  import type { DeckPlace } from './mine';
+  import { getLog, type CachedLog } from '../store';
+  import { logPath, mergeLogs, readLog, writeLog } from './log';
+  import { cacheLog, type DeckPlace } from './mine';
   import { LogFormatError } from './transfer';
   import type { LogEvent } from './types';
   import { readCommittedLog } from './writable';
@@ -4679,9 +5130,9 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
   /** GitHub's copy of a deck's log; one with lines this app can't read is refused, never rewritten. */
   async function remoteLog(deck: DeckPlace): Promise<{ events: LogEvent[]; sha: string | null }> {
     const { text, sha } = await readCommittedLog(deck);
-    const problems = logProblems(text);
+    const { events, problems } = readLog(text);
     if (problems.length > 0) throw new LogFormatError(logPath(deck.path), problems, 'save');
-    return { events: parseLog(text), sha };
+    return { events, sha };
   }
 
   /**
@@ -4691,21 +5142,28 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
    * a log with nothing new is left out. All of it goes in one commit with `extra`. On a conflict
    * over a log, or a branch that moved, it re-reads every log from GitHub, merges, waits 1 to 3
    * seconds and tries again, three tries in all; a conflict over an extra file comes straight back.
-   * A log is never overwritten. On success each log is cached with its new sha; a log read from
-   * GitHub is cached even when nothing was committed, so the caller may delete what GitHub already
-   * holds (start council, reliability 1). Pass only decks whose log the device may commit.
+   * A log is never overwritten. On success each log written is cached with its new sha, and a log
+   * read from GitHub is cached even when nothing was committed (start council, reliability 1), each
+   * through mine.ts's one writer, cacheLog, over the copy read at the start only. `held` names the
+   * decks whose cache now holds their `add`, so the caller may delete those; a deck whose cache
+   * another tab, refresh or save changed meanwhile isn't in it, and its events wait for the next save,
+   * which finds them on GitHub (the Phase 2 end council's reliability 5). Pass only decks whose log
+   * the device may commit.
    */
   export async function commitWithLogs(
     plan: CommitPlan,
     opts: RetryOptions = {},
-  ): Promise<{ commitSha: string | null; shas: Record<string, string>; logs: Map<string, LogEvent[]> }> {
+  ): Promise<{ commitSha: string | null; shas: Record<string, string>; logs: Map<string, LogEvent[]>; held: Set<string> }> {
     const pause = opts.pause ?? wait;
     const tries = opts.tries ?? 3;
+    // Each deck's cached record as read here: the only copy this commit may write its log over.
+    const seen = new Map<string, CachedLog | undefined>();
     const bases = new Map<string, { events: LogEvent[]; sha: string | null }>();
     // The logs whose base came from GitHub (a first read or a re-read), cached before returning.
     const fromGitHub = new Set<string>();
     for (const { deck } of plan.logs) {
       const cached = await getLog(deck.id);
+      seen.set(deck.id, cached);
       if (cached !== undefined && cached.problems.length === 0) {
         bases.set(deck.id, { events: cached.events, sha: cached.sha });
       } else {
@@ -4714,6 +5172,24 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
       }
     }
     const logPaths = new Set(plan.logs.map(({ deck }) => logPath(deck.path)));
+    /**
+     * Caches what GitHub now holds of each log, as far as this commit knows it: a log it wrote, at its
+     * new sha (`written`), and a log it read from GitHub; a log with nothing new whose base was the cached
+     * copy is held there already. Returns the decks whose cache holds their `add`.
+     */
+    const cache = async (merged: Map<string, LogEvent[]>, written: Record<string, string>): Promise<Set<string>> => {
+      const held = new Set<string>();
+      for (const { deck } of plan.logs) {
+        const sha = written[logPath(deck.path)];
+        if (sha === undefined && !fromGitHub.has(deck.id)) {
+          held.add(deck.id);
+          continue;
+        }
+        const wrote = await cacheLog(deck.id, seen.get(deck.id), merged.get(deck.id) ?? [], sha ?? bases.get(deck.id)?.sha ?? null);
+        if (wrote !== 'refused') held.add(deck.id);
+      }
+      return held;
+    };
     for (let attempt = 1; ; attempt++) {
       const merged = new Map<string, LogEvent[]>();
       const changes: FileChange[] = [...(plan.extra?.(attempt) ?? [])];
@@ -4726,18 +5202,9 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
         changes.push({ path: logPath(deck.path), content: text, expectedSha: base.sha });
       }
       try {
-        if (changes.length === 0) {
-          for (const { deck } of plan.logs) {
-            if (fromGitHub.has(deck.id)) await putLog(deck.id, merged.get(deck.id) ?? [], bases.get(deck.id)?.sha ?? null);
-          }
-          return { commitSha: null, shas: {}, logs: merged };
-        }
+        if (changes.length === 0) return { commitSha: null, shas: {}, logs: merged, held: await cache(merged, {}) };
         const { commitSha, shas } = await commitFiles(plan.repo, changes, plan.message);
-        for (const { deck } of plan.logs) {
-          const base = bases.get(deck.id);
-          await putLog(deck.id, merged.get(deck.id) ?? [], shas[logPath(deck.path)] ?? base?.sha ?? null);
-        }
-        return { commitSha, shas, logs: merged };
+        return { commitSha, shas, logs: merged, held: await cache(merged, shas) };
       } catch (e) {
         if (!(e instanceof ConflictError) || attempt >= tries) throw e;
         if (e.path !== undefined && !logPaths.has(e.path)) throw e;
@@ -4775,7 +5242,11 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
     return `flashcards: ${reviews} ${reviews === 1 ? 'review' : 'reviews'} of ${names.join(', ')}`;
   }
 
-  // One save per repo at a time: a second waits for the first, then finds what is left.
+  // One save per repo at a time in this tab: a second waits for the first, then finds what is left.
+  // Across tabs (or Android's installed app beside a Chrome tab, which share the storage) the guard is
+  // the cache's compare-and-set (cacheLog): two tabs' saves of one repo meet at GitHub's fast-forward
+  // check, and neither tab's write of the cache can replace a newer copy (the Phase 2 end council's
+  // reliability 5).
   const saving = new Map<string, Promise<unknown>>();
 
   function serialised<T>(key: string, run: () => Promise<T>): Promise<T> {
@@ -4793,7 +5264,9 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
    * the repo's progress is theirs, and the token can write to it), one commit per repo (council R17),
    * through commitWithLogs: merged, never overwritten, retried on a conflict. Afterwards it deletes
    * exactly the unsaved records it committed, by id (council R3), so an event added meanwhile (a
-   * review, an import, older or newer) waits for the next save. A public repo with no answer yet
+   * review, an import, older or newer) waits for the next save; and only of the decks whose cached log
+   * took the commit (`held`), so a deck whose cache another tab changed meanwhile keeps its records
+   * for the next save (the Phase 2 end council's reliability 5). A public repo with no answer yet
    * gets 'ask' and nothing is sent. Every other deck gets 'local-only': its progress stays on the
    * device, with export.
    */
@@ -4818,7 +5291,7 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
       }
       await serialised(key, async () => {
         const logs: LogAddition[] = [];
-        const ids: number[] = [];
+        const ids = new Map<string, number[]>();
         let reviews = 0;
         for (const deck of group) {
           const records = await listUnsavedRecords(deck.id);
@@ -4827,12 +5300,16 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
             continue;
           }
           logs.push({ deck, add: records.map((r) => r.event) });
-          ids.push(...records.map((r) => r.id));
+          ids.set(deck.id, records.map((r) => r.id));
           reviews += records.filter((r) => r.event.event === 'review').length;
         }
         if (logs.length === 0) return;
-        await commitWithLogs({ repo, logs, message: commitMessage(logs.map((l) => l.deck.path), reviews) }, opts);
-        await deleteUnsaved(ids);
+        const { held } = await commitWithLogs({ repo, logs, message: commitMessage(logs.map((l) => l.deck.path), reviews) }, opts);
+        await deleteUnsaved(logs.flatMap(({ deck }) => (held.has(deck.id) ? (ids.get(deck.id) ?? []) : [])));
+        // From here the cached log is the device's only copy of these reviews until the next refresh, and
+        // unticking the repo forgets it (Phase 2 Q&A R23): offline they are then missing until the repo is
+        // ticked again and refreshed, though GitHub keeps them (Phase 2's phase-end list, Task 9's
+        // re-review O3).
         for (const { deck } of logs) results.set(deck.id, 'saved');
       });
     }
@@ -4869,14 +5346,21 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
   records it committed (council R3), keeps someone else's repo and this app's decks on the device
   (S55), and asks before a public repo's first log commit (S60, council G3).
 
+  Every write of a cached log, a refresh's and a save's, now goes through mine.ts's one writer,
+  cacheLog, and the store's putLogOver writes it only over the copy the writer read, in one
+  transaction: so no tab's older read replaces a newer copy, and a save deletes the records of a deck
+  only once its cache holds them (Phase 2's end council, reliability 5: a per-tab lock let another
+  tab's refresh drop committed reviews from the device).
+
   New tests failed first with: Error: Failed to resolve import "./commit" from
-  "src/progress/commit.test.ts". Does the file exist?
+  "src/progress/commit.test.ts". Does the file exist? And in mine.test.ts: expected { unchecked: [],
+  changed: [ 'deck-owner/decks@main:hsk1/ch3.txt' ] } to deeply equal { unchecked: [], changed: [] }
 
   Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-7.md Task 8
   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
   ```
 
-  Then `git add src/progress/transfer.ts src/progress/commit.ts src/progress/save.ts src/progress/commit.test.ts src/progress/save.test.ts src/progress/index.ts`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
+  Then `git add src/progress/transfer.ts src/progress/commit.ts src/progress/save.ts src/progress/mine.ts src/store/reviews.ts src/store/index.ts src/progress/commit.test.ts src/progress/save.test.ts src/progress/mine.test.ts src/progress/transfer.test.ts src/ui/progress/DeckProgress.test.tsx src/progress/index.ts`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
 - [ ] **Step 6: Review, look forward, close.**
 
@@ -4886,15 +5370,15 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
   - **Secrets:** no token handled here; commit messages hold a count and deck paths.
   - **Permissions:** commits only when `canCommitLog` (the learner said the repo's progress is theirs, the signed-in token can write to it, not this app's repo, not a public repo kept on the device), and a public repo only after the user said commit; tests cover signed out, no write access (answered "mine" by mistake included), the app's own decks even signed in as their owner, and the public-repo question.
   - **Network exposure:** only through `src/github`: a read of each log on conflict and one commit per try, three tries at most, 1–3 s apart; one commit per repo per save.
-  - **Failing closed:** a conflict re-reads and merges; a third conflict throws and keeps every event unsaved; a log with unreadable lines, in the cache or on GitHub, throws `LogFormatError` and writes nothing; any other refusal stops at once; events added during a save, older ones included, stay unsaved; a log GitHub already holds is cached before any record goes (tests).
-  - **Injection:** events reach the file through `writeLog`'s escaping; an imported file goes through `parseLog`, unreadable lines skipped and reported.
+  - **Failing closed:** a conflict re-reads and merges; a third conflict throws and keeps every event unsaved; a log with unreadable lines, in the cache or on GitHub, throws `LogFormatError` and writes nothing; any other refusal stops at once; events added during a save, older ones included, stay unsaved; a log GitHub already holds is cached before any record goes (tests); every cache write is over the copy its writer read, so another tab's refresh or save can't drop a committed review from the device, and a deck whose cache took no write keeps its records (two tests, each with a second IndexedDB connection; Phase 2's end council, reliability 5); once a save has deleted its records, an untick of the repo forgets the cache, the device's only copy of them until the next refresh, though GitHub keeps them (Phase 2's phase-end list, Task 9's re-review O3: say so, or the ruling that leaves it).
+  - **Injection:** events reach the file through `writeLog`'s escaping; an imported file goes through `readLog`, unreadable lines skipped and reported.
   - **Logging:** none; errors name the log's path and line numbers.
 
   Each finding gets file and line, why, the fix, a severity and a decision (fix now, the phase-end list, or Dan). Grep the docs for every name this task renamed or removed, and for "not yet", "planned", "unverified" where it touched.
 
-  Forward: Tasks 9 and 10 consume `saveAllProgress`; Task 11's deck commits (the editor's save, moved from Phase 5) call `commitWithLogs` with the deck and uploads as `extra` and `rename` lines as `add`. Check Task 11's listing against Produces.
+  Forward: Tasks 9 and 10 consume `saveAllProgress`; Task 11's deck commits (the editor's save, moved from Phase 5) call `commitWithLogs` with the deck and uploads as `extra` and `rename` lines as `add`, and delete only what `held` names. Check Task 11's listing against Produces.
 
-  Docs: `docs/architecture.md`'s saving sequence: "readFile(log), mergeLogs, commit again" becomes `commitWithLogs`; `saveProgress`'s union gains `'ask'`; add `saveAllProgress` and `commitWithLogs` to `src/progress`'s block (export and import are Phase 2's), and `LogFormatError`'s `refused` argument to its `transfer.ts` line.
+  Docs: `docs/architecture.md`'s saving sequence: "readFile(log), mergeLogs, commit again" becomes `commitWithLogs`; `saveProgress`'s union gains `'ask'`; add `saveAllProgress` and `commitWithLogs` to `src/progress`'s block (export and import are Phase 2's), `cacheLog` beside `refreshLogs`, `putLogOver` to `src/store`'s, and `LogFormatError`'s `refused` argument to its `transfer.ts` line; where it says `putLog` is `refreshLogs`' only, say every cache write goes through `cacheLog`, over the copy read. Phase 2's Q&A page has R20's reason "written by `refreshLogs` alone": log at the close, as a ruling (decided without Dan) on the Phase 7 Q&A page, that a save's own write goes through the same writer and keeps no reason, since its copy is the repo's log at the sha it wrote; the spec's *Saving before Phase 7* names no writer, so only its "until Phase 7" changes, at the phase end.
 
   Close, in its own commit: tick this task's boxes, set **Now** to the next task, add any "Built differently" note and "Ruling:" lines, put deferred findings on the phase-end list, fill this task's scenarios in the spec's Phase and task column and set their status to `built`. The message:
 
@@ -5135,6 +5619,41 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 11 (listing-run.m
 
 ### Task 10: Saving from Review: Save, auto save and the public-repo question; About
 
+> **Forward (Phase 2 end):** checked against `DeckProgress.tsx`, `words.ts`, `ReviewSession.tsx`,
+> `SettingsPage.tsx`, `AboutPage.tsx`, `GuidePage.tsx`, `LibraryPage.tsx` and their tests at 45968cb
+> (the wave 4b spec review's M7; the end council's goal fit 3 and 4, Dan's Q&A items 4 and 6):
+> - **`RepoChoiceNote`'s place.** Since 59ababe every deck's line has the progress group, a deck with
+>   no history too (folded, "No progress on this device yet.", Import only). The note would have
+>   shown on those, where no progress waits to be saved. It now goes inside the with-history branch,
+>   after the "Export gives this deck's log. …" paragraph, and only while `info.mine` (the choice
+>   decides nothing for a repo not ticked).
+> - **The quoted sentence.** The Task 14-close note below now quotes `whereItGoes` as built: "last
+>   checked" (Phase 2's end keeps the check time apart from the read), and the "Use exactly that
+>   name: …" sentence (4d14382).
+> - **About** is now Step 3's own replace, not only the Task 13-close note's: Phase 2's paragraph
+>   still says of Review progress "Nothing sends it anywhere.", byte for byte.
+> - **Three sentences say "until sign-in comes"**, and one says the app doesn't write to GitHub yet:
+>   the Guide's "Each grade is kept on this device first. The app doesn't write to GitHub yet: …
+>   (Phase 7 of its plan)." (Dan's item 6, which `GuidePage.test.tsx` pins), Settings' "Progress on
+>   this device" note, and the Library's help under "This repo's progress is mine". Task 6's sign-in
+>   makes "until sign-in comes" stale; this task, which brings saving, rewrites all three with their
+>   test (decided without Dan, for Task 6's close to log: the reviews do stay on the device until
+>   this task, and the phase ships as one PR). The Guide keeps both of Dan's saving paths, for a deck
+>   no save commits and for a learner signed out. Phase 6's plan, as rewritten at Phase 2's end, adds
+>   two more: `BackupSetting.tsx`'s "Until sign-in comes, … live on this device alone." and the
+>   README's Android sentence; Step 3 rewords both. Phase 6 also changes `SettingsPage.tsx` (its
+>   `../../progress` import takes `makeBackup, restoreBackup`; it imports `../../android`,
+>   `./RemindersSetting` and `./BackupSetting`, with `const notifier` after the imports; both settings
+>   after the Theme fieldset) and `App.tsx` (`useEffect`, `startAppReminders`): the anchors this task
+>   quotes there are untouched by it, and Phase 7's start quotes the files as Phase 6 leaves them.
+> - **Review's export note.** Signed in, `ProgressBar`'s "Export them from the Library to save them
+>   to the repo." would sit beside Save. Signed out it reads "Export them from the Library, then
+>   commit the file beside the deck." (Phase 2's phase-end row, Task 13's spec M11), and signed in
+>   it gives way to `SaveControls`.
+> - Nothing here consumes a removed name: `refreshLogs`' `{ unchecked, changed }` is the Task
+>   14-close note's; the progress line reads `progressOf`'s `current` and the stored reason, never
+>   the deleted `unchecked.ts`.
+
 > **Forward (Phase 2, Task 14's close):** Phase 2's Task 14 as built (d9fccfb; fix round
 > 454d720..df78d73) gives this task the Library's and Settings' parts as follows (Task 14's review,
 > spec M9):
@@ -5144,14 +5663,20 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 11 (listing-run.m
 >   `src/ui/settings/SettingsPage.tsx` as built, byte for byte.
 > - **`RepoChoiceNote` goes last in the deck's progress group**, the `<details>` named "Progress:
 >   <deck>" in `src/ui/progress/DeckProgress.tsx`, after its status line (`role="status"`).
+>   *Superseded at Phase 2's end (the note above):* inside the group's with-history branch, and only
+>   for a repo ticked mine.
 > - **Two of Task 14's sentences stop being the way to save once Save exists**, and this task
 >   changes them for a signed-in learner with write access:
 >   - `progressWords` in `src/ui/progress/words.ts` ("N reviews kept on this device; export to save
 >     them to the repo.");
 >   - `whereItGoes` in `DeckProgress.tsx`, which for a repo ticked mine says when the device last
->     read the repo's log (`readTime`), then "Commit it as <log> in <repo> (branch <b>), in place of
->     the one there." only while the copy is current and the last Export reached GitHub. Its other
->     cases cover a log never read, a log changed since, and an Export that couldn't check.
+>     checked the repo's log (`readTime` of `checkedAt`, since Phase 2's end), then "Commit it as
+>     <log> in <repo> (branch <b>), in place of the one there. Use exactly that name: a browser that
+>     downloaded it before may save it as <deck>.reviews (1).tsv." (the last sentence since 4d14382,
+>     the end council's goal fit 4) only while the copy is current (`progressOf`'s `current`, from
+>     the stored reason) and the last Export's refresh didn't name the deck `unchecked`. Its other
+>     cases cover a log never read, a log changed since (`stale: 'changed'`), and a log that couldn't
+>     be checked since its last check (`'unreached'`, any refresh's, R30).
 >   - Phase 2's phase-end list carries Task 13's spec M11 on the same words, and Task 14's re-review
 >     N1 (the "couldn't check" mark lasts until the decks reload).
 > - **`refreshLogs` returns `Promise<{ unchecked: string[]; changed: string[] }>`** (since the Phase 2
@@ -5227,8 +5752,14 @@ the new controls; run at Phase 7's start.
   `src/ui/progress/RepoChoiceNote.tsx`, `src/ui/study/ReviewSaving.test.tsx`,
   `src/ui/settings/AutoSaveSetting.test.tsx`, `e2e/review-save.spec.ts`
 - Modify: `src/ui/study/ReviewSession.tsx` (Phase 2's Task 13: `useSaving`, and `SaveControls` in its
-  "Progress" region), `src/ui/progress/DeckProgress.tsx` (Phase 2's Task 14: `RepoChoiceNote`),
-  `src/ui/settings/SettingsPage.tsx` ("Save progress automatically"), `src/ui/about/AboutPage.tsx`
+  "Progress" region; its export note signed out only), `src/ui/study/Review.test.tsx` (that note's
+  sentence), `src/ui/progress/DeckProgress.tsx` (Phase 2's Task 14: `RepoChoiceNote`, in the
+  with-history branch), `src/ui/progress/words.ts` (the signed-in words),
+  `src/ui/settings/SettingsPage.tsx` ("Save progress automatically"; the "Progress on this device"
+  note), `src/ui/about/AboutPage.tsx`, `src/ui/library/LibraryPage.tsx` (the help under "This repo's
+  progress is mine"), `src/ui/guide/GuidePage.tsx` and `src/ui/guide/GuidePage.test.tsx` (Dan's item
+  6's paragraph, now that the app saves), Phase 6's `src/ui/settings/BackupSetting.tsx` and
+  `README.md` (the Android section's back-up sentence)
 
 **Interfaces:**
 - Consumes: Task 8's `saveAllProgress`, `SaveResult`; Task 9's `AutoSaver`; Task 7's
@@ -5689,13 +6220,101 @@ the new controls; run at Phase 7's start.
 
   and render `<SaveControls decks={plan.decks} saving={saving} />` as the last child of the region
   named "Progress", in both places that region is drawn (during the session and after "Review
-  done"). (`plan.decks` and `settings` are the names Phase 2's listing gives the session's decks and
-  settings; Phase 7's start writes these as quoted replaces against the file as Phase 6 leaves it.)
+  done"). In that region's `ProgressBar`, the note for `kept.mine` ("Export them from the Library to
+  save them to the repo.") shows signed out only (`useSignedIn() === null`), reading "Export them
+  from the Library, then commit the file beside the deck." (Phase 2's phase-end row, Task 13's spec
+  M11); signed in, `SaveControls` says what isn't saved and Save commits it. `Review.test.tsx`'s
+  line that quotes the old sentence quotes the new one. (`plan.decks` and `settings` are the names
+  Phase 2's listing gives the session's decks and settings; Phase 7's start writes these as quoted
+  replaces against the file as Phase 6 leaves it, and settles, with the same rule, the signed-in
+  words of `progressWords` in `src/ui/progress/words.ts` and of `whereItGoes` in `DeckProgress.tsx`
+  for a deck `canCommitLog` allows: Review's Save commits them, so neither names an export as the
+  way to the repo.)
 
   In `src/ui/progress/DeckProgress.tsx` (Phase 2's Task 14), add
-  `import { RepoChoiceNote } from './RepoChoiceNote';` and render
-  `{deck.repo !== null && <RepoChoiceNote repo={deck.repo} />}` as the last child of the deck's
-  progress group (the same note at Phase 7's start).
+  `import { RepoChoiceNote } from './RepoChoiceNote';` and, in the group's with-history branch (a
+  deck with no history has a folded line with Import only since 59ababe, and no progress to place),
+  replace
+
+  ```tsx
+            <p className="note">{`Export gives this deck's log. ${whereItGoes(deck, info, unchecked)} ${SPREADSHEET_NOTE}`}</p>
+          </>
+  ```
+
+  with
+
+  ```tsx
+            <p className="note">{`Export gives this deck's log. ${whereItGoes(deck, info, unchecked)} ${SPREADSHEET_NOTE}`}</p>
+            {info.mine && deck.repo !== null && <RepoChoiceNote repo={deck.repo} />}
+          </>
+  ```
+
+  In `src/ui/library/LibraryPage.tsx` (Phase 2's Task 9), the help under "This repo's progress is
+  mine" no longer waits for sign-in; replace
+
+  ```tsx
+                    Tick only for your own repo: Review then reads the review logs beside its decks as your history. Until sign-in comes,
+                    your reviews stay on this device; export them to commit the file yourself.
+  ```
+
+  with
+
+  ```tsx
+                    Tick only for your own repo: Review then reads the review logs beside its decks as your history, and, signed in
+                    with a token that can write to it, saves your reviews there. Otherwise they stay on this device; export them to
+                    commit the file yourself.
+  ```
+
+  In `src/ui/settings/SettingsPage.tsx` (Phase 2's Task 14), the "Progress on this device" note,
+  replace
+
+  ```tsx
+          {`Until sign-in comes, your reviews are kept on this device, and a phone may clear what a site keeps after days unused. Export progress saves every deck's reviews in one file, for a backup or another device; Import progress reads one back, adding only what this device doesn't have. ${SPREADSHEET_NOTE}`}
+  ```
+
+  with
+
+  ```tsx
+          {`Until Review saves them to a repo (signed in, for a repo you tick as yours that your token can write to), your reviews are kept on this device, and a phone may clear what a site keeps after days unused. Export progress saves every deck's reviews in one file, for a backup or another device; Import progress reads one back, adding only what this device doesn't have. ${SPREADSHEET_NOTE}`}
+  ```
+
+  In `src/ui/guide/GuidePage.tsx` (Dan's item 6, as Phase 2's end built it), replace
+
+  ```tsx
+          Each grade is kept on this device first. The app doesn&apos;t write to GitHub yet: writing to a repo, even a public
+          one, needs a sign-in token, and sign-in comes in a later version of the app (Phase 7 of its plan). Until then, keep
+          your progress in one of two ways, or both:
+  ```
+
+  with
+
+  ```tsx
+          Each grade is kept on this device first. Signed in, with a token that can write to the repo and &ldquo;This
+          repo&apos;s progress is mine&rdquo; ticked on it in the Library, Review saves your progress beside each deck there:
+          Save does it at once and, with Save progress automatically on in Settings, at most every 5 minutes and when a
+          session ends. For any other deck, or signed out, keep your progress in one of two ways, or both:
+  ```
+
+  and in `src/ui/guide/GuidePage.test.tsx`, replace
+
+  ```ts
+    it("explains both ways to keep progress until the app writes to GitHub, and that writing needs a token, which comes in Phase 7 (Dan, phase 2 Q&A item 6)", () => {
+      render(<GuidePage />);
+      expect(screen.getByText(/^Each grade is kept on this device first\./).textContent).toMatch(
+        /The app doesn't write to GitHub yet: writing to a repo, even a public one, needs a sign-in token, and sign-in comes in a later version of the app \(Phase 7 of its plan\)\./,
+      );
+  ```
+
+  with
+
+  ```ts
+    it("explains Review's save to GitHub, signed in, and both ways to keep progress otherwise (Dan, phase 2 Q&A item 6; Phase 7's Task 10)", () => {
+      render(<GuidePage />);
+      const first = screen.getByText(/^Each grade is kept on this device first\./).textContent ?? '';
+      expect(first).toMatch(/Review saves your progress beside each deck there: Save does it at once and, with Save progress automatically on in Settings, at most every 5 minutes and when a session ends\./);
+      expect(first).toMatch(/For any other deck, or signed out, keep your progress in one of two ways, or both:/);
+      expect(first).not.toMatch(/write to GitHub yet/);
+  ```
 
   In `src/ui/settings/SettingsPage.tsx` (Phase 2's Task 14), replace
 
@@ -5736,6 +6355,39 @@ the new controls; run at Phase 7's start.
         <h3>What stays on this device</h3>
   ```
 
+  Two of Phase 6's sentences wait for sign-in too (its Task 5; Phase 6's plan as rewritten at Phase
+  2's end). In `src/ui/settings/BackupSetting.tsx`, replace
+
+  ```tsx
+          Until sign-in comes, the reviews made here and the decks kept only on this device live on this device alone.
+  ```
+
+  with
+
+  ```tsx
+          Reviews Review hasn't saved to a repo, and the decks kept only on this device, live on this device alone.
+  ```
+
+  and in `README.md`'s Android section, the sentence "Until sign-in comes (Phase 7), the app saves no
+  review to GitHub, so back up first: …" begins instead "Reviews the app hasn't saved to a repo
+  (signed in, Review saves them for a repo you tick as yours and your token can write to) are on the
+  phone alone, so back up first: …", the rest as Phase 6 leaves it. Phase 7's start quotes both as
+  Phase 6 leaves them.
+
+  In `src/ui/about/AboutPage.tsx`, under "What stays on this device" (Phase 2's Task 13; the Task
+  13-close note above), replace
+
+  ```tsx
+          Your Review progress is kept here too: each review's time, card, grade and any typed answer. Nothing sends it anywhere.
+  ```
+
+  with
+
+  ```tsx
+          Your Review progress is kept here too: each review's time, card, grade and any typed answer. Signed out, nothing
+          sends it anywhere; signed in, Save commits it as the list above says.
+  ```
+
 - [ ] **Step 4: Run the checks; they pass.** `make check`: the suite, the suite again under `TZ=UTC` and `America/New_York`, the scripts' tests, lint (`tsc --noEmit`, ESLint), the leak scan, the build and the browser tests.
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
@@ -5751,6 +6403,13 @@ the new controls; run at Phase 7's start.
   what is committed and where to change the answer. The browser test commits one line per review
   beside the deck (S21).
 
+  The words that waited for sign-in now say when the app saves: the Guide's paragraph on keeping
+  progress (Dan, Phase 2 Q&A item 6: both saving paths stay, for any deck no save commits, and
+  signed out), Settings' note, the Library's help under "This repo's progress is mine", About's
+  "Nothing sends it anywhere", Phase 6's backup note and README sentence, and Review's export note,
+  now signed out only. The choice note sits
+  in a deck's progress line only where there is progress, for a repo ticked as the learner's.
+
   New tests failed first with: Error: Failed to resolve import "../progress/RepoChoiceNote" from
   "src/ui/study/ReviewSaving.test.tsx". Does the file exist?
 
@@ -5758,7 +6417,7 @@ the new controls; run at Phase 7's start.
   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
   ```
 
-  Then `git add src/ui/study/useSaving.ts src/ui/study/SaveControls.tsx src/ui/progress/RepoChoiceNote.tsx src/ui/study/ReviewSaving.test.tsx src/ui/settings/AutoSaveSetting.test.tsx e2e/review-save.spec.ts src/ui/study/ReviewSession.tsx src/ui/progress/DeckProgress.tsx src/ui/settings/SettingsPage.tsx src/ui/about/AboutPage.tsx`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
+  Then `git add src/ui/study/useSaving.ts src/ui/study/SaveControls.tsx src/ui/progress/RepoChoiceNote.tsx src/ui/study/ReviewSaving.test.tsx src/ui/settings/AutoSaveSetting.test.tsx e2e/review-save.spec.ts src/ui/study/ReviewSession.tsx src/ui/study/Review.test.tsx src/ui/progress/DeckProgress.tsx src/ui/progress/words.ts src/ui/settings/SettingsPage.tsx src/ui/about/AboutPage.tsx src/ui/library/LibraryPage.tsx src/ui/guide/GuidePage.tsx src/ui/guide/GuidePage.test.tsx src/ui/settings/BackupSetting.tsx README.md`, `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"`, and
   `git log -1 --format='%(trailers)'`, which must show the `Plan:` line.
 - [ ] **Step 6: Review, look forward, close.**
 
@@ -5792,6 +6451,27 @@ the new controls; run at Phase 7's start.
 ***
 
 ### Task 11: Committing decks: Import's "save to a repo" (Phase 3) and the editor's save (Phase 5)
+
+> **Forward (Phase 2 end):** for the listing Phase 7's start writes here, from Phase 2 as built and
+> the Phase 5 plan's own Phase 2 end notes:
+> - **The cache.** `commitWithLogs` (Task 8) now caches each log through `mine.ts`'s one writer,
+>   `cacheLog`, over the copy it read only, and returns `held`, the decks whose cache took the
+>   commit. The editor deletes a deck's unsaved `rename` and `rename-side` lines (kept there by Phase
+>   5 until this task) only for decks in `held`, as `saveAllProgress` does. Phase 5's diagram and
+>   Consumes line say "through Phase 7 Task 8's one writer"; that writer is `cacheLog`.
+> - **Ids that change on commit.** A device-only deck committed to a repo changes id (`local:…` to
+>   `owner/repo@branch:path`, or loses Phase 5's "device only" mark). Move its unsaved events, its
+>   kept draft (`draft:<id>`), its `ReviewChoices` entry (`leftOut`, `added`: Dan's Q&A item 4 deals
+>   every deck but the recipes unasked, so a stale entry would leave the new id dealt and keep a dead
+>   one) and its `localMediaKey` uploads to the repo id in one step, or say what stays behind. A new
+>   `local:` id is made only with `localDeckId`, from a name `isLocalName` takes (R27).
+> - **Phase 2's hard constraint** (Phase 5's Task 10 note): a deck kept on this device only is never
+>   deleted, by a commit or a Remove.
+> - **History before a commit.** Phase 5 checks a rename and a new card against the history the
+>   device counts as the learner's (`keysWithHistory` over `loadReviewLogs`, R9 and R11); a repo not
+>   ticked "mine" contributes no committed log to that, so this task runs `renameEvents` again
+>   against the committed log it reads before it commits, and the signed-in tests tick the repo
+>   "mine" (Task 7 confirms the tick; it never gives it) before they expect the log in the commit.
 
 > **Forward (Phase 2 start):** new, and **its listing is pending**. Dan moved every commit to GitHub
 > to this last phase (Phase 2 Q&A item 3), decks included: until Phase 7, Phase 3's Import studies a

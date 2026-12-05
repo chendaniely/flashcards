@@ -4,13 +4,13 @@
 
 **Goal:** Decks move in and out of the app as `.xlsx`, CSV, TSV and Anki plain text, and convert between the table and block formats. An Import / Export page previews any file, then studies it on this device only or commits it to a deck repo.
 
-**Architecture:** All the new logic lives in `src/convert/`, which is pure and makes no requests, and the screens live in `src/ui/import-export/`, loaded only when that page opens. There is one table reader, Phase 1's (council Y1): an `.xlsx` sheet and Anki's text export become decks through `src/format`'s `readRows`, `deckFromRows` and `checkRead`, and a CSV or TSV is simply `parseDeck`. Every writer path checks the text reads back as the same deck (`readsBack`, council R6). Saving to a repo commits through Phase 2's `commitFiles`, in chunks, and never replaces a file the person didn't see. `scripts/anki_check.py` imports the Anki-text export with Anki's own code (`make anki-check`).
+**Architecture:** All the new logic lives in `src/convert/`, which is pure and makes no requests, and the screens live in `src/ui/import-export/`, loaded only when that page opens. There is one table reader, Phase 1's (council Y1): an `.xlsx` sheet and Anki's text export become decks through `src/format`'s `readRows`, `deckFromRows` and `checkRead`, and a CSV or TSV is simply `parseDeck`. Every writer path checks the text reads back as the same deck (`readsBack`, council R6). Saving to a repo commits through Phase 2's `commitFiles`, in chunks, and never replaces a file the person didn't see. `scripts/anki_check.py` imports the Anki-text export with Anki's own code (`make anki-check`). Before any of it, Task 0 puts a supply-chain check in `make add` (`build/supply-check.ts`), so the libraries this phase adds bring in nothing under 14 days old.
 
 **Tech Stack:** TypeScript 6, React 19, Vite 8, Vitest 5.1, Playwright 1.65, all set up by Phase 1. New in this phase: `read-excel-file` 9.3.17, `write-excel-file` 4.1.1, `turndown` 7.2.5 (with `@types/turndown` 5.0.6 as a dev dependency), and, for `make anki-check` only, the `anki` 26.9.4 Python package run by `uv`. `marked` 18.2.1 comes from Phase 1. papaparse is dropped (council Y1).
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 1: Spreadsheet .xlsx in and out, open.
+**Now:** Task 0: The supply-chain check in make add, open.
 
 ***
 
@@ -29,6 +29,32 @@
 > `useAppData().loadDecks`. Only these notes change now: Phase 3's start council rewrites the
 > listings they touch.
 
+> **Forward (Phase 2 end):** rewritten at Phase 2's end, step 5, to fit what Phases 1–2 built
+> (`phase-2` at 45968cb). Each task's own note says what changed there.
+> - **New Task 0, Tier 1:** `make add` lists every package a new one brings in, and refuses one
+>   published less than 14 days ago (the Phase 2 end council's security F5: "Important before
+>   Phase 3"). Task 1's Step 1 is this plan's first `make add`, so **Now** is Task 0.
+> - **The Tier 1 line** under *Global Constraints* is AGENTS.md's as it now reads: it also names the
+>   sanitiser's URL rule, `resolveUrl` in `src/format/values.ts` (Phase 2 Q&A R22).
+> - **Tasks 1 and 4:** their `make add` runs Task 0's check; their notes give what it listed in a
+>   scratch run on 2026-12-04, and what a refusal means.
+> - **Task 7:** "Study on this device" refuses, keeping nothing, a deck whose path `isLocalName`
+>   won't take (Phase 2 Q&A R27; wave 4a's forward note). The Guide's new sentence no longer says
+>   Import commits to a repo: until Phase 7 the app writes nothing to GitHub (Dan's Phase 2 Q&A
+>   item 6, which the Guide now says).
+> - **Task 8:** `ExportPanel` takes the ticked decks straight from `useAppData().decks`, the rewrite
+>   the note above asked of the start council, done now. `textBlob` moves into `src/ui/download.ts`
+>   beside `downloadBlob`, so the export downloads through Phase 2's one helper and adds no copy of
+>   its own (the end council's simplicity 5).
+> - **Task 11:** the forward look reaches Phase 7, which now holds Import's save.
+> - **Checked, nothing to change:** no listing here names `unchecked.ts`, `isImportNote`,
+>   `refreshLogs`, `putLog`, `confirmLog`, a cached log's `stale` or Review's choices (its left-out
+>   list); deck HTML's new drops (R26) and GitHub reads' `no-cache` (R29) touch no listing here.
+>   A deck Import keeps on this device joins Review on its own, as every deck now does (Dan's
+>   item 4); no listing here needs to change for it.
+> - **Still the start council's:** cutting Task 7's save half, its e2e sign-ins and their Global
+>   Constraints line, which are Phase 7's (the note above).
+
 ## Global Constraints
 
 Every task's requirements include these. Quotes are verbatim from the spec or `AGENTS.md`.
@@ -37,7 +63,7 @@ Every task's requirements include these. Quotes are verbatim from the spec or `A
 - "**`src/github/` is the only code that makes network requests.** With a token present it sends to `api.github.com` and nowhere else." Phase 3 calls `src/github`'s functions and never calls `fetch` itself.
 - "**The GitHub token lives in memory only:** never in `localStorage`, `sessionStorage`, IndexedDB, a URL, a log, an error message or a test fixture." The e2e specs sign in with Phase 2's `fakeToken()` and `signInAs`.
 - "**Deck text is never inserted as raw HTML:** Markdown is rendered, then cleaned." Import's preview shows values as plain text, which React escapes. Anki-text export escapes any raw HTML in a side, and keeps only `https:` and relative link targets (council S15).
-- "**Tier 1** covers any change to `src/github/`, the sanitising in `src/render/`, and the Content Security Policy." That makes Task 9 Tier 1.
+- "**Tier 1** covers any change to `src/github/`, the sanitising in `src/render/` and the URL rule it applies (`src/format/values.ts`'s `resolveUrl`), and the Content Security Policy." That makes Task 9 Tier 1. Task 0 is Tier 1 too: it is the guard on every package the app ships (the Phase 2 end council's security F5).
 - Spreadsheets: "CSV and TSV are the table format with a comma or a tab as the separator; the app writes a UTF-8 byte-order mark so Excel shows Hanzi correctly. An `.xlsx` holds the cards on its first sheet, side names as the header row, and the settings on a second sheet named `settings`."
 - Import: "**Import** opens a file from the device (a spreadsheet, an `.apkg`, a deck file): study it on this device only, or save it to a deck repo, which commits it." Also: "**Import:** native files (table, CSV, TSV, `.xlsx`, a plain spreadsheet, `.md`), Anki plain-text exports, … A preview comes first." (`.apkg` is Phase 4's.)
 - Export: "any deck, or several, to table `.txt`, CSV, TSV, `.xlsx`, `.md`, Anki text, or `.apkg`" (`.apkg` is Phase 4's).
@@ -53,6 +79,8 @@ Every task's requirements include these. Quotes are verbatim from the spec or `A
   - `turndown` 7.2.5 (2026-11-04);
   - `@types/turndown` 5.0.6 (2025-10-26), a dev dependency (council R20);
   - `anki` 26.9.4 on PyPI (2026-11-04).
+
+  Each npm package goes in through `make add`, which from Task 0 on lists every package the lockfile gains and refuses the change if one was published less than 14 days ago, comes from a host other than `registry.npmjs.org`, or has no integrity hash. The dependencies a pin brings in by caret range are held to the same 14 days, not to the date above.
 - Addresses are `#/…`. The page is `#/import-export`.
 - Commit messages to deck repos follow the spec's style (`flashcards: 23 reviews of hsk1/chapter-3`). An import commits as `flashcards: import chinese/hsk-1.txt (120 cards)`.
 - Every command goes through `make`: `make test ARGS=<file>`, `make e2e ARGS=<spec>`, `make check`, `make anki-check`.
@@ -82,11 +110,427 @@ Every task's requirements include these. Quotes are verbatim from the spec or `A
 
 ***
 
+### Task 0: The supply-chain check in make add
+
+**Tier:** 1 (the supply chain) · **Scenarios:** none: a guard on what `make add` brings in, which no learner sees (the Phase 2 end council's security F5)
+
+> **Forward (Phase 2 end):** new at Phase 2's end, step 5. The end council's Decisions table: "Security F5: `make add` doesn't bound transitive packages | confirmed | Important before Phase 3 | Fwd: a check before Phase 3's first `make add`". `read-excel-file` 9.3.17 alone brings in four packages by caret range (`saxen ^11.1.0`, `fflate ^0.8.3`, `worker-f ^0.1.12`, `unzipper-esm ^0.13.3`), each resolved to its newest version at add time, past the plan's pin date and Dependabot's seven-day cooldown. Phase 4 (`sql.js`, `fflate`, `fzstd`) and Phase 6 (Capacitor) add more the same way.
+
+Listing run: 2026-12-04, in a scratch clone of `phase-2` at 45968cb, with Node 25.8.2, npm 11.11.1 and macOS's GNU make 3.81:
+- `build/supply-check.test.ts` failed first with `Error: Cannot find module './supply-check' imported from …/build/supply-check.test.ts`, then 6 passed, also under `TZ=UTC` and `TZ=America/New_York`; `make lint` was clean;
+- the new `make add` ran this plan's three adds and Phase 4's two, each passing, then ran `npm ci`. Task 1's add listed 7 packages: `fflate` 0.8.3 (published 2026-05-16), `node-int64` 0.4.0 (2015-04-04), `read-excel-file` 9.3.17 (2026-11-13), `saxen` 11.2.0 (2026-09-21), `unzipper-esm` 0.13.3 (2026-07-27), `worker-f` 0.1.25 (2026-11-17, 17 days old) and `write-excel-file` 4.1.1 (2026-06-08). Task 4's listed `turndown` 7.2.5 with `@mixmark-io/domino` 2.2.0, then `@types/turndown` 5.0.6;
+- `make add PKGS="saxen@12.0.1"`, a version published on 2026-11-27, stopped at npm with `ETARGET … No matching version found for saxen@12.0.1 with a date before …`, and `package.json` and `package-lock.json` were left as they were.
+
+Two parts, each doing what the other can't:
+- **npm's `--before`** makes every range resolve to a version published at least 14 days ago, so a refusal is rare. An exact pin newer than that stops npm itself.
+- **The check** lists what came in and proves the rule held. It also catches what `--before` doesn't: a package from another host, one with no integrity hash, and one the registry gives no date for.
+
+npm makes every registry request (`npm install` and `npm view`); `build/supply-check.ts` makes none, so the network rule (only `src/github/` makes requests, and ESLint holds `src/` to it) is untouched. The file runs under Node's type stripping (`node build/supply-check.ts`), so its types must stay erasable: no `enum`, no parameter properties.
+
+**Files:**
+- Create: `build/supply-check.ts`, `build/supply-check.test.ts`
+- Modify: `Makefile` (the `add` target and its comment), `README.md` (the `make add` row), `AGENTS.md` (*Stops*: the guard list), the spec (*Deck repos, tokens and security (D3)*, the *Hostile decks* bullet: one sentence)
+
+**Interfaces:**
+- Consumes:
+  - Phase 1's `Makefile`: `add`, which runs `npm install --save-exact --ignore-scripts $(if $(DEV),--save-dev,) $(PKGS)`; `node_modules: package-lock.json`, which runs `npm ci` and touches `node_modules`; and `export npm_config_ignore_scripts := true`;
+  - Vitest's `include`, which takes `build/**/*.test.ts` (`vite.config.ts`), and `tsconfig.json`'s `include`, which takes `build`;
+  - `package-lock.json`, lockfile version 3: `packages`, keyed `""` for the project and `node_modules/…` for each package, each with `version`, `resolved`, `integrity` and, for an alias, `name`;
+  - `npm view <name>@<version> time --json`: the package's publish times, keyed by version.
+- Produces, in `build/supply-check.ts`:
+  - `const MIN_AGE_DAYS = 14` and `const REGISTRY = 'https://registry.npmjs.org/'`
+  - `interface Lockfile { packages?: Record<string, LockEntry> }` and `interface NewPackage { name: string; version: string; resolved: string; integrity: string }`
+  - `type PublishedAt = (name: string, version: string) => string | undefined`
+  - `newPackages(before: Lockfile, after: Lockfile): NewPackage[]`: every name@version `after` holds that `before` doesn't, sorted
+  - `judge(added: NewPackage[], publishedAt: PublishedAt, now: Date): { refused: boolean; lines: string[] }`
+  - `cutoff(now: Date): string`: 14 days before `now`, as ISO 8601
+  - `main(args: string[], publishedAt?: PublishedAt, now?: Date): number`, run as `node build/supply-check.ts <lockfile before> <lockfile after>` (exit 1 refuses, 2 is a wrong call) or `node build/supply-check.ts --cutoff`
+- Produces, `make add PKGS="…" [DEV=1]`: npm changes `package.json` and `package-lock.json` only (`--package-lock-only`, `--before` the cutoff); the check runs on the two lockfiles; a refusal puts both files back, installs nothing and exits 1; a pass installs through the `node_modules` target (`npm ci`).
+
+- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+
+- [ ] **Step 1: Write the failing test,** `build/supply-check.test.ts`:
+
+```ts
+// @vitest-environment node
+// The supply-chain check `make add` runs (the Phase 2 end council's security F5), on a fixture
+// lockfile diff: package-lock.json before and after read-excel-file comes in, and publish dates from a
+// stand-in for the registry. The versions and dates are the fixture's own, not the registry's.
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import { cutoff, judge, main, newPackages, type Lockfile, type PublishedAt } from './supply-check';
+
+const NOW = new Date('2026-12-04T12:00:00Z');
+
+/** A lockfile entry as npm writes one for a package from the registry. */
+const entry = (name: string, version: string, extra: Record<string, unknown> = {}) => ({
+  version,
+  resolved: `https://registry.npmjs.org/${name}/-/${name.split('/').at(-1)}-${version}.tgz`,
+  integrity: `sha512-${name}-${version}`,
+  ...extra,
+});
+
+const BEFORE: Lockfile = {
+  packages: {
+    '': { name: 'flashcards', version: '0.1.0' },
+    'node_modules/marked': entry('marked', '18.2.1'),
+    'node_modules/fflate': entry('fflate', '0.8.2', { dev: true }),
+  },
+};
+
+// read-excel-file and its four dependencies, each a caret range resolved when it is added; fflate
+// moves to a new version; a scoped package nested under read-excel-file; marked unchanged.
+const AFTER: Lockfile = {
+  packages: {
+    ...BEFORE.packages,
+    'node_modules/read-excel-file': entry('read-excel-file', '9.3.17'),
+    'node_modules/fflate': entry('fflate', '0.8.3'),
+    'node_modules/saxen': entry('saxen', '11.1.2'),
+    'node_modules/unzipper-esm': entry('unzipper-esm', '0.13.4'),
+    'node_modules/worker-f': entry('worker-f', '0.1.12'),
+    'node_modules/read-excel-file/node_modules/@scope/helper': entry('@scope/helper', '1.0.0'),
+  },
+};
+
+const PUBLISHED: Record<string, string> = {
+  '@scope/helper@1.0.0': '2025-01-01T00:00:00.000Z',
+  'fflate@0.8.3': '2026-10-01T00:00:00.000Z',
+  'read-excel-file@9.3.17': '2026-11-13T09:00:00.000Z',
+  'saxen@11.1.2': '2026-11-20T12:00:00.000Z', // 14 days before NOW, to the minute
+  'unzipper-esm@0.13.4': '2026-09-15T00:00:00.000Z',
+  'worker-f@0.1.12': '2026-08-30T00:00:00.000Z',
+};
+const registry: PublishedAt = (name, version) => PUBLISHED[`${name}@${version}`];
+
+const PASSED = [
+  'ok  @scope/helper@1.0.0  published 2025-01-01, 702 days ago',
+  'ok  fflate@0.8.3  published 2026-10-01, 64 days ago',
+  'ok  read-excel-file@9.3.17  published 2026-11-13, 21 days ago',
+  'ok  saxen@11.1.2  published 2026-11-20, 14 days ago',
+  'ok  unzipper-esm@0.13.4  published 2026-09-15, 80 days ago',
+  'ok  worker-f@0.1.12  published 2026-08-30, 96 days ago',
+];
+
+describe('newPackages', () => {
+  it('lists every name and version the lockfile gains, nested and scoped ones and new versions included', () => {
+    expect(newPackages(BEFORE, AFTER).map((p) => `${p.name}@${p.version}`)).toEqual([
+      '@scope/helper@1.0.0',
+      'fflate@0.8.3',
+      'read-excel-file@9.3.17',
+      'saxen@11.1.2',
+      'unzipper-esm@0.13.4',
+      'worker-f@0.1.12',
+    ]);
+    expect(newPackages(BEFORE, BEFORE)).toEqual([]);
+  });
+});
+
+describe('judge', () => {
+  it('passes when each new package is 14 days old or more, listing each with its version and age', () => {
+    expect(judge(newPackages(BEFORE, AFTER), registry, NOW)).toEqual({ refused: false, lines: PASSED });
+  });
+
+  it('refuses a new transitive package published less than 14 days ago', () => {
+    const young: PublishedAt = (name, version) => (name === 'saxen' ? '2026-11-20T12:01:00.000Z' : registry(name, version));
+    const verdict = judge(newPackages(BEFORE, AFTER), young, NOW);
+    expect(verdict.refused).toBe(true);
+    expect(verdict.lines.filter((line) => line.startsWith('REFUSED'))).toEqual([
+      'REFUSED  saxen@11.1.2  published 2026-11-20, 13 days ago: under 14 days old',
+    ]);
+  });
+
+  it('refuses a package from another host, one with no integrity hash, and one with no publish date', () => {
+    const odd: Lockfile = {
+      packages: {
+        ...BEFORE.packages,
+        'node_modules/a': entry('a', '1.0.0', { resolved: 'https://example.com/a-1.0.0.tgz' }),
+        'node_modules/b': { version: '1.0.0', resolved: 'https://registry.npmjs.org/b/-/b-1.0.0.tgz' },
+        'node_modules/c': entry('c', '1.0.0'),
+      },
+    };
+    const dates: PublishedAt = (name) => (name === 'c' ? undefined : '2025-01-01T00:00:00.000Z');
+    expect(judge(newPackages(BEFORE, odd), dates, NOW)).toEqual({
+      refused: true,
+      lines: [
+        'REFUSED  a@1.0.0  published 2025-01-01, 702 days ago: from https://example.com/a-1.0.0.tgz, not https://registry.npmjs.org/',
+        'REFUSED  b@1.0.0  published 2025-01-01, 702 days ago: no integrity hash',
+        'REFUSED  c@1.0.0  publish date unknown: the registry gives no publish date',
+      ],
+    });
+  });
+});
+
+describe('the command', () => {
+  it('reads the two lockfiles, prints the list, and exits 0 on a pass, 1 on a refusal and 2 on a wrong call', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'supply-check-'));
+    try {
+      const before = join(dir, 'before.json');
+      const after = join(dir, 'after.json');
+      writeFileSync(before, JSON.stringify(BEFORE));
+      writeFileSync(after, JSON.stringify(AFTER));
+      const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      expect(main([before, after], registry, NOW)).toBe(0);
+      expect(log.mock.calls.map(([line]) => line)).toEqual(['supply check: the lockfile gains 6 packages', ...PASSED.map((line) => `  ${line}`)]);
+      expect(main([before, before], registry, NOW)).toBe(0);
+      expect(log.mock.calls.at(-1)).toEqual(['supply check: the lockfile gains no package']);
+      expect(main([before, after], () => '2026-12-01T00:00:00.000Z', NOW)).toBe(1);
+      expect(error.mock.calls.at(-1)?.[0]).toMatch(/^supply check: refused\. Nothing was added: /);
+      expect(main([before], registry, NOW)).toBe(2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("gives npm's --before date: 14 days before now", () => {
+    expect(cutoff(NOW)).toBe('2026-11-20T12:00:00.000Z');
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    expect(main(['--cutoff'], registry, NOW)).toBe(0);
+    expect(log.mock.calls).toEqual([['2026-11-20T12:00:00.000Z']]);
+  });
+});
+```
+
+- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=build/supply-check.test.ts`. Expected: FAIL with `Error: Cannot find module './supply-check' imported from …/build/supply-check.test.ts`, and no tests run.
+
+- [ ] **Step 3: Write the code,** `build/supply-check.ts`:
+
+```ts
+// The supply-chain check `make add` runs on the lockfile it changes (the Phase 2 end council's
+// security F5). A package pinned exactly can still bring in others by caret range, each resolved to
+// the newest version when it is added, so a version published the day before could come in unseen.
+// This lists every name and version the lockfile gains, with its publish date, and refuses the change
+// when one was published less than MIN_AGE_DAYS ago, comes from a host other than the npm registry,
+// has no integrity hash, or has no publish date the registry gives (failing closed). It adds a guard
+// and removes none. npm makes the registry request (`npm view`); this file makes none.
+//   node build/supply-check.ts <lockfile before> <lockfile after>   the list; exit 1 refuses
+//   node build/supply-check.ts --cutoff                             npm's --before date
+import { execFileSync } from 'node:child_process';
+import { readFileSync, realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+export const MIN_AGE_DAYS = 14;
+export const REGISTRY = 'https://registry.npmjs.org/';
+const DAY_MS = 86_400_000;
+
+interface LockEntry {
+  name?: string;
+  version?: string;
+  resolved?: string;
+  integrity?: string;
+  link?: boolean;
+}
+
+/** The part of package-lock.json (lockfile version 3) the check reads. */
+export interface Lockfile {
+  packages?: Record<string, LockEntry>;
+}
+
+export interface NewPackage {
+  name: string;
+  version: string;
+  resolved: string;
+  integrity: string;
+}
+
+/** When the registry says a version was published (ISO 8601), or undefined when it doesn't say. */
+export type PublishedAt = (name: string, version: string) => string | undefined;
+
+/** The package a lockfile path holds: "node_modules/a/node_modules/@s/b" → "@s/b"; an alias's own name. */
+function packageName(path: string, entry: LockEntry): string {
+  const marker = 'node_modules/';
+  return entry.name ?? path.slice(path.lastIndexOf(marker) + marker.length);
+}
+
+/** Every name@version in `after` that `before` doesn't hold: new packages, and new versions of old ones. */
+export function newPackages(before: Lockfile, after: Lockfile): NewPackage[] {
+  const id = (path: string, entry: LockEntry) => `${packageName(path, entry)}@${entry.version ?? ''}`;
+  const had = new Set(Object.entries(before.packages ?? {}).map(([path, entry]) => id(path, entry)));
+  const found = new Map<string, NewPackage>();
+  for (const [path, entry] of Object.entries(after.packages ?? {})) {
+    if (path === '' || entry.link === true || had.has(id(path, entry))) continue;
+    found.set(id(path, entry), { name: packageName(path, entry), version: entry.version ?? '', resolved: entry.resolved ?? '', integrity: entry.integrity ?? '' });
+  }
+  return [...found.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, added]) => added);
+}
+
+/** One line per new package, "ok" or "REFUSED" with the reasons; refused when any line is. */
+export function judge(added: NewPackage[], publishedAt: PublishedAt, now: Date): { refused: boolean; lines: string[] } {
+  let refused = false;
+  const lines = added.map((p) => {
+    const why: string[] = [];
+    if (!p.resolved.startsWith(REGISTRY)) why.push(`from ${p.resolved || 'no address'}, not ${REGISTRY}`);
+    if (p.integrity === '') why.push('no integrity hash');
+    const time = Date.parse(publishedAt(p.name, p.version) ?? '');
+    let when = 'publish date unknown';
+    if (Number.isNaN(time)) why.push('the registry gives no publish date');
+    else {
+      const age = now.getTime() - time;
+      when = `published ${new Date(time).toISOString().slice(0, 10)}, ${Math.floor(age / DAY_MS)} days ago`;
+      if (age < MIN_AGE_DAYS * DAY_MS) why.push(`under ${MIN_AGE_DAYS} days old`);
+    }
+    if (why.length > 0) refused = true;
+    return why.length > 0 ? `REFUSED  ${p.name}@${p.version}  ${when}: ${why.join('; ')}` : `ok  ${p.name}@${p.version}  ${when}`;
+  });
+  return { refused, lines };
+}
+
+/** npm's --before date for `make add`: MIN_AGE_DAYS before now, so ranges resolve to versions that old. */
+export function cutoff(now: Date): string {
+  return new Date(now.getTime() - MIN_AGE_DAYS * DAY_MS).toISOString();
+}
+
+/** The registry's publish time for name@version, asked through npm; undefined when npm can't say. */
+function npmPublishedAt(name: string, version: string): string | undefined {
+  try {
+    const times = JSON.parse(execFileSync('npm', ['view', `${name}@${version}`, 'time', '--json'], { encoding: 'utf8' })) as Record<string, string>;
+    return times[version];
+  } catch {
+    return undefined;
+  }
+}
+
+/** The command: its exit code. */
+export function main(args: string[], publishedAt: PublishedAt = npmPublishedAt, now = new Date()): number {
+  if (args.length === 1 && args[0] === '--cutoff') {
+    console.log(cutoff(now));
+    return 0;
+  }
+  const [beforePath, afterPath] = args;
+  if (args.length !== 2 || beforePath === undefined || afterPath === undefined) {
+    console.error('usage: node build/supply-check.ts <lockfile before> <lockfile after> | --cutoff');
+    return 2;
+  }
+  const read = (path: string) => JSON.parse(readFileSync(path, 'utf8')) as Lockfile;
+  const added = newPackages(read(beforePath), read(afterPath));
+  if (added.length === 0) {
+    console.log('supply check: the lockfile gains no package');
+    return 0;
+  }
+  const { refused, lines } = judge(added, publishedAt, now);
+  console.log(`supply check: the lockfile gains ${added.length} package${added.length === 1 ? '' : 's'}`);
+  for (const line of lines) console.log(`  ${line}`);
+  if (refused) console.error('supply check: refused. Nothing was added: each REFUSED line above says why.');
+  return refused ? 1 : 0;
+}
+
+// Run as a command (node build/supply-check.ts …), never when a test imports it.
+const entry = process.argv[1];
+if (entry !== undefined && realpathSync(entry) === fileURLToPath(import.meta.url)) process.exit(main(process.argv.slice(2)));
+```
+
+The entry test compares real paths, which works on every Node that strips types; `import.meta.main` would need Node 24.2, and on an older 24 the file would exit 0 having checked nothing. A malformed lockfile throws, and Node exits 1: a refusal.
+
+- [ ] **Step 4: Put it in `make add`.** In the `Makefile`, replace the `add` target and the two comment lines above it with this. Recipe lines start with a tab, and the target uses only GNU make 3.81 features:
+
+```make
+# Every new package goes in through here, pinned exactly and with no install script (council S8; the
+# phase 1 end council's F3), and only past the supply-chain check (the phase 2 end council's F5). npm
+# first changes package.json and package-lock.json alone, taking no version published after the
+# check's cutoff, 14 days ago; then build/supply-check.ts lists each package the lockfile gains and
+# refuses the change if one is under 14 days old, from another host or without an integrity hash. A
+# refused change leaves both files as they were, and nothing is installed. A bare npm install outside
+# make would skip all of this, and run install scripts.
+add: ## Add npm packages, pinned exactly, with no install scripts, past the supply-chain check: make add PKGS="name@1.2.3" [DEV=1]
+	@[ -n "$(PKGS)" ] || { echo 'name the packages: make add PKGS="name@1.2.3"'; exit 1; }
+	@cutoff=$$(node build/supply-check.ts --cutoff) && [ -n "$$cutoff" ] && kept=$$(mktemp -d) && cp package.json package-lock.json "$$kept/" && \
+	if npm install --package-lock-only --save-exact --ignore-scripts --before="$$cutoff" $(if $(DEV),--save-dev,) $(PKGS) && \
+	  node build/supply-check.ts "$$kept/package-lock.json" package-lock.json; then \
+	  rm -rf "$$kept"; \
+	else \
+	  cp "$$kept/package.json" "$$kept/package-lock.json" . && rm -rf "$$kept"; \
+	  echo 'make add: refused, so package.json and package-lock.json are as they were'; exit 1; \
+	fi
+	@$(MAKE) --no-print-directory node_modules
+```
+
+  `[ -n "$$cutoff" ]` refuses when the script printed nothing, so a check that didn't run can't pass. `make help` now lists `add` as "… past the supply-chain check". No new target: the check runs only inside `make add`, and its tests run in `make test`.
+
+- [ ] **Step 5: Update the docs.**
+  1. `README.md`, the commands table: the `make add` row's second cell becomes "add a package, pinned exactly, with no install scripts, after a check that lists every package it brings in and refuses one published less than 14 days ago, from another host or with no integrity hash (`DEV=1` for a dev dependency)".
+  2. The spec, *Deck repos, tokens and security (D3)*, the *Hostile decks* bullet: after "Dependabot watches the libraries." add "`make add` lists every package a new one brings in, and refuses the change if one was published less than 14 days before, comes from another host or has no integrity hash (Phase 3's Task 0; the Phase 2 end council's security F5)."
+  3. `AGENTS.md`, *Stops*, the never-relaxed list: "a check loosened or removed in the hooks, `gitleaks.toml`, `leakcheck.py` or CI's leak or publish jobs" becomes "a check loosened or removed in the hooks, `gitleaks.toml`, `leakcheck.py`, `build/supply-check.ts` or `make add`, or CI's leak or publish jobs". It makes the list stricter, and loosens nothing.
+
+- [ ] **Step 6: Run the checks; they pass.** `make check`. Task 1's Step 1 is the recipe's first real run; its note gives what the scratch run listed.
+
+- [ ] **Step 7: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
+
+```text
+build(repo): 🤖 make add checks every package a new one brings in
+
+make add pinned the named package but took its dependencies' caret ranges
+at their newest, so a version published the day before could come in
+unseen (the Phase 2 end council's security F5). npm now changes
+package.json and package-lock.json alone, resolving no version newer than
+14 days, then build/supply-check.ts lists every name and version the
+lockfile gains with its publish date, and refuses the change when one is
+under 14 days old, from a host other than the npm registry, without an
+integrity hash, or with no publish date. A refused change puts both files
+back and installs nothing; a passed one installs through npm ci. It adds
+a guard and removes none; AGENTS.md's never-relaxed list names it.
+
+Failing first: Error: Cannot find module './supply-check' imported from build/supply-check.test.ts.
+
+Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-3.md Task 0
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+```
+
+```bash
+git add build/supply-check.ts build/supply-check.test.ts Makefile README.md AGENTS.md \
+  docs/superpowers/specs/2026-11-30-flashcards-design.md
+git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
+git log -1 --format='%(trailers)'
+```
+
+- [ ] **Step 8: Review, look forward, close.**
+  1. **Review (Tier 1):** say at dispatch, in one line: "Tier 1: two-axis code-review from <base7> plus the security checklist." Then run Matt Pocock's `code-review` (`mattpocock-skills:code-review`) from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, with Standards and Spec in two subagents, each given this task, the end council's F5 and its Decisions row, and the spec. Fix every Critical and Important finding, each in its own commit (`fix(repo): 🤖 …`, with this task's `Plan:` trailer). Allow at most one re-review, with superpowers' `re-review-prompt.md`. Then the security checklist, one line each under `Rounds:`, each fine, a finding, or not applicable and why:
+     - **secrets:** the check reads only the two lockfiles and npm's public answer; it reads no `.npmrc` and prints no token;
+     - **permissions:** no install script runs: `npm install` is `--package-lock-only --ignore-scripts`, and `npm ci` runs under the Makefile's `npm_config_ignore_scripts=true`;
+     - **network exposure:** the only requests are npm's to its registry; the file makes none, and nothing in `src/` changes;
+     - **failing closed:** an npm failure, an empty cutoff, a malformed lockfile, a missing date, another host or a missing hash each refuse and put both files back;
+     - **injection:** a package name reaches `npm view` as one argument through `execFileSync`, with no shell; `PKGS` is the developer's own text;
+     - **logging:** it prints names, versions, dates and addresses only.
+
+     A Critical finding goes to Dan.
+  2. **Forward:** read Task 1's and Task 4's Step 1 (`make add`), Phase 4's Task 1 Step 3, and Phase 6's Capacitor steps. Each `make add` now prints the check's list and can refuse. Rewrite now, in this plan or theirs, every listing that uses what this task changed, and name each one under `Forward:`.
+  3. **Docs:** fix what this task made untrue. Grep `docs/`, `README.md` and `AGENTS.md` for `make add`, and for "not yet", "planned" and "unverified" near it. The spec: no scenario row.
+  4. **Close:**
+     - Tick this task's boxes, and set **Now** to `Task 1: Spreadsheet .xlsx in and out, open.`
+     - Under the task, put any "Built differently" note and "Ruling:" line. On the phase-end list, put any deferred finding.
+     - Write this message to `$(git rev-parse --git-dir)/COMMIT_MSG`, with every field filled in:
+
+```text
+docs(plan): 🤖 close Task 0: The supply-chain check in make add
+
+Drift: <how the build departed from the plan, and why; or "none">
+Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
+Phase-end: <findings deferred to the phase-end list, each with its severity and file; or "none">
+Forward: <later tasks or phases the forward review changed, and how; or "none">
+Tier: 1
+Rounds: <the reviews and re-reviews run, and the security checklist's six lines; "self-review (no subagent tool)" when so>
+Findings: <Critical n, Important n, Minor n, and what became of each>
+
+Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-3.md Task 0
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+```
+
+     - Commit it. Stage `docs/superpowers/plans/2026-11-30-flashcards-phase-3.md` by path, plus every file the forward review rewrote. Then run `git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"` and `git log -1 --format='%(trailers)'`.
+     - Only after that commit, add the ledger line to `.superpowers/sdd/2026-11-30-flashcards-phase-3/progress.md`: `Task 0: complete (commits <base7>..<close7>, review clean)`, or `, <K> parked` in place of `, review clean`.
+  5. **CI:** the task is closed once a run on its closing commit, or on any later commit, is green. If an earlier run is red, `reopen` this task first: `docs(plan): 🤖 reopen Task 0: CI red`.
+
+***
+
+> **Forward (Phase 2 end), after Task 0:** upgrade DOMPurify to 3.5.0 or later through `make add` (Task 0's check then applies), at Tier 1, the sanitiser's dependency. `npm audit` reports GHSA-hrxw-jjj6-2g2j (high) for 3.4.18, a `SAFE_FOR_TEMPLATES` bypass; the app never sets that option (checked at Phase 2's end: no use in `src/`), so it isn't exploitable here, but the sanitiser's library stays current. Re-run the sanitiser's tests and its Chromium probes after the upgrade.
+
 ### Task 1: Spreadsheet .xlsx in and out
 
 **Tier:** 2 · **Scenarios:** S28, S29
 
 > **Forward (Phase 1 end):** Step 1 adds the libraries through `make add` (Phase 1's target: pinned exactly, no install scripts; end council security F3), not a bare `npm install`. Phase 1's `checkRead` marks each flagged issue `flag: true` (its Task 4 ruling), so `ParseResult`'s `flagged` is required and the duplicate-key test expects the mark.
+
+> **Forward (Phase 2 end):** Step 1's `make add` is the first to run Task 0's check. In a scratch run on 2026-12-04 it listed 7 packages, each `ok`: `fflate` 0.8.3, `node-int64` 0.4.0, `read-excel-file` 9.3.17, `saxen` 11.2.0, `unzipper-esm` 0.13.3, `worker-f` 0.1.25 and `write-excel-file` 4.1.1. `worker-f` 0.1.25 was published on 2026-11-17, a day after this plan's pin date, but more than 14 days before the run, so the check takes it. Copy the list into the commit body. A versions list that differs from this one is drift, to note under *Built differently*: Task 9's worker thresholds were read in `fflate` 0.8.3, so a different `fflate` reruns its large-spreadsheet test before this task closes. If the check refuses, or npm stops with `ETARGET` under the cutoff, nothing was added, and the task stops there. A package under 14 days old waits until it is old enough, or a ruling pins an older version, logged on the phase's Q&A page as decided without Dan. A package from another host or with no integrity hash is a stop for Dan.
 
 Listing run: at Phase 3's start (consumes code from Phases 1–2). On 2026-11-30 against Phase 1's post-council build: `xlsx.test.ts` 8 passed, also under `TZ=UTC`.
 
@@ -889,6 +1333,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 **Tier:** 2 · **Scenarios:** S31
 
 > **Forward (Phase 1 end):** Step 1 adds the libraries through `make add` (`DEV=1` for the types), not a bare `npm install` (end council security F3).
+
+> **Forward (Phase 2 end):** Step 1's two `make add` calls run Task 0's check. In a scratch run on 2026-12-04, `turndown@7.2.5` listed `@mixmark-io/domino` 2.2.0 (published 2024-04-06) and `turndown` 7.2.5 (2026-11-04), and `@types/turndown@5.0.6` listed itself (2025-10-26), each `ok`. Copy both lists into the commit body. A refusal stops the task as Task 1's note says.
 
 Listing run: 2026-11-30, with `turndown` 7.2.5, `marked` 18.2.1 and Vitest 5.1.0: 12 passed, also inside Phase 1's post-council build. It consumes no code from Phases 1–2. Rerun it at Phase 3's start.
 
@@ -2278,6 +2724,24 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 > `repoLabel`, built on `src/github`'s `repoName`; the datalist's value is `repoName(r)`; and
 > `isAppRepo` is `sameRepo(ref, APP_REPO)`, in any case, as the Library refuses this app's repo.
 
+> **Forward (Phase 2 end):**
+> - **A device deck's id takes `localDeckId`'s rule** (Phase 2 Q&A R27; the end council's security
+>   F1; wave 4a's forward note: "Phase 3's `localDeck` makes ids from imported paths, which must pass
+>   `isLocalName`"). `studyHere` now checks every deck's path with `isLocalName` before it keeps
+>   anything, and refuses the whole import with `{ kind: 'refused', errors }` when one fails: one
+>   issue per such deck, its name first, saying the rule as the Library's paste does. The page shows
+>   them under "Nothing was kept on this device:", in a list named "Study errors". Without it, a
+>   deck kept here under a path the rule refuses could never come back from a progress file. A path
+>   from `suggestedPath` holds only letters, digits, `-` and the extension's `.`, so only a deck name
+>   long enough to make it over 1,000 characters, or a Phase 4 folder path that long, can fail. One test more
+>   (`importActions.test.ts`: 15).
+> - **The Guide's new sentence** said Import "can also commit it to a deck repo". Until Phase 7 the
+>   app writes nothing to GitHub, and the Guide says so (Dan's Phase 2 Q&A item 6), so the sentence
+>   now says to study the file here or commit it by hand. Phase 7's Task 11 can add the save to it.
+> - The save half of this task (`saveToRepo`, `canWrite`, `commitFiles`, the two signed-in e2e
+>   tests) is still listed below for Phase 3's start council to cut to Phase 7, as the Phase 2 start
+>   note says. The changes above are in the half that stays.
+
 Listing run: at Phase 3's start (consumes code from Phases 1–2). On 2026-11-30 against Phase 1's post-council build, with `src/github` mocked in the unit test:
 - `importActions.test.ts`: 13 passed;
 - `e2e/import.spec.ts` on the built site: 4 of 6 passed. They covered the preview and "Study on this device" (with the Study page showing the deck ticked), the `.xlsx` row flagged, the signed-out message, and the page's lazy chunk (`ImportExportPanels-<hash>.js`) loading only when the page opens;
@@ -2308,7 +2772,8 @@ The tier is 2 because this task changes nothing in `src/github`. It commits thro
     - `useAppData(): { decks; reloadDecks(): Promise<void>; … }`, `href(path)` and `PAGES`.
     - The Guide's photo-prompt paragraph, as Phase 1's ruling R3 left it.
   - Phase 2's Task 0 (one home for ids, keys and paths):
-    - `localDeckId(fileName: string): string` (`src/github`), the id of a deck on this device only, `local:<fileName>`;
+    - `localDeckId(fileName: string): string` (`src/github`), the id of a deck on this device only, `local:<fileName>`, for a name `isLocalName` takes;
+    - `isLocalName(name: string): boolean` and `MAX_LOCAL_NAME` (1,000), `src/github` (Phase 2's end: Q&A R27): a `safeSegments` path of 1 to 1,000 characters with no C0 or C1 control character and no mark that turns the text's direction;
     - `localMediaKey(deckId: string, path: string): string` (`src/store`), the media key of a device-only deck's file, with `path` taken from the deck's root (`mediaKey` takes a repo only);
     - `repoName(ref): string` ("owner/repo" as written, a label) and `sameRepo(a, b): boolean` (one repo, in any case), both `src/github`.
   - Phase 2:
@@ -2331,16 +2796,16 @@ The tier is 2 because this task changes nothing in `src/github`. It commits thro
     - `importChanges(decks, target, expected: ReadonlyMap<string, string>): { changes: FileChange[]; warnings: Issue[] }`, with media first and off-list media left out
     - `saveToRepo(decks, target, options?: SaveOptions): Promise<SaveOutcome>`
   - Studying here:
-    - `type StudyOutcome = { kind: 'studied'; decks: LoadedDeck[]; warnings: Issue[] } | { kind: 'exists'; names: string[] }`
+    - `type StudyOutcome = { kind: 'studied'; decks: LoadedDeck[]; warnings: Issue[] } | { kind: 'exists'; names: string[] } | { kind: 'refused'; errors: Issue[] }`
     - `localDeck(imported: ImportedDeck, now: Date): LoadedDeck`
-    - `studyHere(decks: ImportedDeck[], now: Date, replace?: boolean): Promise<StudyOutcome>`
+    - `studyHere(decks: ImportedDeck[], now: Date, replace?: boolean): Promise<StudyOutcome>`, which keeps nothing and answers `refused` when a deck's `suggestedPath` fails `isLocalName` (Phase 2 Q&A R27)
 - Produces, the page:
   - `ImportExportPage`, at `#/import-export` with the label "Import / Export". It loads `ImportExportPanels` lazily (council Y4), so its code isn't on the study path.
   - `ImportPanel` and `IssueList({ issues, label })`.
   - Accessible names:
     - the "Choose a file" input;
     - an `article` named "Preview of <deck>", holding `N cards · sides: … · key: …`;
-    - lists named "Import errors", "Import warnings", "Study warnings" and "Save warnings";
+    - lists named "Import errors", "Import warnings", "Study errors", "Study warnings" and "Save warnings";
     - the buttons "Study on this device", "Replace on this device", "Save to a repo", "Commit" and "Replace";
     - the fields "Repo", "Folder" and "Save as";
     - the link "Study it".
@@ -2404,6 +2869,15 @@ describe('studyHere', () => {
     await studyHere([imported()], NOW);
     expect(await studyHere([imported()], NOW)).toEqual({ kind: 'exists', names: ['HSK 1 · first words'] });
     expect(await studyHere([imported()], NOW, true)).toMatchObject({ kind: 'studied' });
+  });
+
+  it("refuses the import, keeping none of it, when a deck's path breaks localDeckId's rule (Phase 2 Q&A R27)", async () => {
+    const long = imported([], `${'a'.repeat(1_000)}.txt`);
+    expect(await studyHere([imported(), long], NOW)).toEqual({
+      kind: 'refused',
+      errors: [{ line: 0, message: expect.stringMatching(/^HSK 1 · first words: its file name, made from its name, breaks the rule for a deck kept on this device: at most 1,000 characters/) }],
+    });
+    expect(await getDeck('local:hsk-1-first-words.txt')).toBeUndefined();
   });
 
   it("stores allowlisted media, typed, under the path from the deck's root, and skips the rest (S5)", async () => {
@@ -2609,7 +3083,7 @@ test('a file already in the repo is replaced only after asking', async ({ page }
 // in the repo, waits for Replace, and Replace commits only over the version that was shown.
 import { convertDeck, ConvertError, writeCsv, type ImportedDeck } from '../../convert';
 import type { Issue } from '../../format';
-import { commitFiles, ConflictError, listFiles, localDeckId, RateLimitError, type FileChange, type RepoRef } from '../../github';
+import { commitFiles, ConflictError, isLocalName, listFiles, localDeckId, MAX_LOCAL_NAME, RateLimitError, type FileChange, type RepoRef } from '../../github';
 import { localDeckUrl } from '../../render/deckMedia';
 import { getDeck, localMediaKey, putDeck, putMedia, sniffMediaType, type LoadedDeck } from '../../store';
 
@@ -2647,7 +3121,10 @@ export type SaveOutcome =
   | { kind: 'conflict'; saved: string[] }
   | { kind: 'limited'; resetAt: Date; saved: string[] };
 
-export type StudyOutcome = { kind: 'studied'; decks: LoadedDeck[]; warnings: Issue[] } | { kind: 'exists'; names: string[] };
+export type StudyOutcome =
+  | { kind: 'studied'; decks: LoadedDeck[]; warnings: Issue[] }
+  | { kind: 'exists'; names: string[] }
+  | { kind: 'refused'; errors: Issue[] };
 
 export class SaveError extends Error {
   constructor(readonly issues: Issue[]) {
@@ -2664,9 +3141,15 @@ const join = (...parts: string[]) =>
 const dirname = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const skipped = (name: string): Issue => ({ line: 0, message: `${name} isn't a picture or sound this app keeps (PNG, JPEG, GIF, WebP, SVG, MP3, M4A, Ogg or WAV), so it was left out.` });
+/** Why a deck can't be kept on this device under its path: localDeckId's rule, as the Library's paste says it. */
+const badName = (imported: ImportedDeck): Issue => ({
+  line: 0,
+  message: `${imported.deck.settings.deck}: its file name, made from its name, breaks the rule for a deck kept on this device: at most ${MAX_LOCAL_NAME.toLocaleString('en')} characters, with no \\, control character or mark that turns the text's direction, and no empty, "." or ".." folder. Shorten its name in the file, then import it again.`,
+});
 
 /** A deck imported to this device only: id `local:<path>`, its url Phase 1's localDeckUrl, and its
- * flags the import's flagged issues (an empty or repeated key), for the Library to show. */
+ * flags the import's flagged issues (an empty or repeated key), for the Library to show. Its path
+ * must pass isLocalName; studyHere checks before it calls this. */
 export function localDeck(imported: ImportedDeck, now: Date): LoadedDeck {
   const path = imported.suggestedPath;
   const id = localDeckId(path);
@@ -2685,6 +3168,10 @@ export function localDeck(imported: ImportedDeck, now: Date): LoadedDeck {
 /** Keeps the decks, and their allowlisted media, on this device. A deck already there at the same
  * path is replaced only with `replace`: it may hold progress made on this device. */
 export async function studyHere(decks: ImportedDeck[], now: Date, replace = false): Promise<StudyOutcome> {
+  // Only a path localDeckId's rule takes, so a progress file can carry the deck's reviews back
+  // (Phase 2 Q&A R27; the Phase 2 end council's security F1). Checked before anything is kept.
+  const refused = decks.filter((d) => !isLocalName(d.suggestedPath));
+  if (refused.length > 0) return { kind: 'refused', errors: refused.map(badName) };
   const loaded = decks.map((d) => localDeck(d, now));
   if (!replace) {
     const there = (await Promise.all(loaded.map((d) => getDeck(d.id)))).flatMap((d) => (d ? [d.deck.settings.deck] : []));
@@ -2978,6 +3465,12 @@ export function ImportPanel() {
               </button>
             </p>
           )}
+          {studied?.kind === 'refused' && (
+            <>
+              <p role="alert">Nothing was kept on this device:</p>
+              <IssueList issues={studied.errors} label="Study errors" />
+            </>
+          )}
           {studied?.kind === 'studied' && (
             <>
               <p role="status">
@@ -3104,7 +3597,7 @@ import { ImportExportPage } from './import-export/ImportExportPage';
   { path: '/import-export', label: 'Import / Export', nav: true, Component: ImportExportPage },
 ```
 
-In `src/ui/guide/GuidePage.tsx` (council G6, unconditional), the paragraph above the photo prompt reads, as Phase 1 left it (ruling R3): "Take a photo of a vocabulary sheet. Paste this prompt, with the photo, into an AI chat. Paste its answer into the Library's "Paste a deck" box to study it on this device: a sentence before or after its code block is fine, as the deck is read from the block. Or save the block's text as a .txt file in your deck repo and refresh the Library. The app itself never sends anything to an AI." Its second-to-last sentence, "Or save the block's text as a .txt file in your deck repo and refresh the Library.", becomes: "Or save the block's text as a `.txt` file and open it in <a href={href('/import-export')}>Import / Export</a>, which can also commit it to a deck repo." The Paste sentence stays as it is. `href` is already imported from `'../router'`. Update Phase 1's `e2e/guide.spec.ts` if it pins the old sentence (at Phase 1's end it pins only the prompt's first words).
+In `src/ui/guide/GuidePage.tsx` (council G6, unconditional), the paragraph above the photo prompt reads, as Phase 1 left it (ruling R3): "Take a photo of a vocabulary sheet. Paste this prompt, with the photo, into an AI chat. Paste its answer into the Library's "Paste a deck" box to study it on this device: a sentence before or after its code block is fine, as the deck is read from the block. Or save the block's text as a .txt file in your deck repo and refresh the Library. The app itself never sends anything to an AI." Its second-to-last sentence, "Or save the block's text as a .txt file in your deck repo and refresh the Library.", becomes: "Or save the block's text as a `.txt` file and open it in <a href={href('/import-export')}>Import / Export</a> to study it on this device, or commit it to your deck repo yourself and refresh the Library." Until Phase 7 the app writes nothing to GitHub, as the Guide's *Review and your progress* says (Dan's Phase 2 Q&A item 6). The Paste sentence stays as it is. `href` is already imported from `'../router'`. Update Phase 1's `e2e/guide.spec.ts` if it pins the old sentence (at Phase 1's end it pins only the prompt's first words).
 
 - [ ] **Step 4: Update the docs.** In `docs/architecture.md`, add one line after the `src/convert` block (council Y7: UI-internal modules get a line, not their internals):
 
@@ -3123,7 +3616,8 @@ The Import / Export page (#/import-export, its panels loaded lazily, council
 Y4) reads any file readImport knows and previews each deck: card count,
 sides, key, warnings and first five cards as plain text (S32). "Study on this
 device" keeps the decks and their allowlisted media (council S5) on the
-device, asking before it replaces a deck at the same path. "Save to a repo"
+device, asking before it replaces a deck at the same path, and keeps none
+when a deck's path breaks localDeckId's rule (Phase 2 Q&A R27). "Save to a repo"
 commits through commitFiles, media first, in chunks of 40 files a minute
 apart (R17). A file already in the repo waits for Replace, which commits only
 over the version shown (R21). The Guide's photo prompt points here (G6).
@@ -3194,18 +3688,35 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 > **Forward (Phase 1 end):** Phase 2's Task 8a keeps only per-deck summaries in `useAppData().decks` (`DeckSummary`: `name`, no `deck`) and loads whole decks with `useAppData().loadDecks(ids)`, bundled ones from memory (Phase 1's ruling R6). So `ExportPanel` lists the summaries, names each deck by `name`, loads the ticked decks whole for an option's `Settings` (Phase 4's card type picker reads their directions), and loads them again when Export is pressed, so a file holds the decks as they are then. The test fixture sets `LoadedDeck.flagged`, required since Phase 2's Task 0.
 
-Listing run: at Phase 3's start (consumes code from Phases 1–2). On 2026-11-30 against Phase 1's post-council build, with Phase 2's `downloadBlob` stood in: `exportFormats.test.ts` 10 passed, and `e2e/export.spec.ts` passed 3 on the built site.
+> **Forward (Phase 2 end):**
+> - **The deck list is `useAppData().decks`, whole.** The Phase 2 start note above asked the start
+>   council to rewrite `ExportPanel` without `DeckSummary` and `loadDecks`; the listing below is that
+>   rewrite. The ticked decks are the list's decks whose ids are ticked, in the list's order, so the
+>   option's `Settings` and the files both get them as they are when Export is pressed, and a deck
+>   removed meanwhile drops out. A deck is named by `deck.settings.deck`, and its repo by
+>   `src/github`'s `repoName` (Phase 2's Task 0a: no hand-built copy). There is no effect and no
+>   loading state. The Forward (Phase 1 end) note above no longer holds.
+> - **Downloads go through `src/ui/download.ts`** (the end council's simplicity 5). `ExportPanel`
+>   already saved each file with Phase 2's `downloadBlob`, which revokes its URL after 40 s for iOS
+>   Safari (Phase 2's final review, spec F2). The listing's own `textBlob` would have been a sixth
+>   copy of a text Blob builder (Phase 2's progress code holds the others), so it moves into
+>   `download.ts` beside `downloadBlob`, with a test in `download.test.ts`. The progress code's
+>   copies stay on Phase 2's phase-end row "Task 14 (standards M6)".
+
+Listing run: at Phase 3's start (consumes code from Phases 1–2). On 2026-11-30 against Phase 1's post-council build, with Phase 2's `downloadBlob` stood in: `exportFormats.test.ts` 10 passed, and `e2e/export.spec.ts` passed 3 on the built site. On 2026-12-04, `textBlob` and its test ran in a scratch clone of `phase-2`: the test failed first with `TypeError: textBlob is not a function`, then passed under jsdom.
 
 **Files:**
 - Create: `src/ui/import-export/exportFormats.ts`, `src/ui/import-export/exportFormats.test.ts`, `src/ui/import-export/ExportPanel.tsx`, `e2e/export.spec.ts`
-- Modify: `src/ui/import-export/ImportExportPanels.tsx` (the export section)
+- Modify: `src/ui/import-export/ImportExportPanels.tsx` (the export section), `src/ui/download.ts` and `src/ui/download.test.ts` (`textBlob`)
 
 **Interfaces:**
 - Consumes:
-  - Phase 1's `LoadedDeck`; Phase 2's Task 8a `useAppData().decks` (`DeckSummary[]`: each deck's `id`, `repo`, `path` and `name`, without its cards) and `useAppData().loadDecks(ids: string[]): Promise<LoadedDeck[]>` (whole decks, bundled ones from memory; a stable callback, as `reloadDecks` is);
-  - Phase 2's `downloadBlob(name: string, blob: Blob): void` (`src/ui/download.ts`, council Y11);
+  - Phase 1's `LoadedDeck`, and `useAppData().decks: LoadedDeck[]`: every deck on the device, whole, with its cards (Phase 2 built no summaries: its start council's simplicity 3, spec S67);
+  - Phase 2's `downloadBlob(name: string, blob: Blob): void` (`src/ui/download.ts`, council Y11), which revokes its URL after 40 s, and `download.test.ts`, whose one import line is `import { downloadBlob } from './download';`;
+  - `repoName(ref): string` (`src/github`, Phase 2's Task 0a);
   - `convertDeck`, `ConvertError`, `writeCsv`, `writeXlsx`, `writeAnkiText`, `fileBase` and `readImport`;
   - Task 7's `IssueList` and panels.
+- Produces, in `src/ui/download.ts`: `textBlob(text: string, type: string): Blob`, the text in UTF-8 with `;charset=utf-8` on its type.
 - Produces, in `src/ui/import-export/exportFormats.ts` (Phase 4 appends its `.apkg` entry, with a direction picker as its `Settings`, council G4):
   - `interface ExportFile { name: string; blob: Blob; warnings?: Issue[] }`
   - `interface ExportSettingsProps { decks: LoadedDeck[]; value: unknown; onChange: (value: unknown) => void }`
@@ -3288,6 +3799,18 @@ describe('exportNames', () => {
 });
 ```
 
+In `src/ui/download.test.ts`, the import line becomes `import { downloadBlob, textBlob } from './download';`, and this goes at the end of the file:
+
+```ts
+describe('textBlob', () => {
+  it('holds the text in UTF-8, its type naming the charset, a byte-order mark kept', async () => {
+    const blob = textBlob('\uFEFF你好', 'text/csv');
+    expect(blob.type).toBe('text/csv;charset=utf-8');
+    expect([...new Uint8Array(await blob.arrayBuffer())]).toEqual([0xef, 0xbb, 0xbf, 0xe4, 0xbd, 0xa0, 0xe5, 0xa5, 0xbd]);
+  });
+});
+```
+
 `e2e/export.spec.ts`:
 
 ```ts
@@ -3349,7 +3872,7 @@ test('an .xlsx download imports back as the same cards (S29)', async ({ page }) 
 });
 ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/ui/import-export/exportFormats.test.ts`. Expected: FAIL with `Failed to resolve import "./exportFormats"`. Then `make e2e ARGS=e2e/export.spec.ts`. Expected: FAIL, timing out on `getByRole('checkbox', { name: /^HSK sample/ })`, since there's no export section yet.
+- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/ui/import-export/exportFormats.test.ts`. Expected: FAIL with `Failed to resolve import "./exportFormats"`. Then `make test ARGS=src/ui/download.test.ts`. Expected: the new test FAILs with `TypeError: textBlob is not a function`, and `downloadBlob`'s still passes. Then `make e2e ARGS=e2e/export.spec.ts`. Expected: FAIL, timing out on `getByRole('checkbox', { name: /^HSK sample/ })`, since there's no export section yet.
 
 - [ ] **Step 3: Write the code.** `src/ui/import-export/exportFormats.ts`:
 
@@ -3360,6 +3883,7 @@ import type { JSX } from 'react';
 import { convertDeck, ConvertError, fileBase, writeAnkiText, writeCsv, writeXlsx } from '../../convert';
 import type { Deck, DeckFormat, Issue } from '../../format';
 import type { LoadedDeck } from '../../store';
+import { textBlob } from '../download';
 
 export interface ExportFile {
   name: string;
@@ -3399,8 +3923,6 @@ export function exportNames(decks: LoadedDeck[], extension: string): string[] {
     return n === 1 ? `${base}.${extension}` : `${base}-${n}.${extension}`;
   });
 }
-
-const textBlob = (text: string, type: string) => new Blob([text], { type: `${type};charset=utf-8` });
 
 /**
  * Values a spreadsheet may read as a formula in a CSV or TSV (council S14): a warning, never a rewrite.
@@ -3470,15 +3992,24 @@ export const EXPORT_OPTIONS: ExportOption[] = [
 ];
 ```
 
+In `src/ui/download.ts`, add after `downloadBlob`, a blank line between them:
+
+```ts
+/** Text as a file's Blob, in UTF-8, its type naming the charset: what every text download saves. */
+export function textBlob(text: string, type: string): Blob {
+  return new Blob([text], { type: `${type};charset=utf-8` });
+}
+```
+
 `src/ui/import-export/ExportPanel.tsx`:
 
 ```tsx
 // Export: any deck, or several, in any format; one file per deck (Phase 4's .apkg: one for all).
-// downloadBlob is Phase 2's (src/ui/download.ts). The deck list holds summaries (Phase 2's Task 8a):
-// the ticked decks are loaded whole for the option's Settings, and again when Export is pressed.
-import { useEffect, useState } from 'react';
+// downloadBlob is Phase 2's (src/ui/download.ts). The decks are useAppData's, whole, so the option's
+// Settings and the files both get the ticked decks as they are when Export is pressed.
+import { useState } from 'react';
 import type { Issue } from '../../format';
-import type { LoadedDeck } from '../../store';
+import { repoName } from '../../github';
 import { useAppData } from '../AppData';
 import { downloadBlob } from '../download';
 import { EXPORT_OPTIONS, ExportError } from './exportFormats';
@@ -3488,48 +4019,30 @@ const issuesOf = (error: unknown): Issue[] =>
   error instanceof ExportError ? error.issues : [{ line: 0, message: error instanceof Error ? error.message : String(error) }];
 
 export function ExportPanel() {
-  const { decks, loadDecks } = useAppData();
-  // The ticked decks' ids, in the list's order, so files come out in the order the decks are listed.
+  const { decks } = useAppData();
   const [chosen, setChosen] = useState<string[]>([]);
-  const [picked, setPicked] = useState<LoadedDeck[]>([]);
   const [formatId, setFormatId] = useState(EXPORT_OPTIONS[0]?.id ?? '');
   const [issues, setIssues] = useState<Issue[]>([]);
   const [notes, setNotes] = useState<Issue[]>([]);
   const [busy, setBusy] = useState(false);
   const [settings, setSettings] = useState<unknown>(undefined);
   const option = EXPORT_OPTIONS.find((o) => o.id === formatId);
-
-  // The ticked decks, whole, for the option's Settings; an answer for an earlier choice is dropped.
-  useEffect(() => {
-    let current = true;
-    loadDecks(chosen).then(
-      (loaded) => {
-        if (current) setPicked(loaded);
-      },
-      (error: unknown) => {
-        if (current) setIssues(issuesOf(error));
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [chosen, loadDecks]);
+  // The ticked decks in the list's order, so files come out in the order the decks are listed; a deck
+  // removed meanwhile drops out.
+  const picked = decks.filter((d) => chosen.includes(d.id));
 
   function toggle(id: string) {
-    const ticked = new Set(chosen);
-    if (ticked.has(id)) ticked.delete(id);
-    else ticked.add(id);
-    setChosen(decks.flatMap((d) => (ticked.has(d.id) ? [d.id] : [])));
+    setChosen((ids) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]));
     setSettings(undefined);
   }
 
   async function run() {
-    if (!option || chosen.length === 0) return;
+    if (!option || picked.length === 0) return;
     setBusy(true);
     setIssues([]);
     setNotes([]);
     try {
-      const files = await option.build(await loadDecks(chosen), settings);
+      const files = await option.build(picked, settings);
       for (const file of files) downloadBlob(file.name, file.blob);
       setNotes(files.flatMap((f) => (f.warnings ?? []).map((w) => ({ line: 0, message: `${f.name}: ${w.message}` }))));
     } catch (error) {
@@ -3547,7 +4060,7 @@ export function ExportPanel() {
         {decks.map((d) => (
           <label key={d.id}>
             <input type="checkbox" checked={chosen.includes(d.id)} onChange={() => toggle(d.id)} />
-            {d.name} <span className="source">({d.repo ? `${d.repo.owner}/${d.repo.repo}` : 'this device'})</span>
+            {d.deck.settings.deck} <span className="source">({d.repo ? repoName(d.repo) : 'this device'})</span>
           </label>
         ))}
       </fieldset>
@@ -3568,7 +4081,7 @@ export function ExportPanel() {
       </label>
       <p id="export-hint" className="hint">{option?.hint ?? ''}</p>
       {option?.Settings && <option.Settings decks={picked} value={settings} onChange={setSettings} />}
-      <button type="button" onClick={() => void run()} disabled={busy || chosen.length === 0}>
+      <button type="button" onClick={() => void run()} disabled={busy || picked.length === 0}>
         Export
       </button>
       <IssueList issues={issues} label="Export errors" />
@@ -3614,7 +4127,9 @@ EXPORT_OPTIONS and downloads one file per deck with Phase 2's downloadBlob
 CSV and TSV start with the UTF-8 mark and warn about values Excel would read
 as formulas (council S14); Anki text downloads as <name>.anki.txt. An option
 may carry a hint and a Settings component, and a file its warnings, for
-Phase 4's .apkg entry (council G4).
+Phase 4's .apkg entry (council G4). The decks are useAppData's, whole, and
+textBlob joins downloadBlob in src/ui/download.ts, so the export keeps no
+Blob builder of its own (the Phase 2 end council's simplicity 5).
 
 Failing first: Failed to resolve import "./exportFormats" from "src/ui/import-export/exportFormats.test.ts".
 
@@ -3624,7 +4139,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ```bash
 git add src/ui/import-export/exportFormats.ts src/ui/import-export/exportFormats.test.ts \
-  src/ui/import-export/ExportPanel.tsx src/ui/import-export/ImportExportPanels.tsx e2e/export.spec.ts
+  src/ui/import-export/ExportPanel.tsx src/ui/import-export/ImportExportPanels.tsx e2e/export.spec.ts \
+  src/ui/download.ts src/ui/download.test.ts
 git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
@@ -3885,12 +4401,14 @@ Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it
   - the README's *Planned* list loses CSV, TSV, `.xlsx` and Anki plain text, which are now built;
   - the About page mentions Import / Export, if it lists the pages;
   - in `docs/architecture.md`, the `src/convert` and `src/ui` nodes are drawn solid for what Phase 3 built, and `src/convert`'s label reads "CSV, TSV, xlsx, Anki text (Phase 3); .apkg (Phase 4)".
-- [ ] **5. The forward look** over Phases 4–6: rewrite their plans to fit what was built.
+- [ ] **5. The forward look** over Phases 4–7: rewrite their plans to fit what was built. (Forward, Phase 2 end: Phase 7 joined the list, since it now holds Import's save.)
   - Phase 4 consumes:
     - from `src/convert`: `ImportedDeck`, `ImportResult`, `readImport`, `IMPORT_EXTENSIONS`, `htmlToMarkdown`, `markdownToHtml`, `ttsToAnki`, `ttsFromAnki`, `exportTarget`, `chooseAnkiKey`, `fileBase`, `suggestedPath` and the barrel;
-    - from the page: `EXPORT_OPTIONS`, `ExportFile`, `ExportOption` (with `Settings`), `ExportError`, `studyHere`, `saveToRepo` and its accessible names;
-    - `scripts/anki_check.py` and `make anki-check`.
-  - Phase 5's editor may reuse `saveToRepo` and `convertDeck`.
+    - from the page: `EXPORT_OPTIONS`, `ExportFile`, `ExportOption` (with `Settings`), `ExportError`, `studyHere` (with its `refused` outcome) and its accessible names;
+    - `scripts/anki_check.py`, `make anki-check`, and `make add`'s supply-chain check (Task 0).
+  - Phase 5's editor may reuse `convertDeck`.
+  - Phase 6's Capacitor packages go in through `make add` and its check.
+  - Phase 7's Task 11 takes Import's save (`saveToRepo`, `importChanges`, the save form and its e2e tests), as the Phase 2 start note moved it; Phase 5's editor may reuse `saveToRepo` from there.
 - [ ] **6. The retro,** `docs/superpowers/plans/2026-11-30-flashcards-phase-3-retro.md`: departures, items carried forward, metrics per tier, and starting over. Then apply the retuning rules to Phase 4's tiers.
 - [ ] **7. A dated `CHANGELOG.md` entry** ("Phase 3: spreadsheets and Anki text"), and the spec's status line for Phase 3 set to `PR open (#N)`.
 - [ ] **8. The PR,** by `references/phase-end.md` › *The PR*. The title is `chore(repo): 🤖 merge Phase 3: Spreadsheets and Anki text`. The body lists every file the leak check couldn't scan; there should be none, since every listing is text. Fully vibed: merge once CI is green and steps 1–7 are done.

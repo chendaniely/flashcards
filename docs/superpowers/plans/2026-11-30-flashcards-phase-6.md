@@ -10,12 +10,12 @@ phone (spec Outline row 6; S45, S46).
 `https://localhost/`. The only native code is Capacitor's own and `@capacitor/local-notifications`
 8.3.1; everything else, the cards-due count included, runs in the WebView. `src/android/` counts the
 cards due at each of the next seven reminder times with Phase 2's `buildReview` over
-`loadReviewLogs`, and hands the plugin one notification per day that has any; it plans again at
+`loadReviewLogs`, over the decks Review deals and each deck replayed once a sync, and hands the plugin one notification per day that has any; it plans again at
 start, whenever the app is hidden or shown, and when Settings changes. CI builds a debug APK (on
 `main`, by hand, and when Android files change) and keeps it as a workflow artifact, which Dan
-installs by hand. Since each CI build has its own signing key, Settings gains a clipboard backup of
-everything only the phone knows, restored through Phase 2's `importProgress`. No tags, no releases,
-no store. Three calls are Dan's at the phase start: a stable signing key, and plugins for the back
+installs by hand. Since each CI build has its own signing key, Settings gains a backup of
+everything only the phone knows, copied through the clipboard in parts small enough for one clip
+each, and restored through Phase 2's `importAllProgress`. No tags, no releases, no store. Three calls are Dan's at the phase start: a stable signing key, and plugins for the back
 button and for saving files.
 
 **Tech Stack:** `@capacitor/core`, `@capacitor/cli`, `@capacitor/android` 8.6.2 (2026-11-12),
@@ -30,6 +30,16 @@ JDK 21 (Temurin), compileSdk 36, minSdk 26; GitHub Actions `actions/setup-java` 
 **Now:** Task 1: The Android shell: Capacitor config, the root build, the native project and a debug APK, open.
 
 ***
+
+> **Forward (Phase 2 end):** this plan was checked against Phase 2 as built (`phase-2` at 45968cb),
+> and each task it changed names its rewrite at its head (Tasks 1 to 6). Here, above the tasks:
+> - the Global Constraints quote AGENTS.md's Tier 1 line as it reads now, the sanitiser's URL rule
+>   (`resolveUrl` in `src/format/values.ts`) included (Phase 2 Q&A R22);
+> - the Architecture paragraph and Review Focus 2, 4 and 5 follow Task 2's and Task 5's rewrites:
+>   reminders count the decks Review deals, each deck replayed once a sync; the backup is Phase 2's
+>   progress file with the device-only decks and the Library's repos, copied in parts;
+> - the three questions for Dan name the backup's buttons as Task 5 now has them, and question 3's A
+>   says what the file plugins would add to the backup. No answer, option or recommendation changed.
 
 > **Forward (Phase 2 start):** Phase 2's Task 0 is now three tasks: 0a (`src/github/ref.ts`:
 > `entryKey`, `localDeckId`, `localMediaKey`, `mediaKey` and the rest), 0b (`LoadedDeck.flagged`
@@ -66,8 +76,9 @@ JDK 21 (Temurin), compileSdk 36, minSdk 26; GitHub Actions `actions/setup-java` 
   2026-11-30.) The Capacitor CLI needs Node 22 or later; Phase 1 uses Node 24.
 - The Android build needs JDK 21 (the plugin's `jvmToolchain(21)`) and the Android SDK; this Mac
   has neither, so `make apk` is CI's, and `make check` never needs them.
-- AGENTS.md: "**Tier 1** covers any change to `src/github/`, the sanitising in `src/render/`, and
-  the Content Security Policy." Task 1 is Tier 1: it sets what the Android build's CSP names, and
+- AGENTS.md: "**Tier 1** covers any change to `src/github/`, the sanitising in `src/render/` and the
+  URL rule it applies (`src/format/values.ts`'s `resolveUrl`), and the Content Security Policy."
+  Task 1 is Tier 1: it sets what the Android build's CSP names, and
   the WebView settings, manifest and APK job the token rules rely on inside the app (kickoff council
   S9). Task 5 is Tier 1 because, if wrong, it loses review history.
 - The kickoff council's rows for this phase (`docs/superpowers/specs/2026-11-30-flashcards-kickoff-council.md`,
@@ -83,20 +94,28 @@ JDK 21 (Temurin), compileSdk 36, minSdk 26; GitHub Actions `actions/setup-java` 
    (8.3.1's `LocalNotificationManager.kt`). Test: Task 2, "starts tomorrow when today's time has
    passed".
 2. **The app opened, hidden and shown many times a day:** each run replaces the week's reminders
-   by their fixed ids, and two runs never interleave, so no reminder is doubled. Tests: Task 2,
-   "replaces the plan on every run"; Task 3, "runs one sync at a time".
+   by their fixed ids, and two runs never interleave, so no reminder is doubled; each run replays a
+   deck at most once, and none whose log hasn't changed since the last run, so a year of history
+   doesn't freeze the phone at every hide and show (the Phase 2 end council's reliability 3). Tests:
+   Task 2, "replaces the plan on every run" and "replays each deck once a sync …"; Task 3, "runs one
+   sync at a time".
 3. **Notifications refused, or switched off later in Android's settings:** nothing is scheduled, a
    background run never shows a prompt, and Settings says how to allow them. Tests: Task 2,
    "schedules nothing … when notifications are denied / prompt"; Task 4, "says notifications are
    blocked".
-4. **A backup pasted twice, or before the Library has fetched the decks it names:** nothing is added
-   twice, imported decks come back from the backup itself, and Settings names the decks to refresh
-   before pasting again; a pasted text that isn't a backup changes nothing. Tests: Task 5, "carries
-   every review not on GitHub …" and "refuses text that isn't a backup". (The daylight-saving case
-   stays tested in Task 2, under `make test-dst` too.)
-5. **A day with nothing due, or no deck studied yet:** no "0 cards due" notification, and decks
-   never reviewed don't make every day's count 20. Tests: Task 2, "plans no reminder for a day with
-   nothing due" and "counts only decks already studied".
+4. **A backup pasted twice, before the Library has fetched the decks it names, with a part missing,
+   or after a year of study:** nothing is added twice; decks kept only on the device come back from
+   the backup itself, and a repo deck's progress waits on the device until the Library fetches the
+   deck; a part missing, or parts of two backups, change nothing and say which; a pasted text that
+   isn't a backup changes nothing; and no part is larger than one clip carries (the Phase 2 end
+   council's reliability 4). Tests: Task 5, "carries every review, the decks kept only here and the
+   Library's repos …", "a year of reviews …", "names the parts missing …" and "refuses text that
+   isn't a backup". (The daylight-saving case stays tested in Task 2, under `make test-dst` too.)
+5. **A day with nothing due, or no deck studied yet:** no "0 cards due" notification; a device that
+   has reviewed nothing gets no reminder; and a deck Review leaves out (unticked in Review's
+   settings, or sharing a log with another deck) counts nothing. Tests: Task 2, "plans no reminder
+   for a day with nothing due", "plans nothing until a deck has a review" and "counts the decks
+   Review deals".
 
 ***
 
@@ -111,12 +130,12 @@ the phase start commit; none is planned until then. Whatever he answers, Task 5'
 is the way through an update until a stable key exists, and after a lost phone.
 
 1. **A stable signing key.** Scenario: a newer APK from CI won't install over the one on your phone,
-   because every run signs with its own throwaway debug key; each update means Copy backup,
-   uninstall, install, Restore (Task 5). What do you expect?
+   because every run signs with its own throwaway debug key; each update means Make a backup (and
+   copy its parts), uninstall, install, Restore (Task 5). What do you expect?
    - **A. (Recommended)** You make a signing key on your Mac (`keytool`) and add it and its password
      as repo secrets; a task makes CI's `android` job sign the APK with them, so a new build installs
      over the old one and keeps its data. The agent never sees the key.
-   - **B.** Keep throwaway keys; each update goes through Copy backup and Restore.
+   - **B.** Keep throwaway keys; each update goes through Make a backup and Restore.
    - **C.** Build the APK on your Mac with your own key (JDK 21 and the Android SDK installed); CI's
      APK is for checks only.
 
@@ -136,7 +155,8 @@ is the way through an update until a stable key exists, and after a lost phone.
 3. **Saving files.** Scenario: in the app you export a deck to `.xlsx`, or a deck's progress to
    `.tsv`. What do you expect?
    - **A.** The file goes to Android's share sheet (save to Files, Drive, email); a task adds
-     `@capacitor/filesystem` and `@capacitor/share` (pinned), used only inside the app.
+     `@capacitor/filesystem` and `@capacitor/share` (pinned), used only inside the app, and Task 5's
+     backup can then also go out as one file, beside its parts.
    - **B. (Recommended)** Exports stay the web app's: a task makes the app's Export buttons say
      "Export from the web app", and progress moves through Task 5's backup.
    - **C.** Decide after using the app at Task 6.
@@ -150,6 +170,19 @@ is the way through an update until a stable key exists, and after a lost phone.
 ### Task 1: The Android shell: Capacitor config, the root build, the native project and a debug APK
 
 **Tier:** 1 · **Scenarios:** S45
+
+> **Forward (Phase 2 end):** checked against `phase-2` at 45968cb: Phase 2 changed none of the
+> config files this task rewrites (`vite.config.ts`, `playwright.config.ts`, `eslint.config.js`,
+> `tsconfig.json`, `index.html`, the `Makefile`, CI and Dependabot), so their listings stand. Three
+> text fixes:
+> - **The README's update paragraph** told Dan to "Press Save before you do: reviews saved to GitHub
+>   come back". Nothing saves to GitHub before Phase 7 (phase 2 Q&A item 3), so it now says every
+>   review made on the phone is there alone; Task 5 adds the backup's steps to it. The close message
+>   says "uninstalling first" for "saving and uninstalling first".
+> - **AGENTS.md's *Commands*** reads "`make dev`, `make build`, `make e2e` and `make add`." since
+>   Phase 1's `make add` (f905bd5), so the step's quote ("`make dev`, `make build` and `make e2e`.")
+>   matched nothing: the two new targets now join that list, and the sentence about them follows the
+>   paragraph.
 
 > **Forward (Phase 1 end):**
 > - Step 3 adds the four Capacitor pins through Phase 1's `make add` (pinned exactly, no install scripts; end council security F3).
@@ -974,14 +1007,17 @@ with Android's developer tools. Android's cloud backup leaves its data out.
 
 Each CI run signs its APK with a new debug key, so Android won't install a newer build over an
 older one: you uninstall first, and uninstalling deletes everything the app keeps on the phone.
-Press Save before you do: reviews saved to GitHub come back when you add the repo again.
+Until sign-in comes (Phase 7), the app saves no review to GitHub, so every review made on the phone
+is there alone.
 
 To build it yourself: `make apk` (needs JDK 21 and the Android SDK).
 ```
 
-`AGENTS.md`, *Commands*: after "`make dev`, `make build` and `make e2e`." add "Phase 6 adds `make
-build-android` (the same build at the root, for the Android app) and `make apk` (the debug APK; it
-needs JDK 21 and the Android SDK, so CI's `android` job builds it)." And *Docs and security*'s
+`AGENTS.md`, *Commands*: "`make dev`, `make build`, `make e2e` and `make add`." becomes "`make dev`,
+`make build`, `make e2e`, `make build-android`, `make apk` and `make add`.", and after the
+paragraph's last sentence ("Through make, npm runs no package's install script (council S8).") add
+"`make build-android` is the same build at the root, for the Android app; `make apk`, the debug
+APK, needs JDK 21 and the Android SDK, so CI's `android` job builds it." And *Docs and security*'s
 table gains a row:
 
 ```markdown
@@ -1076,7 +1112,8 @@ permission, since reminders are inexact; the Gradle download is pinned by checks
 builds the debug APK; CI's android job runs it with JDK 21 and the Android SDK on main, by hand,
 and when Android files change, validates gradle-wrapper.jar (the one binary), and uploads the APK
 itself as the run's artifact. Dependabot watches the Gradle dependencies. The README says how to
-install it, that it is a debug build, and why an update means saving and uninstalling first.
+install it, that it is a debug build, and why an update means uninstalling first, which deletes
+every review made on the phone until sign-in comes.
 
 The new test failed first: "ENOENT: no such file or directory, open
 '…/android/app/src/main/AndroidManifest.xml'".
@@ -1163,6 +1200,31 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S46
 
+> **Forward (Phase 2 end):** rewritten against Phase 2 as built (`phase-2` at 45968cb).
+> - **One replay per deck a sync** (the Phase 2 end council's reliability 3, Important). As listed,
+>   `planReminders` called `buildReview` once a reminder time with no states, so each sync replayed
+>   every deck seven times: about 7 s for a year of 10 decks on a laptop, and 20 to 35 s in a phone's
+>   WebView, at every hide and show. Now `replayOnce` replays each deck once, at the sync's time, and
+>   hands the states to all seven `buildReview(…, at, settings, states)` calls, as Review's
+>   `useReview` hands its replay to `buildReview`. And as Review rebuilds only when a log changed
+>   (`refreshLogs(…).changed`, `logRewrites()`), a deck whose log and retention are as at the last
+>   sync keeps that sync's states, through a `ReplayCache` the caller keeps (Task 3 keeps the app's).
+>   States replayed at `now` hold at every later time while no event is dated after `now`; a log with
+>   one so dated (another device's clock ahead) is replayed again at the next sync. A new test counts
+>   the replays by deck, as Phase 2's `historyWork.test.tsx` does.
+> - **Review's decks, as the Task 12 note below asked:** `reminderDecks(decks, choices)` is
+>   `reviewable` over `reviewDeckIds(decks, choices)` (Dan's phase 2 Q&A item 4: every deck from a
+>   repo or a paste, the recipes only when alone or ticked in, less those left out; council R7's
+>   shared logs left out). `ReminderDeps` gains `getReviewChoices`; `syncReminders` reads only those
+>   decks' logs; `planReminders` takes the decks and the states. Tests for a deck left out, two
+>   colliding decks and the recipes.
+> - **The decision paragraph** said decks never studied stay out; since Dan's item 4 that premise
+>   holds only for the recipes, through Review's own rule (the wave 4b spec review's M6). N is now
+>   what Review would show over its decks, new cards from repo decks never studied included, and only
+>   a device with no review at all plans nothing. Review Focus 5 says the same; the test "counts only
+>   decks already studied" becomes "plans nothing until a deck has a review" and "counts the decks
+>   Review deals".
+
 > **Forward (Phase 1 end):** the test's decks use Phase 1's `DeckSettings.key: string[]` (council G1; the listing had a string, which `tsc` refuses) and set `LoadedDeck.flagged`, required since Phase 2's Task 0. `ReminderDeps.listDecks` stays as it is here; Task 3 gives the app's deps one that includes the bundled decks, which Phase 1 keeps in memory, not in the store (ruling R6).
 
 > **Forward (Phase 2, Task 12's close):** `buildReview` is built with the signature this task consumes
@@ -1193,11 +1255,17 @@ Phases 1 and 2 as replayed before the kickoff council: 14 of 14 green, the four 
 included (ts-fsrs 6.0.0), and the whole suite, 359 tests, green under the local zone, `TZ=UTC`,
 `TZ=America/New_York` and `TZ=America/Vancouver`; `tsc` and ESLint clean.
 
-**Decision in this plan (agent's call, reported to the main session):** S46 says "N cards due" but
-not which decks count. N is what Review would show at the reminder time, `buildReview(…).length`
-(due directions, then new up to the daily limit), over the decks with at least one `review` event
-in their log. Decks never studied, such as recipe decks Dan only browsed, would otherwise add 20 new
-cards to every day's count.
+**Decision in this plan (agent's call, reported to the main session; rewritten at Phase 2's end):**
+S46 says "N cards due" but not which decks count. N is what Review would show at the reminder time,
+`buildReview(…).length` (due directions, then new up to the daily limit), over the decks Review
+deals when opened (`reminderDecks`: Review's own choices, then what Review can study). Since Dan's
+phase 2 Q&A item 4, Review deals every deck from a repo or a paste and leaves the bundled recipes
+out unless they are alone or ticked in, so a repo deck never studied adds its new cards to N, up to
+the day's limit, as it adds them to Review's queue; the first version's premise, that decks Dan only
+browsed (the recipes) should stay out, now holds through Review's own rule (the wave 4b spec
+review's M6). A device where no deck Review deals has a `review` event plans nothing, so a fresh
+install with decks added and nothing studied sends no "20 cards due". Phase 6's start council may
+settle this differently.
 
 **Files:**
 - Create: `src/android/reminders.ts`
@@ -1208,9 +1276,15 @@ cards to every day's count.
 
 **Interfaces:**
 - Consumes: `buildReview(decks: LoadedDeck[], logs: Map<string, LogEvent[]>, now: Date, s:
-  Settings): StudyItem[]` (Phase 2, `src/study`); `LogEvent` (Phase 2, `src/progress`);
-  `LoadedDeck`, `Settings`, `DEFAULT_SETTINGS`, `getSettings(): Promise<Settings>`,
-  `saveSettings(s: Settings): Promise<void>` (Phase 1, `src/store`); `resetDb()` (Phase 1,
+  Settings, states?: Map<string, Map<string, ScheduleState>>): StudyItem[]` (a deck found in
+  `states` isn't replayed again), `reviewDeckIds(decks: DeckPlace[], choices: ReviewChoices | null):
+  string[]` and `reviewable(ticked: LoadedDeck[], all: DeckPlace[]): { decks: LoadedDeck[]; notes:
+  string[] }` (Phase 2, `src/study`); `replay(events: LogEvent[], now: Date, retention: number):
+  Map<string, ScheduleState>` (events dated after `now` wait), `eventLine(e: LogEvent): string`,
+  `LogEvent`, `ScheduleState` (Phase 2, `src/progress`); `LoadedDeck`, `Settings` (its `retention`),
+  `DEFAULT_SETTINGS`, `getSettings(): Promise<Settings>`, `saveSettings(s: Settings): Promise<void>`
+  (Phase 1, `src/store`); `ReviewChoices` (`{ leftOut: string[]; added: string[] }`) and
+  `getReviewChoices(): Promise<ReviewChoices | null>` (Phase 2, `src/store`); `resetDb()` (Phase 1,
   `src/store/db.ts`); `Deck` (Phase 1, `src/format`).
 - Produces (`src/android/reminders.ts`):
 
@@ -1230,6 +1304,7 @@ export interface Notifier {
 export interface ReminderDeps {
   notifier: Notifier;
   getSettings(): Promise<Settings>;
+  getReviewChoices(): Promise<ReviewChoices | null>;
   listDecks(): Promise<LoadedDeck[]>;
   loadReviewLogs(decks: LoadedDeck[]): Promise<Map<string, LogEvent[]>>;
 }
@@ -1237,11 +1312,14 @@ export type SyncResult =
   | { state: 'off' }
   | { state: 'no-permission' }
   | { state: 'scheduled'; reminders: PlannedReminder[] };
+export type ReplayCache = Map<string, { log: LogEvent[]; retention: number; until: string; states: Map<string, ScheduleState> }>;
 export function parseReminderTime(value: string | undefined): ReminderTime | null;
 export function reminderTimes(time: ReminderTime, now: Date, days: number): Date[];
 export function reminderText(count: number): { title: string; body: string };
-export function planReminders(decks: LoadedDeck[], logs: Map<string, LogEvent[]>, settings: Settings, times: Date[]): PlannedReminder[];
-export function syncReminders(deps: ReminderDeps, now: Date): Promise<SyncResult>;
+export function reminderDecks(decks: LoadedDeck[], choices: ReviewChoices | null): LoadedDeck[];
+export function replayOnce(decks: LoadedDeck[], logs: Map<string, LogEvent[]>, now: Date, retention: number, cache: ReplayCache): Map<string, Map<string, ScheduleState>>;
+export function planReminders(decks: LoadedDeck[], logs: Map<string, LogEvent[]>, settings: Settings, times: Date[], states: Map<string, Map<string, ScheduleState>>): PlannedReminder[];
+export function syncReminders(deps: ReminderDeps, now: Date, cache?: ReplayCache): Promise<SyncResult>;
 ```
 
   and on `Settings` (`src/store`): `reminderTime?: string` ("HH:MM", local; absent means off).
@@ -1262,14 +1340,37 @@ import {
   REMINDER_IDS,
   parseReminderTime,
   planReminders,
+  reminderDecks,
   reminderText,
   reminderTimes,
+  replayOnce,
   syncReminders,
   type Notifier,
   type NotifyPermission,
   type PlannedReminder,
   type ReminderDeps,
+  type ReplayCache,
 } from './reminders';
+
+// Every FSRS replay, counted by the key of the first event it replays (each deck in the counting test
+// has its own key), never timed, as Phase 2's historyWork.test.tsx counts Review's (the Phase 2 end
+// council's reliability 3). buildReview and replayOnce both reach replay through this module.
+const replays = vi.hoisted(() => new Map<string, number>());
+vi.mock('../progress/replay', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../progress/replay')>();
+  return {
+    ...actual,
+    replay: (...args: Parameters<typeof actual.replay>) => {
+      const key = args[0][0]?.key ?? '';
+      replays.set(key, (replays.get(key) ?? 0) + 1);
+      return actual.replay(...args);
+    },
+  };
+});
+
+beforeEach(() => {
+  replays.clear();
+});
 
 /** A local time, so the tests mean the same wall clock in any time zone (and under TZ=UTC). */
 const at = (y: number, m: number, d: number, h: number, min: number): Date => new Date(y, m - 1, d, h, min);
@@ -1290,6 +1391,18 @@ function deck(id: string, keys: string[]): LoadedDeck {
   };
   return { id, repo: null, path: `${id}.txt`, url: `https://example.org/${id}.txt`, sha: null, deck: d, flagged: [], fetchedAt: NOW.toISOString() };
 }
+
+/** A deck from a repo: its review log sits beside it, so ch3.txt and ch3.md would share one. */
+function repoDeck(path: string, keys: string[]): LoadedDeck {
+  return { ...deck(`learner/vocab@main:${path}`, keys), repo: { owner: 'learner', repo: 'vocab', branch: 'main' }, path };
+}
+
+/** One of this app's bundled recipe decks (APP_REPO), as Phase 1 keeps them in memory. */
+const recipe: LoadedDeck = {
+  ...deck('chendaniely/flashcards@main:decks/chinese/hsk1-first-words.txt', ['你']),
+  repo: { owner: 'chendaniely', repo: 'flashcards', branch: 'main', folder: 'decks' },
+  path: 'decks/chinese/hsk1-first-words.txt',
+};
 
 const review = (key: string, grade: 'again' | 'easy', time = THREE_DAYS_AGO): LogEvent => ({
   time,
@@ -1319,15 +1432,22 @@ function fakeNotifier(permission: NotifyPermission = 'granted') {
 const depsWith = (notifier: Notifier, s: Settings, decks: LoadedDeck[], logs: Map<string, LogEvent[]>): ReminderDeps => ({
   notifier,
   getSettings: async () => s,
+  getReviewChoices: async () => null,
   listDecks: async () => decks,
   loadReviewLogs: async () => logs,
 });
+
+/** planReminders as a sync calls it: each deck replayed once, at NOW. */
+const plan = (decks: LoadedDeck[], logs: Map<string, LogEvent[]>, times: Date[]): PlannedReminder[] =>
+  planReminders(decks, logs, settings, times, replayOnce(decks, logs, NOW, settings.retention, new Map()));
+
+const ids = (decks: LoadedDeck[]): string[] => decks.map((d) => d.id);
 
 describe('planning reminders (S46)', () => {
   it('says how many cards are due at the reminder time: "1 card due"', () => {
     const hsk = deck('local:hsk1', ['茶', '水']);
     const logs = new Map([[hsk.id, [review('茶', 'again'), review('水', 'easy')]]]);
-    const [first] = planReminders([hsk], logs, settings, [at(2026, 11, 30, 19, 0)]);
+    const [first] = plan([hsk], logs, [at(2026, 11, 30, 19, 0)]);
     expect(first).toMatchObject({ id: REMINDER_IDS[0], at: at(2026, 11, 30, 19, 0), count: 1, title: '1 card due' });
   });
 
@@ -1335,23 +1455,37 @@ describe('planning reminders (S46)', () => {
     const big = deck('local:big', ['茶', ...Array.from({ length: 25 }, (_, i) => `词${i + 1}`)]);
     const logs = new Map([[big.id, [review('茶', 'again')]]]);
     const time = at(2026, 11, 30, 19, 0);
-    const [first] = planReminders([big], logs, settings, [time]);
+    const [first] = plan([big], logs, [time]);
     expect(first?.count).toBe(buildReview([big], logs, time, settings).length);
     expect(first?.count).toBe(1 + 20);
   });
 
-  it('counts only decks already studied, so untouched decks never trigger a reminder', () => {
+  it('plans nothing until a deck has a review, then counts the new cards of decks never studied too, as Review deals them', () => {
     const hsk = deck('local:hsk1', ['茶', '水']);
     const untouched = deck('local:untouched', ['甲', '乙', '丙']);
+    const time = at(2026, 11, 30, 19, 0);
+    expect(plan([hsk, untouched], new Map(), [time])).toEqual([]);
     const logs = new Map<string, LogEvent[]>([[hsk.id, [review('茶', 'again'), review('水', 'easy')]]]);
-    expect(planReminders([hsk, untouched], logs, settings, [at(2026, 11, 30, 19, 0)])[0]?.count).toBe(1);
-    expect(planReminders([untouched], logs, settings, [at(2026, 11, 30, 19, 0)])).toEqual([]);
+    // 茶 is due and 水 isn't; the untouched deck's three cards are new, under the day's limit of 20.
+    expect(plan([hsk, untouched], logs, [time])[0]?.count).toBe(1 + 3);
+    expect(plan([hsk, untouched], logs, [time])[0]?.count).toBe(buildReview([hsk, untouched], logs, time, settings).length);
+  });
+
+  it('counts the decks Review deals: none left out in its settings, none sharing a log, and the recipes only alone or ticked in', () => {
+    const hsk = deck('local:hsk1', ['茶']);
+    const other = deck('local:other', ['水']);
+    // Unticked in Review's settings, and two decks whose logs would be one file (council R7): left out, as Review leaves them.
+    expect(ids(reminderDecks([hsk, other, repoDeck('ch3.txt', ['甲']), repoDeck('ch3.md', ['乙'])], { leftOut: [other.id], added: [] }))).toEqual([hsk.id]);
+    // The bundled recipes are aside while another deck is here (Dan, phase 2 Q&A item 4), and dealt alone or once ticked in.
+    expect(ids(reminderDecks([recipe, hsk], null))).toEqual([hsk.id]);
+    expect(ids(reminderDecks([recipe], null))).toEqual([recipe.id]);
+    expect(ids(reminderDecks([recipe, hsk], { leftOut: [], added: [recipe.id] }))).toEqual([recipe.id, hsk.id]);
   });
 
   it('plans no reminder for a day with nothing due', () => {
     const hsk = deck('local:hsk1', ['水']);
     const logs = new Map([[hsk.id, [review('水', 'easy', at(2026, 11, 30, 9, 0).toISOString())]]]);
-    expect(planReminders([hsk], logs, settings, [at(2026, 11, 30, 19, 0), at(2026, 12, 1, 19, 0)])).toEqual([]);
+    expect(plan([hsk], logs, [at(2026, 11, 30, 19, 0), at(2026, 12, 1, 19, 0)])).toEqual([]);
   });
 
   it('words the notification "N cards due"', () => {
@@ -1429,6 +1563,38 @@ describe('syncing reminders', () => {
     expect(fake.notifier.schedule).not.toHaveBeenCalled();
     expect(fake.notifier.permission).not.toHaveBeenCalled();
   });
+
+  it('replays each deck once a sync, whatever the days ahead, and at the next sync only a deck whose log changed (the Phase 2 end council, reliability 3)', async () => {
+    const decks = ['a', 'b', 'c'].map((key) => deck(`local:${key}`, [key]));
+    let current = new Map(['a', 'b', 'c'].map((key): [string, LogEvent[]] => [`local:${key}`, [review(key, 'again')]]));
+    let s = settings;
+    const fake = fakeNotifier();
+    const cache: ReplayCache = new Map();
+    const deps: ReminderDeps = { ...depsWith(fake.notifier, settings, decks, current), getSettings: async () => s, loadReviewLogs: async () => current };
+
+    await syncReminders(deps, NOW, cache);
+    expect(fake.scheduled[0]?.map((r) => r.count)).toEqual(Array.from({ length: REMINDER_DAYS }, () => 3));
+    expect(Object.fromEntries(replays)).toEqual({ a: 1, b: 1, c: 1 });
+
+    // The app hidden, then shown, with nothing graded: no deck is replayed, and the plan is the same.
+    replays.clear();
+    await syncReminders(deps, NOW, cache);
+    expect(Object.fromEntries(replays)).toEqual({});
+    expect(fake.scheduled[1]).toEqual(fake.scheduled[0]);
+
+    // b graded since: b alone is replayed, and the count is still what Review would show.
+    current = new Map(current).set('local:b', [review('b', 'again'), review('b', 'easy', at(2026, 11, 30, 11, 0).toISOString())]);
+    replays.clear();
+    await syncReminders(deps, NOW, cache);
+    expect(Object.fromEntries(replays)).toEqual({ b: 1 });
+    expect(fake.scheduled[2]?.[0]?.count).toBe(buildReview(decks, current, at(2026, 11, 30, 19, 0), settings).length);
+
+    // Another target retention replays every deck again.
+    s = { ...settings, retention: 0.8 };
+    replays.clear();
+    await syncReminders(deps, NOW, cache);
+    expect(Object.fromEntries(replays)).toEqual({ a: 1, b: 1, c: 1 });
+  });
 });
 
 describe('the reminder time setting', () => {
@@ -1461,9 +1627,9 @@ absent means off):
 `src/android/reminders.ts`:
 
 ```ts
-import type { LogEvent } from '../progress';
-import type { LoadedDeck, Settings } from '../store';
-import { buildReview } from '../study';
+import { eventLine, replay, type LogEvent, type ScheduleState } from '../progress';
+import type { LoadedDeck, ReviewChoices, Settings } from '../store';
+import { buildReview, reviewable, reviewDeckIds } from '../study';
 
 // "Cards due" reminders (S46). Everything here runs in the WebView; the Notifier is the only door
 // to the phone's notifications (Task 3 wraps @capacitor/local-notifications in it). Phase 6.
@@ -1489,6 +1655,7 @@ export interface Notifier {
 export interface ReminderDeps {
   notifier: Notifier;
   getSettings(): Promise<Settings>;
+  getReviewChoices(): Promise<ReviewChoices | null>;
   listDecks(): Promise<LoadedDeck[]>;
   loadReviewLogs(decks: LoadedDeck[]): Promise<Map<string, LogEvent[]>>;
 }
@@ -1497,6 +1664,9 @@ export type SyncResult =
   | { state: 'off' }
   | { state: 'no-permission' }
   | { state: 'scheduled'; reminders: PlannedReminder[] };
+
+/** Each deck's schedules as a sync last replayed them, with the log, retention and time they came from (replayOnce). */
+export type ReplayCache = Map<string, { log: LogEvent[]; retention: number; until: string; states: Map<string, ScheduleState> }>;
 
 export function parseReminderTime(value: string | undefined): ReminderTime | null {
   const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value ?? '');
@@ -1518,26 +1688,80 @@ export function reminderText(count: number): { title: string; body: string } {
     : { title: `${count} cards due`, body: 'Open Flashcards to review them.' };
 }
 
-/** One reminder per time with anything due: the length of the queue Review would show then, over
- * the decks already studied (any `review` event), so untouched decks never raise the count. */
+/**
+ * The decks Review deals when opened with none named (Phase 2): reviewDeckIds over Review's kept
+ * choices (every deck from a repo or a paste, the bundled recipes only while alone or ticked in, less
+ * those the learner left out; Dan, phase 2 Q&A item 4), then reviewable's (none whose review log
+ * another deck would share, council R7, and none Review can't study), so a reminder counts what
+ * Review would show.
+ */
+export function reminderDecks(decks: LoadedDeck[], choices: ReviewChoices | null): LoadedDeck[] {
+  const dealt = new Set(reviewDeckIds(decks, choices));
+  return reviewable(decks.filter((deck) => dealt.has(deck.id)), decks).decks;
+}
+
+/** True when two logs hold the same events, in the same order. */
+function sameLog(a: LogEvent[], b: LogEvent[]): boolean {
+  return a.length === b.length && a.every((e, i) => eventLine(e) === eventLine(b[i] as LogEvent));
+}
+
+/**
+ * Each deck's schedules at `now`, replayed once a sync and handed to every buildReview after it, as
+ * Review hands its one replay to buildReview: a replay for each of the week's seven times took about
+ * 7 s for a year of 10 decks on a laptop, and three to five times that on a phone, at every hide and
+ * show (the Phase 2 end council's reliability 3). And as Review rebuilds only when a log changed, a
+ * deck whose log and retention are as at the last sync keeps that sync's schedules from `cache`:
+ * replayed at `until`, they hold at any later time while no event in the log is dated after it. A
+ * deck with no events has none. Decks not given leave the cache.
+ */
+export function replayOnce(
+  decks: LoadedDeck[],
+  logs: Map<string, LogEvent[]>,
+  now: Date,
+  retention: number,
+  cache: ReplayCache,
+): Map<string, Map<string, ScheduleState>> {
+  const until = now.toISOString();
+  const states = new Map<string, Map<string, ScheduleState>>();
+  for (const deck of decks) {
+    const log = logs.get(deck.id) ?? [];
+    const kept = cache.get(deck.id);
+    const replayed =
+      kept !== undefined && kept.retention === retention && log.every((e) => e.time <= kept.until) && sameLog(kept.log, log)
+        ? kept
+        : { log, retention, until, states: log.length === 0 ? new Map<string, ScheduleState>() : replay(log, now, retention) };
+    cache.set(deck.id, replayed);
+    states.set(deck.id, replayed.states);
+  }
+  for (const id of [...cache.keys()]) if (!states.has(id)) cache.delete(id);
+  return states;
+}
+
+/**
+ * One reminder per time with anything due: the length of the queue Review would show then, over
+ * `decks` (reminderDecks), from `states` (replayOnce), so no deck is replayed again for each time.
+ * Since Review deals decks never studied, their new cards count too, up to the day's limit; but while
+ * none of the decks has a `review` event, nothing is planned.
+ */
 export function planReminders(
   decks: LoadedDeck[],
   logs: Map<string, LogEvent[]>,
   settings: Settings,
   times: Date[],
+  states: Map<string, Map<string, ScheduleState>>,
 ): PlannedReminder[] {
-  const studied = decks.filter((d) => (logs.get(d.id) ?? []).some((e) => e.event === 'review'));
-  if (studied.length === 0) return [];
+  if (!decks.some((d) => (logs.get(d.id) ?? []).some((e) => e.event === 'review'))) return [];
   return times.slice(0, REMINDER_IDS.length).flatMap((at, i) => {
     const id = REMINDER_IDS[i];
-    const count = buildReview(studied, logs, at, settings).length;
+    const count = buildReview(decks, logs, at, settings, states).length;
     return id !== undefined && count > 0 ? [{ id, at, count, ...reminderText(count) }] : [];
   });
 }
 
 /** Plans the coming week and hands it to the notifier, replacing whatever it held. Never asks for
- * permission: only Settings does, when Dan turns reminders on. */
-export async function syncReminders(deps: ReminderDeps, now: Date): Promise<SyncResult> {
+ * permission: only Settings does, when Dan turns reminders on. `cache` carries each deck's replay to
+ * the next sync (Task 3 keeps the app's); without it, every deck is replayed once. */
+export async function syncReminders(deps: ReminderDeps, now: Date, cache: ReplayCache = new Map()): Promise<SyncResult> {
   const settings = await deps.getSettings();
   const time = parseReminderTime(settings.reminderTime);
   if (!time) {
@@ -1548,9 +1772,10 @@ export async function syncReminders(deps: ReminderDeps, now: Date): Promise<Sync
     await deps.notifier.cancel(REMINDER_IDS);
     return { state: 'no-permission' };
   }
-  const decks = await deps.listDecks();
+  const decks = reminderDecks(await deps.listDecks(), await deps.getReviewChoices());
   const logs = await deps.loadReviewLogs(decks);
-  const reminders = planReminders(decks, logs, settings, reminderTimes(time, now, REMINDER_DAYS));
+  const states = replayOnce(decks, logs, now, settings.retention, cache);
+  const reminders = planReminders(decks, logs, settings, reminderTimes(time, now, REMINDER_DAYS), states);
   await deps.notifier.cancel(REMINDER_IDS);
   await deps.notifier.schedule(reminders);
   return { state: 'scheduled', reminders };
@@ -1567,7 +1792,8 @@ export * from './reminders';
 `docs/architecture.md`: the `src/store` `Settings` line gains `reminderTime?: string` (with the
 comment `// "HH:MM", Android reminders (Phase 6); absent means off`), and the `src/android` block
 gains Task 2's Produces above, under the comment `// N = buildReview(…).length at each time, over
-decks with any review; days with none get no reminder`.
+the decks Review deals (reminderDecks), each replayed once a sync and kept while its log is
+unchanged (replayOnce); nothing before any review; days with none due get no reminder`.
 
 - [ ] **Step 4: Run the checks; they pass.** `make check` (the suite runs again under `TZ=UTC`, and
   under `TZ=America/New_York` through Phase 1's `make test-dst`).
@@ -1579,10 +1805,13 @@ feat(android): 🤖 plan "N cards due" reminders from Review's queue
 
 src/android/reminders.ts plans the next seven reminder times, at the set local wall-clock time and
 never in the past, and counts each one as Review would: buildReview's queue at that time, over
-the decks already studied. A day with nothing due gets no reminder. syncReminders hands the week
-to a Notifier, replacing its last plan by fixed ids; it cancels everything when reminders are off
-or notifications aren't allowed, and never asks for permission itself. Settings gains
-reminderTime ("HH:MM"; absent means off).
+the decks Review deals (its kept choices, less decks sharing a log), and nothing while none has a
+review. Each deck is replayed once a sync, the states handed to all seven counts, and kept for the
+next sync while its log and the retention are unchanged, so a year of history doesn't cost seven
+replays at every hide and show (Phase 2 end council, reliability 3). A day with nothing due gets no
+reminder. syncReminders hands the week to a Notifier, replacing its last plan by fixed ids; it
+cancels everything when reminders are off or notifications aren't allowed, and never asks for
+permission itself. Settings gains reminderTime ("HH:MM"; absent means off).
 
 The new test failed first: "Failed to resolve import "./reminders" from
 "src/android/reminders.test.ts". Does the file exist?".
@@ -1602,8 +1831,8 @@ git log -1 --format='%(trailers)'
   - **Review (Tier 2):** Matt Pocock's `code-review` from the task's base, two axes in two
     subagents, given this task, S46 and the spec (and the decision above, for the Spec axis); fix
     Critical and Important; at most one re-review.
-  - **Forward:** Tasks 3 and 4 consume `Notifier`, `ReminderDeps`, `SyncResult`,
-    `syncReminders`, `parseReminderTime`, `DEFAULT_REMINDER_TIME`.
+  - **Forward:** Tasks 3 and 4 consume `Notifier`, `ReminderDeps` (with `getReviewChoices`),
+    `SyncResult`, `ReplayCache`, `syncReminders`, `parseReminderTime`, `DEFAULT_REMINDER_TIME`.
   - **Close:** boxes ticked; **Now** `Task 3: The notification plugin and when reminders are
     rescheduled, open.`. Message:
 
@@ -1630,6 +1859,14 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S46
 
+> **Forward (Phase 2 end):** follows Task 2's rewrite (the Phase 2 end council's reliability 3).
+> `ReminderDeps` gains `getReviewChoices`: `appReminderDeps` passes the store's, and the test's
+> `deps()` one that answers null. `sync.ts` keeps one `ReplayCache` for the app, emptied at each
+> `startReminderSync` and handed to every `syncReminders`, so a hide and a show with nothing graded
+> between them replay no deck, and a sync after a Review session replays only the decks graded. One
+> test more shows the cache carried from run to run. And `App.tsx` already imports `Suspense` from
+> `react` (Phase 1), so `useEffect` joins that import rather than a second `react` import line.
+
 > **Forward (Phase 1 end):** Phase 1 keeps the bundled decks in memory and never stores them (ruling R6), so the store's `listDecks()` no longer lists them; `appReminderDeps` lists them through Phase 1's `withBuiltinDecks`, as the app's own deck list does, so a recipe deck studied in Review counts toward "cards due". One test more (`sync.test.ts`). Phase 1's start-up now lives in `startApp` (`src/ui/start.tsx`); `App` still renders under it, so the sync's start stays in `App`.
 
 Listing run: at Phase 6's start (consumes code from Phases 1–5). Tried early on the same copy of
@@ -1643,9 +1880,10 @@ Phases 1 and 2: 7 of 7 and 4 of 4 green, `tsc` and ESLint clean.
 
 **Interfaces:**
 - Consumes: Task 2's `Notifier`, `NotifyPermission`, `PlannedReminder`, `ReminderDeps`,
-  `SyncResult`, `REMINDER_IDS`, `syncReminders`; Task 1's `isAndroidApp`; Task 1's drawable
-  `ic_stat_flashcards`; `loadReviewLogs(decks: LoadedDeck[]): Promise<Map<string, LogEvent[]>>`
-  (Phase 2, `src/progress`); `getSettings`, `listDecks` (Phase 1, `src/store`; the stored decks
+  `ReplayCache`, `SyncResult`, `REMINDER_IDS`, `syncReminders(deps, now, cache?)`; Task 1's
+  `isAndroidApp`; Task 1's drawable `ic_stat_flashcards`; `loadReviewLogs(decks: DeckPlace[]):
+  Promise<Map<string, LogEvent[]>>` (Phase 2, `src/progress`); `getReviewChoices(): Promise<ReviewChoices
+  | null>` (Phase 2, `src/store`); `getSettings`, `listDecks` (Phase 1, `src/store`; the stored decks
   only); `withBuiltinDecks(stored: LoadedDeck[]): LoadedDeck[]` (Phase 1, `src/ui/library/builtin.ts`:
   the bundled decks, parsed once in memory, merged in and ordered by id);
   `LocalNotifications` from `@capacitor/local-notifications` 8.3.1 (`checkPermissions`,
@@ -1755,6 +1993,19 @@ import { DEFAULT_SETTINGS } from '../store';
 import type { Notifier, ReminderDeps } from './reminders';
 import { appReminderDeps, requestReminderSync, startAppReminders, startReminderSync } from './sync';
 
+// The replay cache each run is handed (Task 2's syncReminders, its third argument), as sync.ts passes it.
+const caches = vi.hoisted(() => [] as unknown[]);
+vi.mock('./reminders', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./reminders')>();
+  return {
+    ...actual,
+    syncReminders: (...args: Parameters<typeof actual.syncReminders>) => {
+      caches.push(args[2]);
+      return actual.syncReminders(...args);
+    },
+  };
+});
+
 function deferred(): { promise: Promise<void>; resolve: () => void } {
   let resolve: () => void = () => undefined;
   const promise = new Promise<void>((r) => {
@@ -1774,6 +2025,7 @@ function deps(notifier: Partial<Notifier> = {}): ReminderDeps & { notifier: Noti
       ...notifier,
     },
     getSettings: vi.fn(async () => DEFAULT_SETTINGS),
+    getReviewChoices: vi.fn(async () => null),
     listDecks: vi.fn(async () => []),
     loadReviewLogs: vi.fn(async () => new Map()),
   };
@@ -1833,6 +2085,17 @@ describe('when reminders are rescheduled', () => {
     // Phase 1 keeps the bundled decks in memory, never in the store (ruling R6).
     const ids = (await appReminderDeps().listDecks()).map((deck) => deck.id);
     expect(ids).toContain('chendaniely/flashcards@main:decks/chinese/hsk1-first-words.txt');
+  });
+
+  it('hands every run one replay cache, so a hide and a show with nothing graded replay no deck (Phase 2 end council, reliability 3)', async () => {
+    caches.length = 0;
+    stop = startReminderSync(deps(), document);
+    await requestReminderSync();
+    document.dispatchEvent(new Event('visibilitychange'));
+    await requestReminderSync();
+    expect(caches).toHaveLength(4);
+    expect(caches[0]).toBeInstanceOf(Map);
+    expect(new Set(caches).size).toBe(1);
   });
 });
 ```
@@ -1899,29 +2162,33 @@ export function capacitorNotifier(): Notifier {
 
 ```ts
 import { loadReviewLogs } from '../progress';
-import { getSettings, listDecks } from '../store';
+import { getReviewChoices, getSettings, listDecks } from '../store';
 import { withBuiltinDecks } from '../ui/library/builtin';
 import { capacitorNotifier } from './notifier';
 import { isAndroidApp } from './platform';
-import { syncReminders, type ReminderDeps, type SyncResult } from './reminders';
+import { syncReminders, type ReminderDeps, type ReplayCache, type SyncResult } from './reminders';
 
 // When the week's reminders are planned again: at start, each time the app is hidden or shown
 // (after a review session, Dan leaves the app), and when Settings changes. One run at a time, so
-// two never interleave their cancel and schedule. Phase 6.
+// two never interleave their cancel and schedule. Every run is handed one replay cache, so a deck
+// whose log hasn't changed since the last run isn't replayed again (the Phase 2 end council's
+// reliability 3). Phase 6.
 
 let active: ReminderDeps | null = null;
 let queue: Promise<unknown> = Promise.resolve();
+const replays: ReplayCache = new Map();
 
 export function requestReminderSync(now: () => Date = () => new Date()): Promise<SyncResult> {
   const deps = active;
   if (!deps) return Promise.resolve({ state: 'off' });
-  const run = queue.then(() => syncReminders(deps, now()));
+  const run = queue.then(() => syncReminders(deps, now(), replays));
   queue = run.catch(() => undefined);
   return run;
 }
 
 export function startReminderSync(deps: ReminderDeps, doc: Document = document): () => void {
   active = deps;
+  replays.clear(); // new deps, a new start: nothing replayed for the last ones is reused
   // A failed background run is dropped; the next one plans the whole week again, and Settings
   // shows the error when Dan changes a setting.
   const resync = (): void => {
@@ -1938,7 +2205,7 @@ export function startReminderSync(deps: ReminderDeps, doc: Document = document):
 export function appReminderDeps(): ReminderDeps {
   // The bundled decks live in memory, not the store (Phase 1's ruling R6); a recipe deck studied in
   // Review has cards due like any other.
-  return { notifier: capacitorNotifier(), getSettings, listDecks: async () => withBuiltinDecks(await listDecks()), loadReviewLogs };
+  return { notifier: capacitorNotifier(), getSettings, getReviewChoices, listDecks: async () => withBuiltinDecks(await listDecks()), loadReviewLogs };
 }
 
 /** In the Android app, keeps the week's reminders current; in a browser, does nothing. */
@@ -1956,9 +2223,9 @@ export { CHANNEL_ID, capacitorNotifier } from './notifier';
 export { appReminderDeps, requestReminderSync, startAppReminders, startReminderSync } from './sync';
 ```
 
-`src/ui/App.tsx`: above Phase 1's `import { AppDataProvider } from './AppData';` add
-`import { useEffect } from 'react';` and `import { startAppReminders } from '../android';`, and in
-`App`, before `const route = useRoute();`:
+`src/ui/App.tsx`: Phase 1's `import { Suspense } from 'react';` becomes
+`import { Suspense, useEffect } from 'react';`, above Phase 1's `import { ErrorBoundary } from '../render';`
+add `import { startAppReminders } from '../android';`, and in `App`, before `const route = useRoute();`:
 
 ```tsx
   // The Android app plans its "cards due" reminders; a browser does nothing (Phase 6, S46).
@@ -1979,8 +2246,9 @@ feat(android): 🤖 schedule reminders with the local notifications plugin
 capacitorNotifier wraps @capacitor/local-notifications 8.3.1 as the Notifier: inexact reminders
 (isExactNotification: false, so Android's alarm settings never open), allowed while idle, on a
 "Cards due" channel with the vector status-bar icon. src/android/sync.ts plans the week again at
-start, whenever the app is hidden or shown, and on request, one run at a time; App starts it
-only inside the Android app.
+start, whenever the app is hidden or shown, and on request, one run at a time, every run handed
+one replay cache so a deck whose log hasn't changed isn't replayed again; App starts it only
+inside the Android app. The app's deps read Review's kept deck choices.
 
 The new tests failed first: "Failed to resolve import "./notifier"" and "Failed to resolve
 import "./sync"".
@@ -2028,6 +2296,14 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ### Task 4: Reminders in Settings
 
 **Tier:** 2 · **Scenarios:** S46
+
+> **Forward (Phase 2 end):** checked against `SettingsPage.tsx` as Phase 2 left it: its
+> `import type { Settings } from '../../store';` line and `useAppData()` line are as quoted, and the
+> Theme fieldset is still the page's last element, after Phase 2's storage line, Review's settings
+> and the progress file's part, so "last in the page" holds. `const notifier` now goes after the
+> file's last import (Phase 2's `reasonOf`) rather than between imports. The spec's *Pages* sentence
+> for Settings changed in Phase 2 (the storage the app uses, and the progress file), so the step now
+> quotes it as it reads.
 
 > **Forward (Phase 1 end):** Phase 1's `SettingsPage` holds the online-voices setting as `boolean | null` (phase Q&A item 1) and shows "Loading settings…" until the stored settings are read; Phase 2 may add settings below the Theme fieldset (Review's settings, the storage in use). The Reminders setting now goes last in the page, wherever the Theme fieldset ends up, rather than straight after it.
 
@@ -2268,6 +2544,11 @@ export function RemindersSetting({ settings, onChange, native, notifier, sync }:
 ```tsx
 import { capacitorNotifier, isAndroidApp, requestReminderSync } from '../../android';
 import { RemindersSetting } from './RemindersSetting';
+```
+
+after the file's last import (Phase 2's `import { reasonOf } from '../reason';`)
+
+```tsx
 
 const notifier = capacitorNotifier();
 ```
@@ -2286,8 +2567,11 @@ anything Phase 2 added below it):
 ```
 
 The spec, *Pages*: "Settings (new cards a day, target retention, autoplay, allow online voices,
-theme)." becomes "Settings (new cards a day, target retention, autoplay, allow online voices,
-theme, and in the Android app the time of the daily "cards due" reminder)."
+theme; the storage the app uses; Export progress and Import progress, every deck's progress in one
+file, from Phase 2)" becomes "Settings (new cards a day, target retention, autoplay, allow online
+voices, theme; the storage the app uses; Export progress and Import progress, every deck's progress
+in one file, from Phase 2; in the Android app, the time of the daily "cards due" reminder, from
+Phase 6)".
 
 `README.md`, the Android section's first paragraph gains: "In Settings, Reminders sends a
 notification at the time you choose on days when cards are due ("12 cards due"); it is planned on
@@ -2350,6 +2634,51 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ### Task 5: Back up and restore progress through the clipboard
 
+**Tier:** 1 · **Scenarios:** S45; kickoff council R2 and G7
+
+> **Forward (Phase 2 end):** rewritten against Phase 2 as built (`phase-2` at 45968cb). The Tier
+> line moved up from below the older notes.
+> - **The backup is copied in parts, each at most one clip** (the Phase 2 end council's reliability
+>   4, Important). As listed, one JSON text went to the clipboard; a year of reviews is about 3.9 MB
+>   of it, and Android hands a clip over in one Binder transaction, whose buffer is 1 MB a process,
+>   so past about four months Copy backup failed or was dropped, and copying by hand from the text
+>   box goes through the same clipboard. **Chosen: chunk it, compressed.** The text is gzipped
+>   (`CompressionStream`, in the WebView, no native code), put in base64 and cut into parts of at
+>   most `BACKUP_PART_CHARS` (200,000) characters, about 400 KB as a clip carries text, each headed
+>   `flashcards-backup <time> <k>/<n>`; a year is about 0.72 MB, so four parts. Restore takes every
+>   part pasted into one box, in any order and with any line breaks a notes app adds, and names a
+>   part missing or parts of two backups. **Why not a file:** the WebView can't save one without a
+>   native plugin, which is Dan's question 3 at the phase start (kickoff council G7 and R2: the
+>   clipboard, no native code, until he answers). The parts work under either answer: if he chooses
+>   A, the task that adds the plugins can also save the same backup as one file. A WebView with no
+>   `CompressionStream` (older than Chromium 80) is refused with a sentence, nothing written.
+> - **Its reviews are Phase 2's one progress file** (`exportAllProgress`, restored by
+>   `importAllProgress`), as the Phase 2 start note below offered: every deck the device holds
+>   progress for, the recipes' and a removed deck's left-behind progress included, which the listed
+>   walk of the stored and bundled decks (the Phase 1 end note) missed for a removed deck; that note's
+>   HSK 1 test stays. `isDeckId` and `isLocalName` (R27), the 1,000-new-decks cap
+>   (R28) and the 50 MB cap (R19) all apply, and progress for a deck not here yet waits under its id
+>   until the Library fetches it, so `missing` and "refresh, then restore again" go. A backup whose
+>   progress is over 50 MB is refused when it is made, not when it is restored. As with any progress
+>   file (the Phase 2 phase-end row "Task 9a (spec M7)"), a ticked repo's cached committed reviews
+>   come back as reviews kept on the device.
+> - **The device-only decks come back under `localDeckId`** (Task 8a's hard constraint, above): only
+>   `local:` decks are backed up, by name, and restored only under a name `isLocalName` takes, with
+>   `localDeckUrl` as the Library's paste makes it; a deck already here stays as it is. A test shows
+>   a refresh, a Remove and a finished Remove of a repo keep a restored deck. If Phase 5's Task 10
+>   gives its device-only decks a mark in a repo's id space rather than `local:` ids, the listing
+>   run at Phase 6's start backs those up too, and restores them into the same space.
+> - **The Library's entries are checked as Add checks them** (Task 8a's hard constraint and the O1
+>   note, above): GitHub's owner and repo names (`isDeckId`'s checks), a `safeBranch` branch, a
+>   `safeSegments` folder, never this app's own repo, and a repo the Library holds in another
+>   spelling is written in that spelling; the rest are named, never written into the record.
+> - **Words:** nothing is saved to GitHub before Phase 7, so "every review is saved to GitHub" and
+>   "reviews not yet saved to GitHub" go; failures use Phase 2's `reasonOf`, and the restore's line
+>   uses Phase 2's `importNote` for the progress file's notes. `SettingsPage`'s `../../progress`
+>   import gains the two names rather than a second import line. The README, the spec's *Pages* and
+>   `docs/architecture.md` steps quote those files as Phase 2 left them. The tests size one backup
+>   to a year of reviews (10 decks × 30 cards, as `historyWork.test.tsx` sizes Review's).
+
 > **Forward (Phase 2 Task 8a):** hard constraints (Task 8a's standards M4 and re-review N1):
 > - **A deck restored to the device only must never be deleted by a refresh, a prune, a Remove or a
 >   finished Remove.**
@@ -2387,8 +2716,6 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 > Its report should show a line-0 problem in its own words, never "line 0". If the start council
 > moves the backup to the progress file, the 50 MB limit applies to the whole backup's reviews.
 
-**Tier:** 1 · **Scenarios:** S45; kickoff council R2 and G7
-
 > **Forward (Phase 1 end):** Phase 1 keeps the bundled recipe decks in memory and never stores them (ruling R6). As listed, `makeBackup` walked the store's `listDecks()` and would have left out every recipe deck's reviews, and `restoreBackup` found decks with `getDeck` and would have reported them missing. Those reviews are the ones this backup exists for: a recipe deck's progress lives only on the phone.
 > - `makeBackup` now walks `withBuiltinDecks(await listDecks())`, and `restoreBackup` finds a bundled deck in memory first (`builtinDecks()`), as the app's own deck list does. One test more carries an HSK 1 review across.
 > - A restored device-only deck keeps the flags its text parses with (`LoadedDeck.flagged`, required since Phase 2's Task 0).
@@ -2401,12 +2728,14 @@ clean. `listUnsaved` returns `LogEvent[]` (Phase 2, Task 8; R3's records with id
 `listUnsavedRecords`).
 
 **Why** (kickoff council R2, Critical, and G7): each CI run signs its APK with a new debug key, so
-an update means uninstalling, which deletes everything the app keeps on the phone. Reviews of decks
-whose logs aren't Dan's (recipe decks, other people's repos), decks imported to the phone, and any
-review not yet saved live only there, and Export doesn't save a file inside the WebView. A backup
-copied as text, kept in a note and pasted back, carries them across with no native code; restoring
-goes through Phase 2's `importProgress`, so it merges by union and pasting twice adds nothing. It
-is Tier 1 because, if wrong, it loses review history.
+an update means uninstalling, which deletes everything the app keeps on the phone. Until sign-in
+comes (Phase 7), every review made on the phone, the decks kept only on it and the Library's list
+live only there, and Export doesn't save a file inside the WebView. A backup copied as text, in
+parts each small enough for one clip (a year of reviews as one text is about 3.9 MB, and Android
+hands a clip over in a 1 MB buffer: the Phase 2 end council's reliability 4), kept somewhere that
+holds long text and pasted back, carries them across with no native code; restoring goes through
+Phase 2's `importAllProgress`, so it merges by union and restoring twice adds nothing. It is Tier 1
+because, if wrong, it loses review history.
 
 **Files:**
 - Create: `src/progress/backup.ts`, `src/ui/settings/BackupSetting.tsx`
@@ -2416,27 +2745,39 @@ is Tier 1 because, if wrong, it loses review history.
   (`src/progress`), the spec's *Pages* line (Settings)
 
 **Interfaces:**
-- Consumes: `importProgress(deck: LoadedDeck, text: string): Promise<{ added: number; problems:
-  Issue[] }>` (Phase 2, `src/progress/transfer.ts`); `writeLog(events: LogEvent[]): string`
-  (Phase 2, `src/progress/log.ts`); `listUnsaved(deckId: string): Promise<LogEvent[]>`, `addUnsaved`
-  (Phase 2, `src/store`); `listDecks` (the stored decks only), `getDeck`, `putDeck`, `listRepos`,
-  `saveRepos`, `resetDb` (Phase 1, `src/store`); `builtinDecks(): { decks: LoadedDeck[]; … }` and
-  `withBuiltinDecks(stored: LoadedDeck[]): LoadedDeck[]` (Phase 1, `src/ui/library/builtin.ts`: the
-  bundled decks, parsed once in memory, never stored; ids `chendaniely/flashcards@main:decks/…`);
-  `parseDeck` (whose ok result carries `flagged`), `writeDeck`, `Deck` (Phase 1, `src/format`);
-  `RepoRef` and `entryKey(ref: RepoRef): string` (`src/github`; `entryKey` is Phase 2's Task 0, a
-  Library entry's key, `owner/repo@branch:folder`); `useAppData().reloadDecks()` (Phase 1,
-  `src/ui/AppData.tsx`).
+- Consumes: `exportAllProgress(): Promise<string>` (every deck the device holds progress for, each
+  after a `#deck` line), `importAllProgress(text: string): Promise<{ added: number; decks: number;
+  problems: LogNote[] }>` (by union; ids through `isDeckId` and `isLocalName`; at most
+  `MAX_NEW_DECKS`, 1,000, decks new to the device; a progress deck not here yet waits under its id),
+  `MAX_PROGRESS_FILE_BYTES` (50,000,000) and `LogNote` (Phase 2, `src/progress`); `listDecks` (the
+  stored decks only), `getDeck`, `putDeck`, `listRepos`, `saveRepos`, `resetDb` (Phase 1,
+  `src/store`); `addUnsaved`, `addUnsavedEvents`, `listUnsaved`, `markRemoval` (Phase 2,
+  `src/store`; the tests); `parseDeck` (whose ok result carries `flagged`), `writeDeck`, `Deck`
+  (Phase 1, `src/format`); `RepoRef`, `APP_REPO`, `deckId`, `entryKey` (a Library entry's key, its
+  repo in any case), `isDeckId`, `isLocalName`, `localDeckId`, `repoName`, `safeBranch`,
+  `safeSegments`, `sameRepo` (Phase 2, `src/github`); `localDeckUrl(deckId, path)` (Phase 1,
+  `src/render/deckMedia.ts`, taken from its own file so no DOM is needed, as the Library's paste
+  names a pasted deck's URL); `importNote(imported: string, problems: LogNote[]): string` (Phase 2,
+  `src/ui/progress/words.ts`); `reasonOf(error: unknown): string` (Phase 2, `src/ui/reason.ts`);
+  `useAppData().reloadDecks()` (Phase 1, `src/ui/AppData.tsx`); for the tests, `refreshRepo`,
+  `forgetRepo`, `finishRemovals` (Phase 2, `src/ui/library/refresh.ts`) and `FakeGitHub` (Phase 2,
+  `src/test/fake-github.ts`). `CompressionStream` and `DecompressionStream` (Chromium 80 and later,
+  and Node, where the tests run).
 - Produces (`src/progress/backup.ts`, exported from `src/progress`):
 
 ```ts
 export const BACKUP_FORMAT = 'flashcards-progress-backup';
+export const BACKUP_PART_MARK = 'flashcards-backup';       // a part's first line: this, the backup's time, "k/n"
+export const BACKUP_PART_CHARS = 200_000;                  // the most characters a part holds, its first line included
+export const BACKUP_MAX_BYTES = 100_000_000;               // the most a pasted backup unpacks to that is read
 export const NOT_A_BACKUP: string;
 export class BackupFormatError extends Error {}
-export interface BackupSummary { text: string; reviews: number; decks: number }
-export interface RestoreResult { added: number; decks: number; missing: string[]; problems: string[] }
+export interface BackupSummary { parts: string[]; reviews: number; decks: number }
+export interface RestoreResult { added: number; decks: number; kept: number; repos: number; problems: LogNote[]; skipped: string[] }
+export function packBackup(text: string, id: string, partChars?: number): Promise<string[]>;
+export function unpackBackup(pasted: string): Promise<string>;
 export function makeBackup(now: Date): Promise<BackupSummary>;
-export function restoreBackup(text: string, now: Date): Promise<RestoreResult>;
+export function restoreBackup(pasted: string, now: Date): Promise<RestoreResult>;
 ```
 
   and `src/ui/settings/BackupSetting.tsx`: `BackupSettingProps`, `describeRestore(r: RestoreResult):
@@ -2449,13 +2790,25 @@ export function restoreBackup(text: string, now: Date): Promise<RestoreResult>;
 `src/progress/backup.test.ts`:
 
 ```ts
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Deck } from '../format';
 import type { RepoRef } from '../github';
-import { addUnsaved, getDeck, listRepos, listUnsaved, putDeck, saveRepos, type LoadedDeck } from '../store';
+import { addUnsaved, addUnsavedEvents, getDeck, listRepos, listUnsaved, markRemoval, putDeck, saveRepos, type LoadedDeck } from '../store';
 import { resetDb } from '../store/db';
-import { BackupFormatError, NOT_A_BACKUP, makeBackup, restoreBackup } from './backup';
+import { FakeGitHub } from '../test/fake-github';
+import { finishRemovals, forgetRepo, refreshRepo } from '../ui/library/refresh';
+import {
+  BACKUP_PART_CHARS,
+  BACKUP_PART_MARK,
+  BackupFormatError,
+  NOT_A_BACKUP,
+  makeBackup,
+  packBackup,
+  restoreBackup,
+  unpackBackup,
+} from './backup';
 import type { LogEvent } from './index';
+import { exportAllProgress } from './transfer';
 
 const NOW = new Date('2026-12-01T09:00:00.000Z');
 const theirs: RepoRef = { owner: 'someone', repo: 'vocab', branch: 'main' };
@@ -2476,12 +2829,31 @@ const review = (time: string): LogEvent => ({ time, key: '茶', event: 'review',
 const onVocab = review('2026-11-30T08:00:00.000Z');
 const onPhone = review('2026-11-30T08:05:00.000Z');
 
+/** About a fifth of 30 cards each day, both directions: 4,380 reviews a deck over a year, as Phase 2's historyWork.test.tsx sizes a learner's history. */
+function year(n: number): LogEvent[] {
+  const events: LogEvent[] = [];
+  const start = Date.UTC(2025, 11, 1);
+  for (let d = 0; d < 365; d += 1) {
+    for (let c = 0; c < 30; c += 1) {
+      if ((c + d) % 5 !== 0) continue;
+      const time = new Date(start + d * 86_400_000 + c * 1000).toISOString();
+      events.push({ time, key: `d${n}c${c}`, event: 'review', direction: 'Hanzi>English,Pinyin', grade: 'good' });
+      events.push({ time, key: `d${n}c${c}`, event: 'review', direction: 'English>Hanzi,Pinyin', grade: 'good' });
+    }
+  }
+  return events;
+}
+
+/** A backup's text written by hand, packed as Make a backup packs one: what a crafted or damaged paste can hold. */
+const packed = async (backup: unknown): Promise<string> => (await packBackup(JSON.stringify(backup), NOW.toISOString())).join('\n');
+const backupOf = (over: Record<string, unknown>) => ({ format: 'flashcards-progress-backup', version: 1, createdAt: NOW.toISOString(), repos: [], decks: [], progress: '', ...over });
+
 beforeEach(async () => {
   await resetDb();
 });
 
 describe('backing up progress (R2)', () => {
-  it('carries every review not on GitHub, and the imported decks, to an empty device', async () => {
+  it("carries every review, the decks kept only here and the Library's repos to an empty device, and restoring twice adds nothing", async () => {
     await saveRepos([theirs]);
     await putDeck(vocab);
     await putDeck(phone);
@@ -2489,18 +2861,18 @@ describe('backing up progress (R2)', () => {
     await addUnsaved(phone.id, onPhone);
     const backup = await makeBackup(NOW);
     expect(backup).toMatchObject({ reviews: 2, decks: 2 });
+    expect(backup.parts).toHaveLength(1);
 
     await resetDb(); // uninstalling deletes everything the app kept
-    expect(await restoreBackup(backup.text, NOW)).toEqual({ added: 1, decks: 1, missing: ['Vocab'], problems: [] });
+    expect(await restoreBackup(backup.parts.join('\n'), NOW)).toEqual({ added: 2, decks: 2, kept: 1, repos: 1, problems: [], skipped: [] });
     expect(await listRepos()).toEqual([theirs]);
     expect((await getDeck(phone.id))?.deck.cards).toEqual(phone.deck.cards);
     expect(await listUnsaved(phone.id)).toEqual([onPhone]);
-
-    await putDeck(vocab); // the Library refreshed the repo
-    expect(await restoreBackup(backup.text, NOW)).toEqual({ added: 1, decks: 1, missing: [], problems: [] });
+    // The repo's deck comes back when the Library refreshes the repo; its reviews wait for it under its id.
+    expect(await getDeck(vocab.id)).toBeUndefined();
     expect(await listUnsaved(vocab.id)).toEqual([onVocab]);
 
-    expect(await restoreBackup(backup.text, NOW)).toEqual({ added: 0, decks: 0, missing: [], problems: [] });
+    expect(await restoreBackup(backup.parts.join('\n'), NOW)).toMatchObject({ added: 0, kept: 0, repos: 0, problems: [], skipped: [] });
     expect(await listUnsaved(vocab.id)).toEqual([onVocab]);
   });
 
@@ -2513,35 +2885,126 @@ describe('backing up progress (R2)', () => {
     expect(backup).toMatchObject({ reviews: 1, decks: 1 });
 
     await resetDb();
-    expect(await restoreBackup(backup.text, NOW)).toEqual({ added: 1, decks: 1, missing: [], problems: [] });
+    expect(await restoreBackup(backup.parts.join('\n'), NOW)).toMatchObject({ added: 1, decks: 1, problems: [] });
     expect(await listUnsaved(hsk)).toEqual([onHsk]);
   });
 
-  it('leaves out decks with nothing at risk', async () => {
+  it('has nothing to back up when a repo deck is all the device holds: GitHub has it', async () => {
     await putDeck(vocab);
-    expect(await makeBackup(NOW)).toMatchObject({ reviews: 0, decks: 0 });
+    expect(await makeBackup(NOW)).toEqual({ parts: [], reviews: 0, decks: 0 });
+  });
+
+  it('a year of reviews: no part is more than one clip carries, and every review comes back', async () => {
+    for (let n = 0; n < 10; n += 1) await addUnsavedEvents(`local:deck-${n}.txt`, year(n));
+    // As one text, a year is more than Android's 1 MB clip buffer carries (the Phase 2 end council's reliability 4).
+    expect((await exportAllProgress()).length).toBeGreaterThan(1_000_000);
+    const backup = await makeBackup(NOW);
+    expect(backup).toMatchObject({ reviews: 43_800, decks: 10 });
+    for (const part of backup.parts) expect(part.length).toBeLessThanOrEqual(BACKUP_PART_CHARS);
+
+    await resetDb();
+    expect(await restoreBackup(backup.parts.join('\n'), NOW)).toMatchObject({ added: 43_800, decks: 10, problems: [] });
+    expect(await listUnsaved('local:deck-3.txt')).toHaveLength(4_380);
+  }, 60_000);
+
+  it('puts a deck kept only here back under its local id, where no refresh, Remove or finished Remove of a repo reaches it', async () => {
+    await saveRepos([theirs]);
+    await putDeck(phone);
+    await addUnsaved(phone.id, onPhone);
+    const backup = await makeBackup(NOW);
+    await resetDb();
+    await restoreBackup(backup.parts.join('\n'), NOW);
+    // The repo's tree lists nothing: a refresh drops every stored deck under the repo's id that isn't there.
+    const fake = new FakeGitHub({ repos: [{ owner: 'someone', repo: 'vocab', branch: 'main', files: [] }] });
+    vi.stubGlobal('fetch', vi.fn(fake.fetch));
+    await refreshRepo(theirs);
+    await forgetRepo(theirs);
+    await markRemoval(theirs);
+    await finishRemovals();
+    expect((await getDeck(phone.id))?.deck.cards).toEqual(phone.deck.cards);
+    expect(await listUnsaved(phone.id)).toEqual([onPhone]);
+  });
+
+  it('puts back only decks kept on this device, under a name localDeckId takes, and never replaces a deck here', async () => {
+    await putDeck(phone);
+    const text = await packed(
+      backupOf({
+        decks: [
+          { name: 'phone.txt', text: '#columns:Hanzi|English\n#key:Hanzi\n水|water\n' }, // here already: kept as it is
+          { name: '../vocab/hsk.txt', text: '#columns:Hanzi|English\n#key:Hanzi\n茶|tea\n' }, // a name localDeckId's rule refuses
+          { name: 'broken.txt', text: 'MIT License\n\nPermission is hereby granted, free of charge, to any person\n' }, // not a deck
+          { name: 'new.txt', text: '#columns:Hanzi|English\n#key:Hanzi\n茶|tea\n' },
+        ],
+      }),
+    );
+    expect(await restoreBackup(text, NOW)).toMatchObject({ kept: 1, skipped: [expect.stringContaining('../vocab/hsk.txt'), expect.stringContaining('broken.txt')] });
+    expect((await getDeck(phone.id))?.deck.cards).toEqual(phone.deck.cards);
+    expect(await getDeck('local:new.txt')).toMatchObject({ repo: null, path: 'new.txt', sha: null });
+    expect(await getDeck(vocab.id)).toBeUndefined();
+  });
+
+  it("adds the Library's entries as Add would: none twice in any spelling, none it can't read, never this app's own", async () => {
+    await saveRepos([{ owner: 'Someone', repo: 'Vocab', branch: 'main' }]);
+    const text = await packed(
+      backupOf({
+        repos: [
+          { owner: 'someone', repo: 'vocab', branch: 'main' }, // in the Library already, spelled otherwise
+          { owner: 'someone', repo: 'vocab', folder: 'hsk' }, // another entry of the same repo: written as the Library spells it
+          { owner: '../x', repo: 'y' }, // no owner GitHub has
+          { owner: 'a', repo: 'b', branch: 'dev:x' }, // a branch no ref holds
+          { owner: 'chendaniely', repo: 'flashcards' }, // this app's own decks, built in
+        ],
+      }),
+    );
+    expect(await restoreBackup(text, NOW)).toMatchObject({
+      repos: 1,
+      skipped: [expect.stringContaining('../x/y'), expect.stringContaining('a/b'), expect.stringContaining('chendaniely/flashcards')],
+    });
+    expect(await listRepos()).toEqual([
+      { owner: 'Someone', repo: 'Vocab', branch: 'main' },
+      { owner: 'Someone', repo: 'Vocab', folder: 'hsk' },
+    ]);
   });
 
   it("refuses text that isn't a backup, and changes nothing", async () => {
     await saveRepos([theirs]);
-    const notBackups = ['', 'hello', '{"format":"something else"}', JSON.stringify({ format: 'flashcards-progress-backup', version: 2, repos: [], decks: [] })];
+    const notBackups = [
+      '',
+      'hello',
+      `${BACKUP_PART_MARK} ${NOW.toISOString()} 1/1\nnot base64!`,
+      await packed({ format: 'something else' }),
+      await packed({ ...backupOf({}), version: 2 }),
+    ];
     for (const text of notBackups) {
       await expect(restoreBackup(text, NOW)).rejects.toThrow(NOT_A_BACKUP);
     }
     await expect(restoreBackup('hello', NOW)).rejects.toBeInstanceOf(BackupFormatError);
     expect(await listRepos()).toEqual([theirs]);
   });
+});
 
-  it('never replaces a deck from a repo with deck text from a backup', async () => {
-    const forged = JSON.stringify({
-      format: 'flashcards-progress-backup',
-      version: 1,
-      createdAt: NOW.toISOString(),
-      repos: [],
-      decks: [{ id: vocab.id, name: 'Vocab', progress: '', local: { path: 'hsk.txt', url: 'x', text: '#columns:A\nforged\n' } }],
-    });
-    expect(await restoreBackup(forged, NOW)).toEqual({ added: 0, decks: 0, missing: ['Vocab'], problems: [] });
-    expect(await getDeck(vocab.id)).toBeUndefined();
+describe('the parts a backup is copied in', () => {
+  // Text gzip can't squeeze much: Hanzi picked by a fixed pseudo-random sequence, three bytes each.
+  let seed = 7;
+  const text = Array.from({ length: 5_000 }, () => {
+    seed = (seed * 48_271) % 2_147_483_647;
+    return String.fromCharCode(0x4e00 + (seed % 2_000));
+  }).join('');
+
+  it('cuts a backup into parts of at most the size given, read back in any order, with any line breaks a notes app adds', async () => {
+    const parts = await packBackup(text, NOW.toISOString(), 1_000);
+    expect(parts.length).toBeGreaterThan(2);
+    for (const part of parts) expect(part.length).toBeLessThanOrEqual(1_000);
+    expect(parts[0]?.startsWith(`${BACKUP_PART_MARK} ${NOW.toISOString()} 1/${parts.length}\n`)).toBe(true);
+    const wrapped = [...parts].reverse().map((part) => part.replace(/(.{76})/g, '$1\n')).join('\n\n');
+    expect(await unpackBackup(wrapped)).toBe(text);
+  });
+
+  it('names the parts missing, and refuses parts of two backups', async () => {
+    const parts = await packBackup(text, 'a', 1_000);
+    const others = await packBackup(text, 'b', 1_000);
+    await expect(unpackBackup(parts.filter((_, i) => i !== 1).join('\n'))).rejects.toThrow(`Part 2 of ${parts.length} is missing: paste every part, then Restore.`);
+    await expect(unpackBackup([parts[0], others[1]].join('\n'))).rejects.toThrow('These parts come from more than one backup');
   });
 });
 ```
@@ -2552,15 +3015,16 @@ describe('backing up progress (R2)', () => {
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { BackupFormatError, NOT_A_BACKUP, type BackupSummary, type RestoreResult } from '../../progress';
+import { BackupFormatError, type BackupSummary, type RestoreResult } from '../../progress';
 import { BackupSetting, type BackupSettingProps } from './BackupSetting';
 
-const TEXT = '{"format":"flashcards-progress-backup"}';
+const PARTS = ['flashcards-backup 2026-12-01T09:00:00.000Z 1/2\nH4sIAAAA', 'flashcards-backup 2026-12-01T09:00:00.000Z 2/2\nAAAAAA=='];
+const NOTHING: RestoreResult = { added: 0, decks: 0, kept: 0, repos: 0, problems: [], skipped: [] };
 
 function setup(over: Partial<BackupSettingProps> = {}) {
   const props: BackupSettingProps = {
-    backup: vi.fn(async (): Promise<BackupSummary> => ({ text: TEXT, reviews: 12, decks: 2 })),
-    restore: vi.fn(async (): Promise<RestoreResult> => ({ added: 12, decks: 2, missing: [], problems: [] })),
+    backup: vi.fn(async (): Promise<BackupSummary> => ({ parts: PARTS, reviews: 12, decks: 2 })),
+    restore: vi.fn(async (): Promise<RestoreResult> => ({ ...NOTHING, added: 12, decks: 2 })),
     copy: vi.fn(async () => undefined),
     ...over,
   };
@@ -2569,48 +3033,73 @@ function setup(over: Partial<BackupSettingProps> = {}) {
 }
 
 describe('backing up progress in Settings (R2)', () => {
-  it('copies a backup and says what it holds', async () => {
+  it('makes a backup in parts, says what it holds, and copies each part on its own', async () => {
     const props = setup();
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Copy backup' }));
-    expect(props.copy).toHaveBeenCalledWith(TEXT);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Make a backup' }));
     expect(
-      await screen.findByText('Copied a backup of 12 reviews from 2 decks. Keep it somewhere safe, such as a note, until the app is installed again.'),
+      await screen.findByText(
+        "A backup of 12 reviews from 2 decks, with the decks kept only on this device and the Library's repos, in 2 parts. Copy each part in turn and keep them together, in a document or a draft email, until the app is installed again.",
+      ),
     ).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Copy part 2 of 2' }));
+    expect(props.copy).toHaveBeenCalledWith(PARTS[1]);
+    expect(await screen.findByText('Copied part 2 of 2.')).toBeTruthy();
   });
 
-  it('says so when nothing needs a backup', async () => {
-    const props = setup({ backup: vi.fn(async () => ({ text: TEXT, reviews: 0, decks: 0 })) });
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Copy backup' }));
-    expect(await screen.findByText('Nothing to back up: every review is saved to GitHub.')).toBeTruthy();
+  it('says so when there is nothing to back up', async () => {
+    const props = setup({ backup: vi.fn(async () => ({ parts: [], reviews: 0, decks: 0 })) });
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Make a backup' }));
+    expect(await screen.findByText('Nothing to back up yet: no reviews, no decks kept only on this device, and no repos in the Library.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Copy part/ })).toBeNull();
     expect(props.copy).not.toHaveBeenCalled();
   });
 
-  it('shows the text to copy by hand when the clipboard refuses', async () => {
+  it('shows a part to copy by hand when the clipboard refuses', async () => {
     setup({ copy: vi.fn(async () => Promise.reject(new Error('denied'))) });
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Copy backup' }));
-    expect(await screen.findByText("Couldn't copy it: select the text below and copy it yourself.")).toBeTruthy();
-    expect((screen.getByLabelText('Backup text') as HTMLTextAreaElement).value).toBe(TEXT);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Make a backup' }));
+    await user.click(await screen.findByRole('button', { name: 'Copy part 1 of 2' }));
+    expect(await screen.findByText("Couldn't copy part 1 of 2: select its text below and copy it yourself.")).toBeTruthy();
+    expect((screen.getByLabelText('Part 1 of 2') as HTMLTextAreaElement).value).toBe(PARTS[0]);
   });
 
-  it('restores a pasted backup and names the decks not on this device yet', async () => {
-    const props = setup({ restore: vi.fn(async () => ({ added: 3, decks: 1, missing: ['Vocab'], problems: [] })) });
+  it('says why when a backup can\'t be made', async () => {
+    setup({ backup: vi.fn(async () => Promise.reject(new Error("This device's progress is over 50 MB"))) });
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Make a backup' }));
+    expect(await screen.findByText("Couldn't make a backup: This device's progress is over 50 MB")).toBeTruthy();
+  });
+
+  it('restores the pasted parts and says what came back', async () => {
+    const props = setup({ restore: vi.fn(async () => ({ ...NOTHING, added: 3, decks: 1, kept: 1, repos: 1 })) });
     const user = userEvent.setup();
     await user.click(screen.getByLabelText('Paste a backup'));
-    await user.paste(TEXT);
+    await user.paste(PARTS.join('\n'));
     await user.click(screen.getByRole('button', { name: 'Restore' }));
-    expect(props.restore).toHaveBeenCalledWith(TEXT);
+    expect(props.restore).toHaveBeenCalledWith(PARTS.join('\n'));
     expect(
-      await screen.findByText('Restored 3 reviews into 1 deck. Not on this device yet: Vocab. Refresh the Library, then restore again: nothing is added twice.'),
+      await screen.findByText(
+        'Restored 3 events for 1 deck. Put back 1 deck kept only on this device. Added 1 repo to the Library: refresh it there to fetch its decks; their progress is back already.',
+      ),
     ).toBeTruthy();
   });
 
-  it("says what's wrong with a pasted text that isn't a backup", async () => {
-    setup({ restore: vi.fn(async () => Promise.reject(new BackupFormatError(NOT_A_BACKUP))) });
+  it('says so when the device already has everything a backup holds', async () => {
+    setup({ restore: vi.fn(async () => ({ ...NOTHING, decks: 2 })) });
     const user = userEvent.setup();
     await user.click(screen.getByLabelText('Paste a backup'));
-    await user.paste('hello');
+    await user.paste(PARTS.join('\n'));
     await user.click(screen.getByRole('button', { name: 'Restore' }));
-    expect(await screen.findByText(NOT_A_BACKUP)).toBeTruthy();
+    expect(await screen.findByText('Nothing to restore: this device already has everything the backup holds.')).toBeTruthy();
+  });
+
+  it("says what's wrong with a paste that isn't a whole backup", async () => {
+    setup({ restore: vi.fn(async () => Promise.reject(new BackupFormatError('Part 2 of 2 is missing: paste every part, then Restore.'))) });
+    const user = userEvent.setup();
+    await user.click(screen.getByLabelText('Paste a backup'));
+    await user.paste(PARTS[0] ?? '');
+    await user.click(screen.getByRole('button', { name: 'Restore' }));
+    expect(await screen.findByText('Part 2 of 2 is missing: paste every part, then Restore.')).toBeTruthy();
   });
 });
 ```
@@ -2626,44 +3115,208 @@ describe('backing up progress in Settings (R2)', () => {
 
 ```ts
 import { parseDeck, writeDeck } from '../format';
-import { entryKey, type RepoRef } from '../github';
-import { getDeck, listDecks, listRepos, listUnsaved, putDeck, saveRepos, type LoadedDeck } from '../store';
-import { builtinDecks, withBuiltinDecks } from '../ui/library/builtin';
-import { writeLog } from './log';
-import { importProgress } from './transfer';
+import { APP_REPO, deckId, entryKey, isDeckId, isLocalName, localDeckId, repoName, safeBranch, safeSegments, sameRepo, type RepoRef } from '../github';
+import { localDeckUrl } from '../render/deckMedia';
+import { getDeck, listDecks, listRepos, putDeck, saveRepos } from '../store';
+import { exportAllProgress, importAllProgress, MAX_PROGRESS_FILE_BYTES } from './transfer';
+import type { LogNote } from './types';
 
-// One text holding what only this device knows (kickoff council R2 and G7): each deck's reviews not
-// yet committed to GitHub, the bundled recipe decks' included, the decks imported to this device
-// only (as deck text), and the Library's repos. Copied before the Android app is reinstalled and
-// pasted back after; restoring merges by union through importProgress, so pasting it twice adds
-// nothing. No native code. The bundled decks are in memory, never in the store (Phase 1's ruling R6),
-// so both directions take them from there. Phase 6.
+// One backup of what only this device knows, for reinstalling the Android app (kickoff council R2 and
+// G7): every deck's progress, as Phase 2's one progress file (exportAllProgress: the bundled recipes',
+// other people's repos', and a removed deck's left-behind progress included), the decks kept only on
+// this device as deck text, and the Library's repos. Until sign-in (Phase 7) the app saves nothing to
+// GitHub. Restoring merges the progress by union through importAllProgress, with its limits (Phase 2
+// Q&A R19, R27, R28), so restoring twice adds nothing, and a deck's progress waits under its id until
+// the Library fetches the deck. No native code: it leaves through the clipboard, gzipped, in base64,
+// in parts of at most BACKUP_PART_CHARS characters, since Android hands a clip over in one Binder
+// transaction, whose buffer is 1 MB a process, and a year of reviews is about 3.9 MB as one text (the
+// Phase 2 end council's reliability 4). Phase 6.
 
 export const BACKUP_FORMAT = 'flashcards-progress-backup';
-export const NOT_A_BACKUP = "That isn't a Flashcards backup: paste the whole text that Copy backup made.";
+/** A part's first line: this, the backup's time, and "k/n". */
+export const BACKUP_PART_MARK = 'flashcards-backup';
+/** The most characters a part holds, its first line included: about 400 KB as a clip carries text (UTF-16), under half the 1 MB buffer. */
+export const BACKUP_PART_CHARS = 200_000;
+/** The most bytes a pasted backup unpacks to that the app reads: the progress file's 50 MB (R19), and room for the decks kept only here. */
+export const BACKUP_MAX_BYTES = 100_000_000;
+export const NOT_A_BACKUP = "That isn't a Flashcards backup: paste every part that Make a backup made, as it was copied.";
+/** The most parts a backup has: BACKUP_MAX_BYTES gzipped never needs more, so a larger count isn't a backup's. */
+const MAX_PARTS = 10_000;
 
-interface LocalDeckText { path: string; url: string; text: string }
-interface BackupDeck { id: string; name: string; progress: string; local?: LocalDeckText }
-interface ProgressBackup { format: typeof BACKUP_FORMAT; version: 1; createdAt: string; repos: RepoRef[]; decks: BackupDeck[] }
+interface KeptDeck { name: string; text: string }
+interface ProgressBackup { format: typeof BACKUP_FORMAT; version: 1; createdAt: string; repos: RepoRef[]; decks: KeptDeck[]; progress: string }
 
-export interface BackupSummary { text: string; reviews: number; decks: number }
-export interface RestoreResult { added: number; decks: number; missing: string[]; problems: string[] }
-export class BackupFormatError extends Error {}
-
-export async function makeBackup(now: Date): Promise<BackupSummary> {
-  const decks: BackupDeck[] = [];
-  let reviews = 0;
-  for (const deck of withBuiltinDecks(await listDecks())) {
-    const events = await listUnsaved(deck.id);
-    const local = deck.repo === null ? { path: deck.path, url: deck.url, text: writeDeck(deck.deck) } : undefined;
-    if (events.length === 0 && !local) continue;
-    reviews += events.filter((e) => e.event === 'review').length;
-    decks.push({ id: deck.id, name: deck.deck.settings.deck, progress: writeLog(events), ...(local ? { local } : {}) });
-  }
-  const backup: ProgressBackup = { format: BACKUP_FORMAT, version: 1, createdAt: now.toISOString(), repos: await listRepos(), decks };
-  return { text: JSON.stringify(backup), reviews, decks: decks.length };
+export interface BackupSummary {
+  /** The parts to copy, in order; none when there is nothing to back up. */
+  parts: string[];
+  /** Reviews in its progress file. */
+  reviews: number;
+  /** Decks its progress file holds progress for. */
+  decks: number;
 }
 
+export interface RestoreResult {
+  /** Events added, and the decks the progress file held (importAllProgress). */
+  added: number;
+  decks: number;
+  /** Decks kept only on this device, put back. */
+  kept: number;
+  /** Library entries added. */
+  repos: number;
+  /** The progress file's notes, each with its kind (importAllProgress). */
+  problems: LogNote[];
+  /** A sentence for each Library entry or deck the backup held that wasn't put back. */
+  skipped: string[];
+}
+
+export class BackupFormatError extends Error {}
+
+/** A stream's bytes, refused past `max`, so a paste that unzips to gigabytes is never held. */
+async function bytesOf(stream: ReadableStream<Uint8Array>, max: number): Promise<Uint8Array> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const reader = stream.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > max) {
+      await reader.cancel();
+      throw new BackupFormatError("This backup unpacks to over 100 MB, the most this app reads, so it isn't read.");
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, at);
+    at += chunk.length;
+  }
+  return bytes;
+}
+
+/** Bytes as a stream, for CompressionStream and DecompressionStream. */
+function streamOf(bytes: Uint8Array): ReadableStream<Uint8Array> {
+  return new ReadableStream({
+    start(controller) {
+      controller.enqueue(bytes);
+      controller.close();
+    },
+  });
+}
+
+function toBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let at = 0; at < bytes.length; at += 0x8000) binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  return btoa(binary);
+}
+
+function fromBase64(text: string): Uint8Array {
+  const binary = atob(text); // throws on a character base64 doesn't use
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+/** A WebView older than Chromium 80 has no CompressionStream: said, and nothing made or read. */
+function needStreams(): void {
+  if (typeof CompressionStream === 'undefined' || typeof DecompressionStream === 'undefined') {
+    throw new Error("This app's browser can't pack a backup: update Android System WebView, or the browser, then try again.");
+  }
+}
+
+/**
+ * A backup's text as parts to copy one at a time: gzipped, in base64, cut into parts of at most
+ * `partChars` characters, each after a first line `flashcards-backup <id> <k>/<n>`, so they can be
+ * pasted back in any order.
+ */
+export async function packBackup(text: string, id: string, partChars = BACKUP_PART_CHARS): Promise<string[]> {
+  needStreams();
+  const zipped = await bytesOf(streamOf(new TextEncoder().encode(text)).pipeThrough(new CompressionStream('gzip')), Infinity);
+  const body = toBase64(zipped);
+  const head = (k: number, n: number): string => `${BACKUP_PART_MARK} ${id} ${k}/${n}\n`;
+  const room = partChars - head(MAX_PARTS, MAX_PARTS).length;
+  const n = Math.max(1, Math.ceil(body.length / room));
+  return Array.from({ length: n }, (_, i) => head(i + 1, n) + body.slice(i * room, (i + 1) * room));
+}
+
+const PART_HEAD = new RegExp(`${BACKUP_PART_MARK} (\\S+) (\\d+)/(\\d+)[^\\S\\n]*\\n`, 'g');
+
+/**
+ * The text of the backup whose parts were pasted, in any order and with any white space between or
+ * inside them. A BackupFormatError says what's wrong when a part is missing, parts of two backups are
+ * mixed, or the text isn't a backup at all; nothing is read then.
+ */
+export async function unpackBackup(pasted: string): Promise<string> {
+  needStreams();
+  const heads = [...pasted.matchAll(PART_HEAD)];
+  const first = heads[0];
+  if (first === undefined) throw new BackupFormatError(NOT_A_BACKUP);
+  if (heads.some((head) => head[1] !== first[1] || head[3] !== first[3])) {
+    throw new BackupFormatError('These parts come from more than one backup: paste the parts of one backup only, then Restore.');
+  }
+  const total = Number(first[3]);
+  if (!Number.isSafeInteger(total) || total < 1 || total > MAX_PARTS) throw new BackupFormatError(NOT_A_BACKUP);
+  const bodies = new Map<number, string>();
+  heads.forEach((head, i) => {
+    const k = Number(head[2]);
+    const start = (head.index ?? 0) + head[0].length;
+    const body = pasted.slice(start, heads[i + 1]?.index ?? pasted.length).replace(/\s+/g, '');
+    // The same part pasted twice is one part; two texts for one part aren't a backup's.
+    if (!Number.isSafeInteger(k) || k < 1 || k > total || (bodies.has(k) && bodies.get(k) !== body)) throw new BackupFormatError(NOT_A_BACKUP);
+    bodies.set(k, body);
+  });
+  const missing = Array.from({ length: total }, (_, i) => i + 1).filter((k) => !bodies.has(k));
+  if (missing.length > 0) {
+    const one = missing.length === 1;
+    throw new BackupFormatError(`${one ? 'Part' : 'Parts'} ${missing.join(', ')} of ${total} ${one ? 'is' : 'are'} missing: paste every part, then Restore.`);
+  }
+  try {
+    const zipped = fromBase64(Array.from({ length: total }, (_, i) => bodies.get(i + 1) ?? '').join(''));
+    const bytes = await bytesOf(streamOf(zipped).pipeThrough(new DecompressionStream('gzip')), BACKUP_MAX_BYTES);
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch (error) {
+    throw error instanceof BackupFormatError ? error : new BackupFormatError(NOT_A_BACKUP);
+  }
+}
+
+/**
+ * What only this device knows, as parts to copy: the progress file, the decks kept only here (each by
+ * the name its `local:` id holds) and the Library's repos. No parts when there is none of the three. A
+ * progress file over 50 MB is refused now, since no restore would read it (R19).
+ */
+export async function makeBackup(now: Date): Promise<BackupSummary> {
+  const progress = await exportAllProgress();
+  if (new TextEncoder().encode(progress).length > MAX_PROGRESS_FILE_BYTES) {
+    throw new Error("This device's progress is over 50 MB, more than a restore reads: export each deck's progress from the Library instead.");
+  }
+  const decks: KeptDeck[] = (await listDecks())
+    .filter((deck) => deck.id.startsWith('local:'))
+    .map((deck) => ({ name: deck.id.slice('local:'.length), text: writeDeck(deck.deck) }));
+  const repos = await listRepos();
+  const lines = progress.split('\n');
+  const counts = {
+    reviews: lines.filter((line) => !line.startsWith('#deck\t') && line.split('\t')[2] === 'review').length,
+    decks: lines.filter((line) => line.startsWith('#deck\t')).length,
+  };
+  if (progress === '' && decks.length === 0 && repos.length === 0) return { parts: [], ...counts };
+  const backup: ProgressBackup = { format: BACKUP_FORMAT, version: 1, createdAt: now.toISOString(), repos, decks, progress };
+  return { parts: await packBackup(JSON.stringify(backup), backup.createdAt), ...counts };
+}
+
+const isText = (value: unknown): value is string => typeof value === 'string';
+
+const isEntry = (value: unknown): value is RepoRef => {
+  const r = value as Partial<Record<keyof RepoRef, unknown>> | null;
+  return typeof r === 'object' && r !== null && isText(r.owner) && isText(r.repo) && (r.branch === undefined || isText(r.branch)) && (r.folder === undefined || isText(r.folder));
+};
+
+const isKeptDeck = (value: unknown): value is KeptDeck => {
+  const d = value as Partial<Record<keyof KeptDeck, unknown>> | null;
+  return typeof d === 'object' && d !== null && isText(d.name) && isText(d.text);
+};
+
+/** A backup's JSON, its shape checked: anything else is a BackupFormatError, so a text that isn't one changes nothing. */
 function readBackup(text: string): ProgressBackup {
   let value: unknown;
   try {
@@ -2671,68 +3324,86 @@ function readBackup(text: string): ProgressBackup {
   } catch {
     throw new BackupFormatError(NOT_A_BACKUP);
   }
-  const b = value as Partial<ProgressBackup> | null;
+  const b = value as Partial<Record<keyof ProgressBackup, unknown>> | null;
   const ok =
-    !!b &&
+    typeof b === 'object' &&
+    b !== null &&
     b.format === BACKUP_FORMAT &&
     b.version === 1 &&
+    isText(b.progress) &&
     Array.isArray(b.repos) &&
+    b.repos.every(isEntry) &&
     Array.isArray(b.decks) &&
-    b.repos.every((r) => typeof r?.owner === 'string' && typeof r?.repo === 'string') &&
-    b.decks.every((d) => typeof d?.id === 'string' && typeof d?.name === 'string' && typeof d?.progress === 'string');
+    b.decks.every(isKeptDeck);
   if (!ok) throw new BackupFormatError(NOT_A_BACKUP);
-  return b as ProgressBackup;
+  return b as unknown as ProgressBackup;
 }
 
-/** An imported deck comes back from its text, read like any deck file; only `local:` ids, so a
- * backup can never replace a deck from a repo. */
-async function restoreLocal(entry: BackupDeck, now: Date, result: RestoreResult): Promise<LoadedDeck | undefined> {
-  if (!entry.local || !entry.id.startsWith('local:')) return undefined;
-  const parsed = parseDeck(entry.local.text, entry.local.path.split('/').pop() ?? entry.local.path);
-  if (!parsed.ok) {
-    result.problems.push(`${entry.name}: ${parsed.errors.map((e) => e.message).join(' ')}`);
-    return undefined;
-  }
-  const deck: LoadedDeck = {
-    id: entry.id,
-    repo: null,
-    path: entry.local.path,
-    url: entry.local.url,
-    sha: null,
-    deck: parsed.deck,
-    flagged: parsed.flagged,
-    fetchedAt: now.toISOString(),
-  };
-  await putDeck(deck);
-  return deck;
+/**
+ * A backup's Library entry as Add takes one: GitHub's owner and repo names (isDeckId's checks, the
+ * Library's repo box's), a branch safeBranch takes, a safeSegments folder, and never this app's own
+ * repo; null otherwise, so no element this build can't read goes into the record (Phase 2 Task 8a's
+ * hard constraint). Only those four fields are kept.
+ */
+function libraryEntry(saved: RepoRef): RepoRef | null {
+  const named = isDeckId(deckId({ owner: saved.owner, repo: saved.repo }, 'main', 'deck.txt'));
+  const branch = saved.branch === undefined || safeBranch(saved.branch);
+  const folder = saved.folder === undefined || safeSegments(saved.folder);
+  if (!named || !branch || !folder || sameRepo(saved, APP_REPO)) return null;
+  return { owner: saved.owner, repo: saved.repo, ...(saved.branch ? { branch: saved.branch } : {}), ...(saved.folder ? { folder: saved.folder } : {}) };
 }
 
-export async function restoreBackup(text: string, now: Date): Promise<RestoreResult> {
-  const backup = readBackup(text);
-  const repos = await listRepos();
-  const known = new Set(repos.map(entryKey));
-  await saveRepos([...repos, ...backup.repos.filter((r) => !known.has(entryKey(r)))]);
-  const bundled = new Map(builtinDecks().decks.map((deck) => [deck.id, deck]));
-  const result: RestoreResult = { added: 0, decks: 0, missing: [], problems: [] };
-  for (const entry of backup.decks) {
-    const deck = bundled.get(entry.id) ?? (await getDeck(entry.id)) ?? (await restoreLocal(entry, now, result));
-    if (!deck) {
-      result.missing.push(entry.name);
+/**
+ * Puts a pasted backup back: the Library's entries it lacks, each as Add takes it and in the spelling
+ * the Library already holds its repo in (Phase 2 Task 0a's re-review, O1); the decks kept only on the
+ * device, under localDeckId and a name isLocalName takes, so no refresh, prune or Remove of a repo
+ * reaches them (Phase 2 Task 8a's hard constraint), a deck already here kept as it is; then the
+ * progress file through importAllProgress. A text that isn't a whole backup throws BackupFormatError
+ * before anything is written.
+ */
+export async function restoreBackup(pasted: string, now: Date): Promise<RestoreResult> {
+  const backup = readBackup(await unpackBackup(pasted));
+  const result: RestoreResult = { added: 0, decks: 0, kept: 0, repos: 0, problems: [], skipped: [] };
+  const entries = await listRepos();
+  const listed = entries.length;
+  for (const saved of backup.repos) {
+    const entry = libraryEntry(saved);
+    if (entry === null) {
+      result.skipped.push(`${repoName(saved)} isn't a Library entry this app can add, so it wasn't added.`);
       continue;
     }
-    const { added, problems } = await importProgress(deck, entry.progress);
-    result.added += added;
-    if (added > 0) result.decks += 1;
-    result.problems.push(...problems.map((p) => `${entry.name}, line ${p.line}: ${p.message}`));
+    const spelled = entries.find((known) => sameRepo(known, entry));
+    const ref = spelled === undefined ? entry : { ...entry, owner: spelled.owner, repo: spelled.repo };
+    if (!entries.some((known) => entryKey(known) === entryKey(ref))) entries.push(ref);
   }
-  return result;
+  result.repos = entries.length - listed;
+  if (result.repos > 0) await saveRepos(entries);
+  for (const { name, text } of backup.decks) {
+    const shown = name.slice(0, 40);
+    if (!isLocalName(name)) {
+      result.skipped.push(`The deck "${shown}" has a name this app keeps no deck under, so it wasn't put back.`);
+      continue;
+    }
+    const id = localDeckId(name);
+    if (await getDeck(id)) continue;
+    const parsed = parseDeck(text, name);
+    if (!parsed.ok) {
+      result.skipped.push(`The deck "${shown}" doesn't read as a deck, so it wasn't put back: ${parsed.errors[0]?.message ?? ''}`);
+      continue;
+    }
+    await putDeck({ id, repo: null, path: name, url: localDeckUrl(id, name), sha: null, deck: parsed.deck, flagged: parsed.flagged, fetchedAt: now.toISOString() });
+    result.kept += 1;
+  }
+  if (backup.progress === '') return result;
+  const imported = await importAllProgress(backup.progress);
+  return { ...result, added: imported.added, decks: imported.decks, problems: imported.problems };
 }
 ```
 
 `src/progress/index.ts`, at the end:
 
 ```ts
-export { BACKUP_FORMAT, BackupFormatError, NOT_A_BACKUP, makeBackup, restoreBackup } from './backup';
+export { BACKUP_FORMAT, BACKUP_MAX_BYTES, BACKUP_PART_CHARS, BACKUP_PART_MARK, BackupFormatError, NOT_A_BACKUP, makeBackup, packBackup, restoreBackup, unpackBackup } from './backup';
 export type { BackupSummary, RestoreResult } from './backup';
 ```
 
@@ -2741,9 +3412,12 @@ export type { BackupSummary, RestoreResult } from './backup';
 ```tsx
 import { useState } from 'react';
 import { BackupFormatError, type BackupSummary, type RestoreResult } from '../../progress';
+import { importNote } from '../progress/words';
+import { reasonOf } from '../reason';
 
-// Back up and restore progress (kickoff council R2 and G7): everything only this device knows, as
-// one text through the clipboard, so reinstalling the Android app loses nothing. Phase 6, Task 5.
+// Back up and restore progress (kickoff council R2 and G7): what only this device knows, as a backup
+// copied in parts, each small enough for one clip (the Phase 2 end council's reliability 4), so
+// reinstalling the Android app loses nothing. Phase 6, Task 5.
 
 export interface BackupSettingProps {
   backup: () => Promise<BackupSummary>;
@@ -2751,44 +3425,58 @@ export interface BackupSettingProps {
   copy: (text: string) => Promise<void>;
 }
 
-const count = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
-const reason = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+const count = (n: number, word: string): string => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`;
 
+/** What a restore put back, in the words Settings' Import progress uses for the progress file's notes. */
 export function describeRestore(r: RestoreResult): string {
-  const parts = [`Restored ${count(r.added, 'review')} into ${count(r.decks, 'deck')}.`];
-  if (r.missing.length > 0) {
-    parts.push(`Not on this device yet: ${r.missing.join(', ')}. Refresh the Library, then restore again: nothing is added twice.`);
+  if (r.added === 0 && r.kept === 0 && r.repos === 0 && r.problems.length === 0 && r.skipped.length === 0) {
+    return 'Nothing to restore: this device already has everything the backup holds.';
   }
-  if (r.problems.length > 0) parts.push(`Skipped: ${r.problems.join('; ')}.`);
+  const parts = [importNote(r.added > 0 ? `Restored ${count(r.added, 'event')} for ${count(r.decks, 'deck')}.` : 'No reviews were new to this device.', r.problems)];
+  if (r.kept > 0) parts.push(`Put back ${count(r.kept, 'deck')} kept only on this device.`);
+  if (r.repos > 0) {
+    const one = r.repos === 1;
+    parts.push(`Added ${count(r.repos, 'repo')} to the Library: refresh ${one ? 'it' : 'them'} there to fetch ${one ? 'its' : 'their'} decks; their progress is back already.`);
+  }
+  if (r.skipped.length > 0) parts.push(...r.skipped);
   return parts.join(' ');
 }
 
 export function BackupSetting({ backup, restore, copy }: BackupSettingProps) {
+  const [made, setMade] = useState<BackupSummary | null>(null);
+  // The part the clipboard refused, shown to copy by hand.
+  const [byHand, setByHand] = useState<number | null>(null);
   const [message, setMessage] = useState('');
-  const [manual, setManual] = useState('');
   const [pasted, setPasted] = useState('');
 
-  async function copyBackup(): Promise<void> {
-    setManual('');
-    let summary: BackupSummary;
+  async function makeOne(): Promise<void> {
+    setMade(null);
+    setByHand(null);
     try {
-      summary = await backup();
-    } catch (err) {
-      setMessage(`Couldn't make a backup: ${reason(err)}`);
-      return;
-    }
-    if (summary.decks === 0) {
-      setMessage('Nothing to back up: every review is saved to GitHub.');
-      return;
-    }
-    try {
-      await copy(summary.text);
+      const summary = await backup();
+      if (summary.parts.length === 0) {
+        setMessage('Nothing to back up yet: no reviews, no decks kept only on this device, and no repos in the Library.');
+        return;
+      }
+      setMade(summary);
       setMessage(
-        `Copied a backup of ${count(summary.reviews, 'review')} from ${count(summary.decks, 'deck')}. Keep it somewhere safe, such as a note, until the app is installed again.`,
+        `A backup of ${count(summary.reviews, 'review')} from ${count(summary.decks, 'deck')}, with the decks kept only on this device and the Library's repos, in ${count(summary.parts.length, 'part')}. Copy each part in turn and keep them together, in a document or a draft email, until the app is installed again.`,
       );
+    } catch (error) {
+      setMessage(`Couldn't make a backup: ${reasonOf(error)}`);
+    }
+  }
+
+  async function copyPart(index: number): Promise<void> {
+    if (made === null) return;
+    const which = `part ${index + 1} of ${made.parts.length}`;
+    try {
+      await copy(made.parts[index] ?? '');
+      setByHand(null);
+      setMessage(`Copied ${which}.`);
     } catch {
-      setManual(summary.text);
-      setMessage("Couldn't copy it: select the text below and copy it yourself.");
+      setByHand(index);
+      setMessage(`Couldn't copy ${which}: select its text below and copy it yourself.`);
     }
   }
 
@@ -2796,8 +3484,8 @@ export function BackupSetting({ backup, restore, copy }: BackupSettingProps) {
     try {
       setMessage(describeRestore(await restore(pasted)));
       setPasted('');
-    } catch (err) {
-      setMessage(err instanceof BackupFormatError ? err.message : `Couldn't restore: ${reason(err)}`);
+    } catch (error) {
+      setMessage(error instanceof BackupFormatError ? error.message : `Couldn't restore: ${reasonOf(error)}`);
     }
   }
 
@@ -2805,18 +3493,27 @@ export function BackupSetting({ backup, restore, copy }: BackupSettingProps) {
     <fieldset>
       <legend>Back up progress</legend>
       <p className="note">
-        Reviews not yet saved to GitHub live only on this device: recipe decks, other people's repos, decks imported
-        here, and anything unsaved. Copy a backup before reinstalling the Android app, and paste it back after.
+        Until sign-in comes, the reviews made here and the decks kept only on this device live on this device alone.
+        Make a backup before reinstalling the Android app, and paste every part back after: restoring twice adds nothing.
       </p>
-      <button type="button" onClick={() => void copyBackup()}>
-        Copy backup
+      <button type="button" className="btn small" onClick={() => void makeOne()}>
+        Make a backup
       </button>
-      {manual && <textarea readOnly aria-label="Backup text" value={manual} />}
+      {made !== null && (
+        <span className="row">
+          {made.parts.map((_, index) => (
+            <button type="button" className="btn small" key={index} onClick={() => void copyPart(index)}>
+              {`Copy part ${index + 1} of ${made.parts.length}`}
+            </button>
+          ))}
+        </span>
+      )}
+      {made !== null && byHand !== null && <textarea readOnly aria-label={`Part ${byHand + 1} of ${made.parts.length}`} value={made.parts[byHand]} />}
       <label>
         Paste a backup
         <textarea value={pasted} onChange={(event) => setPasted(event.target.value)} />
       </label>
-      <button type="button" disabled={pasted.trim() === ''} onClick={() => void restorePasted()}>
+      <button type="button" className="btn small" disabled={pasted.trim() === ''} onClick={() => void restorePasted()}>
         Restore
       </button>
       <p role="status">{message}</p>
@@ -2825,10 +3522,17 @@ export function BackupSetting({ backup, restore, copy }: BackupSettingProps) {
 }
 ```
 
-`src/ui/settings/SettingsPage.tsx`: the imports gain
+`src/ui/settings/SettingsPage.tsx`: Phase 2's
+`import { exportAllProgress, importAllProgress, MAX_PROGRESS_FILE_BYTES } from '../../progress';`
+becomes
 
 ```tsx
-import { makeBackup, restoreBackup } from '../../progress';
+import { exportAllProgress, importAllProgress, makeBackup, MAX_PROGRESS_FILE_BYTES, restoreBackup } from '../../progress';
+```
+
+after Task 4's `import { RemindersSetting } from './RemindersSetting';` add
+
+```tsx
 import { BackupSetting } from './BackupSetting';
 ```
 
@@ -2848,37 +3552,48 @@ import { BackupSetting } from './BackupSetting';
       />
 ```
 
-`README.md`, the Android section: "Press Save before you do: reviews saved to GitHub come back when
-you add the repo again." becomes "Before you do, press Save, then Settings → Back up progress → Copy
-backup, and keep the text in a note. After installing, paste it into Settings → Paste a backup →
-Restore; refresh the Library and restore again for decks from repos, as Settings says. Restoring
-twice adds nothing."
+`README.md`, the Android section (Task 1's paragraph): "Until sign-in comes (Phase 7), the app saves
+no review to GitHub, so every review made on the phone is there alone." becomes "Until sign-in comes
+(Phase 7), the app saves no review to GitHub, so back up first: in Settings, under Back up progress,
+press Make a backup, then copy each part in turn into a document or a draft email. After installing,
+paste every part into Settings' Paste a backup and press Restore, then refresh the Library.
+Restoring twice adds nothing."
 
-`docs/architecture.md`, `src/progress`, after `refreshLogs`:
+`docs/architecture.md`, the `src/progress` block, before its comment
+`// Phase 7 (moved from Phase 2): one read-merge-commit-retry path for every write that touches logs (council Y9),`:
 
 ```ts
-// Phase 6 (kickoff council R2): what only this device knows (unsaved events, imported decks, the
-// Library's repos) as one JSON text for the clipboard; restoring merges through importProgress.
-export function makeBackup(now: Date): Promise<{ text: string; reviews: number; decks: number }>;
-export function restoreBackup(text: string, now: Date): Promise<{ added: number; decks: number; missing: string[]; problems: string[] }>;
+// backup.ts, Phase 6 (kickoff council R2; the Phase 2 end council's reliability 4): what only this device knows (the
+// progress file, exportAllProgress; the decks kept only here, by their local: names; the Library's repos) as one JSON
+// text, gzipped, in base64, in parts of at most BACKUP_PART_CHARS (200,000) characters, one clip each; restoring checks
+// each entry as Add does and each name by isLocalName, then merges the progress through importAllProgress.
+export function packBackup(text: string, id: string, partChars?: number): Promise<string[]>;
+export function unpackBackup(pasted: string): Promise<string>;      // the parts in any order; BackupFormatError names a part missing or parts of two backups; at most BACKUP_MAX_BYTES unpacked
+export function makeBackup(now: Date): Promise<{ parts: string[]; reviews: number; decks: number }>;
+export function restoreBackup(pasted: string, now: Date): Promise<{ added: number; decks: number; kept: number; repos: number; problems: LogNote[]; skipped: string[] }>;
 ```
 
-The spec, *Pages*: Settings' list gains "back up and restore progress".
+The spec, *Pages*: Task 4's `the time of the daily "cards due" reminder, from Phase 6)` becomes
+`the time of the daily "cards due" reminder, and a backup of progress copied in parts and restored,
+from Phase 6)`.
 
 - [ ] **Step 4: Run the checks; they pass.** `make check`.
 
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
 ```text
-feat(progress): 🤖 back up and restore progress through the clipboard
+feat(progress): 🤖 back up and restore progress through the clipboard, in parts
 
 Each CI run signs the APK with a new debug key, so updating the Android app means uninstalling,
 which deletes everything it keeps on the phone (kickoff council R2). Settings gains Back up
-progress: Copy backup puts one text on the clipboard with every review not yet on GitHub, the decks
-imported to this device as deck text, and the Library's repos; Restore takes it back through
-importProgress, so it merges by union and pasting twice adds nothing. Decks from repos come back
-with the Library; Restore names any not there yet. A backup can't replace a repo's deck. The
-README's update steps use it.
+progress: Make a backup packs the progress file, the decks kept only on this device as deck text,
+and the Library's repos into one text, gzipped and in base64, cut into parts of at most 200,000
+characters, each copied on its own, since a year of reviews is about 3.9 MB and Android carries a
+clip in a 1 MB buffer (Phase 2 end council, reliability 4). Restore takes every part pasted, in any
+order, names a part missing or parts of two backups, checks each Library entry as Add does and each
+deck's name by localDeckId's rule, and merges the progress through importAllProgress, so restoring
+twice adds nothing and a repo deck's progress waits for the Library. A backup can't replace a deck.
+The README's update steps use it.
 
 New tests failed first: "Failed to resolve import "./backup" from "src/progress/backup.test.ts".
 Does the file exist?" and "Failed to resolve import "./BackupSetting" from
@@ -2901,11 +3616,14 @@ git log -1 --format='%(trailers)'
   - **Review (Tier 1):** Matt Pocock's `code-review` from the task's base, Standards and Spec in two
     subagents, given this task, S45, council R2 and G7 and the spec; plus the security checklist, one
     line each under `Rounds:`: secrets (the backup holds deck text, review events and repo names,
-    never the token, which no store holds), permissions (a clipboard write on a tap; restore reads a
-    text box, not the clipboard), network exposure (none), failing closed (a text that isn't a backup
-    changes nothing; a backup can't replace a repo's deck), injection (restored deck text goes
-    through `parseDeck` and is drawn like any deck), logging (none). At most one re-review.
-  - **Forward:** Task 6's phone check runs Copy backup, a reinstall and Restore.
+    never the token, which no store holds), permissions (a clipboard write on a tap, one part a
+    tap; restore reads a text box, not the clipboard), network exposure (none), failing closed (a
+    text that isn't a whole backup, a part missing or parts of two backups change nothing; a paste
+    that unpacks past 100 MB isn't read; the progress goes through `importAllProgress`'s limits; a
+    backup can't replace a deck, and no entry this build can't read goes into the repos record),
+    injection (restored deck text goes through `parseDeck` and is drawn like any deck; a deck's name
+    through `isLocalName`; an entry through Add's rules), logging (none). At most one re-review.
+  - **Forward:** Task 6's phone check runs Make a backup, a reinstall and Restore.
   - **Close:** boxes ticked; **Now** `waiting on Dan: Task 6, step 1: build the APK by hand`.
     Message:
 
@@ -2929,6 +3647,12 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ***
 
 ### Task 6: [Dan] Install the APK and check S45 and S46 on the phone
+
+> **Forward (Phase 2 end):** step 3 now says what the Phase 2 start note below asked (a public repo,
+> ticked "This repo's progress is mine" when it is Dan's, no sign-in), and step 4 follows Task 5's
+> rewrite: Make a backup, every part copied and pasted back, and no review is "saved" before Phase 7.
+> Step 4 also has Dan note how many parts the backup made, for the phase-end council's check of the
+> part size on a real phone.
 
 > **Forward (Phase 2 start):** step 3's "sign in with the password manager if it's private" needs
 > Phase 7's sign-in, which comes after this phase: use a public deck repo (Dan's plan, phase 2 Q&A
@@ -2967,17 +3691,19 @@ exports don't save a file, since Capacitor 8.6.2 has no download handler).
   of an unknown developer, install anyway.
 
 - [ ] **Step 3: [Dan, on the phone] S45: it studies offline like the web app.** In the app: add a
-  deck repo in the Library (sign in with the password manager if it's private) and refresh; run a
-  Review and a Practice, and study a recipe deck too; look at an image, a `smiles:` and a formula
+  public deck repo in the Library (sign-in comes with Phase 7), tick "This repo's progress is mine"
+  if it is yours, and refresh; run a Review and a Practice, and study a recipe deck too; look at an image, a `smiles:` and a formula
   side. Then switch on airplane mode, swipe the app away, open it again: the decks are there, Review
   and Practice work, and images that showed before still show. Tell the agent what worked and what
   didn't.
 
 - [ ] **Step 4: [Dan, on the phone] An update keeps the phone's progress (R2).** With reviews from
-  Step 3 not yet saved (the recipe deck's are never saved): Settings → Back up progress → Copy
-  backup, and paste the text into a note. Uninstall the app, install the same APK again, refresh the
-  Library, then Settings → Paste a backup → Restore. Review shows the same due cards as before, and
-  restoring a second time says it restored nothing. Tell the agent what Settings said each time.
+  Step 3 on the phone (before Phase 7 none is saved to GitHub): Settings → Back up progress → Make a
+  backup, then Copy part 1 of N, paste it into a document or a draft email, and the same for each
+  part. Uninstall the app, install the same APK again, then paste every part into Settings → Paste a
+  backup → Restore, and refresh the Library. Review shows the same due cards as before, and restoring
+  a second time says there is nothing to restore. Tell the agent how many parts there were and what
+  Settings said each time.
 
 - [ ] **Step 5: [Dan, on the phone] S46: a notification "N cards due".** With at least one deck
   reviewed: Settings → Reminders → switch on, allow notifications, set the time about three minutes
@@ -2987,7 +3713,7 @@ exports don't save a file, since Capacitor 8.6.2 has no download handler).
   arrived, and whether N matched the Review queue's length.
 
 - [ ] **Step 6: (agent) Record and close.** Under this task, a line
-  `**Checked by Dan** (<date>): S45 <what he saw>; backup <what Settings said>; S46 <N, the time,
+  `**Checked by Dan** (<date>): S45 <what he saw>; backup <its parts, what Settings said>; S46 <N, the time,
   whether it matched>.` Each problem he saw becomes a phase-end list row (severity by AGENTS.md *Reviews*). The spec: S45 and
   S46 `verified` if he saw them work, otherwise left `built` with the row named. **Now**
   `Phase end, step 1: The final whole-branch review.` Message:
@@ -3127,3 +3853,4 @@ git push --no-verify origin main
 | Source task | Severity | File | Status |
 |---|---|---|---|
 | Phase 1 Task 1 Standards M3 (attached at Phase 1's end; this phase's Task 1 is the next to edit both files) | Minor | eslint.config.js (`globals.node` for every file), tsconfig.json (`"types"` with `node`) | open: Node globals and types are allowed in browser code; scope them to the files that run in Node (`vite.config.ts`, `playwright.config.ts`, `capacitor.config.ts`, `build/`, `e2e/`) |
+| Phase 2 end council, reliability 4 (forward look, Phase 2 end step 5) | Minor | src/progress/backup.ts | open: `BACKUP_PART_CHARS` (200,000 characters, about 400 KB as a clip) rests on Android's 1 MB Binder buffer, which the council's verifier didn't confirm on a phone; Task 6's step 4 copies every part on Dan's phone, and a part that won't copy there lowers the size |

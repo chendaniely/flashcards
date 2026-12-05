@@ -31,7 +31,7 @@ fake-indexeddb 6.2.8, Playwright 1.65.1, idb 8.0.4 (all pinned by Phase 1); new 
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Phase end, step 5: The forward look.
+**Now:** Phase end, step 6: The retro.
 
 ***
 
@@ -10146,7 +10146,7 @@ Read the skill's `references/phase-end.md` before step 1.
   lives until Phase 7 (on the device; saved by export); `docs/architecture.md`'s diagrams turn this
   phase's parts solid (`src/progress`, `src/store`'s unsaved reviews, cached logs and "mine"
   answers, Review, export and import) while Phase 7's stay dashed, and its interfaces match the code.
-- [ ] **5. The forward look:** Phases 3–7's plans rewritten to fit what was built (Phase 3's and
+- [x] **5. The forward look:** Phases 3–7's plans rewritten to fit what was built (Phase 3's and
   Phase 5's saving to the device until Phase 7, Phase 5's `rename`/`rename-side` lines and its
   guard over `keysWithHistory`, Phase 6's reminders over `loadReviewLogs` and `buildReview` and its
   backup beside the progress file, Phase 7's listings against `mine.ts`, `reviews.ts`, Review's
@@ -10272,7 +10272,7 @@ Read the skill's `references/phase-end.md` before step 1.
 | Phase 1 Task 19, carried to Task 13 | Minor | src/ui/study/SessionShell.tsx | open: autoplay's `interacted` flag resets whenever the session key changes, so after a settings change the first card's prompt speaks late. It is now held once, in `SessionShell`, for both modes |
 | Phase 2 Q&A item 2, found by Task 13's spec review | Minor | docs/superpowers/plans/2026-11-30-flashcards-phase-2-qa.md | open: item 2's "Built in Phase 2's sign-in task" is stale since item 3 moved sign-in to Phase 7 |
 | Task 14 (re-review N1) | Important, must fix before the PR | src/ui/progress/DeckProgress.tsx; the spec's *Saving before Phase 7*; docs/architecture.md | fixed in the final review's fix wave (c22f569) for every in-app reload; the app-reload edge is the row below |
-| Final fix-wave re-review (N1 after an app reload) | Important | src/ui/progress/DeckProgress.tsx and the unchecked marks; the spec's R20 sentence (about :379); docs/architecture.md:575 | open: the "couldn't check" mark is memory-only, so after an app reload the line names the file to commit in place again with only the read time; fix in step 4: keep the mark on the device (meta store, by deck id) until a check succeeds, with a test |
+| Final fix-wave re-review (N1 after an app reload) | Important | src/ui/progress/DeckProgress.tsx and the unchecked marks; the spec's R20 sentence (about :379); docs/architecture.md:575 | fixed in phase end step 4, wave 4a (69719ac): one stored reason with the check time, kept across an app reload |
 | Final fix-wave re-review (D, E) | Minor | the Phase 3, 5 and 6 plans; the Phase 2 Q&A page | the old Tier 1 line quoted in later plans; R22's Commits cell without its SHA (2677b9b) |
 | Task 14 (standards M3) | Minor | src/progress/mine.ts; Q&A R20 | open: a truncated tree that leaves a changed log out keeps the copy current, so the Export offers it silently as the file to commit; leave `current` false (marked stale, events unchanged), or say in R20 that a truncated tree is trusted. GitHub truncates only past 100,000 entries or 7 MB |
 | Task 14 (standards M4) | Minor | src/ui/progress/DeckProgress.tsx | open: two tabs: when another tab marks the copy stale, this tab's line still says "Commit it as …" until a click (the Export itself warns); re-read on `visibilitychange` or `focus`, or on a `BroadcastChannel` message from `putLog` |
@@ -10289,7 +10289,7 @@ Read the skill's `references/phase-end.md` before step 1.
 | Task 14 (spec M8) | Minor | the spec (*Deck repos* or *Saving before Phase 7*) | open: no words yet for three things built: Remove's question (kickoff R8), "Progress for decks no longer here" with Export (R8), and each deck's progress line, shown only once it has history, with Export and Import behind it (goal 14) |
 | Task 14 (spec M10) | Minor | src/ui/progress/words.ts, src/ui/settings/SettingsPage.tsx | open: Settings' import of a file that isn't a progress file reads "Imported 0 events for 0 decks. This isn't a progress file: …"; past the cap an import says "More than 100 lines", though the tally's last issue has the exact count |
 | Task 14 (re-review N2) | Minor | src/progress/transfer.ts, src/ui/progress/words.ts | open: past the 100-problem cap the `#deck` note is miscounted or lost. One among the first 100 problems makes "100 lines couldn't be read", with no "more than"; one after 100 bad lines is folded into "And N more lines", so the skipped section is never said. Gather the `#deck` notes outside the tally, as `tooLarge` is, and append them after it. A real progress file is the app's own, so 100 bad lines are unlikely |
-| Task 14 (re-review N3) | Minor | src/progress/mine.ts | open: the time shown is the last read of the log's content, not the last check: an unchanged sha keeps `readAt`, so "last read" and "couldn't reach GitHub to check it since" count from an older time than they need to (fails safe). Record a check time on an unchanged sha, or word it "last read" |
+| Task 14 (re-review N3) | Minor | src/progress/mine.ts | fixed in phase end step 4, wave 4a (69719ac): one stored reason with the check time, kept across an app reload |
 | Task 14 (re-review N4) | Minor | src/ui/progress/DeckProgress.tsx | open: when `refreshLogs` names a deck because the store refused (the mine answers, or the cache partway), the Export says "Couldn't reach GitHub", though GitHub was never asked (fails closed) |
 | Task 14 (found at its close) | Minor | src/ui/library/LibraryPage.tsx | open: Remove's question counts `decksOf(ref)`, so an entry with no branch counts the reviews of decks another remaining entry also covers, which Remove spares (`forgetRepo` with the remaining entries): it can ask when none of those reviews would be left behind (fails safe) |
 | Phase 1 Task 23, carried to Task 14 | Minor | src/ui/library/refreshes.ts, src/ui/library/LibraryPage.tsx | open: the skipped-files list lives at module scope since wave 4a, so it vanishes when the app reloads |

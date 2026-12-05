@@ -4,7 +4,7 @@
 
 **Goal:** An Editor page that opens a deck from a repo the token can write to, or starts a new one, edits it in a grid or card by card with live previews and uploads, runs the checks, and saves it in one commit only if the deck is unchanged on GitHub, carrying key and side renames into the review log.
 
-**Architecture:** Pure pieces first: the side edits in `src/format/edit.ts` (the naming rule, the checks and the read-back check stay Phase 1's `validateDeck` and `readsBack`); the rename log lines in `src/progress/rename.ts`, refused onto a name that already has history; the editor's draft (rows with ids that survive any edit, each row's key when opened, each side's original name, uploads waiting for Save) in `src/ui/editor/draft.ts`; upload naming in `src/ui/editor/media.ts`, through Phase 1's one media list. `src/ui/editor/open.ts` and `save.ts` reach GitHub only through `src/github`, and commit through Phase 2's `commitWithLogs`, which owns reading, merging and retrying the log. React screens in `src/ui/editor/` sit on top, loaded lazily at `#/editor`; unsaved edits are kept on the device and leaving asks first. No new dependency.
+**Architecture:** Pure pieces first: the side edits in `src/format/edit.ts` (the naming rule, the checks and the read-back check stay Phase 1's `validateDeck` and `readsBack`); the rename log lines in `src/progress/rename.ts`, refused onto a name that already has history; the editor's draft (rows with ids that survive any edit, each row's key when opened, each side's original name, uploads waiting for Save) in `src/ui/editor/draft.ts`; upload naming in `src/ui/editor/media.ts`, through Phase 1's one media list. `src/ui/editor/open.ts` and `save.ts` reach GitHub only through `src/github`; until Phase 7 Save keeps the deck on the device (its renames as the deck's unsaved events) and downloads the file, and from Phase 7 it commits through Phase 7's `commitWithLogs`, which owns reading, merging and retrying the log. React screens in `src/ui/editor/` sit on top, loaded lazily at `#/editor`; unsaved edits are kept on the device and leaving asks first. No new dependency.
 
 **Tech Stack:** TypeScript, React 19, Vite, Vitest (jsdom, fake-indexeddb; `// @vitest-environment node` where Web Crypto is needed), Playwright, ESLint, all at the versions Phase 1 pins; Phase 2's `FakeGitHub` (`src/test/fake-github.ts`, `e2e/fake-github.ts`) for every test that reaches GitHub.
 
@@ -13,6 +13,36 @@
 **Now:** Task 1: Side edits that keep the settings in step, open.
 
 ***
+
+> **Forward (Phase 2 end):** checked against `phase-2` at 45968cb (phase end step 5). What Phase 2's
+> end changed for this plan, beyond the task notes below:
+> - **The Tier 1 line** is AGENTS.md's current one (Global Constraints): `src/github/`, the
+>   sanitising in `src/render/` and the URL rule it applies (`src/format/values.ts`'s
+>   `resolveUrl`), and the Content Security Policy. No task here touches `resolveUrl` or the
+>   sanitiser, so no tier changes; Task 5 stays Tier 1 for the learner's data.
+> - **Names gone or changed:** `unchecked.ts` and `isImportNote` are gone (no listing here named
+>   them); a cached log carries `stale: false | 'changed' | 'unreached'` with `checkedAt`
+>   (`LogStale`), written by `refreshLogs` alone, and `confirmLog` writes a check only over the copy
+>   it read; `refreshLogs(decks)` returns `{ unchecked: string[]; changed: string[] }`; notes are
+>   `LogNote[]` (`kind`, `line`, `message`), and `LogFormatError.problems` is `LogNote[]`. No code
+>   here writes or reads a cached log record directly: the editor reads history through
+>   `loadReviewLogs` and keeps its rename lines as unsaved events (Task 5), never `putLog` or
+>   `confirmLog`.
+> - **Every GitHub read goes with `cache: 'no-cache'`** (`exchange()`, Phase 2 Q&A R29), so Task
+>   5's "opened fresh from GitHub" holds without any change here.
+> - **Deck ids:** a `local:` id is made only with `localDeckId` from a name `isLocalName` takes (at
+>   most 1,000 characters, `safeSegments`, no control character or direction mark; R27), and a repo
+>   id round-trips through a progress file only when `isDeckId` takes it. Task 3's `planNewDeck`
+>   now holds a new deck's path and branch to both, so whichever id Task 5 and Task 10 keep it under
+>   comes back through Settings' progress file.
+> - **Review deals every deck from a repo or a paste unasked** (Dan, Phase 2 Q&A item 4;
+>   `ReviewChoices { leftOut, added }`, `reviewDeckIds`): a deck the editor saves under a new id
+>   joins Review on its own, and a `leftOut` or `added` entry for an id a save stops using goes
+>   stale (Task 5's note).
+> - **Deck HTML** drops more attributes and roles (`docs/deck-format.md`, R26): the editor's
+>   previews render through Phase 1's `SideValue`, so they follow it with no change here.
+> - **Downloads** go through Phase 2's `downloadBlob` (`src/ui/download.ts`, revoked after 40 s),
+>   and a deck's log through `exportLog` or `<DeckProgress>` (Task 5's note), never a new helper.
 
 > **Forward (Phase 2 start):** Dan moved all token work to a new last phase, Phase 7 (phase 2 Q&A
 > item 3). Until Phase 7 the editor works without a token: it saves the deck on the device and
@@ -45,7 +75,7 @@ From the spec, verbatim; every task's requirements include these.
 - **Media:** "one allowlist everywhere, PNG, JPEG, GIF, WebP, SVG, MP3, M4A, Ogg and WAV, checked by content and always stored with its type. An SVG is shown from a `data:` URL in an `<img>`, never as a `blob:` document in the app's origin. Stored media is keyed by repo, branch, path and blob sha".
 - **Values and URLs:** "A URL is a full `https` address or a path relative to the deck file (Q&A 5). Values are never inserted as raw HTML: Markdown is rendered, then cleaned (D3)."
 - **Failure even if it works:** "a deck you can't read or fix in a text editor; review history lost without you being told; the token stored on the device, logged, or sent anywhere but `api.github.com`".
-- **AGENTS.md, *This project*:** all computing in the browser; `src/github/` is the only code that makes network requests; the token lives in memory only, never in a test fixture (tests use Phase 2's `fakeToken()`); deck text is never inserted as raw HTML; any change to `src/github/` or the sanitising is Tier 1.
+- **AGENTS.md, *This project*:** all computing in the browser; `src/github/` is the only code that makes network requests; the token lives in memory only, never in a test fixture (tests use Phase 2's `fakeToken()`); deck text is never inserted as raw HTML; Tier 1 covers any change to `src/github/`, the sanitising in `src/render/` and the URL rule it applies (`src/format/values.ts`'s `resolveUrl`), and the Content Security Policy.
 - **Dependencies:** none added in this phase.
 
 ## Review Focus
@@ -634,6 +664,13 @@ git log -1 --format='%(trailers)'
 
 ### Task 2: Renames carried into the review log
 
+> **Forward (Phase 2 end):** checked against `replay.ts`, `log.ts` and the `src/progress` barrel at
+> 45968cb: `keysWithHistory`, `writeLog`, `replay` and `ScheduleState` are as this listing reads
+> them, and R11 (a new card under a key with history refused) is still this task's `added` check.
+> One rewrite: `docs/architecture.md`'s `src/progress` block now ends with Phase 7's lines, so
+> Step 3 adds the rename lines before `// Phase 7 (moved from Phase 2)` rather than at the block's
+> end.
+
 > **Forward (Phase 2 start):** the `rename` and `rename-side` lines this task writes are kept on the
 > device with the deck's other unsaved events when the editor saves (Task 5, on the device until
 > Phase 7); they go into one commit with the deck only in Phase 7's Task 11. So S41's and S56's
@@ -921,7 +958,7 @@ export function renameEvents(
 export * from './rename';
 ```
 
-  `docs/architecture.md`: at the end of the `ts` block under the `src/progress` heading, add
+  `docs/architecture.md`: in the `ts` block under the `src/progress` heading, just before its `// Phase 7 (moved from Phase 2)` line, add
 
 ```ts
 // Phase 5, the editor's renames (src/progress/rename.ts)
@@ -992,6 +1029,21 @@ git log -1 --format='%(trailers)'
 ***
 
 ### Task 3: The editor's draft
+
+> **Forward (Phase 2 end):** two rewrites.
+> - **`planNewDeck` holds a new deck's path and branch to the id rules** Phase 2 built after this
+>   listing was written: a repo deck id round-trips through Settings' progress file only when
+>   `isDeckId` takes it (`safeSegments` path, `safeBranch` branch, a repo name other than `.` or
+>   `..`; Task 9a's review, standards I5), and a `local:` id only when `isLocalName` takes its name
+>   (R27: no C1 control character or direction mark, at most 1,000 characters). The old checks let
+>   a DEL, a C1 control, a right-to-left override or a branch with `:` through, so a deck saved
+>   under either kind of id could lose its progress on the way through a progress file. The path is
+>   now checked with `isLocalName` (which holds `safeSegments` too) and the branch with
+>   `safeBranch`, from `src/github`; three test lines pin it. Task 5 and Task 10 choose which id a
+>   device-only deck keeps; either passes.
+> - **`docs/architecture.md`'s `src/ui` section is a `ts` block** of one comment line per module
+>   since Phase 2 (kickoff council Y7), not a list: Step 3 adds the editor's line inside it, as a
+>   `//` comment, and says that until Phase 7 Save keeps the deck on the device and downloads it.
 
 > **Forward (Phase 2 start):** the draft's uploads waiting for Save, and a new deck's plan, are
 > saved on the device and in the download until Phase 7; the draft plans no `commitWithLogs` call
@@ -1270,6 +1322,16 @@ describe('starting a new deck (S43)', () => {
     });
   });
 
+  it('refuses a path or branch whose deck id a progress file would refuse (Phase 2: isDeckId, isLocalName)', () => {
+    expect(planNewDeck({ ...input, folder: 'hsk1\u007f' })).toEqual({
+      ok: false,
+      reason: "The folder and file name can't hold a control character or a mark that turns the text's direction, or run past 1,000 characters.",
+    });
+    expect(planNewDeck({ ...input, fileName: `chapter${String.fromCodePoint(0x202e)}4` }).ok).toBe(false); // a right-to-left override
+    expect(planNewDeck({ ...input, branch: 'drafts:old' })).toEqual({ ok: false, reason: 'The branch is a name like main or drafts.' });
+    expect(planNewDeck({ ...input, repo: 'learner/..' }).ok).toBe(false);
+  });
+
   it('starts a draft with one empty card, not on GitHub yet', () => {
     const planned = planNewDeck(input);
     if (!planned.ok) throw new Error(planned.reason);
@@ -1325,7 +1387,7 @@ import {
   type EditResult,
   type TableLayout,
 } from '../../format';
-import type { RepoRef } from '../../github';
+import { isLocalName, safeBranch, type RepoRef } from '../../github';
 import type { Rename } from '../../progress';
 import type { LoadedDeck } from '../../store';
 
@@ -1496,7 +1558,7 @@ const UNSAFE_PATH = /[\\:*?"<>|\u0000-\u001f]/;
 export function planNewDeck(input: NewDeckInput): { ok: true; plan: NewDeckPlan } | { ok: false; reason: string } {
   const refused = (reason: string) => ({ ok: false as const, reason });
   const repo = REPO.exec(input.repo.trim());
-  if (!repo) return refused('Write the repo as owner/name, for example learner/flashcards-chinese.');
+  if (!repo || repo[2] === '.' || repo[2] === '..') return refused('Write the repo as owner/name, for example learner/flashcards-chinese.');
   const folder = input.folder.trim().replace(/^\/+|\/+$/g, '');
   if (folder !== '' && (UNSAFE_PATH.test(folder) || folder.split('/').some((part) => part === '' || part === '.' || part === '..'))) {
     return refused('The folder is a path inside the repo, like hsk1 or chinese/hsk1.');
@@ -1511,6 +1573,14 @@ export function planNewDeck(input: NewDeckInput): { ok: true; plan: NewDeckPlan 
   if (input.format === 'blocks' && !isMarkdown) return refused('A block deck is a .md file.');
   if (input.format === 'table' && isMarkdown) return refused('A table deck is a .txt, .tsv or .csv file.');
   const path = folder === '' ? fileName : `${folder}/${fileName}`;
+  // The id a save keeps the deck under, its repo's or localDeckId's, must come back through a progress
+  // file: isDeckId takes a repo id's path by safeSegments and its branch by safeBranch, and a local id's
+  // name by isLocalName, which holds safeSegments too (Phase 2 Q&A R27).
+  if (!isLocalName(path)) {
+    return refused("The folder and file name can't hold a control character or a mark that turns the text's direction, or run past 1,000 characters.");
+  }
+  const branch = input.branch.trim();
+  if (branch !== '' && !safeBranch(branch)) return refused('The branch is a name like main or drafts.');
   const sides = input.sides.split(',').map((side) => side.trim()).filter((side) => side !== '');
   if (sides.length < 2) return refused('A deck needs at least two sides, separated by commas.');
   const duplicate = sides.find((side, i) => sides.indexOf(side) !== i);
@@ -1525,7 +1595,6 @@ export function planNewDeck(input: NewDeckInput): { ok: true; plan: NewDeckPlan 
   };
   const issues = validateDeck(probe);
   if (issues.length > 0) return refused(issues[0].message);
-  const branch = input.branch.trim();
   return {
     ok: true,
     plan: {
@@ -1728,10 +1797,10 @@ export function sideRenames(draft: Draft): Rename[] {
 }
 ```
 
-  `docs/architecture.md`: with the other UI modules' one-line entries (council Y7; under a `### src/ui` heading, which this adds if Phase 1's doc has none), add
+  `docs/architecture.md`: in the `ts` block under the `src/ui` heading, which gives each UI module a comment line (council Y7), add after the `pages.tsx` lines
 
-```markdown
-- `src/ui/editor/` (Phase 5): the Editor page at `#/editor`, loaded lazily; its pure draft (`draft.ts`) and upload (`media.ts`) helpers, and `open.ts` and `save.ts`, which reach GitHub only through `src/github` and the review log only through `commitWithLogs`.
+```ts
+// editor/ (Phase 5): the Editor page at #/editor, loaded lazily (council Y4); its pure draft (draft.ts) and upload (media.ts) helpers, and open.ts and save.ts, which read decks through src/github only; until Phase 7 Save keeps the deck on the device, its renames as the deck's unsaved events, and downloads the file, and Phase 7's Task 11 commits it through commitWithLogs
 ```
 
 - [ ] **Step 4: Run the checks; they pass.** `make check` (the suite, the suite again under `TZ=UTC`, lint, the leak scan, the build and the browser tests). Expected: all green.
@@ -1748,7 +1817,9 @@ counts the changes for the commit message, lists the key changes (S41)
 and side renames (S56) for the review log, and says whether a save has
 anything to do. Both views send the same edits to it (S38).
 planNewDeck checks the new-deck form, the sides through validateDeck,
-and the table layout comes from newTableLayout (S43, council Y11).
+and its path and branch by the rules a progress file reads a deck id
+back with (isLocalName, safeBranch; Phase 2 Q&A R27), and the table
+layout comes from newTableLayout (S43, council Y11).
 
 Failing first: <the first failure line from Step 2>
 
@@ -2053,6 +2124,40 @@ git log -1 --format='%(trailers)'
 
 ### Task 5: Opening and saving: one commit, refused if the deck changed
 
+> **Forward (Phase 2 end):** checked against `src/progress`, `src/store` and `src/ui` at 45968cb.
+> The listing below is still the token design, which Phase 5's start council rewrites into the
+> device save (the Phase 2 start note); these are what Phase 2's end makes it keep or change.
+> - **Rewritten here:** a save keeps its rename lines with `addUnsavedEvents(deckId, events)`, one
+>   transaction (Phase 2 Q&A R19's writer), not `addUnsaved` once per line: a save refused partway
+>   would have kept some of its renames and not others, splitting a card's history. The Consumes
+>   line, the import, the ruling, the diagram and `saveDraft` say so. The Consumes line also gives
+>   `refreshLogs`' return as built, `{ unchecked, changed }`; and the diagram's `putLog(log)` step
+>   is now the cache write Phase 7's Task 8 makes through its one writer, since `putLog` is
+>   `refreshLogs`' alone and `confirmLog` writes a check only over the copy it read. Step 3's
+>   diagram goes after the *Removing a repo* section, which now sits before *Module interfaces*.
+> - **For the device save the start council writes:**
+>   - It writes no cached log record: the renames go with the deck's unsaved events (above), and
+>     the log's currency (`LogStale`, `checkedAt`) stays `refreshLogs`' alone (R20, R30, R32).
+>     Review, the Library's line and Export then see the renames as they see grades.
+>   - The R9 and R11 checks (`renamesFor`, `addedKeys`) stay, over `loadReviewLogs`: the history
+>     counted as the learner's (a ticked repo's cached log with the unsaved events; any other deck's
+>     unsaved events alone, S55). When `refreshLogs` names the deck in `unchecked`, the check ran on
+>     the copy last read: the save should say so rather than pass in silence.
+>   - The download is the deck's file through `downloadBlob`, named exactly as the deck's path ends,
+>     with a sentence to commit it under that name (a browser may save "chapter-3 (1).txt"; the
+>     Phase 2 end council's goal fit 4). When the save wrote rename lines, the deck's log must be
+>     committed beside it in the same commit, or another device replays the old keys: offer the
+>     log through `exportLog(deckId, { unchecked })` (its `LogFormatError` refusal and its R20
+>     warning shown as they are), or show the deck's `<DeckProgress>`, which already does both
+>     (Phase 2 Task 14's forward note). Never a second export path.
+>   - **Which id a saved edit keeps** (Task 10's hard constraint): an edited repo deck kept under a
+>     new `local:` id would be a second deck. Review would deal both (Dan's item 4 deals every deck
+>     unasked), its reviews kept under the repo id wouldn't count for the copy, and a `leftOut` or
+>     `added` entry for the old id would no longer apply. A "device only" mark on the deck, keeping
+>     its id, keeps Review and history whole; `localDeckId` suits a new deck (Task 10). Whichever
+>     is chosen, an id a save stops using takes its unsaved events, its kept draft and its Review
+>     choice with it, or the save says what stays behind.
+
 > **Forward (Phase 2 Task 8a):** Task 10's hard constraint holds for every save to the device here.
 > Until Phase 7 commits it, an edit that Save writes to the device exists only there. It must never
 > be deleted by a refresh, a prune, a Remove or a finished Remove, nor lost under GitHub's copy.
@@ -2109,9 +2214,9 @@ Listing run: at Phase 5's start (consumes code from Phases 1–4).
 **Interfaces:**
 - Consumes:
   - `src/github` (Phases 1 and 2): `canWrite(ref: RepoRef): Promise<boolean>` (false with no token for `ref.owner`); `readText(ref: RepoRef, path: string): Promise<{ text: string; sha: string }>`; `listFiles(ref: RepoRef): Promise<RepoFile[]>` (repo-relative paths under `ref.folder`); `commitFiles` (`FileChange.expectedSha`: undefined, don't check; null, must not exist; a string, the current blob sha); `ConflictError` with `readonly path?: string` (the file whose sha didn't match; undefined when the branch moved, which is only a 422 "not a fast forward", council R11); `NotFoundError`; `signIn`, `signOut`.
-  - `src/progress` (Phase 2): `commitWithLogs(plan: CommitPlan, opts?: RetryOptions): Promise<{ commitSha: string | null; shas: Record<string, string>; logs: Map<string, LogEvent[]> }>` with `CommitPlan { repo; logs: { deck: LoadedDeck; add: LogEvent[] }[]; extra?: (attempt: number) => FileChange[]; message }` and `RetryOptions { pause?: (ms: number) => Promise<void>; tries?: number }` (council Y9, R11: it reads, merges and writes each log, refuses a log with lines it can't read with `LogFormatError`, rethrows a conflict on a non-log path at once, and otherwise re-reads and retries three times, pausing 1000 + random·2000 ms; it `putLog`s each log it commits); `logIsMine(deck)`, `refreshLogs(decks)`, `loadReviewLogs(decks)`, `logPath`, `parseLog`, `writeLog`, `replay`, `LogEvent`, `type ScheduleState`; Task 2's `renameEvents`, given the new cards' keys (`added`).
+  - `src/progress` (Phase 2): `commitWithLogs(plan: CommitPlan, opts?: RetryOptions): Promise<{ commitSha: string | null; shas: Record<string, string>; logs: Map<string, LogEvent[]> }>` with `CommitPlan { repo; logs: { deck: LoadedDeck; add: LogEvent[] }[]; extra?: (attempt: number) => FileChange[]; message }` and `RetryOptions { pause?: (ms: number) => Promise<void>; tries?: number }` (council Y9, R11: it reads, merges and writes each log, refuses a log with lines it can't read with `LogFormatError`, rethrows a conflict on a non-log path at once, and otherwise re-reads and retries three times, pausing 1000 + random·2000 ms; it caches each log it commits, through Phase 7 Task 8's one writer); `logIsMine(deck)`, `refreshLogs(decks): Promise<{ unchecked: string[]; changed: string[] }>` (never rejects; `unchecked`: the decks it couldn't check, whether or not the store kept their `'unreached'` mark; `changed`: the decks whose cached events or notes it rewrote), `loadReviewLogs(decks)` (the history counted as the learner's, S55), `logPath`, `parseLog`, `writeLog`, `replay`, `LogEvent`, `type ScheduleState`; Task 2's `renameEvents`, given the new cards' keys (`added`).
   - `src/format` (Phase 1): `readDeck(text, fileName)` (by extension, before validation, with `warnings`), `validateDeck`, `readsBack`, `writeDeck`, `Issue`.
-  - `src/store` (Phases 1 and 2): `putDeck`, `getDeck`, `addUnsaved`, `getLog`, `mediaKey(repo: RepoRef, path, sha: string | null)` (a repo deck's file; Phase 2's Task 0), `putMedia(key, blob)`, `getMedia(key)`, `LoadedDeck` (with `media?`, and `flagged: Issue[]`, required); `resetDb()` from `src/store/db.ts`.
+  - `src/store` (Phases 1 and 2): `putDeck`, `getDeck`, `addUnsavedEvents(deckId, events)` (a deck's events kept in one transaction, in order: all or none), `getLog`, `mediaKey(repo: RepoRef, path, sha: string | null)` (a repo deck's file; Phase 2's Task 0), `putMedia(key, blob)`, `getMedia(key)`, `LoadedDeck` (with `media?`, and `flagged: Issue[]`, required); `resetDb()` from `src/store/db.ts`.
   - `src/ui/library/messages.ts` (Phases 1 and 2): `errorMessage(error: unknown): string`, a sentence for every error `src/github` and `src/progress` throw (council Y11: one place). `src/ui/library/location.ts` (Phase 1): `deckLocation(ref, path): Promise<{ id; url; branch }>`.
   - `src/test/fake-github.ts` (Phase 2): `FakeGitHub` (`new FakeGitHub({ repos, login, token })`; `fetch`, `commits`, `calls`, `file`, `sha`, `setFile`, `failNextPatch`), `fakeToken()`; repos the login owns answer `permissions.push: true`.
   - Task 3's draft functions; Task 4's `prepareUpload`.
@@ -2135,7 +2240,7 @@ export function saveDraft(draft: Draft, options?: SaveOptions): Promise<SaveResu
 
 **Ruling (planning, decided without Dan):** uploads wait in the draft and go in the save's one commit, with `expectedSha: null`; an upload already in the repo with the same content is left out, as is one no card links to any more. After the save each committed upload is stored under its sha and added to the deck's media map, so it shows offline at once. Cost if wrong: an upload not yet saved lives only in the draft, which Task 8 keeps on the device.
 
-**Ruling (planning, decided without Dan):** R9's check reads the deck's history from the device after `refreshLogs` (the committed log when it is the user's, plus unsaved reviews), and a deck whose log isn't the user's gets its rename lines in the device log (`addUnsaved`). Cost if wrong: a review logged on another device since the last refresh isn't seen by the check.
+**Ruling (planning, decided without Dan):** R9's check reads the deck's history from the device after `refreshLogs` (the committed log when it is the user's, plus unsaved reviews), and a deck whose log isn't the user's gets its rename lines in the device log (`addUnsavedEvents`, one write for the save's lines). Cost if wrong: a review logged on another device since the last refresh isn't seen by the check.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 - [ ] **Step 1: Write the failing tests.**
@@ -2709,7 +2814,7 @@ export function reopen(
 import { cardKey, readsBack, validateDeck, writeDeck } from '../../format';
 import { ConflictError, NotFoundError, listFiles, readText, type FileChange, type RepoRef } from '../../github';
 import { commitWithLogs, loadReviewLogs, logIsMine, refreshLogs, renameEvents, type LogEvent } from '../../progress';
-import { addUnsaved, mediaKey, putDeck, putMedia, type LoadedDeck } from '../../store';
+import { addUnsavedEvents, mediaKey, putDeck, putMedia, type LoadedDeck } from '../../store';
 import { errorMessage } from '../library/messages';
 import { deckOf, editMessage, hasChanges, keyRenames, linkedUploads, loadedOf, sideRenames, type Draft } from './draft';
 
@@ -2790,7 +2895,8 @@ export async function saveDraft(draft: Draft, options: SaveOptions = {}): Promis
       },
       { pause: options.pause },
     );
-    if (!mine) for (const event of renames.events) await addUnsaved(draft.deckId, event);
+    // The save's rename lines in one write, so none is kept without the others (Phase 2 Q&A R19's writer).
+    if (!mine && renames.events.length > 0) await addUnsavedEvents(draft.deckId, renames.events);
     // The committed uploads, kept under their sha so they show offline at once.
     const media = { ...loaded.media };
     for (const upload of linkedUploads(draft)) {
@@ -2818,7 +2924,7 @@ export async function saveDraft(draft: Draft, options: SaveOptions = {}): Promis
 }
 ```
 
-  `docs/architecture.md`: after the *Studying and saving progress* section, before *Module interfaces*, add the section:
+  `docs/architecture.md`: after the *Removing a repo* section, before *Module interfaces*, add the section:
 
 ````markdown
 ## Editing and saving a deck
@@ -2845,8 +2951,8 @@ sequenceDiagram
     Note over E: both versions shown: use GitHub's, and mine stays to copy
   else saved
     G-->>P: commitSha, shas
-    P->>S: putLog(log)
-    E->>S: putDeck(new sha), putMedia(uploads), addUnsaved(renames) when the log isn't mine, dropDraft
+    P->>S: the committed log cached, by Phase 7 Task 8's one writer
+    E->>S: putDeck(new sha), putMedia(uploads), addUnsavedEvents(renames) when the log isn't mine, dropDraft
   end
 ```
 ````
@@ -2919,6 +3025,14 @@ git log -1 --format='%(trailers)'
 
 ### Task 6: The Editor page and the grid view
 
+> **Forward (Phase 2 end):** `useAppData()` is checked against `src/ui/AppData.tsx` at 45968cb:
+> `{ decks: LoadedDeck[]; settings; ready; reloadDecks; setSettings }`, with no `DeckSummary`. The
+> Phase 2 start note said so, but the listing still named a deck by `summary.name`, which
+> `LoadedDeck` hasn't (`tsc` refuses it): "Your decks" now names it by `deck.settings.deck`, or
+> its path when that is blank, and the Consumes line gives the shape as built. `pages.tsx` is
+> unchanged since Phase 1, so Step 3's entry still fits. The sign-in gate and its e2e helpers stay
+> as the Phase 2 start note says (Phase 7's).
+
 > **Forward (Phase 2 start):** the page's sign-in gate (`signedIn`) and its e2e's `fakeToken` and
 > `signInAs` come with Phase 7: until then the page opens a deck the device keeps, with no sign-in.
 > Phase 2's Task 8a no longer keeps per-deck summaries (Phase 2 start council, simplicity 3; spec
@@ -2938,7 +3052,7 @@ Listing run: at Phase 5's start (consumes code from Phases 1–4).
 - Test: `e2e/editor.spec.ts`
 
 **Interfaces:**
-- Consumes: Phase 1's `PAGES` (`src/ui/pages.tsx`; `Page.Component` is a React `ComponentType`, and `App.tsx` wraps the page in `<Suspense>`), `href(path)` (`src/ui/router.ts`), `useAppData(): { decks: DeckSummary[]; reloadDecks(): Promise<void>; … }` (`src/ui/AppData.tsx`; `DeckSummary` from Phase 2's Task 8a: a deck's `id`, `repo`, `path`, `sha` and `name`, without its cards; bundled decks, from memory, have `sha: null`); Phase 2's `signedIn(): string | null`, the `#/signin` page, and `e2e/fake-github.ts` (`fakeGitHub(page, repos, { login, token }): Promise<FakeGitHub>`, `signInAs(page, login, token)`) with `fakeToken()`; Tasks 3 and 5.
+- Consumes: Phase 1's `PAGES` (`src/ui/pages.tsx`; `Page.Component` is a React `ComponentType`, and `App.tsx` wraps the page in `<Suspense>`), `href(path)` (`src/ui/router.ts`), `useAppData(): { decks: LoadedDeck[]; settings: Settings; ready: boolean; reloadDecks(): Promise<void>; setSettings(s: Settings): Promise<void> }` (`src/ui/AppData.tsx`; every deck whole, its name in `deck.settings.deck`; bundled decks, from memory, and pasted ones have `sha: null`); Phase 2's `signedIn(): string | null`, the `#/signin` page, and `e2e/fake-github.ts` (`fakeGitHub(page, repos, { login, token }): Promise<FakeGitHub>`, `signInAs(page, login, token)`) with `fakeToken()`; Tasks 3 and 5.
 - Produces: `export function EditorPage(): JSX.Element` (`src/ui/editor/EditorPage.tsx`); `export type Edit = (...actions: EditAction[]) => void` and `DeckEditor({ initial, initialNotice?, onClose })` (`src/ui/editor/DeckEditor.tsx`); `Notice`, `NoticeContent` (`src/ui/editor/Notice.tsx`); `SideInput` (`src/ui/editor/SideInput.tsx`). Tasks 7 to 10 edit these.
 
 **Ruling (planning, decided without Dan):** the start screen lists the decks the Library fetched from the signed-in login's own repos, and opens any other deck file by repo and path. Decks bundled with the app (`sha` null) are not listed: they change through this repo's phase PRs. Cost if wrong: one more step to open a bundled deck.
@@ -3337,7 +3451,7 @@ export function EditorPage() {
             {editable.map(({ summary, repo }) => (
               <li key={summary.id}>
                 <button type="button" onClick={() => void open(repo, summary.path)}>
-                  Edit {summary.name}
+                  Edit {summary.deck.settings.deck || summary.path}
                 </button>{' '}
                 <span className="muted">
                   {repo.owner}/{repo.repo}: {summary.path}
@@ -4041,6 +4155,15 @@ git log -1 --format='%(trailers)'
 
 ### Task 8: Unsaved edits: asked before leaving, kept on the device
 
+> **Forward (Phase 2 end):** the `db.ts` meta lines the replacement quotes are byte for byte the
+> file at 45968cb (`'review'` now holds `ReviewChoices { leftOut, added }`, still under the same
+> type name), and `router.ts` is unchanged since Phase 1, so neither listing moves. One rewrite:
+> `docs/architecture.md`'s `src/store` block now ends with Phase 7's lines, and its `src/ui`
+> section is a `ts` block of comment lines, so Step 3 puts `KeptDraft` and the three draft
+> functions before `// Phase 7 (moved from Phase 2)`, and `useLeaveGuard` as a line beside
+> `router.ts`'s, not as a list item. A kept draft is keyed by deck id: Task 5's start-council
+> rewrite moves it with the deck if a save changes the id.
+
 > **Forward (Phase 2 start):** `EditorPage`'s `signedIn` gate is Phase 7's (Task 6's note), so a
 > kept draft is offered without a sign-in until then. Phase 2 leaves `db.ts`'s meta line in its
 > multi-line form, its keys `'settings'`, `'practice'`, `'review'`, `'mode'`, `'repos'`, `'mine'`
@@ -4451,10 +4574,10 @@ with
     if (result.kind === 'ok') await begin(result.draft, result.warnings);
 ```
 
-  `docs/architecture.md`: at the end of the `ts` block under the `src/store` heading, add the `KeptDraft` block above (from `// Phase 5`); and under the `src/ui` lines Task 3 added to, add
+  `docs/architecture.md`: in the `ts` block under the `src/store` heading, just before its `// Phase 7 (moved from Phase 2)` line, add the `KeptDraft` block above (from `// Phase 5`); and in the `ts` block under the `src/ui` heading, after the `router.ts` line's signatures, add
 
-```markdown
-- `src/ui/router.ts` gains `useLeaveGuard(when: boolean, message: string)` (Phase 5): while `when`, a nav link, the back button, `navigate()` or closing the tab asks first; declining keeps the page.
+```ts
+export function useLeaveGuard(when: boolean, message: string): void;  // router.ts (Phase 5): while `when`, a nav link, the back button, navigate() or closing the tab asks first; declining keeps the page (council R14)
 ```
 
 - [ ] **Step 4: Run the checks; they pass.** `make check` (the suite, the suite again under `TZ=UTC`, lint, the leak scan, the build and the browser tests). Expected: all green.
@@ -4916,6 +5039,29 @@ git log -1 --format='%(trailers)'
 
 ### Task 10: Starting a new deck
 
+> **Forward (Phase 2 end):** checked against `refresh.ts`, `settings.ts` and `ref.ts` at 45968cb:
+> the hard constraint below still describes the code (a refresh drops a stored deck its full tree
+> doesn't list and prunes SHA-keyed media; `forgetRepo` and `finishRemovals` delete by `inRepo`
+> and `placesOf`; `listRemovals` finishes nothing while the record holds an element the app can't
+> read). Rewrites and additions:
+> - **`ensureInLibrary` compares through `sameRepo`** (Task 0a's re-review O1, a row on Phase 2's
+>   phase-end list): the listing compared exact case, so `Deck-Owner/Chinese` became a second
+>   entry for a repo the Library holds. One test line pins it. `saveRepos` keeps an entry being
+>   removed and any element the app can't read, as Phase 2 built it, so the write drops neither.
+> - **A `local:` id** for the new deck is made with `localDeckId` from a name `isLocalName` takes
+>   (R27); Task 3's `planNewDeck` already holds the path to it. Two new decks at one path in two
+>   repos would share `local:<path>`, so a name that holds the repo too (for example
+>   `owner/repo/<path>`, which `isLocalName` takes) keeps them apart; the start council chooses.
+>   Its uploads go under `localMediaKey(deckId, path)`, which no repo prune or `forgetMedia`
+>   reaches, and the deck's `url` is `localDeckUrl(id, path)`, as Phase 1's pasted decks.
+> - **Review deals the new deck unasked** (Dan, Phase 2 Q&A item 4): it isn't a recipe, so no
+>   `ReviewChoices` entry is needed; a test of this task may show it dealt.
+> - **The Library's "On this device" Remove asks nothing** and deletes a `local:` deck at once
+>   (Phase 2's phase-end row, Task 14's spec M5), though kickoff council R8 asks first when reviews
+>   are kept only here, and such a deck's text has no other copy either. Once a new deck lives only
+>   there, that Remove must ask: this plan's phase-end list carries the row, for this task or the
+>   phase end.
+
 > **Forward (Phase 2 Task 8a):** a hard constraint (Task 8a's standards M4 and re-review N1; Critical
 > once such a deck exists): **a deck that exists only on the device must never be deleted by a
 > refresh, a prune, a Remove or a finished Remove.**
@@ -4982,6 +5128,8 @@ describe('a new deck in a repo the Library lacks (S43)', () => {
     expect(await ensureInLibrary({ owner: 'deck-owner', repo: 'chemistry', branch: 'main' })).toBe(true);
     expect(await ensureInLibrary({ owner: 'deck-owner', repo: 'chemistry', branch: 'main' })).toBe(false);
     expect(await ensureInLibrary({ owner: 'deck-owner', repo: 'chinese', branch: 'main' })).toBe(false);
+    // The repo in another case is the same repo (Phase 2 Task 0a's re-review, O1).
+    expect(await ensureInLibrary({ owner: 'Deck-Owner', repo: 'Chinese', branch: 'main' })).toBe(false);
     expect(await listRepos()).toEqual([
       { owner: 'deck-owner', repo: 'chinese', folder: 'hsk1' },
       { owner: 'deck-owner', repo: 'chemistry', branch: 'main' },
@@ -5023,13 +5171,16 @@ test('S43: a new deck is committed with the chosen format, repo, folder and file
   `src/ui/editor/library.ts`:
 
 ```ts
-import type { RepoRef } from '../../github';
+import { sameRepo, type RepoRef } from '../../github';
 import { listRepos, saveRepos } from '../../store';
 
-/** Adds a repo to the Library unless it is listed already, so a deck just created there shows up. */
+/**
+ * Adds a repo to the Library unless it is listed already, in any case (sameRepo, as the Library's Add
+ * compares; Phase 2 Task 0a's re-review, O1), so a deck just created there shows up.
+ */
 export async function ensureInLibrary(repo: RepoRef): Promise<boolean> {
   const repos = await listRepos();
-  if (repos.some((listed) => listed.owner === repo.owner && listed.repo === repo.repo)) return false;
+  if (repos.some((listed) => sameRepo(listed, repo))) return false;
   await saveRepos([...repos, { owner: repo.owner, repo: repo.repo, ...(repo.branch ? { branch: repo.branch } : {}) }]);
   return true;
 }
@@ -5276,6 +5427,15 @@ git log -1 --format='%(trailers)'
 
 ### Task 11: Phase end
 
+> **Forward (Phase 2 end):** three steps still read as if the editor committed. Step 4's missing docs
+> add the Guide's line on saving an edited deck until Phase 7 (kept on the device, then the
+> downloaded file committed by hand under exactly its name, with the deck's log beside it when a key
+> or side was renamed), beside the two ways to keep progress the Guide gained at Phase 2's end
+> (Dan, Phase 2 Q&A item 6); step 7's changelog entry names the device save, not save-if-unchanged;
+> and step 9's live check opens a deck in `#/editor` with no sign-in (the Phase 2 start note
+> below). The phase-end list gains Phase 2's Task 14 spec M5 row, which this phase's device-only
+> decks make bite (Task 10's note).
+
 > **Forward (Phase 2 start):** S40 isn't this phase's, and S41, S42 and S43's commit parts are Phase
 > 7's: this phase end checks their device parts, and the PR's live check edits a deck without
 > signing in.
@@ -5332,7 +5492,7 @@ git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-- [ ] **4. The phase-end list worked through.** Each row below fixed in its own commit at the tier of what it touches, or moved to the spec's *Later* with a reason. Missing docs written now: at least a line in the Guide's "how decks work" pointing to the Editor (if Phase 1's Guide has no mention), and `docs/architecture.md`'s overview diagram showing `src/ui` (with the Editor) solid, and the *Editing and saving a deck* diagram checked against the code.
+- [ ] **4. The phase-end list worked through.** Each row below fixed in its own commit at the tier of what it touches, or moved to the spec's *Later* with a reason. Missing docs written now: at least a line in the Guide's "how decks work" pointing to the Editor (if Phase 1's Guide has no mention), and, beside the Guide's two ways to keep progress (Phase 2 Q&A item 6), how an edited deck is kept until Phase 7: on the device, then the downloaded file committed by hand under exactly its name, with the deck's log beside it in the same commit when a key or side was renamed; and `docs/architecture.md`'s overview diagram showing `src/ui` (with the Editor) solid, and the *Editing and saving a deck* diagram checked against the code.
 
 ```bash
 cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -5388,7 +5548,7 @@ git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-- [ ] **7. A dated `CHANGELOG.md` entry** (`## <date>: Phase 5, the deck editor`: the Editor page, grid and card views, uploads, the checks, save-if-unchanged with both versions shown, renames carried into the log, unsaved edits kept on the device, new decks), and the spec's status line set to `Phase 5 PR open (#N)`, the number filled in once step 8 opens the PR.
+- [ ] **7. A dated `CHANGELOG.md` entry** (`## <date>: Phase 5, the deck editor`: the Editor page, grid and card views, uploads, the checks, saving on the device and downloading the file to commit by hand until Phase 7, renames carried into the log, unsaved edits kept on the device, new decks), and the spec's status line set to `Phase 5 PR open (#N)`, the number filled in once step 8 opens the PR.
 
 ```bash
 cat > "$(git rev-parse --git-dir)/COMMIT_MSG" <<'EOF'
@@ -5446,7 +5606,7 @@ git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-- [ ] **9. After the merge:** the live site, `https://chendaniely.github.io/flashcards/`, serves the new build: its nav shows Editor, and `#/editor` asks a signed-out visitor to sign in. The status line's `merged <commit> <date>` entry for Phase 5 comes with Phase 6's start (its step 3).
+- [ ] **9. After the merge:** the live site, `https://chendaniely.github.io/flashcards/`, serves the new build: its nav shows Editor, and `#/editor` opens a deck the device keeps and saves an edit with no sign-in (sign-in is Phase 7's). The status line's `merged <commit> <date>` entry for Phase 5 comes with Phase 6's start (its step 3).
 
 ***
 
@@ -5455,3 +5615,4 @@ git log -1 --format='%(trailers)'
 | Source task | Severity | File | Status |
 |---|---|---|---|
 | Phase 1 Task 8 Spec Minor (attached at Phase 1's end; this phase's Task 5 saves through it) | Minor | src/format/deck.ts (`readsBack`), src/ui/editor/save.ts | open: a table deck read without header lines (a plain CSV) is written without them unless a setting other than the name needs one, so a deck name changed in the editor is lost on Save; `readsBack` names its file after the deck, so it can't see the loss. Read back under the deck's own file name, or write the header lines when the name differs from the file's |
+| Phase 2 Task 14 spec M5 (carried at Phase 2's end; this phase's Task 10 makes it bite) | Minor, Important once a deck lives only on the device | src/ui/library/LibraryPage.tsx (the "On this device" list's Remove) | open: Remove on "On this device" deletes a `local:` deck at once, without asking, though kickoff council R8 says Remove asks when a deck has reviews kept only here; its reviews stay under "Progress for decks no longer here", but the deck's text, which has no other copy, goes. Once the editor keeps a new or edited deck there until Phase 7, ask first, naming that the deck exists only on this device |
