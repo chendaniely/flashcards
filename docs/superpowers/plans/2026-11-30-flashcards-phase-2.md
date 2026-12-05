@@ -31,7 +31,7 @@ fake-indexeddb 6.2.8, Playwright 1.65.1, idb 8.0.4 (all pinned by Phase 1); new 
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Phase end, step 7: The CHANGELOG entry and the spec's status line.
+**Now:** Phase end, step 8: The PR.
 
 ***
 
@@ -10154,7 +10154,7 @@ Read the skill's `references/phase-end.md` before step 1.
 - [x] **6. The retro:** `docs/superpowers/plans/2026-11-30-flashcards-phase-2-retro.md`, its four
   parts, the metrics tallied from the closing commits, and the retuning rules applied to Phase 3's
   tiers.
-- [ ] **7. A dated `CHANGELOG.md` entry,** and the spec's status line: `Phase 2 PR open (#N)`, the
+- [x] **7. A dated `CHANGELOG.md` entry,** and the spec's status line: `Phase 2 PR open (#N)`, the
   number filled in once step 8 opens the PR.
 - [ ] **8. The PR:** title `chore(repo): 🤖 merge Phase 2: Spaced repetition`; the body summarises
   each task (and says which moved to Phase 7), the council's findings and the retro's link, lists
