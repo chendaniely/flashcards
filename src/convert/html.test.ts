@@ -33,7 +33,7 @@ describe('htmlToMarkdown', () => {
     expect(htmlToMarkdown('<img src="hello world.jpg">')).toBe('![](<hello world.jpg>)');
   });
 
-  it('keeps a literal < as text, drops scripts and styles, and turns no-break spaces into spaces', () => {
+  it('keeps a literal < as text, drops <script> and <style> elements, and turns no-break spaces into spaces', () => {
     expect(htmlToMarkdown('List&lt;String&gt;')).toBe('List\\<String>');
     expect(htmlToMarkdown('<script>alert(1)</script><style>p{}</style>keep')).toBe('keep');
     expect(htmlToMarkdown('nǐ&nbsp;hǎo&nbsp;')).toBe('nǐ hǎo');
@@ -161,5 +161,25 @@ describe('placeholders never collide with the input (the Task 4 review, standard
 
   it('never copies a formula into the text', () => {
     expect(htmlToMarkdown(`\\(x\\) and ${open}0${close}`)).toBe(`$x$ and ${replacement}0${replacement}`);
+  });
+});
+
+describe('raw HTML does not ride through sound tags, maths or bare links (the Task 4 review, standards M3)', () => {
+  it('leaves no raw tag in the Markdown from a sound tag', () => {
+    expect(htmlToMarkdown('[sound:<script>alert(1)</script>]')).not.toContain('<');
+    expect(htmlToMarkdown('[sound:a.mp3 <b>x</b>]')).not.toContain('<');
+    expect(htmlToMarkdown('[sound:a.mp3]')).toBe('[sound:a.mp3]');
+  });
+
+  it('turns maths holding a tag into $ maths, which the renderer draws as TeX text', () => {
+    expect(htmlToMarkdown('\\(&lt;img src=x onerror=alert(1)&gt;\\)')).toBe('$<img src=x onerror=alert(1)>$');
+  });
+
+  it('keeps a link whose text is a tag from becoming a raw tag, and keeps an https address bare', () => {
+    const tag = '&lt;img src=x onerror=alert(1)&gt;';
+    const md = htmlToMarkdown(`<a href="${tag}">${tag}</a>`);
+    expect(md).not.toMatch(/^<img/); // not bare: it stays a Markdown link, its text and target escaped
+    expect(markdownToHtml(md)).not.toContain('<img');
+    expect(htmlToMarkdown('<a href="https://example.org/a_b">https://example.org/a_b</a>')).toBe('https://example.org/a_b');
   });
 });

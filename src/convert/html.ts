@@ -113,9 +113,13 @@ turndown.addRule('listItem', {
     return prefix + body + (node.nextSibling ? '\n' : '');
   },
 });
-// A link whose text is its own address is a bare address, as written (marked made it a link).
+// A link whose text is its own https address, with no space or angle bracket, is a bare address, as written
+// (marked made it a link). Escaping it would put a backslash into the address, so any other link stays a link.
 turndown.addRule('bareLink', {
-  filter: (node) => node.nodeName === 'A' && node.getAttribute('href') !== null && node.getAttribute('href') === node.textContent,
+  filter: (node) => {
+    const href = node.nodeName === 'A' ? node.getAttribute('href') : null;
+    return href !== null && href === node.textContent && /^https:\/\/[^\s<>]+$/i.test(exportTarget(href) ?? '');
+  },
   replacement: (_, node) => (node as Element).getAttribute('href') ?? '',
 });
 
@@ -168,7 +172,7 @@ export function htmlToMarkdown(html: string): string {
     .replace(/[\uE000\uE001]/g, '\uFFFD')
     .replace(/\\\[([\s\S]+?)\\\]/g, (_, tex: string) => keep(`$$${texOf(tex)}$$`))
     .replace(/\\\(([\s\S]+?)\\\)/g, (_, tex: string) => keep(`$${texOf(tex)}$`))
-    .replace(/\[sound:[^\]]*\]/g, (sound) => keep(decodeEntities(sound)));
+    .replace(/\[sound:[^\]<>]*\]/g, (sound) => keep(decodeEntities(sound)));
   return unescape(turndown.turndown(safe))
     .replace(PLACEHOLDER, (_, index: string) => kept[Number(index)] ?? '')
     .replace(/\u00a0/g, ' ')
