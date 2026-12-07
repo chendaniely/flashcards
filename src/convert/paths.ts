@@ -7,7 +7,7 @@ export function fileBase(name: string): string {
   return name
     .normalize('NFC')
     .toLowerCase()
-    .replace(/[^\p{L}\p{M}\p{N}]+/gu, '-')
+    .replace(/(?:[^\p{L}\p{M}\p{N}]|(?<![\p{L}\p{N}]\p{M}*)\p{M})+/gu, '-')
     .replace(/^-+|-+$/g, '');
 }
 

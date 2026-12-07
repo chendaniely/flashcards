@@ -13,6 +13,15 @@ describe('fileBase', () => {
     // Combining marks (vowel signs, virama) belong to the word, not between words (S-M4).
     expect(fileBase('हिन्दी शब्द')).toBe('हिन्दी-शब्द');
   });
+
+  it("drops a mark that follows no letter, such as an emoji's variation selector (the Task 5a re-review, N1)", () => {
+    const heart = String.fromCodePoint(0x2764, 0xfe0f); // ❤ and U+FE0F, which shows nothing on its own
+    expect(fileBase(heart)).toBe('');
+    expect(suggestedPath(heart)).toBe('deck.txt');
+    expect(fileBase(`I ${heart} 汉语`)).toBe('i-汉语');
+    expect(fileBase(`${heart}${String.fromCodePoint(0xfe0e, 0x301)}`)).toBe(''); // marks after marks after no letter
+    expect(fileBase(`é${String.fromCodePoint(0x301)}`.normalize('NFD'))).toBe(`é${String.fromCodePoint(0x301)}`.normalize('NFC'));
+  });
 });
 
 describe('suggestedPath', () => {
