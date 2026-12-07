@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { distinctPaths, fileBase, suggestedPath } from './paths';
 
 describe('fileBase', () => {
@@ -24,5 +24,20 @@ describe('suggestedPath', () => {
 describe('distinctPaths', () => {
   it("numbers a path that repeats, as a pasted deck's name is numbered (the Phase 3 start council, reliability 4)", () => {
     expect(distinctPaths(['verbs.txt', 'nouns.txt', 'verbs.txt', 'verbs.txt'])).toEqual(['verbs.txt', 'nouns.txt', 'verbs-2.txt', 'verbs-3.txt']);
+  });
+
+  it("never gives a repeat another deck's own path (S-I3)", () => {
+    expect(distinctPaths(['verbs.txt', 'verbs.txt', 'verbs-2.txt'])).toEqual(['verbs.txt', 'verbs-3.txt', 'verbs-2.txt']);
+  });
+
+  it('does work in proportion to the paths, not their repeats squared (S-I3)', () => {
+    const has = vi.spyOn(Set.prototype, 'has');
+    const paths = Array.from({ length: 10_000 }, () => 'a-b.txt');
+    const result = distinctPaths(paths);
+    const lookups = has.mock.calls.length;
+    has.mockRestore();
+    expect(new Set(result).size).toBe(10_000);
+    expect(result[9_999]).toBe('a-b-10000.txt');
+    expect(lookups).toBeLessThan(10 * paths.length);
   });
 });

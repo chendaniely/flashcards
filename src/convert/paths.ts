@@ -19,12 +19,23 @@ export function suggestedPath(deckName: string, format: DeckFormat = 'table'): s
 /** The paths with each repeat numbered, as a pasted deck's are: "verbs.txt", "verbs-2.txt", … (the Phase 3
  * start council's reliability 4). */
 export function distinctPaths(paths: string[]): string[] {
+  // Every path as given is reserved first, so a repeat never takes another deck's own path; a counter
+  // per path then makes the numbering linear overall (the Task 5a standards review, I3).
+  const reserved = new Set(paths);
   const taken = new Set<string>();
+  const next = new Map<string, number>();
   return paths.map((path) => {
-    const dot = path.lastIndexOf('.');
-    const [stem, ext] = dot > 0 ? [path.slice(0, dot), path.slice(dot)] : [path, ''];
     let candidate = path;
-    for (let n = 2; taken.has(candidate); n += 1) candidate = `${stem}-${n}${ext}`;
+    if (taken.has(path)) {
+      const dot = path.lastIndexOf('.');
+      const [stem, ext] = dot > 0 ? [path.slice(0, dot), path.slice(dot)] : [path, ''];
+      let n = next.get(path) ?? 2;
+      for (; ; n += 1) {
+        candidate = `${stem}-${n}${ext}`;
+        if (!reserved.has(candidate) && !taken.has(candidate)) break;
+      }
+      next.set(path, n + 1);
+    }
     taken.add(candidate);
     return candidate;
   });
