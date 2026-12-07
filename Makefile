@@ -84,13 +84,15 @@ e2e: node_modules ## Build for the test server, then run the browser tests (Play
 	npx playwright install chromium
 	npx playwright test $(ARGS)
 
-# Anki's Python packages come only as scripts/anki_check.py.lock pins them, by hash, and run with no
-# environment but PATH and HOME, so no secret a shell exports reaches them (the Phase 3 start
-# council's security F5).
+# Anki's Python packages come only as scripts/anki_check.py.lock pins them, by hash, as built wheels
+# (--no-build: no source build runs, a missing wheel fails). `env -i` keeps every exported variable
+# from reaching uv or Anki's code; it doesn't sandbox them, since they run with the user's file
+# access, and the hashes and the 14-day age of the pins carry that (the Phase 3 start council's
+# security F5).
 anki-check: node_modules ## Check this app's Anki files with Anki's own code (the anki Python package, locked, run by uv in a clean environment); DIR=<folder> keeps them
 	@dir="$(DIR)"; [ -n "$$dir" ] || dir=$$(mktemp -d); \
 	ANKI_TEXT_OUT="$$dir" $(MAKE) --no-print-directory test ARGS=src/convert/anki-sample.test.ts && \
-	env -i PATH="$$PATH" HOME="$$HOME" uv run --quiet --locked --script scripts/anki_check.py import-text "$$dir/flashcards-check.txt" "$$dir/flashcards-hsk.txt" "$$dir/flashcards-hostile.txt" "$$dir/flashcards-plain.txt"
+	env -i PATH="$$PATH" HOME="$$HOME" uv run --quiet --locked --no-build --script scripts/anki_check.py import-text "$$dir/flashcards-check.txt" "$$dir/flashcards-hsk.txt" "$$dir/flashcards-hostile.txt" "$$dir/flashcards-plain.txt"
 
 leaks: ## Scan every tracked file with the leak check and this machine's denylist
 	$(LEAKCHECK) --tracked
