@@ -1,13 +1,13 @@
 import type { DeckFormat } from '../format';
 
-/** A deck name as a file name's stem: lower case, each run of characters other than letters and
- * digits (in any script) as "-". "HSK 1 · first words" → "hsk-1-first-words"; "汉语 1" → "汉语-1";
+/** A deck name as a file name's stem: lower case, each run of characters other than letters, their
+ * combining marks and digits (in any script) as "-". "HSK 1 · first words" → "hsk-1-first-words"; "汉语 1" → "汉语-1";
  * "" when nothing is left. The Library's paste names a deck with it too. */
 export function fileBase(name: string): string {
   return name
     .normalize('NFC')
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, '-')
     .replace(/^-+|-+$/g, '');
 }
 

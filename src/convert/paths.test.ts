@@ -10,6 +10,8 @@ describe('fileBase', () => {
     expect(fileBase('  ../  ')).toBe('');
     // A name typed on a Mac may come decomposed (NFD): it makes the same stem as the composed one.
     expect(fileBase('Pínyìn'.normalize('NFD'))).toBe(fileBase('Pínyìn'));
+    // Combining marks (vowel signs, virama) belong to the word, not between words (S-M4).
+    expect(fileBase('हिन्दी शब्द')).toBe('हिन्दी-शब्द');
   });
 });
 
