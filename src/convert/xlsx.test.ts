@@ -1,11 +1,19 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs';
 import { strToU8, unzipSync, zipSync } from 'fflate';
-import readXlsxFile from 'read-excel-file/universal';
+import readXlsxFile, { readSheet } from 'read-excel-file/universal';
 import writeXlsxFile from 'write-excel-file/universal';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { content, SAMPLE_NAME, sampleDeck } from './test-decks';
-import { columnLetter, readXlsx, writeXlsx } from './xlsx';
+import { columnLetter, readXlsx, scanSheet, writeXlsx } from './xlsx';
+
+// The library, spied on: a refusal "before anything is parsed" is proved by its never being called.
+vi.mock('read-excel-file/universal', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('read-excel-file/universal')>();
+  return { ...actual, default: vi.fn(actual.default), readSheet: vi.fn(actual.readSheet) };
+});
+const libraryCalls = () => vi.mocked(readXlsxFile).mock.calls.length + vi.mocked(readSheet).mock.calls.length;
+beforeEach(() => vi.clearAllMocks());
 
 const workbook = async (sheets: { sheet: string; data: unknown[][] }[]) =>
   (await writeXlsxFile(sheets as Parameters<typeof writeXlsxFile>[0]).toBlob()).arrayBuffer();
@@ -19,10 +27,11 @@ function zipped(parts: Record<string, string | Uint8Array>): ArrayBuffer {
 const MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const RELS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 /** One sheet named "cards", its XML given: the parts the reader needs and nothing else. */
-const oneSheet = (sheetData: string) =>
+const RELATIONSHIP = `<Relationship Id="rId1" Type="${RELS}/worksheet" Target="worksheets/sheet1.xml"/>`;
+const oneSheet = (sheetData: string, relationship = RELATIONSHIP, sheetName = 'cards') =>
   zipped({
-    'xl/workbook.xml': `<workbook xmlns="${MAIN}" xmlns:r="${RELS}"><sheets><sheet name="cards" sheetId="1" r:id="rId1"/></sheets></workbook>`,
-    'xl/_rels/workbook.xml.rels': `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${RELS}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
+    'xl/workbook.xml': `<workbook xmlns="${MAIN}" xmlns:r="${RELS}"><sheets><sheet name="${sheetName}" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels': `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relationship}</Relationships>`,
     'xl/worksheets/sheet1.xml': `<worksheet xmlns="${MAIN}"><sheetData>${sheetData}</sheetData></worksheet>`,
   });
 const inline = (ref: string, text: string) => `<c r="${ref}" t="inlineStr"><is><t>${text}</t></is></c>`;
@@ -170,6 +179,61 @@ describe('readXlsx on a huge or hostile workbook (the Phase 3 start council, rel
     });
     const deep = await readXlsx(oneSheet(`${header}<row r="1048576"><c r="A1048576"><v>1</v></c></row>`), 'deep.xlsx');
     expect(deep.ok || deep.errors[0]?.message).toMatch(/^The sheet "cards" uses 1048576 rows and 2 columns;/);
+    expect(libraryCalls()).toBe(0);
+  });
+
+  // The scan reads a sheet the way read-excel-file does, so nothing the library accepts gets past it
+  // (the Task 1 reviews, standards I1): each of these once passed the caps and was then parsed.
+  const HEADER = `<row r="1">${inline('A1', 'Term')}${inline('B1', 'Meaning')}</row><row r="2">${inline('A2', 'ester')}${inline('B2', 'RCOOR')}</row>`;
+  const CAP = /^The sheet "cards" uses (\d+) rows and (\d+) columns; a deck's sheet can use 50,000 rows and 64 columns/;
+  const UNREADABLE = /^[\w.]+ isn't an \.xlsx workbook this app can read \(/;
+  it.each([
+    ['single-quoted attributes', `${HEADER}<row r='3'><c r='XFD3'><v>1</v></c></row>`, RELATIONSHIP, CAP],
+    ['prefixed tags', `${HEADER}<x:row r="3"><x:c r="XFD3"><x:v>1</x:v></x:c></x:row>`, RELATIONSHIP, CAP],
+    [
+      'single-quoted relationships',
+      `${HEADER}<row r="3"><c r="XFD3"><v>1</v></c></row>`,
+      `<Relationship Id='rId1' Type='${RELS}/worksheet' Target='worksheets/sheet1.xml'/>`,
+      CAP,
+    ],
+    ['an empty row far down', `${HEADER}<row r="1000000"/>`, RELATIONSHIP, CAP],
+    ['a cell address with a character reference', `${HEADER}<row r="3"><c r="&#88;FD3"><v>1</v></c></row>`, RELATIONSHIP, UNREADABLE],
+    ['a lowercase cell address', `${HEADER}<row r="3"><c r="xfd3"><v>1</v></c></row>`, RELATIONSHIP, UNREADABLE],
+    ['a four-letter column', `${HEADER}<row r="3"><c r="AAAA3"><v>1</v></c></row>`, RELATIONSHIP, UNREADABLE],
+    ['a row number that is not a number', `${HEADER}<row r="1e9"/>`, RELATIONSHIP, UNREADABLE],
+    ['a sheet its relationships do not place', HEADER, `<Relationship Id="rId9" Type="${RELS}/worksheet" Target="worksheets/sheet1.xml"/>`, UNREADABLE],
+    ['a sheet part the zip lacks', HEADER, `<Relationship Id="rId1" Type="${RELS}/worksheet" Target="worksheets/missing.xml"/>`, UNREADABLE],
+    ['unclosed cells', `${HEADER}<row r="3">${'<c r="A3">'.repeat(2)}`, RELATIONSHIP, UNREADABLE],
+  ])('refuses, with the library never called, %s', async (_name, sheetData, relationship, sentence) => {
+    const read = await readXlsx(oneSheet(sheetData, relationship), 'hostile.xlsx');
+    expect(read.ok || read.errors[0]?.message).toMatch(sentence);
+    expect(libraryCalls()).toBe(0);
+  });
+
+  it('refuses an unclosed run of 40,000 tags after a number of steps linear in the sheet, never a search', async () => {
+    for (const unclosed of ['<c'.repeat(40_000), '<row '.repeat(40_000), '<c r="A1">'.repeat(40_000), '<row r="1">'.repeat(40_000)]) {
+      const xml = `<worksheet><sheetData>${unclosed}`;
+      const scan = scanSheet('cards', xml);
+      expect(scan.ok).toBe(false);
+      expect(scan.steps).toBeLessThanOrEqual(4 * xml.length);
+      const read = await readXlsx(oneSheet(unclosed), 'unclosed.xlsx');
+      expect(read.ok || read.errors[0]?.message).toMatch(UNREADABLE);
+    }
+    expect(libraryCalls()).toBe(0);
+  });
+
+  it('scans a well-formed sheet in steps linear in its length', () => {
+    const rows = Array.from({ length: 5_000 }, (_, r) => `<row r="${r + 1}">${inline(`A${r + 1}`, `w${r}`)}</row>`).join('');
+    const xml = `<worksheet><sheetData>${rows}</sheetData></worksheet>`;
+    const scan = scanSheet('cards', xml);
+    expect(scan.ok && scan.rows).toBe(5_000);
+    expect(scan.steps).toBeLessThanOrEqual(3 * xml.length);
+  });
+
+  it('keeps the formula warning for a sheet whose name holds a character reference (standards M1)', async () => {
+    const sheet = `<row r="1">${inline('A1', 'Term')}</row><row r="2">${inline('A2', 'ester')}</row><row r="3"><c r="A3" t="e"><v>#DIV/0!</v></c></row>`;
+    const read = await readXlsx(oneSheet(sheet, RELATIONSHIP, 'Caf&#233;'), 'cafe.xlsx');
+    expect(read.ok && read.warnings.map((w) => w.message)).toEqual(['The sheet "Café" holds errors (A3), each read as empty.']);
   });
 
   it('refuses, unzipping nothing, a workbook whose parts would unzip to over 50 MB', async () => {
@@ -186,6 +250,7 @@ describe('readXlsx on a huge or hostile workbook (the Phase 3 start council, rel
       ok: false,
       errors: [{ line: 0, message: 'bomb.xlsx unzips to more than 50 MB, more than a deck\'s workbook needs. Save the cards alone in a new workbook, or as CSV UTF-8, and import that.' }],
     });
+    expect(libraryCalls()).toBe(0);
   });
 });
 
