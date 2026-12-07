@@ -1,0 +1,104 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { isAnkiText, readAnkiText } from './anki-text';
+import { CHECK_DECK } from './test-decks';
+
+/** What Anki 2.1.55+ writes for "Notes in Plain Text" with every option ticked. */
+const ANKI_EXPORT = [
+  '#separator:tab',
+  '#html:true',
+  '#guid column:1',
+  '#notetype column:2',
+  '#deck column:3',
+  '#tags column:6',
+  'a1B2c3D4e5\tBasic\tChinese::HSK 1\t你好\thello<br><b>greeting</b>\thsk1 greeting',
+  'f6G7h8I9j0\tBasic\tChinese::HSK 1\t谢谢&nbsp;\tthanks [sound:xiexie.mp3]\thsk1',
+  'k1L2m3N4o5\tCloze\tChinese::Grammar\t"{{c1::是}} is ""to be"""\t\\(x_1\\)\t',
+  'p6Q7r8S9t0\tBasic\tChemistry\tester\t<img src="ester.png">\t',
+  '',
+].join('\n');
+
+describe('readAnkiText', () => {
+  it("reads Anki's export as one deck per Anki deck and note type, HTML as Markdown (S31)", () => {
+    const read = readAnkiText(ANKI_EXPORT, 'All Decks.txt');
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    expect(read.decks.map((d) => [d.deck.settings.deck, d.suggestedPath, d.deck.settings.sides])).toEqual([
+      ['Chinese::HSK 1', 'chinese-hsk-1.txt', ['Front', 'Back', 'Tags']],
+      ['Chinese::Grammar', 'chinese-grammar.txt', ['Text', 'Back Extra']],
+      ['Chemistry', 'chemistry.txt', ['Front', 'Back']],
+    ]);
+    const [hsk, grammar, chemistry] = read.decks;
+    expect(hsk?.deck.cards).toEqual([
+      { values: { Front: '你好', Back: 'hello\n**greeting**' }, tags: ['hsk1', 'greeting'] },
+      { values: { Front: '谢谢', Back: 'thanks [sound:xiexie.mp3]' }, tags: ['hsk1'] },
+    ]);
+    expect(hsk?.deck.settings.key).toEqual(['Front']);
+    expect(grammar?.deck.cards[0]?.values).toEqual({ Text: '{{c1::是}} is "to be"', 'Back Extra': '$x_1$' });
+    expect(chemistry?.deck.cards[0]?.values).toEqual({ Front: 'ester', Back: '![](ester.png)' });
+  });
+
+  it('warns that media files named by the fields are not in a text export', () => {
+    const read = readAnkiText(ANKI_EXPORT, 'All Decks.txt');
+    const warnings = read.ok ? read.decks.map((d) => d.warnings.map((w) => w.message)) : [];
+    const note = (n: number) => `Images and sounds that name files in Anki's media folder won't show: a text export doesn't include the files (${n} found).`;
+    expect(warnings).toEqual([[note(1)], [], [note(1)]]);
+  });
+
+  it('reads an export without HTML or column headers, naming fields by position', () => {
+    const read = readAnkiText('#separator:tab\n#html:false\nalpha\tone\ttwo\nbeta\tthree\t\n', 'plain.txt');
+    expect(read.ok && read.decks.map((d) => [d.deck.settings.deck, d.deck.settings.sides, d.deck.cards.map((c) => c.values)])).toEqual([
+      ['plain', ['Field 1', 'Field 2', 'Field 3'], [{ 'Field 1': 'alpha', 'Field 2': 'one', 'Field 3': 'two' }, { 'Field 1': 'beta', 'Field 2': 'three', 'Field 3': '' }]],
+    ]);
+  });
+
+  it('keys homographs on the next field that differs, and on an Anki ID side from the GUIDs when none does (G2)', () => {
+    const homographs = readAnkiText('#separator:tab\n#html:false\n#notetype:Basic\n行\txíng\n行\tháng\n', 'h.txt');
+    expect(homographs.ok && homographs.decks[0]?.deck.settings.key).toEqual(['Back']);
+    const twins = readAnkiText('#separator:tab\n#html:false\n#guid column:1\n#notetype:Basic\ng1\t行\tx\ng2\t行\tx\n', 't.txt');
+    expect(twins.ok).toBe(true);
+    if (!twins.ok) return;
+    const [deck] = twins.decks;
+    expect(deck?.deck.settings.sides).toEqual(['Front', 'Back', 'Anki ID']);
+    expect(deck?.deck.settings.key).toEqual(['Anki ID']);
+    expect(deck?.deck.settings.directions).toEqual([{ prompt: 'Front', reveal: ['Back'] }]);
+    expect(deck?.deck.cards.map((c) => c.values['Anki ID'])).toEqual(['g1', 'g2']);
+    expect(deck?.warnings.map((w) => w.message)).toEqual([
+      "No field is filled in and different on every note, so the key is a new side, Anki ID, holding each note's Anki ID.",
+    ]);
+  });
+
+  it("gives two Anki decks whose names make one file name their own, so neither replaces the other (the Phase 3 start council, reliability 4)", () => {
+    const read = readAnkiText('#separator:tab\n#html:false\n#deck column:1\nVerbs (irregular)\t走\twalk\nVerbs irregular\t跑\trun\n', 'v.txt');
+    expect(read.ok && read.decks.map((d) => [d.deck.settings.deck, d.suggestedPath])).toEqual([
+      ['Verbs (irregular)', 'verbs-irregular.txt'],
+      ['Verbs irregular', 'verbs-irregular-2.txt'],
+    ]);
+  });
+
+  it("skips rows that Anki reads as comments, but not a quoted field that opens with #", () => {
+    const read = readAnkiText('#separator:tab\n#html:false\n#notetype:Basic\n# a comment\n"#tag"\tone\n', 'c.txt');
+    expect(read.ok && read.decks[0]?.deck.cards.map((c) => c.values.Front)).toEqual(['#tag']);
+  });
+
+  it('refuses a note whose quoted field never closes, naming its line in the file', () => {
+    expect(readAnkiText('#separator:tab\n#html:false\nhello\tworld\nbye\t"see you\n', 'open.txt')).toEqual({
+      ok: false,
+      errors: [{ line: 4, message: 'Line 4 opens a quoted cell that never closes.' }],
+    });
+  });
+
+  it('reads 50,000 lines, the most an import takes, as one deck (the Phase 3 start council, reliability 3)', () => {
+    const notes = Array.from({ length: 49_998 }, (_, i) => `word ${i}\tmeaning ${i}`);
+    const read = readAnkiText(['#separator:tab', '#html:false', ...notes, ''].join('\n'), 'big.txt');
+    expect(read.ok && read.decks[0]?.deck.cards.length).toBe(49_998);
+  });
+});
+
+describe('isAnkiText', () => {
+  it("tells Anki's text from the app's table format", () => {
+    expect(isAnkiText(ANKI_EXPORT)).toBe(true);
+    expect(isAnkiText(CHECK_DECK)).toBe(false);
+    expect(isAnkiText('English|Hanzi\nhello|你好\n')).toBe(false);
+  });
+});

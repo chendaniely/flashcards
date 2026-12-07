@@ -19,7 +19,7 @@ flowchart LR
     REN["src/render: Markdown, KaTeX, code,<br/>SMILES, Hanzi grid, speech (Phase 1)"]
     STU["src/study: practice, typed answers (Phase 1),<br/>Review's FSRS queue (Phase 2)"]
     PRO["src/progress: the review log, replay,<br/>whose log counts, export, import (Phase 2),<br/>committing it (Phase 7)"]
-    CON["src/convert: xlsx, table ⇄ blocks, CSV (Phase 3),<br/>Anki text (Phase 3, planned),<br/>.apkg via sql.js WASM (Phase 4)"]
+    CON["src/convert: xlsx, table ⇄ blocks, CSV (Phase 3),<br/>Anki text (Phase 3; the reading half built),<br/>.apkg via sql.js WASM (Phase 4)"]
     GH["src/github: the only network code<br/>public reads, ids and paths (Phases 1–2),<br/>the token and commits (Phase 7)"]
     ST[("src/store: IndexedDB<br/>decks, media, settings (Phase 1),<br/>reviews kept here, cached logs (Phase 2)")]
     SW["service worker: offline shell (Phase 1)<br/>app files, and images once shown,<br/>never an API response"]
@@ -572,7 +572,13 @@ export function readXlsx(bytes: ArrayBuffer, fileName: string): Promise<ParseRes
 export function convertDeck(deck: Deck, to: DeckFormat, options?: ConvertOptions): ConvertResult; // table <-> blocks; readsBack first
 export type ConvertResult = { ok: true; deck: Deck; text: string } | { ok: false; errors: Issue[] };
 export interface ConvertOptions { layout?: TableLayout; fileName?: string }  // fileName: a table gets header lines if the name wouldn't give the deck's
-export function readAnkiText(text: string, fileName: string): ParseResult;
+export function readAnkiText(text: string, fileName: string): ImportResult; // one deck per Anki deck and note type
+export function isAnkiText(text: string): boolean;                          // Anki's header lines, not the table format's
+export interface ImportedDeck { deck: Deck; media: Map<string, Uint8Array>; suggestedPath: string; warnings: Issue[] }
+export type ImportResult = { ok: true; decks: ImportedDeck[] } | { ok: false; errors: Issue[] };
+export function chooseAnkiKey(fields, notes, sortField, guids): AnkiKeyChoice;  // G2; Phase 4's .apkg reader too
+export function fileBase(name: string): string;                             // "HSK 1 · first words" → "hsk-1-first-words"
+export function suggestedPath(deckName: string, format?: DeckFormat): string; // and distinctPaths: a repeat gets -2
 export function writeAnkiText(deck: Deck): string;
 export function htmlToMarkdown(html: string): string;
 export function markdownToHtml(md: string): string;
@@ -580,7 +586,6 @@ export function ttsToAnki(text: string, lang: string): string | null;  // null f
 export function ttsFromAnki(field: string): { text: string; lang: string } | null;  // a whole-field speech tag, else null
 export const LANGUAGE_TAG: RegExp;                                     // a BCP 47 tag, as a deck's tts names one
 // Phase 4
-export interface ImportedDeck { deck: Deck; media: Map<string, Uint8Array>; suggestedPath: string }
 export function readApkg(bytes: Uint8Array): Promise<ImportedDeck[]>;
 export function writeApkg(decks: { deck: Deck; media: Map<string, Uint8Array> }[]): Promise<Uint8Array>;
 export function ankiGuid(deckName: string, key: string): string;        // stable across exports

@@ -19,6 +19,28 @@ export const SAMPLE_TABLE = [
   '',
 ].join('\n');
 
+/** A small deck whose sides map onto Anki's Basic note type by name. */
+export const CHECK_DECK = [
+  '#separator:Pipe',
+  '#deck:flashcards Anki check',
+  '#key:Front',
+  '#tts:zh-CN',
+  '#directions:Front>Back; Back>Front',
+  '#columns:Front|Back|Tags',
+  '#tags column:3',
+  '你好|hello **friend**|hsk1 greeting',
+  '谢谢|thanks $x_1$|hsk1',
+  '"#hashtag"|井号|',
+  '茶|tts:茶|hsk1',
+  '',
+].join('\n');
+
+export function checkDeck(): Deck {
+  const read = parseDeck(CHECK_DECK, 'check.txt');
+  if (!read.ok) throw new Error(JSON.stringify(read.errors));
+  return read.deck;
+}
+
 export function sampleDeck(): Deck {
   const read = parseDeck(SAMPLE_TABLE, `${SAMPLE_NAME}.txt`);
   if (!read.ok) throw new Error(`the sample deck doesn't parse: ${JSON.stringify(read.errors)}`);

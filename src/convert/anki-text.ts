@@ -1,0 +1,226 @@
+// Anki's plain text (S31). Anki 2.1.55 and later write and read header lines at the top of the
+// file: #separator, #html, #columns, #deck, #notetype, #tags, and "#guid / #notetype / #deck /
+// #tags column:N". Anki's text import reads every leading "#" line as a header and ignores keys it
+// doesn't know, and skips any later row starting with "#" as a comment; `make anki-check` imports
+// this module's output with Anki's own code (scripts/anki_check.py) to prove it.
+import { checkRead, deckFromRows, formatDirection, nameFromFile, readRows, separatorFromHeader, type Issue } from '../format';
+import { chooseAnkiKey } from './anki-key';
+import { htmlToMarkdown, ttsFromAnki } from './html';
+import { distinctPaths, suggestedPath } from './paths';
+import type { ImportedDeck, ImportResult } from './types';
+
+/** Field names of Anki's stock note types, for exports that carry no #columns line. */
+const STOCK_FIELDS: Record<string, string[]> = {
+  Basic: ['Front', 'Back'],
+  'Basic (and reversed card)': ['Front', 'Back'],
+  'Basic (optional reversed card)': ['Front', 'Back', 'Add Reverse'],
+  'Basic (type in the answer)': ['Front', 'Back'],
+  Cloze: ['Text', 'Back Extra'],
+};
+
+interface Header {
+  separator?: string;
+  html: boolean;
+  globalTags: string[];
+  columns?: string; // raw; split once the separator is known
+  deck?: string;
+  notetype?: string;
+  guidColumn?: number;
+  notetypeColumn?: number;
+  deckColumn?: number;
+  tagsColumn?: number;
+  key?: string;
+  tts?: string;
+  directions?: string;
+}
+
+function readHeader(lines: string[]): { header: Header; count: number } {
+  const header: Header = { html: false, globalTags: [] };
+  let count = 0;
+  for (const raw of lines) {
+    const line = raw.replace(/\r$/, '');
+    if (count === 0 && line.startsWith('tags:')) {
+      header.globalTags = line.slice(5).trim().split(/\s+/).filter(Boolean);
+    } else if (!line.startsWith('#')) {
+      break;
+    } else {
+      const colon = line.indexOf(':');
+      const key = colon < 0 ? '' : line.slice(1, colon).trim().toLowerCase();
+      const value = colon < 0 ? '' : line.slice(colon + 1);
+      const word = /^\s*([a-z]+)/i.exec(value)?.[1]?.toLowerCase();
+      const number = Number.parseInt(value.trim(), 10);
+      if (key === 'separator') header.separator = separatorFromHeader(value) ?? undefined;
+      else if (key === 'html') header.html = word === 'true';
+      else if (key === 'tags') header.globalTags = value.trim().split(/\s+/).filter(Boolean);
+      else if (key === 'columns') header.columns = value;
+      else if (key === 'deck') header.deck = value.trim();
+      else if (key === 'notetype') header.notetype = value.trim();
+      else if (key === 'guid column' && number > 0) header.guidColumn = number;
+      else if (key === 'notetype column' && number > 0) header.notetypeColumn = number;
+      else if (key === 'deck column' && number > 0) header.deckColumn = number;
+      else if (key === 'tags column' && number > 0) header.tagsColumn = number;
+      else if (key === 'key') header.key = value.trim();
+      else if (key === 'tts') header.tts = value.trim();
+      else if (key === 'directions') header.directions = value.trim();
+    }
+    count += 1;
+  }
+  return { header, count };
+}
+
+/** A file whose header lines are Anki's rather than the table format's: #html:true, or header
+ * lines with no #columns line (Anki's own exports). */
+export function isAnkiText(text: string): boolean {
+  const head: string[] = [];
+  for (const line of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    if (!line.startsWith('#')) break;
+    head.push(line.toLowerCase());
+  }
+  return head.length > 0 && (head.some((l) => /^#html:\s*true/.test(l)) || !head.some((l) => l.startsWith('#columns:')));
+}
+
+/** Empties the rows Anki skips as comments (a row that starts with an unquoted "#"), keeping lines. */
+function blankComments(body: string): string {
+  let quoted = false;
+  return body
+    .split('\n')
+    .map((line) => {
+      const comment = !quoted && line.startsWith('#');
+      for (const ch of line) if (ch === '"') quoted = !quoted;
+      return comment ? '' : line;
+    })
+    .join('\n');
+}
+
+/**
+ * src/format's readRows, with what it throws (an unclosed quote, text after a closing quote) given
+ * back as an error on the file's own line: readRows counts lines from the start of the text it is
+ * given, which here starts `offset` lines into the file, after the header lines.
+ */
+function rowsOf(body: string, separator: string, offset: number): { cells: string[][]; lines: number[] } | { error: Issue } {
+  try {
+    return readRows(body, separator);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const at = /^Line (\d+)/.exec(message);
+    if (!at) return { error: { line: 0, message } };
+    const line = Number(at[1]) + offset;
+    return { error: { line, message: `Line ${line}${message.slice(at[0].length)}` } };
+  }
+}
+
+const MEDIA_FILE = /<img[^>]*\ssrc=["']?(?!https?:)[^"'\s>]+|\[sound:(?!https?:)[^\]]+\]/gi;
+
+interface Note {
+  cells: string[];
+  line: number;
+}
+
+/** Anki's plain text → one deck per Anki deck and note type in the file. */
+export function readAnkiText(text: string, fileName: string): ImportResult {
+  const lines = text.replace(/^\uFEFF/, '').split('\n');
+  const { header, count } = readHeader(lines);
+  const separator = header.separator ?? '\t';
+  const read = rowsOf(blankComments(lines.slice(count).join('\n')), separator, count);
+  if ('error' in read) return { ok: false, errors: [read.error] };
+  const notes: Note[] = read.cells.map((cells, i) => ({ cells, line: (read.lines[i] ?? 0) + count }));
+  if (notes.length === 0) return { ok: false, errors: [{ line: 0, message: `${fileName} has no notes.` }] };
+
+  const at = (note: Note, column: number | undefined) => (column === undefined ? undefined : note.cells[column - 1]);
+  const roles = new Set([header.guidColumn, header.notetypeColumn, header.deckColumn, header.tagsColumn].filter((n) => n !== undefined).map((n) => n - 1));
+  const labels = header.columns === undefined ? undefined : (readRows(header.columns, separator).cells[0] ?? []);
+  // The widest row, by a loop: a spread of every note's width overflows the stack past about 120,000
+  // notes (the Phase 3 start council's reliability 3).
+  let width = labels?.length ?? 0;
+  for (const note of notes) width = Math.max(width, note.cells.length);
+  const fieldColumns = Array.from({ length: width }, (_, i) => i).filter((i) => !roles.has(i));
+  const fallbackDeck = header.deck || nameFromFile(fileName);
+
+  const groups = new Map<string, { deck: string; notetype: string; notes: Note[] }>();
+  for (const note of notes) {
+    const deck = at(note, header.deckColumn) || fallbackDeck;
+    const notetype = at(note, header.notetypeColumn) || header.notetype || '';
+    const group = groups.get(`${deck}\n${notetype}`) ?? { deck, notetype, notes: [] };
+    group.notes.push(note);
+    groups.set(`${deck}\n${notetype}`, group);
+  }
+  const notetypesPerDeck = new Map<string, number>();
+  for (const g of groups.values()) notetypesPerDeck.set(g.deck, (notetypesPerDeck.get(g.deck) ?? 0) + 1);
+
+  let ttsLang = header.tts;
+  const field = (cell: string): string => {
+    if (!header.html) return cell.replace(/\u00a0/g, ' ').trim();
+    const tts = ttsFromAnki(cell);
+    if (tts) {
+      ttsLang ??= tts.lang || undefined;
+      return `tts:${tts.text}`;
+    }
+    return htmlToMarkdown(cell);
+  };
+
+  const decks: ImportedDeck[] = [];
+  const errors: Issue[] = [];
+  for (const group of groups.values()) {
+    const name = (notetypesPerDeck.get(group.deck) ?? 0) > 1 && group.notetype ? `${group.deck} · ${group.notetype}` : group.deck;
+    const stock = STOCK_FIELDS[group.notetype] ?? [];
+    // Anki pads every note to the widest note type: keep the fields up to the last one used.
+    let used = stock.length;
+    fieldColumns.forEach((col, k) => {
+      if ((labels?.[col] ?? '').trim() !== '' || group.notes.some((n) => (n.cells[col] ?? '') !== '')) used = Math.max(used, k + 1);
+    });
+    const columns = fieldColumns.slice(0, used);
+    const fields = columns.map((col, k) => labels?.[col]?.trim() || stock[k] || `Field ${k + 1}`);
+    const values = group.notes.map((n) => columns.map((col) => field(n.cells[col] ?? '')));
+    const media = group.notes.reduce((sum, n) => sum + columns.reduce((m, col) => m + ((n.cells[col] ?? '').match(MEDIA_FILE)?.length ?? 0), 0), 0);
+
+    const warnings: Issue[] = [];
+    const headerLines: Record<string, string> = { deck: name };
+    const sides = [...fields];
+    if (groups.size === 1 && header.key) {
+      headerLines.key = header.key;
+    } else {
+      const guids = header.guidColumn === undefined ? [] : group.notes.map((n) => at(n, header.guidColumn) ?? '');
+      const records = values.map((row) => Object.fromEntries(fields.map((f, i) => [f, row[i] ?? ''])));
+      const choice = chooseAnkiKey(fields, records, 0, guids);
+      headerLines.key = choice.key.join(',');
+      if (choice.added) {
+        sides.push(choice.added.side);
+        values.forEach((row, i) => row.push(choice.added?.values[i] ?? ''));
+        if (fields.length > 1) headerLines.directions = formatDirection({ prompt: fields[0] ?? '', reveal: fields.slice(1) });
+      }
+      if (choice.warning) warnings.push(choice.warning);
+    }
+    if (groups.size === 1 && header.directions) headerLines.directions = header.directions;
+    if (ttsLang) headerLines.tts = ttsLang;
+
+    const tagsOf = (n: Note) => [...new Set([...header.globalTags, ...(at(n, header.tagsColumn) ?? '').split(/\s+/).filter(Boolean)])];
+    if (group.notes.some((n) => tagsOf(n).length > 0)) {
+      const label = header.tagsColumn === undefined ? undefined : labels?.[header.tagsColumn - 1]?.trim();
+      sides.push(label || (sides.includes('Tags') ? 'Anki tags' : 'Tags'));
+      values.forEach((row, i) => row.push(tagsOf(group.notes[i] as Note).join(' ')));
+      headerLines['tags column'] = String(sides.length);
+    }
+
+    // The side names go in as `columns`, tab-joined; card i (1-based) is note i - 1, mapped to its file line.
+    headerLines.separator = 'Tab';
+    headerLines.columns = sides.map((side) => side.replace(/[\t\r\n]+/g, ' ')).join('\t');
+    const read = deckFromRows(headerLines, values, fileName);
+    const checked = checkRead(
+      read.ok ? { ...read, lines: { ...read.lines, cards: read.lines.cards.map((i) => group.notes[i - 1]?.line ?? 0) } } : read,
+    );
+    if (!checked.ok) {
+      errors.push(...checked.errors.map((e) => (groups.size > 1 ? { ...e, message: `${name}: ${e.message}` } : e)));
+      continue;
+    }
+    warnings.push(...checked.warnings, ...checked.flagged);
+    if (media > 0) {
+      warnings.push({ line: 0, message: `Images and sounds that name files in Anki's media folder won't show: a text export doesn't include the files (${media} found).` });
+    }
+    decks.push({ deck: checked.deck, media: new Map(), suggestedPath: suggestedPath(name), warnings });
+  }
+  if (errors.length > 0) return { ok: false, errors };
+  // Two Anki decks whose names make one file name ("Verbs (irregular)", "Verbs irregular") get their
+  // own, numbered as a pasted deck's are, so neither replaces the other (reliability 4, security F6).
+  const paths = distinctPaths(decks.map((d) => d.suggestedPath));
+  return { ok: true, decks: decks.map((d, i) => ({ ...d, suggestedPath: paths[i] ?? d.suggestedPath })) };
+}
