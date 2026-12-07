@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 1: Spreadsheet .xlsx in and out, open.
+**Now:** Task 2: Table ⇄ blocks, open.
 
 ***
 
@@ -41,7 +41,7 @@ Every task's requirements include these. Quotes are verbatim from the spec or `A
 - "**The GitHub token lives in memory only:** never in `localStorage`, `sessionStorage`, IndexedDB, a URL, a log, an error message or a test fixture." Nothing in Phase 3 needs a token, and no Phase 3 test signs in: until Phase 7 the app has none (Dan, phase 2 Q&A item 3).
 - "**Deck text is never inserted as raw HTML:** Markdown is rendered, then cleaned." Import's preview shows values as plain text, which React escapes. Anki-text export escapes any raw HTML in a side, keeps only `https:` and relative link targets (council S15), and writes a speech tag only for a `tts` setting that is a language tag (the start council's security F1).
 - "**Tier 1** covers any change to `src/github/`, the sanitising in `src/render/` and the URL rule it applies (`src/format/values.ts`'s `resolveUrl`), the Content Security Policy, any change that stores, merges or deletes a learner's data on the device, and any new runtime dependency." That makes Task 0 (the guard on every package), Task 0b (the libraries and DOMPurify), Task 7a (keeping and replacing decks on the device) and Task 9 (the policy) Tier 1.
-- Spreadsheets: "CSV and TSV are the table format with a comma or a tab as the separator; the app writes a UTF-8 byte-order mark so Excel shows Hanzi correctly. An `.xlsx` holds the cards on its first sheet, side names as the header row, and the settings on a second sheet named `settings`."
+- Spreadsheets: "CSV and TSV are the table format with a comma or a tab as the separator; the app writes a UTF-8 byte-order mark so Excel shows Hanzi correctly. An `.xlsx` holds the cards on its first sheet, side names as the header row, and the settings on a second sheet named `settings`, one setting a row: its name, then its value."
 - Import: "**Import** opens a file from the device (a spreadsheet, an `.apkg`, a deck file): study it on this device only, or save it to a deck repo, which commits it (from Phase 7, which brings the token; until then it is studied on this device, or downloaded as a deck file, "Download for your repo", to commit by hand)." Also: "**Import:** native files (table, CSV, TSV, `.xlsx`, a plain spreadsheet, `.md`), Anki plain-text exports, … A preview comes first." (`.apkg` is Phase 4's.)
 - A repo's `.xlsx` is listed as skipped, with the reason: save it as CSV UTF-8, or open it on the Import page and download the deck file to commit (Dan, phase 3 Q&A item 2). Decks in repos stay plain text, and a refresh never parses a spreadsheet.
 - Export: "any deck, or several, to table `.txt`, CSV, TSV, `.xlsx`, `.md`, Anki text, or `.apkg`" (`.apkg` is Phase 4's). A deck's file keeps its own name, so its progress and log stay attached.
@@ -827,6 +827,35 @@ git log -1 --format='%(trailers)'
 
 **Tier:** 2 · **Scenarios:** S28, S29, S71 (a hostile workbook)
 
+> **Built differently** (fix round 1 and the cap's direct fix; commits c53a232, 23b82a0, f491bb7,
+> 3a54681, 930d25a, 608c792; the listings below stay as planned). The reviews found the planned scan
+> weaker than the caps it guards:
+> - **The scan:** one forward pass over each sheet's XML, linear in its length, with a step counter
+>   that tests read, in place of the regex (quadratic on unclosed tags). It reads prefixed tags and
+>   either quote style, and counts every row reference, empty rows included; cells and rows without
+>   `r` take the next position.
+> - **Refusals:** an `r` that isn't strictly `[A-Z]{1,3}[0-9]+`, an unclosed tag, a DOCTYPE, a
+>   missing sheet part, an `_xHHHH_` escape in a relationship Id, Target or r:id, two Ids that clash
+>   once decoded, and a deflated part larger than zlib's bound for its declared size. These say the
+>   file "isn't an .xlsx workbook this app can read", with why; a reference within reason but past a
+>   cap keeps the cap's sentence.
+> - **Two sheets only:** read-excel-file reads just the cards sheet and `settings`, by position
+>   (`readSheet`), and the other sheets' parts are dropped from the zip it's given; other sheets are
+>   still named in the warning. A 20-sheet workbook took 748 MB before.
+> - **Ids, Targets and r:id are resolved as the library does,** decoding XML character references
+>   only. Sheet names still decode `_xHHHH_`, so an encoded name keeps its formula warning.
+> - **Docs:** cells the writer writes are text (`@`); empty cells and whole columns aren't. The number
+>   and date wording is narrowed.
+> - **Smaller differences:** `architecture.md`'s `readsBack` and `differences` comments sit on their
+>   own lines to fit 160 characters, and the fixture files end with a newline.
+>
+> **Still open** (on the phase-end list, Important): the re-review found shapes where the scan and the
+> library still disagree, each padding past the caps (about 50,000 pushes against 1). Ruling, for the
+> phase end's fix wave: the library reads only XML the app wrote, namely a `workbook.xml` and
+> relationships listing just the two scanned parts, and each sheet written back from the scan's own
+> tokens. Then no gap is left between two parsers. Task 6 and Task 9 consume `readXlsx` by its
+> signature and messages, which that fix keeps.
+
 > **Forward (Phase 3 start):** rewritten from the start council: the libraries come from Task 0b, so
 > this task adds none; `readXlsx` opens a workbook through `openWorkbook`, which refuses one whose parts
 > unzip past 50 MB, unzips only its XML (read-excel-file's own unzip ignores its filter and takes every
@@ -860,9 +889,9 @@ Listing run: at Phase 3's start, in the scratch clone after Tasks 0 to 0b: `xlsx
 - Produces, in `src/convert/xlsx.ts`: `SETTINGS_SHEET`, `columnLetter(index)`, `cellText(value)`, `readXlsx(bytes: ArrayBuffer, fileName: string): Promise<ParseResult>`, `writeXlsx(deck: Deck): Promise<{ blob: Blob; warnings: Issue[] }>`.
 - Produces, in `src/convert/test-decks.ts` (tests only): `SAMPLE_NAME`, `SAMPLE_TABLE`, `sampleDeck(): Deck`, `content(deck)`.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
-- [ ] **Step 1: Write the failing tests.** `src/convert/test-decks.ts`:
+- [x] **Step 1: Write the failing tests.** `src/convert/test-decks.ts`:
 
 ```ts
 // Decks the src/convert tests share. Test-only: no app code imports this file.
@@ -1188,9 +1217,9 @@ describe('writeXlsx', () => {
 });
 ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/format`, then `make test ARGS=src/convert/xlsx.test.ts`. Expected: `words.test.ts` FAILs with `Error: Cannot find module './words' imported from …/src/format/words.test.ts`, and `roundtrip.test.ts`'s "readsBack names the setting that differs, …" FAILs on `'The deck reads back with 1 cards, not 2.'`; then `xlsx.test.ts` FAILs with `Error: Cannot find module './xlsx' imported from …/src/convert/xlsx.test.ts`, and no tests run.
+- [x] **Step 2: Run them; watch them fail.** `make test ARGS=src/format`, then `make test ARGS=src/convert/xlsx.test.ts`. Expected: `words.test.ts` FAILs with `Error: Cannot find module './words' imported from …/src/format/words.test.ts`, and `roundtrip.test.ts`'s "readsBack names the setting that differs, …" FAILs on `'The deck reads back with 1 cards, not 2.'`; then `xlsx.test.ts` FAILs with `Error: Cannot find module './xlsx' imported from …/src/convert/xlsx.test.ts`, and no tests run.
 
-- [ ] **Step 3: Write the code.** `src/format/words.ts`:
+- [x] **Step 3: Write the code.** `src/format/words.ts`:
 
 ```ts
 // Words the app says about numbers, one helper everywhere, so nothing says "1 cards" (the Phase 3
@@ -1606,7 +1635,7 @@ export async function writeXlsx(deck: Deck): Promise<{ blob: Blob; warnings: Iss
 }
 ```
 
-- [ ] **Step 4: Update the docs.**
+- [x] **Step 4: Update the docs.**
   1. In `docs/deck-format.md`, just before its `## Versions` section. It has no code fences, so the S15 example test has nothing new to parse:
 
      ```markdown
@@ -1636,9 +1665,9 @@ export async function writeXlsx(deck: Deck): Promise<{ blob: Blob; warnings: Iss
   2. In the spec's *Deck files › Spreadsheets*, change "and the settings on a second sheet named `settings`." to "and the settings on a second sheet named `settings`, one setting a row: its name, then its value."
   3. In `docs/architecture.md`: under `src/format`, one line each for `differences(deck, back): Issue[]` (readsBack's comparison), `readsBack`'s new `fileName?`, `separatorFromHeader(value): string | null` and `count(n, noun, nouns?): string`; in the `src/convert` block, under `// Phase 3`, `writeXlsx(deck): Promise<{ blob: Blob; warnings: Issue[] }>` in place of its planned line, then `readXlsx(bytes, fileName): Promise<ParseResult>` and one line for `limits.ts`'s four caps. Each within 160 characters (`src/architecture.test.ts`).
 
-- [ ] **Step 5: Run the checks; they pass.** `make check`.
+- [x] **Step 5: Run the checks; they pass.** `make check`.
 
-- [ ] **Step 6: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
+- [x] **Step 6: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
 
 ```text
 feat(convert): 🤖 read and write .xlsx decks, within what a phone can hold
@@ -1669,7 +1698,7 @@ git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-- [ ] **Step 7: Review, look forward, close** (*Closing a task*). Tier 2: no new dependency (Task 0b's) and no learner data stored; scenario rows S28, S29; the start council's reliability 1–3, 7, 10 and 14, goal fit 4 and 5, security F7. Forward: Tasks 3 and 5a (`test-decks.ts`, `differences`, `count`, `separatorFromHeader`), Task 6 (`readXlsx`, `limits.ts`), Task 8 (`writeXlsx`'s `{ blob, warnings }`), Task 9 (Import now unzips without workers), and Phase 4's plan (it consumes `src/convert`). Spec: set S28 `built`, and make sure the "Phase and task" cell of S28, S29 names Task 1; S71 stays `planned` until Task 6. **Now:** `Task 2: Table ⇄ blocks, open.`
+- [x] **Step 7: Review, look forward, close** (*Closing a task*). Tier 2: no new dependency (Task 0b's) and no learner data stored; scenario rows S28, S29; the start council's reliability 1–3, 7, 10 and 14, goal fit 4 and 5, security F7. Forward: Tasks 3 and 5a (`test-decks.ts`, `differences`, `count`, `separatorFromHeader`), Task 6 (`readXlsx`, `limits.ts`), Task 8 (`writeXlsx`'s `{ blob, warnings }`), Task 9 (Import now unzips without workers), and Phase 4's plan (it consumes `src/convert`). Spec: set S28 `built`, and make sure the "Phase and task" cell of S28, S29 names Task 1; S71 stays `planned` until Task 6. **Now:** `Task 2: Table ⇄ blocks, open.`
 
 ***
 ### Task 2: Table ⇄ blocks
@@ -5562,3 +5591,12 @@ Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it
 | Task 0 re-review N3 | Minor | `Makefile` (`add`, `restore`) | open: when `restore` can't copy back, its message doesn't say the kept copies are still in the temporary folder it names |
 | Task 0 re-review O1 | Minor | `build/supply-check.ts`, `ci.yml` (`supply`) | open: `npm ci` prefers a root `npm-shrinkwrap.json` to `package-lock.json`, and neither `make add` nor the `supply` job looks at one; refuse one, or check it |
 | Task 0 review (cannot verify) | Minor; Dan's if it arises | `.github/dependabot.yml`, `ci.yml` (`supply`) | open: Dependabot's security updates ignore the cooldown (off on this repo today); if turned on, a fresh security fix would sit red in the `supply` job for up to 14 days, and the guard may not be loosened without Dan |
+| Task 1 re-review S-I1 (still open) | Important | `src/convert/xlsx.ts` (the scan) | open: four sheet-XML shapes pass the scan and the library then pads past the caps: `\v` or `\f` after a tag name (saxen's white space, not `isSpace`'s); `<!-->` and `<?>` (where each finds the end); `xmlns:a:r` (read as `r` by the library, dropped by the scan); a quote in an attribute name. Fix by the ruling at Task 1's head: the library reads only XML the app wrote |
+| Task 1 re-review A1 (still open) | Important | `src/convert/xlsx.ts` (the relationships) | open: the scan and the library still resolve different parts: `Type` isn't decoded (`…/workshee&#116;`); `decodeReferences` isn't saxen's decoder (`&#X31;`, `&#65585;`); a `Target` with `&#X31;`. Same fix: a `workbook.xml` and relationships the app writes, listing only the two scanned parts |
+| Task 1 re-review N1 | Important | `src/convert/xlsx.ts` (`readSheet` by position) | open: a `<sheet xmlns:a:name="Evil" …>` listed first makes the library list a sheet the scan doesn't, so `readSheet(…, 1)` parses a part nobody scanned: "ok, 1 card", no warning. Same fix |
+| Task 1 review S-M11, re-review N2 | Minor | `src/convert/xlsx.ts` (the unzip) | open: inflating is bounded in memory, not time: a 391 KB zip honest about its sizes inflated 400 MB in 1.85 s; only the 10 MB file cap bounds it (about 45 s at worst). The comment was corrected in 608c792 |
+| Task 1 review S-M3, S-M4, S-M5 | Minor | `src/convert/xlsx.ts` | open: shadowed names; `readXlsx` a long function with two modes; duplicated code. Take with the ruling's rewrite |
+| Task 1 review S-M10, P-M4 | Minor | `src/convert/xlsx.ts` (`writeXlsx`), Task 8's export | open: a deck past the caps gets Import's refusal sentence as an Export warning |
+| Task 1 review P-M1 | Minor | `src/convert/xlsx.test.ts` | open: the zip-bomb test covers honest declared sizes only, and its name overclaims |
+| Task 1 review P-M5 | Minor | `src/convert/xlsx.ts` | open: a hidden first sheet (`state="hidden"` or `veryHidden`) is still taken as the cards, the visible one named as left out; skip hidden sheets when choosing, or name it |
+| Task 1 review P-M7 | Minor | `src/convert/xlsx.test.ts` | open: S71's edges are tested on one side only: add BM1 refused beside BL accepted, and row 50,001 refused beside 50,000 read |

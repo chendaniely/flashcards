@@ -202,13 +202,14 @@ Which sides can be typed is chosen in the study settings, not the file (Q&A 8; a
 
 CSV and TSV are the table format with a comma or a tab as the separator; the app writes a UTF-8
 byte-order mark so Excel shows Hanzi correctly. An `.xlsx` holds the cards on its first sheet, side
-names as the header row, and the settings on a second sheet named `settings`, one setting a row: its name, then its value. One table reader
-reads them all, and takes what spreadsheet programs write: a `.csv` separated by `;`, `#` lines
-padded with trailing separators, and empty rows, which it skips (agent's ruling after the kickoff
-council, decided without Dan). Import reads at most a 10 MB file, a workbook whose parts unzip to
-50 MB, a sheet using 50,000 rows and 64 columns, a text file of 50,000 lines, and a deck of 64
-sides, each checked before anything is parsed, so a phone holds what it reads (S71; agent's ruling
-at Phase 3's start, from its start council's reliability 1–3 and security F7, decided without Dan).
+names as the header row, and the settings on a second sheet named `settings`, one setting a row: its
+name, then its value. One table reader reads them all, and takes what spreadsheet programs write: a
+`.csv` separated by `;`, `#` lines padded with trailing separators, and empty rows, which it skips
+(agent's ruling after the kickoff council, decided without Dan). Import reads at most a 10 MB file,
+a workbook whose parts unzip to 50 MB, a sheet using 50,000 rows and 64 columns, a text file of
+50,000 lines, and a deck of 64 sides, each checked before anything is parsed, so a phone holds what
+it reads (S71; agent's ruling at Phase 3's start, from its start council's reliability 1–3 and
+security F7, decided without Dan).
 A deck kept from a file is named after the file, and Export names a file after its deck's own, so
 a deck exported, edited in a spreadsheet and imported again keeps its progress (agent's ruling at
 Phase 3's start, goal fit 6 and 7). A workbook is read only through Import: in a deck repo it is
@@ -585,7 +586,7 @@ site.
 | S65 | Practice opened with no deck in the address, after choosing two decks, a start side and typed Pinyin last time | the same choices, kept on the device; a deck no longer there is left out quietly (every deck if none is left); a start side no ticked deck has becomes each deck's first side; a visit whose address names a deck opens that deck alone and keeps the saved choices as they were | Phase 1, phase end step 4 (the end council's goal F2; decided without Dan) | `src/ui/study/StudyPage.test.tsx` ("goal F2: Practice keeps its last choices", "standards M2: …") | built |
 | S66 | Two decks pasted one after the other, the second with no deck name | both kept on the device, the first under its deck name, the second as `pasted-1`; neither replaces the other | Phase 1, phase end step 4 (the end council's goal F8; decided without Dan) | `src/ui/library/LibraryPage.test.tsx` ("goal F8: a second paste never replaces the first …") | built |
 | S69 | Dan studies a recipe deck first and grades a card, then adds his Chinese repo; later he unticks one chapter for Review, and a new chapter file appears in the repo | Review deals the repo's decks and leaves the recipes out, shown unticked; the unticked chapter stays out at every visit; the new chapter joins unasked; the daily new-card limit still caps the load | Phase 2, phase end step 4 (Dan, phase 2 Q&A item 4) | `src/study/review.test.ts` ("Review's decks (Dan, phase 2 Q&A item 4)"); `src/ui/study/Review.test.tsx` ("the end council's scenario: a recipe graded first, then a repo added: …", "an untick stays at the next visit, and a deck added later joins on its own"); `src/store/store.test.ts` (a choice kept in the shape before Phase 2's end) | built |
-| S28 | An `.xlsx` with cards on sheet 1 and settings on sheet 2 | the same deck as its table form | Phase 3, Tasks 1, 9 | `src/convert/xlsx.test.ts` | planned |
+| S28 | An `.xlsx` with cards on sheet 1 and settings on sheet 2 | the same deck as its table form | Phase 3, Tasks 1, 9 | `src/convert/xlsx.test.ts` | built |
 | S29 | A deck exported to `.xlsx`, CSV and TSV, then imported | the same deck; the CSV and TSV start with the UTF-8 mark | Phase 3, Tasks 1, 3, 8, 9 | `src/convert/xlsx.test.ts`, `src/convert/csv.test.ts` | planned |
 | S30 | A deck converted table → blocks → table | the same deck | Phase 3, Tasks 2, 8 | `src/convert/convert.test.ts` | planned |
 | S31 | Anki's plain-text export imported; a deck exported as Anki text | the deck read correctly; Anki imports the export (the app's own headers kept or left out, per what Anki accepts) | Phase 3, Tasks 4, 5a, 5b, 8 | `src/convert/anki-text.test.ts`; `make anki-check` (Anki's own import) | planned |
