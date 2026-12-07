@@ -42,7 +42,7 @@ export function PracticeSettings({ mode = 'practice', decks, choices, onChange, 
               <input type="checkbox" checked={choices.deckIds.includes(loaded.id)} onChange={(event) => onChange({ ...choices, deckIds: toggle(choices.deckIds, loaded.id, event.target.checked) })} />
               <span>
                 {loaded.deck.settings.deck}
-                <small>{`${count(loaded.deck.cards.length, 'card')} ·${studySides(loaded.deck).join(', ')}`}</small>
+                <small>{`${count(loaded.deck.cards.length, 'card')} · ${studySides(loaded.deck).join(', ')}`}</small>
               </span>
             </label>
           ))}
