@@ -73,15 +73,17 @@ interface Tag {
   attributes: Map<string, string>;
 }
 const XML_ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-/** A name as read-excel-file reads it: character references decoded, then `_xHHHH_` escapes. */
-export const decodeName = (text: string) =>
-  text
-    .replace(/&(?:#(\d{1,7})|#x([0-9a-fA-F]{1,6})|(amp|lt|gt|quot|apos));/g, (_, dec?: string, hex?: string, named?: string) => {
-      if (named) return XML_ENTITIES[named] ?? '';
-      const code = dec !== undefined ? Number(dec) : parseInt(hex ?? '0', 16);
-      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
-    })
-    .replace(/_x([0-9A-Fa-f]{4})_/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+/** Text with its XML character references decoded, as read-excel-file's parser decodes an attribute. */
+const decodeReferences = (text: string) =>
+  text.replace(/&(?:#(\d{1,7})|#x([0-9a-fA-F]{1,6})|(amp|lt|gt|quot|apos));/g, (_, dec?: string, hex?: string, named?: string) => {
+    if (named) return XML_ENTITIES[named] ?? '';
+    const code = dec !== undefined ? Number(dec) : parseInt(hex ?? '0', 16);
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+  });
+/** A sheet's name as read-excel-file reads it: character references decoded, then `_xHHHH_` escapes. Only names are unescaped. */
+export const decodeName = (text: string) => decodeReferences(text).replace(/_x([0-9A-Fa-f]{4})_/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+/** A relationship's Id or Target, or a sheet's r:id, which the library reads without `_xHHHH_` escapes: one that holds one is refused. */
+const ESCAPED = /_x[0-9A-Fa-f]{4}_/;
 
 const isSpace = (code: number) => code === 32 || code === 9 || code === 10 || code === 13;
 const localName = (name: string) => name.slice(name.lastIndexOf(':') + 1);
@@ -260,23 +262,30 @@ function listSheets(parts: Unzipped): { name: string; path: string | undefined }
   const text = (path: string) => new TextDecoder().decode(parts[path] ?? new Uint8Array(0));
   const work = { steps: 0 };
   const targets = new Map<string, string>();
+  let ambiguous = false;
   const relationships = readTags(text('xl/_rels/workbook.xml.rels'), work, (tag) => {
     const type = tag.attributes.get('Type') ?? '';
     const target = tag.attributes.get('Target');
     const id = tag.attributes.get('Id');
     if (tag.name === 'Relationship' && !tag.closing && id !== undefined && target !== undefined && RELATIONSHIP_BASES.some((base) => type === `${base}worksheet`)) {
-      const path = decodeName(target);
-      targets.set(decodeName(id), path.startsWith('/') ? path.slice(1) : `xl/${path}`);
+      // Fail closed where the scan and the library might resolve a part differently: an escape
+      // in an Id or Target, or two Ids that are one once decoded.
+      const path = decodeReferences(target);
+      const key = decodeReferences(id);
+      if (ESCAPED.test(id) || ESCAPED.test(target) || targets.has(key)) ambiguous = true;
+      targets.set(key, path.startsWith('/') ? path.slice(1) : `xl/${path}`);
     }
     return true;
   });
   const sheets: { name: string; path: string | undefined }[] = [];
   const workbook = readTags(text('xl/workbook.xml'), work, (tag) => {
     const name = tag.attributes.get('name');
-    if (tag.name === 'sheet' && !tag.closing && name) sheets.push({ name: decodeName(name), path: targets.get(decodeName(tag.attributes.get('id') ?? '')) });
+    const relationId = tag.attributes.get('id') ?? '';
+    if (ESCAPED.test(relationId)) ambiguous = true;
+    if (tag.name === 'sheet' && !tag.closing && name) sheets.push({ name: decodeName(name), path: targets.get(decodeReferences(relationId)) });
     return true;
   });
-  return relationships === 'malformed' || workbook === 'malformed' ? null : sheets;
+  return relationships === 'malformed' || workbook === 'malformed' || ambiguous ? null : sheets;
 }
 
 /** The sheet holding the deck's settings: named "settings", in any case. */

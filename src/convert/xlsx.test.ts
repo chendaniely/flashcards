@@ -203,6 +203,19 @@ describe('readXlsx on a huge or hostile workbook (the Phase 3 start council, rel
     ['a row number that is not a number', `${HEADER}<row r="1e9"/>`, RELATIONSHIP, UNREADABLE],
     ['a sheet its relationships do not place', HEADER, `<Relationship Id="rId9" Type="${RELS}/worksheet" Target="worksheets/sheet1.xml"/>`, UNREADABLE],
     ['a sheet part the zip lacks', HEADER, `<Relationship Id="rId1" Type="${RELS}/worksheet" Target="worksheets/missing.xml"/>`, UNREADABLE],
+    [
+      'a relationship Id with an _xHHHH_ escape, which the library does not decode',
+      HEADER,
+      `<Relationship Id="rId_x0031_" Type="${RELS}/worksheet" Target="worksheets/sheet1.xml"/>`,
+      UNREADABLE,
+    ],
+    [
+      'two relationship Ids that are one once decoded',
+      HEADER,
+      `${RELATIONSHIP}<Relationship Id="rId&#49;" Type="${RELS}/worksheet" Target="worksheets/other.xml"/>`,
+      UNREADABLE,
+    ],
+    ['a relationship Target with an _xHHHH_ escape', HEADER, `<Relationship Id="rId1" Type="${RELS}/worksheet" Target="worksheets/sheet_x0031_.xml"/>`, UNREADABLE],
     ['unclosed cells', `${HEADER}<row r="3">${'<c r="A3">'.repeat(2)}`, RELATIONSHIP, UNREADABLE],
   ])('refuses, with the library never called, %s', async (_name, sheetData, relationship, sentence) => {
     const read = await readXlsx(oneSheet(sheetData, relationship), 'hostile.xlsx');
@@ -242,6 +255,17 @@ describe('readXlsx on a huge or hostile workbook (the Phase 3 start council, rel
     // The cards sheet itself is still held to the caps.
     const refused = await readXlsx(manySheets([{ name: 'cards', sheetData: past }, { name: 'Other', sheetData: HEADER }]), 'cards-past.xlsx');
     expect(refused.ok || refused.errors[0]?.message).toMatch(CAP);
+  });
+
+  it('refuses a sheet whose r:id holds an _xHHHH_ escape, which the library does not decode', async () => {
+    const bytes = zipped({
+      'xl/workbook.xml': `<workbook xmlns="${MAIN}" xmlns:r="${RELS}"><sheets><sheet name="cards" sheetId="1" r:id="rId_x0031_"/></sheets></workbook>`,
+      'xl/_rels/workbook.xml.rels': `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId_x0031_" Type="${RELS}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
+      'xl/worksheets/sheet1.xml': `<worksheet xmlns="${MAIN}"><sheetData>${HEADER}</sheetData></worksheet>`,
+    });
+    const read = await readXlsx(bytes, 'escaped.xlsx');
+    expect(read.ok || read.errors[0]?.message).toMatch(UNREADABLE);
+    expect(libraryCalls()).toBe(0);
   });
 
   it('refuses an unclosed run of 40,000 tags after a number of steps linear in the sheet, never a search', async () => {
