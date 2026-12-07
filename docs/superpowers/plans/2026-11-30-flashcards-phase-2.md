@@ -31,7 +31,7 @@ fake-indexeddb 6.2.8, Playwright 1.65.1, idb 8.0.4 (all pinned by Phase 1); new 
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Phase end, step 8: The PR.
+**Now:** Phase 2 merged (975a5f7, PR #8, 2026-12-04); step 9's live check done; Dan's phone checks wait (phase Q&A).
 
 ***
 
@@ -10156,7 +10156,7 @@ Read the skill's `references/phase-end.md` before step 1.
   tiers.
 - [x] **7. A dated `CHANGELOG.md` entry,** and the spec's status line: `Phase 2 PR open (#N)`, the
   number filled in once step 8 opens the PR.
-- [ ] **8. The PR:** title `chore(repo): 🤖 merge Phase 2: Spaced repetition`; the body summarises
+- [x] **8. The PR:** title `chore(repo): 🤖 merge Phase 2: Spaced repetition`; the body summarises
   each task (and says which moved to Phase 7), the council's findings and the retro's link, lists
   every file the leak check couldn't scan, and ends
   `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-2.md Phase end`; the scans, then
@@ -10173,6 +10173,8 @@ Read the skill's `references/phase-end.md` before step 1.
 > **Step 1 done** (2026-12-03): the final review on both axes, the most capable model, from c49a840 (Standards: 0 Critical, 2 Important, 17 Minor; Spec: 0 Critical, 2 Important, 7 Minor; Standards M1, speed with heavy history, rated up to Important). One fix wave, 47723ad..1f859dc (9 commits, each code fix test-first): N1 for every in-app reload; the Guide names Review; downloads revoked after 40 s for iOS, with Export, a hand commit and Import added to Dan's phone check; each deck replayed once per load (the Library's count 219 → 29 ms, a queue 470 → 274 ms); the Tier 1 line extended to `resolveUrl` (R22, decided without Dan); Pages drawn solid; Review's choices failing closed; a browser test of Export then Import; Q&A rows R23–R25. One scoped re-review: all seven fixed, none regressed; N1's app-reload edge (Important) and two Minors go to step 4 (rows below).
 
 > **Step 4 done** (2026-12-04): two fix waves on the end council's Decisions and Dan's answers (Q&A items 4–6), each reviewed on both axes with one fix round. Wave 4a (Tier 1), 88592f0..40f351f, fixes 09e36ae..bbbd5c9: GitHub reads never cached (`no-cache`); one stored reason for a log's currency with the check time distinct from the content read, `unchecked.ts` and `isImportNote` gone; the S55 rule held once; deck HTML can't pose as app controls (legacy presentational attributes, widget roles, positive `tabindex`, ARIA id references, `for`, MathML colours; folds made inert); progress files bounded; `confirmLog` writes only over the copy it read; rulings R26–R30, R20 rewritten. Its re-review: all fixed; two wrong sentences fixed as one-liners at the cap (77a03a7, 63a8db6). Wave 4b (Tier 2 and 3), 40f351f..09e36ae, fixes bbbd5c9..5a8ecc6: Review deals every deck, recipes aside (Dan's item 4, S69, R31); a deck's Import for every deck; a renamed log skipped with its name to give; Review rebuilds only on a change, counted across writers (main-thread work after the first card halved); the check time written hourly (R32); the Guide's two saving paths (Dan's item 6); S57's page test. Dan's item 5 (new cards deck by deck) changed nothing. Carried to the retro: older pasted decks whose names break the new rule no longer round-trip through a progress file (R27's cost; not data loss); `confirmLog`'s narrow case (wave 4a re-review m2); and the Minors no wave took.
+
+> **Steps 8 and 9** (2026-12-04): PR #8 green on fadd934 and merged as 975a5f7; `main`'s run, the `pages` job included, green. The live page serves `assets/index-C14qt-yp.js`, the merge build's, with the Content Security Policy first in `<head>`. In Chromium, a profile still running Phase 1 from its service worker showed "A new version of the app is ready… Reload"; pressing Reload loaded Phase 2, with Review and Practice, over that profile's Phase 1 data (the `DB_VERSION` 2 upgrade), and the console was clean after it. Box 9 stays open for Dan's phone checks. Six Dependabot PRs (#2–#7) are open; they aren't this run's to merge.
 
 ## Phase-end list
 
