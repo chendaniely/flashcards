@@ -44,10 +44,12 @@ const badName = (imported: ImportedDeck): Issue => ({
 });
 
 /** A deck imported to this device only: id `local:<path>`, its url Phase 1's localDeckUrl, and its
- * flags the import's flagged issues (an empty or repeated key), for the Library to show. Its path
- * must pass isLocalName; studyHere checks before it calls this. */
+ * flags the import's flagged issues (an empty or repeated key), for the Library to show. A path
+ * isLocalName refuses throws a RangeError, so no caller makes such an id (Phase 2's rule; Task 7a's
+ * review, S-M6); studyHere refuses those paths, with a sentence, before it calls this. */
 export function localDeck(imported: ImportedDeck, now: Date): LoadedDeck {
   const path = imported.suggestedPath;
+  if (!isLocalName(path)) throw new RangeError("A deck kept on this device needs a file name localDeckId's rule takes (isLocalName).");
   const id = localDeckId(path);
   return {
     id,

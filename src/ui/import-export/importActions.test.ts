@@ -35,6 +35,14 @@ describe('studyHere', () => {
     expect((await getDeck('local:hsk-1-first-words.txt'))?.deck).toEqual(sampleDeck());
   });
 
+  // A right-to-left override and a C1 control, made from their code points so no invisible character sits in this file.
+  it.each(['notes/../words.txt', 'a//b.txt', `${'x'.repeat(1_000)}.txt`, `${String.fromCharCode(0x202e)}txt.exe.txt`, `a${String.fromCharCode(0x85)}b.txt`])(
+    "localDeck makes no local: id for a name isLocalName refuses, %#, as Phase 2's rule says (Task 7a's review, S-M6)",
+    (name) => {
+      expect(() => localDeck(imported([], name), NOW)).toThrow(RangeError);
+    },
+  );
+
   it("keeps the import's flagged issues as the deck's flags, and its other warnings out of them", () => {
     const flag = { line: 5, card: 2, flag: true as const, message: 'Line 5: Card 3 repeats the key "你好" of card 1.' };
     expect(localDeck(imported(), NOW).flagged).toEqual([]);
