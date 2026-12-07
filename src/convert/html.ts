@@ -120,11 +120,35 @@ turndown.addRule('bareLink', {
 
 /** Turndown's Markdown without each backslash the value shows the same without: "a\_b" → "a_b", but "\<b>" stays. */
 function unescape(md: string): string {
-  const want = shown.parse(md, { async: false });
-  let out = md;
-  for (let at = out.indexOf('\\'); at >= 0; at = out.indexOf('\\', at + 1)) {
+  // Each block is judged on its own, so a long value costs a few parses per block, not one per backslash.
+  return md
+    .split(/(\n{2,})/)
+    .map((part, index) => (index % 2 === 1 ? part : unescapeBlock(part)))
+    .join('');
+}
+
+/** The most single-backslash trials in one block, after the try of dropping them all. Past it, the escapes stay: the value shows the same. */
+const MAX_TRIALS_PER_BLOCK = 16;
+
+/** For tests: how many times `unescape` asked the renderer to parse (work, never time). */
+export const unescapeWork = { parses: 0 };
+
+function showing(md: string): string {
+  unescapeWork.parses += 1;
+  return shown.parse(md, { async: false });
+}
+
+function unescapeBlock(block: string): string {
+  if (!block.includes('\\')) return block;
+  const want = showing(block);
+  const bare = block.replace(/\\/g, '');
+  if (showing(bare) === want) return bare;
+  let out = block;
+  let trials = 0;
+  for (let at = out.indexOf('\\'); at >= 0 && trials < MAX_TRIALS_PER_BLOCK; at = out.indexOf('\\', at + 1)) {
+    trials += 1;
     const without = out.slice(0, at) + out.slice(at + 1);
-    if (shown.parse(without, { async: false }) === want) out = without;
+    if (showing(without) === want) out = without;
   }
   return out;
 }

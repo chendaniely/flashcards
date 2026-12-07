@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { exportTarget, htmlToMarkdown, markdownToHtml, ttsFromAnki, ttsToAnki } from './html';
+import { exportTarget, htmlToMarkdown, markdownToHtml, ttsFromAnki, ttsToAnki, unescapeWork } from './html';
 
 describe('htmlToMarkdown', () => {
   it('turns Anki field HTML into Markdown', () => {
@@ -101,5 +101,29 @@ describe('Anki speech tags', () => {
     expect(ttsToAnki('你好', 'zh]<img src=x onerror=alert(1)>[x')).toBeNull();
     expect(ttsToAnki('你好', 'zh CN')).toBeNull();
     expect(ttsToAnki('<b>hi</b>', 'yue-Hant-HK')).toBe('[anki:tts lang=yue_Hant_HK]&lt;b&gt;hi&lt;/b&gt;[/anki:tts]');
+  });
+});
+
+describe('htmlToMarkdown work bound (the Task 4 review, standards I1)', () => {
+  const parsesFor = (html: string): number => {
+    unescapeWork.parses = 0;
+    htmlToMarkdown(html);
+    return unescapeWork.parses;
+  };
+
+  it('re-parses a block a bounded number of times, not once per backslash', () => {
+    const html = 'snake_case '.repeat(364); // 4,000 characters, 364 backslashes to judge
+    expect(parsesFor(html)).toBeLessThanOrEqual(4);
+  });
+
+  it('caps the trials in a block where each backslash matters, and keeps the escapes past the cap', () => {
+    const html = '2026. a<br>'.repeat(400); // every line would turn into a list item without its backslash
+    expect(parsesFor(html)).toBeLessThanOrEqual(24);
+    expect(htmlToMarkdown(html).split('\n').length).toBe(400);
+  });
+
+  it('judges each block on its own: parses grow with the blocks, not the backslashes', () => {
+    const html = '<div>a_b_c_d_e</div>'.repeat(50);
+    expect(parsesFor(html)).toBeLessThanOrEqual(50 * 4);
   });
 });
