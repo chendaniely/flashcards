@@ -10,6 +10,10 @@ describe('chooseAnkiKey', () => {
     expect(chooseAnkiKey(['Front', 'Back'], notes([['a', 'x'], ['b', 'y']]), 1, [])).toEqual({ key: ['Back'] });
   });
 
+  it('counts two values that differ only in white space as the same, as a card key does (S-M5)', () => {
+    expect(chooseAnkiKey(['Front', 'Back'], [{ Front: 'a', Back: 'x' }, { Front: 'a ', Back: 'y' }], 0, [])).toEqual({ key: ['Back'] });
+  });
+
   it('keys homographs on the next field that is filled in and different (G2)', () => {
     expect(chooseAnkiKey(['Front', 'Back'], notes([['行', 'xíng'], ['行', 'háng']]), 0, [])).toEqual({ key: ['Back'] });
   });

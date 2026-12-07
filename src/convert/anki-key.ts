@@ -11,7 +11,7 @@ export interface AnkiKeyChoice {
   warning?: Issue;
 }
 
-const isKey = (values: string[]) => values.every((v) => v.trim() !== '') && new Set(values).size === values.length;
+const isKey = (values: string[]) => values.every((v) => v.trim() !== '') && new Set(values.map((v) => v.trim())).size === values.length;
 
 /**
  * The note type's sort field if every note fills it in differently, else the first field that
