@@ -44,6 +44,18 @@ def note_type_for(col: Collection, fields: list[str]) -> int:
     return model["id"]
 
 
+def tags_column(path: str) -> int:
+    """The column a file's leading `#tags column:N` header names, else 0 (no tags column)."""
+    with open(path, encoding="utf-8") as file:
+        for line in file:
+            if not line.startswith("#"):
+                break
+            key, _, value = line.partition(":")
+            if key.strip().lower() == "#tags column" and value.strip().isdigit():
+                return int(value.strip())
+    return 0
+
+
 def data_rows(path: str) -> int:
     """The notes a tab-separated file holds: its rows after the leading "#" header lines, but not a
     row whose line starts with "#" (Anki reads it as a comment); a quoted cell may span lines."""
@@ -74,6 +86,9 @@ def import_text(args: list[str]) -> int:
             col = Collection(os.path.join(tmp, "check.anki2"))
             try:
                 metadata = col.get_csv_metadata(path, None)
+                # The tags column is the file's own `#tags column:` line, or none: Anki's guess would
+                # take a field of a tag-less file (the Task 5b standards review, M1).
+                metadata.tags_column = tags_column(path)
                 # Every column but the tags column is a field (columns count from 1).
                 columns = [n for n in range(1, len(metadata.column_labels) + 1) if n != metadata.tags_column]
                 fields = [metadata.column_labels[n - 1] for n in columns]
