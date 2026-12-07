@@ -171,6 +171,11 @@ describe('raw HTML does not ride through sound tags, maths or bare links (the Ta
     expect(htmlToMarkdown('[sound:a.mp3]')).toBe('[sound:a.mp3]');
   });
 
+  it('checks a sound tag after decoding its entities (the automated security review)', () => {
+    expect(htmlToMarkdown('[sound:&lt;script&gt;alert(1)&lt;/script&gt;]')).not.toMatch(/(^|[^\\\\])<script/); // text, its < escaped
+    expect(htmlToMarkdown('[sound:a&amp;b.mp3]')).toBe('[sound:a&b.mp3]');
+  });
+
   it('turns maths holding a tag into $ maths, which the renderer draws as TeX text', () => {
     expect(htmlToMarkdown('\\(&lt;img src=x onerror=alert(1)&gt;\\)')).toBe('$<img src=x onerror=alert(1)>$');
   });

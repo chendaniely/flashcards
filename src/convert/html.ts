@@ -174,7 +174,11 @@ export function htmlToMarkdown(html: string): string {
     .replace(/[\uE000\uE001]/g, '\uFFFD')
     .replace(/\\\[([\s\S]+?)\\\]/g, (_, tex: string) => keep(`$$${texOf(tex)}$$`))
     .replace(/\\\(([\s\S]+?)\\\)/g, (_, tex: string) => keep(`$${texOf(tex)}$`))
-    .replace(/\[sound:[^\]<>]*\]/g, (sound) => keep(decodeEntities(sound)));
+    .replace(/\[sound:[^\]]*\]/g, (sound) => {
+      // Kept as written only if it holds no angle bracket once decoded; otherwise turndown sees it as text.
+      const decoded = decodeEntities(sound);
+      return /[<>]/.test(decoded) ? sound : keep(decoded);
+    });
   return unescape(turndown.turndown(safe))
     .replace(PLACEHOLDER, (_, index: string) => kept[Number(index)] ?? '')
     .replace(/\u00a0/g, ' ')
