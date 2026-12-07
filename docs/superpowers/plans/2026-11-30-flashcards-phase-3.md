@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 4: HTML ⇄ Markdown for Anki fields, open.
+**Now:** Task 5a: Reading Anki plain text, open.
 
 ***
 
@@ -1992,6 +1992,26 @@ git log -1 --format='%(trailers)'
 
 **Tier:** 2 · **Scenarios:** S31
 
+> **Built differently** (fix round 1 and the cap's direct fix; commits b45fb84 to 4c81525, c6638fc; the
+> listings below stay as planned). The reviews found the planned converter slow and leaky on untrusted
+> Anki HTML:
+> - **Unescaping:** `unescape` judges each blank-line block on its own, at most 16 single-backslash
+>   trials a block (`unescapeWork.parses` counts them for tests). A value holding a code fence is
+>   judged whole, and a block over 4,096 characters keeps its escapes unjudged. A 4,000-character
+>   snake_case field took 20.8 s, and now takes about 47 ms.
+> - **Maths:** the TeX inside `\(…\)` and `\[…\]` is trimmed, so `\( x^2 \)` stays maths, and a
+>   literal `$` is escaped, so `$x=$y;` isn't maths.
+> - **Placeholders:** U+E000 and U+E001 in the input become U+FFFD before placeholders are kept.
+> - **Sound tags** match `[sound:…]` without `]`, and are kept only if their decoded text holds no `<`
+>   or `>`.
+> - **Bare links:** `bareLink` applies only to an `https:` address with no white space, `<` or `>`. It
+>   isn't put through turndown's escape, which broke the round trip.
+> - **`exportTarget`** keeps `https:` or a media path, read percent-decoded. It refuses bad encoding, a
+>   leading `/` or `\`, any `\`, `?` or `#`, a `.` or `..` segment, and a first segment `_anki` (ruling
+>   R8). A file named with a bare `%`, such as `100%.png`, is dropped on export.
+> - **`<ol start>`** that isn't a number counts from 1.
+> - **`ttsFromAnki`** has its own line in `docs/architecture.md`.
+
 > **Forward (Phase 3 start):** `turndown` comes from Task 0b, so this task adds no library and stays
 > Tier 2. A value the app writes comes back as written (the start council's reliability 7): a `<br>` is
 > a line break without trailing spaces (the app renders with `breaks: true`), list markers take one
@@ -2019,9 +2039,9 @@ Listing run: at Phase 3's start, after Task 3: `html.test.ts` failed first with 
   - `ttsToAnki(text: string, lang: string): string | null` (null when `lang` isn't a language tag) and `ttsFromAnki(field: string): { text: string; lang: string } | null`, for Anki's speech tag (council G14)
   - `decodeEntities(text: string): string`, `escapeHtml(text: string): string`
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
-- [ ] **Step 1: Write the failing test,** `src/convert/html.test.ts`:
+- [x] **Step 1: Write the failing test,** `src/convert/html.test.ts`:
 
 ```ts
 // @vitest-environment node
@@ -2131,9 +2151,9 @@ describe('Anki speech tags', () => {
 });
 ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/convert/html.test.ts`. Expected: FAIL with `Error: Cannot find module './html' imported from …/src/convert/html.test.ts`, and no tests run.
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/convert/html.test.ts`. Expected: FAIL with `Error: Cannot find module './html' imported from …/src/convert/html.test.ts`, and no tests run.
 
-- [ ] **Step 3: Write the code,** `src/convert/html.ts`. Maths and `[sound:]` tags become placeholders before either converter runs, so turndown's escaping never reaches them. `$…$` is a `marked` inline extension, so code spans keep their dollar signs. Raw HTML in a side is escaped, never passed through. Links and images keep only `https:` and relative targets.
+- [x] **Step 3: Write the code,** `src/convert/html.ts`. Maths and `[sound:]` tags become placeholders before either converter runs, so turndown's escaping never reaches them. `$…$` is a `marked` inline extension, so code spans keep their dollar signs. Raw HTML in a side is escaped, never passed through. Links and images keep only `https:` and relative targets.
 
 ```ts
 // HTML ⇄ Markdown for Anki fields. Anki stores fields as HTML with MathJax maths (\(…\), \[…\])
@@ -2302,16 +2322,16 @@ export function ttsFromAnki(field: string): { text: string; lang: string } | nul
 }
 ```
 
-- [ ] **Step 4: Update the docs.** In `docs/architecture.md`'s `src/convert` block, move `htmlToMarkdown` and `markdownToHtml` from under `// Phase 4` to under `// Phase 3`, and add after them, each within 160 characters:
+- [x] **Step 4: Update the docs.** In `docs/architecture.md`'s `src/convert` block, move `htmlToMarkdown` and `markdownToHtml` from under `// Phase 4` to under `// Phase 3`, and add after them, each within 160 characters:
 
   ```ts
   export function ttsToAnki(text: string, lang: string): string | null;  // and ttsFromAnki; null for a lang LANGUAGE_TAG refuses
   export const LANGUAGE_TAG: RegExp;                                     // a BCP 47 tag, as a deck's tts names one
   ```
 
-- [ ] **Step 5: Run the checks; they pass.** `make check`.
+- [x] **Step 5: Run the checks; they pass.** `make check`.
 
-- [ ] **Step 6: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
+- [x] **Step 6: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
 
 ```text
 feat(convert): 🤖 turn Anki field HTML into Markdown and back
@@ -2339,7 +2359,7 @@ git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-- [ ] **Step 7: Review, look forward, close** (*Closing a task*). Tier 2; scenario row S31; the start council's reliability 7 and security F1, field by field against S15 (security F3's note on Task 5). Forward: Task 5b (it writes fields with them) and Phase 4's plan (it consumes `htmlToMarkdown`, `markdownToHtml`, `ttsToAnki`, now `string | null`, `ttsFromAnki` and `exportTarget`; its Task 4's expectations follow this output). Spec: none yet (S31 waits for Task 5b). **Now:** `Task 5a: Reading Anki plain text, open.`
+- [x] **Step 7: Review, look forward, close** (*Closing a task*). Tier 2; scenario row S31; the start council's reliability 7 and security F1, field by field against S15 (security F3's note on Task 5). Forward: Task 5b (it writes fields with them) and Phase 4's plan (it consumes `htmlToMarkdown`, `markdownToHtml`, `ttsToAnki`, now `string | null`, `ttsFromAnki` and `exportTarget`; its Task 4's expectations follow this output). Spec: none yet (S31 waits for Task 5b). **Now:** `Task 5a: Reading Anki plain text, open.`
 
 ***
 ### Task 5a: Reading Anki plain text
@@ -3634,7 +3654,7 @@ In `src/architecture.test.ts`, `BARRELS` gains `'src/convert/index.ts'` at its e
      export const BOM: string;                                    // U+FEFF, the mark CSV and TSV start with
      export const SETTINGS_SHEET: string;                         // 'settings': the .xlsx's second sheet
      export const ANKI_ID_SIDE: string;                           // 'Anki ID': the side chooseAnkiKey adds when no field can be the key
-     export function exportTarget(url: string): string | null;    // a link or image target Anki may follow: https or relative; else null
+     export function exportTarget(url: string): string | null;    // a target Anki may follow: https, or a media path (Task 4's rule); else null
      ```
 
   2. Add to `docs/deck-format.md`, just before its `## Versions` section:
@@ -5618,3 +5638,12 @@ Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it
 | Task 1 review P-M7 | Minor | `src/convert/xlsx.test.ts` | open: S71's edges are tested on one side only: add BM1 refused beside BL accepted, and row 50,001 refused beside 50,000 read |
 | Task 2 review Standards 2 and 3 | Minor | `src/convert/convert.ts` | open: `newTableLayout('deck.txt')` is a magic name, and the layout is built even for blocks; the result aliases the input's settings and cards |
 | Task 2 review Spec 1 and 3 | Minor | `src/convert/convert.test.ts` | open: the round trip compares `content()` of shared references (the `reread` check is the real one); no test covers `options.layout` |
+| Task 4 review S-M1 | Minor | `src/convert/html.ts`, `src/render/markdown.ts` | open: two grammars for `$` maths; the export can write a formula other than the one the app draws (`$a\$b$`); one DOM-free maths module both import, not through the `src/render` barrel |
+| Task 4 review S-M2 (rest), re-review | Minor | `src/convert/html.ts` | open: U+E000 and U+E001 written as entities (`&#xE000;`) still collide with the placeholders; a per-call nonce, as `src/render` uses |
+| Task 4 review S-M3 (rest), re-review | Minor | `src/convert/html.ts` | open: a kept `$…$` that isn't read as one formula (TeX holding `$`, a digit after it, a raw newline) carries raw HTML into the Markdown; both renderers still clean it |
+| Task 4 review S-M4 | Minor | `src/convert/html.ts` | open: `markdownToHtml` doesn't protect sound tags (`[sound:a*b*c.mp3]` gains `<em>`), and the header comment says it does |
+| Task 4 review S-M5 | Minor | `src/convert/html.ts` (`decodeEntities`) | open: `&#0;` and `&#xD800;` give NUL and a lone surrogate; map them, and anything past U+10FFFF, to U+FFFD |
+| Task 4 review S-M6 | Minor | `src/convert/html.ts` (`ttsFromAnki`) | open: the read direction doesn't hold its language to `LANGUAGE_TAG`, keeps markup in the spoken text, and reads two tags as one; Task 5a feeds it into deck values |
+| Task 4 re-review, new | Minor | `src/convert/html.ts` | open: `\( \)` becomes `$$`, which pairs with the next `$$`; `bareLink` takes an https "address" GFM doesn't autolink (`https://[x](javascript:…)`), no more than an Anki link can do |
+| Task 4, the work bound | Minor | `src/convert/html.ts` (`unescape`) | open: each block is bounded (4,096 characters, 16 trials), but a whole hostile 10 MB Anki file still costs time linear in its size times the block cap, about a minute; a per-import budget |
+| Task 4 review, Spec | Minor | `src/convert/html.test.ts` | open: no direct bare-link test; no nested-list test |
