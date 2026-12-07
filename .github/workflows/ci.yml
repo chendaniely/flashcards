@@ -82,6 +82,33 @@ jobs:
           persist-credentials: false
       - run: shellcheck .githooks/pre-commit .githooks/commit-msg .githooks/pre-push .githooks/pre-merge-commit
 
+  # The 14-day rule for every lockfile change, Dependabot's included (the phase 3 start council's
+  # security F4): make add runs build/supply-check.ts before it changes anything, and a pull request
+  # that changes package-lock.json any other way meets the same check here, against its base.
+  supply:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: the supply check over the lockfile's changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git diff --quiet "$BASE" HEAD -- package-lock.json; then
+            echo "supply check: package-lock.json is unchanged"
+          else
+            git show "$BASE:package-lock.json" > "$RUNNER_TEMP/before.json"
+            node build/supply-check.ts "$RUNNER_TEMP/before.json" package-lock.json
+          fi
+
   # Runs the browser tests against a build, then builds the site for Pages; on main, that dist/
   # becomes the artifact the pages job deploys.
   build:

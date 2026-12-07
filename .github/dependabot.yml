@@ -1,7 +1,7 @@
 # Made from plan-driven-development's template: proposals for the pinned Actions and the npm
 # libraries, Fridays, a few at a time. Actions stay pinned by commit SHA; Dependabot moves a SHA pin
-# and its version comment together. The npm entry waits a week (cooldown), so nothing under a week
-# old is proposed, and package.json pins exact versions. Dependabot's PRs are Dan's to merge, into
+# and its version comment together. The npm entry waits two weeks (cooldown), as make add's supply
+# check does, and CI's supply job checks every package its PRs bring in; package.json pins exact versions. Dependabot's PRs are Dan's to merge, into
 # main, between phases.
 version: 2
 updates:
@@ -23,6 +23,6 @@ updates:
     open-pull-requests-limit: 5
     versioning-strategy: increase
     cooldown:
-      default-days: 7
+      default-days: 14
     commit-message:
       prefix: "build(deps)"
