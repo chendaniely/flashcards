@@ -494,6 +494,42 @@ warning. The app writes each value it writes as a text cell in the text format, 
 a value that starts with `=` as typed; a cell left empty, or a row added below, takes the spreadsheet's
 own format. What Import reads at most is under *Importing a file*.
 
+## Anki plain text
+
+The app reads the file Anki writes with **File › Export › Notes in Plain Text** (Anki 2.1.55 or
+later), and writes one that Anki imports with **File › Import**.
+
+| Header line | Read as |
+|---|---|
+| `#separator:` | the separator: `tab`, `comma`, `semicolon`, `space`, `pipe`, `colon`, or one character |
+| `#html:true` | fields are HTML, turned into Markdown: `<b>` → `**`, `<br>` → a line break, `\(…\)` → `$…$`, `\[…\]` → `$$…$$`, a whole-field `[anki:tts lang=zh_CN]…[/anki:tts]` → `tts:…`; `[sound:…]` kept |
+| `#columns:` | the side names, in order |
+| `#deck:`, `#deck column:N` | the deck: each Anki deck in the file becomes a deck of its own, two whose names make one file name numbered (`-2`) |
+| `#notetype:`, `#notetype column:N` | the note type: two note types in one Anki deck become two decks, `Deck · Note type`; Anki's stock types name their sides (`Front`, `Back`; `Text`, `Back Extra`), others are `Field 1`, `Field 2`, … |
+| `#tags column:N`, `#tags:` | each card's tags, in a side named `Tags` |
+| `#guid column:N` | each note's Anki ID, used only when no field can be the key |
+| `#key:`, `#tts:`, `#directions:` | the app's settings, when the file holds one deck |
+
+The key is the app's `#key:` when there is one. Otherwise it is the first field, if every note
+fills it in differently, else the first field that does, else a new side, `Anki ID`, holding
+each note's Anki ID. Homographs (行 xíng, 行 háng) still import. A row that starts with `#` after
+the header lines is a comment, as it is to Anki. Images and sounds that name files in Anki's
+media folder are kept as written, with a warning, but don't show: a text export doesn't include
+the files. A backslash that Markdown would need only to keep a character as text is left out, so
+`a_b`, `C:\Users`, `x * y` and a leading `=` read as written.
+
+Writing: `#separator:tab`, `#html:true`, `#deck:`, `#columns:` (the side names) and, for a deck
+with tags, `#tags column:N`; then the app's `#key:`, `#tts:` and `#directions:`, which Anki's
+import skips. Each card is one note, and each side is a field holding that side's Markdown as
+HTML (`$…$` → `\(…\)`, a line break → `<br>`, `<`, `>` and `&` escaped, raw HTML shown as
+text, only `https:` and relative links kept), or a `tts:` value as Anki's speech tag, written
+only when the deck's `tts` is a language tag such as `zh-CN`; otherwise the setting is left out,
+with a warning, and the values stay text. A field that starts with `#` is quoted, so Anki doesn't
+read its row as a comment. The app reads the file back before it gives it out, and names the first
+value that wouldn't come back the same, such as `__bold__`, which comes back as `**bold**`.
+Directions don't become Anki card types in a text file: pick a note type with a field for each
+side in Anki's import dialog.
+
 ## Versions
 
 - **1** (2026-11-30): the table and block formats, the six settings (a key of one or more

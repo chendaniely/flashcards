@@ -12,7 +12,7 @@ export npm_config_ignore_scripts := true
 # npx never offers to download a package that is not installed; it fails instead.
 export npm_config_yes := false
 .DEFAULT_GOAL := help
-.PHONY: help hooks check test test-utc test-dst lint leaks dev build e2e add
+.PHONY: help hooks check test test-utc test-dst lint leaks dev build e2e anki-check add
 
 help: ## List the targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -83,6 +83,14 @@ e2e: node_modules ## Build for the test server, then run the browser tests (Play
 	APP_SITE=http://localhost:4173/flashcards/ npx vite build
 	npx playwright install chromium
 	npx playwright test $(ARGS)
+
+# Anki's Python packages come only as scripts/anki_check.py.lock pins them, by hash, and run with no
+# environment but PATH and HOME, so no secret a shell exports reaches them (the Phase 3 start
+# council's security F5).
+anki-check: node_modules ## Check this app's Anki files with Anki's own code (the anki Python package, locked, run by uv in a clean environment); DIR=<folder> keeps them
+	@dir="$(DIR)"; [ -n "$$dir" ] || dir=$$(mktemp -d); \
+	ANKI_TEXT_OUT="$$dir" $(MAKE) --no-print-directory test ARGS=src/convert/anki-sample.test.ts && \
+	env -i PATH="$$PATH" HOME="$$HOME" uv run --quiet --locked --script scripts/anki_check.py import-text "$$dir/flashcards-check.txt" "$$dir/flashcards-hsk.txt"
 
 leaks: ## Scan every tracked file with the leak check and this machine's denylist
 	$(LEAKCHECK) --tracked

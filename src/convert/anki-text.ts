@@ -3,9 +3,9 @@
 // #tags column:N". Anki's text import reads every leading "#" line as a header and ignores keys it
 // doesn't know, and skips any later row starting with "#" as a comment; `make anki-check` imports
 // this module's output with Anki's own code (scripts/anki_check.py) to prove it.
-import { checkRead, deckFromRows, formatDirection, nameFromFile, readRows, separatorFromHeader, type Issue } from '../format';
+import { checkRead, classifyValue, deckFromRows, differences, formatDirection, nameFromFile, readRows, separatorFromHeader, type Deck, type Issue } from '../format';
 import { chooseAnkiKey } from './anki-key';
-import { htmlToMarkdown, ttsFromAnki } from './html';
+import { htmlToMarkdown, LANGUAGE_TAG, markdownToHtml, ttsFromAnki, ttsToAnki } from './html';
 import { MAX_IMPORT_BYTES, MAX_IMPORT_COLUMNS } from './limits';
 import { distinctPaths, suggestedPath } from './paths';
 import type { ImportedDeck, ImportResult } from './types';
@@ -265,4 +265,52 @@ export function readAnkiText(text: string, fileName: string): ImportResult {
   // own, numbered as a pasted deck's are, so neither replaces the other (reliability 4, security F6).
   const paths = distinctPaths(decks.map((d) => d.suggestedPath));
   return { ok: true, decks: decks.map((d, i) => ({ ...d, suggestedPath: paths[i] ?? d.suggestedPath })) };
+}
+
+/** One Anki field: quoted when it holds a tab, a line break or a quote, or opens with "#", which
+ * Anki's import would read as a comment. */
+function ankiCell(value: string): string {
+  return /[\t\r\n"]/.test(value) || value.startsWith('#') ? `"${value.replace(/"/g, '""')}"` : value;
+}
+
+/** One side's value as an Anki field, escaped as HTML: tts: as Anki's speech tag (council G14), else Markdown as HTML. */
+function ankiField(value: string, tts: string | undefined): string {
+  const tag = tts && classifyValue(value) === 'tts' ? ttsToAnki(value.trim().slice('tts:'.length), tts) : null;
+  return tag ?? markdownToHtml(value);
+}
+
+/**
+ * A deck as Anki plain text: tab-separated HTML fields, named columns, the deck and the tags, then
+ * the app's #key, #tts and #directions, which Anki's import skips (`make anki-check` proves it), so
+ * the file reads back here whole. The text is read back first (the Phase 3 start council's
+ * reliability 7): `warnings` names the first value that wouldn't come back the same, and a `tts`
+ * setting that isn't a language tag, which is left out (security F1).
+ */
+export function writeAnkiText(deck: Deck): { text: string; warnings: Issue[] } {
+  const settings = { ...deck.settings };
+  const warnings: Issue[] = [];
+  if (settings.tts !== undefined && !LANGUAGE_TAG.test(settings.tts)) {
+    warnings.push({ line: 0, setting: 'tts', message: `The deck's tts setting, "${settings.tts}", isn't a language tag such as zh-CN, so it was left out, and its tts: values are written as text.` });
+    delete settings.tts;
+  }
+  const lines = [
+    '#separator:tab',
+    '#html:true',
+    `#deck:${settings.deck.replace(/[\t\r\n]+/g, ' ').trim()}`,
+    `#columns:${settings.sides.map(ankiCell).join('\t')}`,
+  ];
+  if (settings.tags) lines.push(`#tags column:${settings.sides.indexOf(settings.tags) + 1}`);
+  lines.push(`#key:${settings.key.join(',')}`);
+  if (settings.tts) lines.push(`#tts:${settings.tts}`);
+  lines.push(`#directions:${settings.directions.map(formatDirection).join('; ')}`);
+  for (const card of deck.cards) {
+    const cells = settings.sides.map((side) => (side === settings.tags ? card.tags.join(' ') : ankiField(card.values[side] ?? '', settings.tts)));
+    lines.push(cells.map(ankiCell).join('\t'));
+  }
+  const text = `${lines.join('\n')}\n`;
+  const back = readAnkiText(text, `${settings.deck}.txt`);
+  const read = back.ok ? back.decks[0]?.deck : undefined;
+  if (!back.ok) warnings.push(...back.errors);
+  else if (read) warnings.push(...differences({ ...deck, settings }, read));
+  return { text, warnings };
 }

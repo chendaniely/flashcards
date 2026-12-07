@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { isAnkiText, MEDIA_FILE, readAnkiText } from './anki-text';
+import { isAnkiText, MEDIA_FILE, readAnkiText, writeAnkiText } from './anki-text';
 import * as html from './html';
-import { CHECK_DECK } from './test-decks';
+import { CHECK_DECK, checkDeck, content, sampleDeck } from './test-decks';
 
 // Each call to the field converters is a cell made, so a test can count the work a refusal saves.
 vi.mock('./html', async (importOriginal) => {
@@ -219,5 +219,61 @@ describe('isAnkiText', () => {
     expect(isAnkiText('#separator:Pipe\n# Columns :English|Hanzi\nhello|你好\n')).toBe(false);
     expect(isAnkiText('#separator:tab\n\n#html:true\nhello\tworld\n')).toBe(true);
     expect(isAnkiText('\n\nhello\tworld\n')).toBe(false);
+  });
+});
+
+describe('writeAnkiText', () => {
+  it("writes Anki's headers, named columns, HTML fields and speech tags, then the app's headers, and quotes a field that opens with #", () => {
+    expect(writeAnkiText(checkDeck())).toEqual({
+      text: [
+        '#separator:tab',
+        '#html:true',
+        '#deck:flashcards Anki check',
+        '#columns:Front\tBack\tTags',
+        '#tags column:3',
+        '#key:Front',
+        '#tts:zh-CN',
+        '#directions:Front>Back; Back>Front',
+        '你好\thello <strong>friend</strong>\thsk1 greeting',
+        '谢谢\tthanks \\(x_1\\)\thsk1',
+        '"#hashtag"\t井号\t',
+        '茶\t[anki:tts lang=zh_CN]茶[/anki:tts]\thsk1',
+        '',
+      ].join('\n'),
+      warnings: [],
+    });
+  });
+
+  it("reads back as the same deck: the sample's line break, quotes, | and a leading = and # included (the Phase 3 start council, reliability 7)", () => {
+    for (const deck of [checkDeck(), sampleDeck()]) {
+      const written = writeAnkiText(deck);
+      expect(written.warnings).toEqual([]);
+      const read = readAnkiText(written.text, 'back.txt');
+      expect(read.ok && read.decks.length).toBe(1);
+      if (read.ok && read.decks[0]) expect(content(read.decks[0].deck)).toEqual(content(deck));
+    }
+  });
+
+  it("names the first value that wouldn't come back as written", () => {
+    const deck = structuredClone(checkDeck());
+    const second = deck.cards[1];
+    if (second) second.values.Back = '__strong__ and _em_';
+    expect(writeAnkiText(deck).warnings).toEqual([{ line: 0, card: 1, message: "Card 2 (谢谢): its Back side doesn't read back the same." }]);
+  });
+
+  it("leaves out a tts setting that isn't a language tag, writing its tts: values as text, with a warning (security F1)", () => {
+    const deck = structuredClone(checkDeck());
+    deck.settings.tts = 'zh]<img src=x onerror=alert(document.title)>[x';
+    const { text, warnings } = writeAnkiText(deck);
+    expect(text).not.toContain('<img');
+    expect(text).not.toMatch(/^#tts:/m);
+    expect(text).toContain('茶\ttts:茶\thsk1');
+    expect(warnings).toEqual([
+      { line: 0, setting: 'tts', message: 'The deck\'s tts setting, "zh]<img src=x onerror=alert(document.title)>[x", isn\'t a language tag such as zh-CN, so it was left out, and its tts: values are written as text.' },
+    ]);
+  });
+
+  it("is Anki's text to isAnkiText, so Import reads it with the Anki reader", () => {
+    expect(isAnkiText(writeAnkiText(checkDeck()).text)).toBe(true);
   });
 });

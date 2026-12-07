@@ -31,7 +31,9 @@ contract is `docs/deck-format.md` (Phase 1 writes it). Rules that hold in every 
 Through the `Makefile` (`make help`): `make hooks`, `make check`, `make test`, `make test-utc`,
 `make test-dst`, `make lint`, `make leaks`, `make dev`, `make build`, `make e2e` and `make add`. Name targets,
 never raw commands; a command anyone runs more than once becomes a target. Through make, npm runs
-no package's install script (council S8).
+no package's install script (council S8). `make anki-check` (Phase 3 on) checks this app's Anki
+files with Anki's own code (the `anki` Python package, locked by hash, run by `uv` with no
+environment but `PATH` and `HOME`); `make check` doesn't run it.
 
 ## Resume
 

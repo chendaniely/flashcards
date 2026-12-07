@@ -19,7 +19,7 @@ flowchart LR
     REN["src/render: Markdown, KaTeX, code,<br/>SMILES, Hanzi grid, speech (Phase 1)"]
     STU["src/study: practice, typed answers (Phase 1),<br/>Review's FSRS queue (Phase 2)"]
     PRO["src/progress: the review log, replay,<br/>whose log counts, export, import (Phase 2),<br/>committing it (Phase 7)"]
-    CON["src/convert: xlsx, table ⇄ blocks, CSV (Phase 3),<br/>Anki text (Phase 3; the reading half built),<br/>.apkg via sql.js WASM (Phase 4)"]
+    CON["src/convert: xlsx, table ⇄ blocks, CSV (Phase 3),<br/>Anki text (Phase 3),<br/>.apkg via sql.js WASM (Phase 4)"]
     GH["src/github: the only network code<br/>public reads, ids and paths (Phases 1–2),<br/>the token and commits (Phase 7)"]
     ST[("src/store: IndexedDB<br/>decks, media, settings (Phase 1),<br/>reviews kept here, cached logs (Phase 2)")]
     SW["service worker: offline shell (Phase 1)<br/>app files, and images once shown,<br/>never an API response"]
@@ -579,7 +579,7 @@ export type ImportResult = { ok: true; decks: ImportedDeck[] } | { ok: false; er
 export function chooseAnkiKey(fields, notes, sortField, guids): AnkiKeyChoice;  // G2; Phase 4's .apkg reader too
 export function fileBase(name: string): string;                             // "HSK 1 · first words" → "hsk-1-first-words"
 export function suggestedPath(deckName: string, format?: DeckFormat): string; // and distinctPaths: a repeat gets -2
-export function writeAnkiText(deck: Deck): string;
+export function writeAnkiText(deck: Deck): { text: string; warnings: Issue[] }; // read back first; a tts setting that isn't a tag left out
 export function htmlToMarkdown(html: string): string;
 export function markdownToHtml(md: string): string;
 export function ttsToAnki(text: string, lang: string): string | null;  // null for a lang LANGUAGE_TAG refuses
