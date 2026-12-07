@@ -19,7 +19,7 @@ flowchart LR
     REN["src/render: Markdown, KaTeX, code,<br/>SMILES, Hanzi grid, speech (Phase 1)"]
     STU["src/study: practice, typed answers (Phase 1),<br/>Review's FSRS queue (Phase 2)"]
     PRO["src/progress: the review log, replay,<br/>whose log counts, export, import (Phase 2),<br/>committing it (Phase 7)"]
-    CON["src/convert: CSV, xlsx, Anki text,<br/>.apkg via sql.js WASM (Phase 3–4)"]:::planned
+    CON["src/convert: xlsx, table ⇄ blocks (Phase 3),<br/>CSV, Anki text (Phase 3, planned),<br/>.apkg via sql.js WASM (Phase 4)"]
     GH["src/github: the only network code<br/>public reads, ids and paths (Phases 1–2),<br/>the token and commits (Phase 7)"]
     ST[("src/store: IndexedDB<br/>decks, media, settings (Phase 1),<br/>reviews kept here, cached logs (Phase 2)")]
     SW["service worker: offline shell (Phase 1)<br/>app files, and images once shown,<br/>never an API response"]

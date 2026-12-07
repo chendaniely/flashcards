@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 2: Table ⇄ blocks, open.
+**Now:** Task 3: CSV and TSV out, open.
 
 ***
 
@@ -1723,9 +1723,9 @@ Listing run: at Phase 3's start, after Task 1: `convert.test.ts` failed first wi
   - `interface ConvertOptions { layout?: TableLayout; fileName?: string }`
   - `convertDeck(deck: Deck, to: DeckFormat, options?: ConvertOptions): ConvertResult`: `writeDeck` after the `readsBack` check (council Y2). A table keeps `layout`, else the deck's own layout, else Phase 1's new one.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
-- [ ] **Step 1: Write the failing test,** `src/convert/convert.test.ts`:
+- [x] **Step 1: Write the failing test,** `src/convert/convert.test.ts`:
 
 ```ts
 // @vitest-environment node
@@ -1784,9 +1784,9 @@ describe('convertDeck', () => {
 });
 ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/convert/convert.test.ts`. Expected: FAIL with `Error: Cannot find module './convert' imported from …/src/convert/convert.test.ts`, and no tests run.
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/convert/convert.test.ts`. Expected: FAIL with `Error: Cannot find module './convert' imported from …/src/convert/convert.test.ts`, and no tests run.
 
-- [ ] **Step 3: Write the code,** `src/convert/convert.ts`:
+- [x] **Step 3: Write the code,** `src/convert/convert.ts`:
 
 ```ts
 // Table ⇄ blocks (S30): writeDeck in the target format, after src/format's readsBack check, which
@@ -1818,9 +1818,9 @@ export function convertDeck(deck: Deck, to: DeckFormat, options: ConvertOptions 
 }
 ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`.
+- [x] **Step 4: Run the checks; they pass.** `make check`.
 
-- [ ] **Step 5: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
+- [x] **Step 5: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
 
 ```text
 feat(convert): 🤖 convert decks between table and blocks
@@ -1845,12 +1845,17 @@ git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-- [ ] **Step 6: Review, look forward, close** (*Closing a task*). Tier 2; scenario row S30; the start council's reliability 8 and simplicity 7. Forward: Task 3 (`writeCsv` calls `convertDeck`), Task 8 (Export calls it with the file's name), and Phase 5's plan, if its editor converts. Spec: set S30 `built`, and make sure its "Phase and task" cell names Task 2. **Now:** `Task 3: CSV and TSV out, open.`
+- [x] **Step 6: Review, look forward, close** (*Closing a task*). Tier 2; scenario row S30; the start council's reliability 8 and simplicity 7. Forward: Task 3 (`writeCsv` calls `convertDeck`), Task 8 (Export calls it with the file's name), and Phase 5's plan, if its editor converts. Spec: set S30 `built`, and make sure its "Phase and task" cell names Task 2. **Now:** `Task 3: CSV and TSV out, open.`
 
 ***
 ### Task 3: CSV and TSV out
 
 **Tier:** 2 · **Scenarios:** S29
+
+> **Forward (Task 2's close):** `docs/architecture.md`'s Overview now draws `CON` solid, labelled
+> "src/convert: xlsx, table ⇄ blocks (Phase 3),<br/>CSV, Anki text (Phase 3, planned),<br/>.apkg via
+> sql.js WASM (Phase 4)". This task's doc step also moves CSV out of the planned line, so the label
+> reads "xlsx, table ⇄ blocks, CSV (Phase 3),<br/>Anki text (Phase 3, planned)…". Diagrams never wait.
 
 > **Forward (Phase 3 start):** `readSpreadsheet` and `spreadsheet.ts` go: Import has one switch on a
 > file's type, `readImport` (Task 6), which sends a `.csv` or `.tsv` straight to `parseDeck`
@@ -2950,6 +2955,10 @@ git log -1 --format='%(trailers)'
 ### Task 5b: Writing Anki plain text, checked by Anki's own code
 
 **Tier:** 2 · **Scenarios:** S31
+
+> **Forward (Task 2's close):** this task's doc step also takes "(Phase 3, planned)" off Anki text in
+> `docs/architecture.md`'s `CON` label, which Task 2 drew solid. The `UI -.-> CON` edge stays dashed
+> until Task 7b's page calls it. Diagrams never wait.
 
 > **Forward (Phase 3 start):** the writing half of the old Task 5 (the start council's simplicity
 > 13). Since the old listing: the app's `#key`, `#tts` and `#directions` lines are always written,
@@ -4162,6 +4171,10 @@ git log -1 --format='%(trailers)'
 ### Task 7b: The Import / Export page: import
 
 **Tier:** 2 · **Scenarios:** S32
+
+> **Forward (Task 2's close):** this task's doc step also makes `docs/architecture.md`'s `UI -.-> CON`
+> edge solid (`UI -- "Import / Export" --> CON`), since this page is the first to call `src/convert`.
+> Diagrams never wait.
 
 > **Forward (Phase 3 start):** the page half of the old Task 7 (the start council's simplicity 2), with
 > its save half cut (Phase 7's Task 11; the listing run's R4). The page shows `studyHere`'s four
@@ -5600,3 +5613,5 @@ Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it
 | Task 1 review P-M1 | Minor | `src/convert/xlsx.test.ts` | open: the zip-bomb test covers honest declared sizes only, and its name overclaims |
 | Task 1 review P-M5 | Minor | `src/convert/xlsx.ts` | open: a hidden first sheet (`state="hidden"` or `veryHidden`) is still taken as the cards, the visible one named as left out; skip hidden sheets when choosing, or name it |
 | Task 1 review P-M7 | Minor | `src/convert/xlsx.test.ts` | open: S71's edges are tested on one side only: add BM1 refused beside BL accepted, and row 50,001 refused beside 50,000 read |
+| Task 2 review Standards 2 and 3 | Minor | `src/convert/convert.ts` | open: `newTableLayout('deck.txt')` is a magic name, and the layout is built even for blocks; the result aliases the input's settings and cards |
+| Task 2 review Spec 1 and 3 | Minor | `src/convert/convert.test.ts` | open: the round trip compares `content()` of shared references (the `reread` check is the real one); no test covers `options.layout` |
