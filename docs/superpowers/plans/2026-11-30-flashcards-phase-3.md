@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 3: CSV and TSV out, open.
+**Now:** Task 4: HTML ⇄ Markdown for Anki fields, open.
 
 ***
 
@@ -1874,9 +1874,9 @@ Listing run: at Phase 3's start, after Task 2: `csv.test.ts` failed first with `
 - Consumes: Phase 1's `parseDeck`, whose table reader strips a leading U+FEFF, takes `;` in a `.csv` whose first row has semicolons and no commas, strips Excel's trailing separators from `#` lines, and skips blank rows; Task 2's `convertDeck` and `ConvertResult`; Task 1's `test-decks.ts`.
 - Produces, in `src/convert/csv.ts`: `const BOM`, the byte-order mark; `writeCsv(deck: Deck, separator: ',' | '\t', fileName?: string): ConvertResult`, its text starting with the mark.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
-- [ ] **Step 1: Write the failing test,** `src/convert/csv.test.ts`:
+- [x] **Step 1: Write the failing test,** `src/convert/csv.test.ts`:
 
 ```ts
 // @vitest-environment node
@@ -1924,9 +1924,9 @@ describe('writeCsv', () => {
 });
 ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/convert/csv.test.ts`. Expected: FAIL with `Error: Cannot find module './csv' imported from …/src/convert/csv.test.ts`, and no tests run.
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/convert/csv.test.ts`. Expected: FAIL with `Error: Cannot find module './csv' imported from …/src/convert/csv.test.ts`, and no tests run.
 
-- [ ] **Step 3: Write the code,** `src/convert/csv.ts`:
+- [x] **Step 3: Write the code,** `src/convert/csv.ts`:
 
 ```ts
 // CSV and TSV: the table format with a comma or a tab as the separator (spec, Deck files ›
@@ -1946,7 +1946,7 @@ export function writeCsv(deck: Deck, separator: ',' | '\t', fileName?: string): 
 }
 ```
 
-- [ ] **Step 4: Update the docs.** Add to `docs/deck-format.md`, just before Task 1's `## Excel workbooks (.xlsx)` section:
+- [x] **Step 4: Update the docs.** Add to `docs/deck-format.md`, just before Task 1's `## Excel workbooks (.xlsx)` section:
 
   ```markdown
   ## CSV and TSV from the app
@@ -1959,9 +1959,9 @@ export function writeCsv(deck: Deck, separator: ',' | '\t', fileName?: string): 
   formula, a deck name, side name or tag included, and the app warns when an export has one.
   ```
 
-- [ ] **Step 5: Run the checks; they pass.** `make check`.
+- [x] **Step 5: Run the checks; they pass.** `make check`.
 
-- [ ] **Step 6: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
+- [x] **Step 6: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
 
 ```text
 feat(convert): 🤖 write decks as CSV and TSV
@@ -1985,7 +1985,7 @@ git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-- [ ] **Step 7: Review, look forward, close** (*Closing a task*). Tier 2; scenario row S29; the start council's simplicity 5 and 7, reliability 8. Forward: Task 6 (it reads `.csv` and `.tsv`, and tests what Excel saves), Task 8 (`writeCsv`'s result and file name). Spec: set S29's proof to name `src/convert/csv.test.ts` beside `xlsx.test.ts`, and its "Phase and task" cell Task 3. **Now:** `Task 4: HTML ⇄ Markdown for Anki fields, open.`
+- [x] **Step 7: Review, look forward, close** (*Closing a task*). Tier 2; scenario row S29; the start council's simplicity 5 and 7, reliability 8. Forward: Task 6 (it reads `.csv` and `.tsv`, and tests what Excel saves), Task 8 (`writeCsv`'s result and file name). Spec: set S29's proof to name `src/convert/csv.test.ts` beside `xlsx.test.ts`, and its "Phase and task" cell Task 3. **Now:** `Task 4: HTML ⇄ Markdown for Anki fields, open.`
 
 ***
 ### Task 4: HTML ⇄ Markdown for Anki fields
@@ -3660,6 +3660,7 @@ In `src/architecture.test.ts`, `BARRELS` gains `'src/convert/index.ts'` at its e
      ```
 
   3. The spec's *Deck files › Spreadsheets* has named these limits since the phase start (S71): make sure it says what was built.
+  4. In `docs/deck-format.md`'s CSV paragraph, after "…and reads it with or without one.", put back the sentence Task 3's fix round took out until this task builds it: `A file that isn't UTF-8 is refused: in Excel, save it as "CSV UTF-8 (Comma delimited)".` (Forward, Task 3's close.)
 
 - [ ] **Step 5: Run the checks; they pass.** `make check`.
 
@@ -5017,6 +5018,8 @@ export default function ImportExportPanels() {
   `exportFormats.ts`'s `EXPORT_OPTIONS` lists the export formats, which Phase 4 extends.
   ```
 
+  And in `docs/deck-format.md`'s CSV paragraph, the sentence ending "…as a formula, a deck name, side name or tag included." gains back the clause Task 3's fix round took out until this task builds the warning: it ends "…a deck name, side name or tag included, and the app warns when an export has one." (Forward, Task 3's close.)
+
 - [ ] **Step 5: Run the checks; they pass.** `make check`.
 
 - [ ] **Step 6: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
@@ -5045,7 +5048,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 git add src/ui/import-export/exportFormats.ts src/ui/import-export/exportFormats.test.ts src/ui/import-export/ExportPanel.tsx \
   src/ui/import-export/ImportExportPanels.tsx e2e/export.spec.ts src/ui/download.ts src/ui/download.test.ts \
   src/ui/progress/DeckProgress.tsx src/ui/progress/OrphanedProgress.tsx src/ui/settings/SettingsPage.tsx \
-  src/progress/log.ts src/progress/index.ts docs/architecture.md
+  src/progress/log.ts src/progress/index.ts docs/architecture.md docs/deck-format.md
 git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
