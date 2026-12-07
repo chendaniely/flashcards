@@ -52,7 +52,9 @@ export function exportTarget(url: string): string | null {
   const text = url.trim();
   if (text === '' || text.startsWith('//') || /[\p{Cc}\\]/u.test(text)) return null;
   if (/^[a-z][a-z\d+.-]*:/i.test(text)) return /^https:\/\//i.test(text) ? text : null;
-  return text;
+  // A relative target is a media file name or a path under the media folder: in Anki it resolves against
+  // Anki's own media server, whose /_anki/ paths are not media (this narrows council S15's "relative").
+  return text.startsWith('/') || /^[?#]/.test(text) || text.split('/').includes('..') ? null : text;
 }
 
 const marked = new Marked({

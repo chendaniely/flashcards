@@ -183,3 +183,17 @@ describe('raw HTML does not ride through sound tags, maths or bare links (the Ta
     expect(htmlToMarkdown('<a href="https://example.org/a_b">https://example.org/a_b</a>')).toBe('https://example.org/a_b');
   });
 });
+
+describe('exportTarget keeps a relative target only if it names a media file (the Task 4 review, standards M7)', () => {
+  it('refuses a rooted path, a .. segment, and a query or fragment alone', () => {
+    for (const url of ['/_anki/x', '/media/a.png', '../x.png', 'a/../b.png', 'a/..', '?q=1', '#f']) {
+      expect(exportTarget(url), url).toBeNull();
+    }
+  });
+
+  it('still passes a media file name and a path under the media folder', () => {
+    expect(exportTarget('media/a.png')).toBe('media/a.png');
+    expect(exportTarget('a.png')).toBe('a.png');
+    expect(exportTarget('a..b.png')).toBe('a..b.png');
+  });
+});
