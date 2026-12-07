@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ImportedDeck } from '../../convert';
 import { sampleDeck } from '../../convert/test-decks';
 import type { Deck } from '../../format';
+import { loadReviewLog, unmatchedHistory } from '../../progress';
 import { addUnsaved, getDeck, getMedia, listDecks, localMediaKey, putDeck, resetDb, type LoadedDeck } from '../../store';
 import { localDeck, studyHere, type Replacing, type StudyOutcome } from './importActions';
 
@@ -22,6 +23,33 @@ function imported(media: [string, number[]][] = [], suggestedPath = 'hsk-1-first
 
 /** A review of the sample's 你好, kept on this device for the deck with this id. */
 const reviewed = (deckId: string, key = '你好') => addUnsaved(deckId, { time: '2026-11-30T09:00:00.000Z', event: 'review', key, direction: 'Hanzi>English,Pinyin', grade: 'good' });
+
+/** The deck's progress after Replace: its one review, on a card the deck still has (the Phase 3 start council's reliability 6). */
+async function expectProgressKept(deckId: string, deck: Deck) {
+  const events = await loadReviewLog(deckId);
+  expect(events).toHaveLength(1);
+  expect(unmatchedHistory(deck, events)).toBe(0);
+}
+
+/**
+ * Runs `work` while the device refuses the write of the deck with this id as the write runs, after
+ * the writes before it landed: its transaction aborts, as a full quota aborts it. The refusal comes
+ * through IndexedDB's own put and abort, not a library's internals.
+ */
+async function refusingWrite<T>(id: string, work: () => Promise<T>): Promise<T> {
+  const proto = IDBObjectStore.prototype;
+  const put = Object.getOwnPropertyDescriptor(proto, 'put')?.value as IDBObjectStore['put'];
+  proto.put = function (this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
+    const request = put.call(this, value, key);
+    if (typeof value === 'object' && value !== null && 'id' in value && value.id === id) request.addEventListener('success', () => request.transaction?.abort());
+    return request;
+  };
+  try {
+    return await work();
+  } finally {
+    proto.put = put;
+  }
+}
 
 beforeEach(async () => {
   await resetDb();
@@ -57,6 +85,34 @@ describe('studyHere', () => {
     expect(question).toEqual({ kind: 'exists', replacing: [{ held, name: 'HSK 1 · first words', from: 'this device', notes: [] }] });
     expect(await studyHere([imported()], NOW, asked(question))).toMatchObject({ kind: 'studied' });
     expect((await listDecks()).map((d) => d.id)).toEqual(['local:hsk-1-first-words.txt']);
+    await expectProgressKept('local:hsk-1-first-words.txt', sampleDeck());
+  });
+
+  it("keeps nothing on the question: not the deck it asks about, nor a new deck in the same import (Task 7a's review, P-M1)", async () => {
+    await studyHere([imported()], NOW);
+    const before = await listDecks();
+    const edited = structuredClone(sampleDeck());
+    const first = edited.cards[0];
+    if (first) first.values.English = 'hello, hi';
+    const second = { ...sampleDeck(), settings: { ...sampleDeck().settings, deck: 'second' } };
+    const question = await studyHere([imported([], 'hsk-1-first-words.txt', edited), imported([], 'second.txt', second)], NOW);
+    expect(asked(question).map((r) => r.held)).toEqual(before);
+    expect(await listDecks()).toEqual(before);
+  });
+
+  it("leaves the deck shown as it was when the device refuses a later write of the import as it runs (Task 7a's review, S-M9 and P-M3)", async () => {
+    await studyHere([imported()], NOW);
+    const edited = structuredClone(sampleDeck());
+    const first = edited.cards[0];
+    if (first) first.values.English = 'hello, hi';
+    const second = { ...sampleDeck(), settings: { ...sampleDeck().settings, deck: 'second' } };
+    const both = [imported([], 'hsk-1-first-words.txt', edited), imported([], 'second.txt', second)];
+    const question = await studyHere(both, NOW);
+    const before = await listDecks();
+    // The replaced deck's write lands first; second.txt's, the last, is refused as it runs.
+    const outcome = await refusingWrite('local:second.txt', () => studyHere(both, NOW, asked(question)));
+    expect(outcome.kind === 'failed' && outcome.message).toMatch(/^Nothing was kept on this device: /);
+    expect(await listDecks()).toEqual(before);
   });
 
   it("replaces only what the learner was shown: a deck kept here after the question keeps the whole import out (Task 7a's review, S-I2)", async () => {
@@ -112,6 +168,7 @@ describe('studyHere', () => {
         },
       ],
     });
+    expect(await getDeck('local:hsk-1-first-words.txt')).toEqual(held);
   });
 
   it("names each card whose progress Replace would detach, even when an orphan's progress matches again (Task 7a's review, I1)", async () => {
@@ -159,8 +216,10 @@ describe('studyHere', () => {
       kind: 'exists',
       replacing: [{ held: repoDeck, name: 'HSK 1 · first words', from: 'learner/chinese, hsk1/hsk-1-first-words.txt', notes: [] }],
     });
+    expect(await listDecks()).toEqual([repoDeck]);
     expect(await studyHere([imported([], 'hsk-1-first-words.txt', edited)], NOW, asked(question))).toMatchObject({ kind: 'studied' });
     expect(await listDecks()).toEqual([{ ...repoDeck, deck: edited, sha: null, fetchedAt: NOW.toISOString() }]);
+    await expectProgressKept(repoDeck.id, edited);
   });
 
   it.each([

@@ -72,6 +72,27 @@ describe('decks', () => {
     expect(await getMedia(file.key)).toBeUndefined();
   });
 
+  it("putImport keeps none of an import when the device refuses a later write as it runs, not only one thrown at its put (Task 7a's review, S-M9)", async () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const file = { key: localMediaKey('local:a.txt', 'media/a.png'), type: 'image/png' as const, bytes: png };
+    // IndexedDB's own put, wrapped: b.txt's write lands after the media's and a.txt's, then its
+    // transaction aborts, as a full quota aborts it.
+    const proto = IDBObjectStore.prototype;
+    const put = Object.getOwnPropertyDescriptor(proto, 'put')?.value as IDBObjectStore['put'];
+    proto.put = function (this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
+      const request = put.call(this, value, key);
+      if (typeof value === 'object' && value !== null && 'id' in value && value.id === loaded('b.txt').id) request.addEventListener('success', () => request.transaction?.abort());
+      return request;
+    };
+    try {
+      await expect(putImport([loaded('a.txt'), loaded('b.txt'), loaded('c.txt')], [file])).rejects.toThrow();
+    } finally {
+      proto.put = put;
+    }
+    expect(await listDecks()).toEqual([]);
+    expect(await getMedia(file.key)).toBeUndefined();
+  });
+
   it("putImport writes over only what it was shown: a deck that appeared, or one shown that changed since, keeps the whole import out (Task 7a's review, S-I2)", async () => {
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     const file = { key: localMediaKey('local:b.txt', 'media/b.png'), type: 'image/png' as const, bytes: png };
