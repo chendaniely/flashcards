@@ -144,6 +144,26 @@ describe('readAnkiText global tags', () => {
   });
 });
 
+describe('readAnkiText header lines', () => {
+  it('names the fields from a #columns: line, in its place among the note columns', () => {
+    const read = readAnkiText('#separator:tab\n#html:false\n#columns:Word\tMeaning\n#notetype:Basic\nhi\tgreeting\n', 'cols.txt');
+    expect(read.ok && read.decks[0]?.deck.settings.sides).toEqual(['Word', 'Meaning']);
+  });
+
+  it('refuses a #columns: line whose quote never closes, on its own line, as a result not a throw (S-M3)', () => {
+    expect(readAnkiText('#separator:tab\n#html:false\n#notetype:Basic\n#columns:"Front\tBack\nhi\tthere\n', 'q.txt')).toEqual({
+      ok: false,
+      errors: [{ line: 4, message: 'Line 4 opens a quoted cell that never closes.' }],
+    });
+  });
+
+  it('keeps two Anki decks apart whose names differ only where one holds a line break, and names no deck with one (S-M2)', () => {
+    const text = '#separator:tab\n#html:false\n#deck column:1\n#notetype column:2\n"a\nb"\tc\tone\ttwo\na\t"b\nc"\tthree\tfour\n';
+    const read = readAnkiText(text, 'm.txt');
+    expect(read.ok && read.decks.map((d) => d.deck.settings.deck)).toEqual(['a b', 'a']);
+  });
+});
+
 describe('readAnkiText speech languages', () => {
   it("keeps each deck's own speech language, and gives a deck with no speech none (S-I5)", () => {
     const text = [

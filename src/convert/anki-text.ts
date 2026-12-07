@@ -24,6 +24,7 @@ interface Header {
   html: boolean;
   globalTags: string[];
   columns?: string; // raw; split once the separator is known
+  columnsAt?: number; // the line's index in the file, for an error on it
   deck?: string;
   notetype?: string;
   guidColumn?: number;
@@ -53,7 +54,7 @@ function readHeader(lines: string[]): { header: Header; count: number } {
       if (key === 'separator') header.separator = separatorFromHeader(value) ?? undefined;
       else if (key === 'html') header.html = word === 'true';
       else if (key === 'tags') header.globalTags = value.trim().split(/\s+/).filter(Boolean);
-      else if (key === 'columns') header.columns = value;
+      else if (key === 'columns') [header.columns, header.columnsAt] = [value, count];
       else if (key === 'deck') header.deck = value.trim();
       else if (key === 'notetype') header.notetype = value.trim();
       else if (key === 'guid column' && number > 0) header.guidColumn = number;
@@ -144,7 +145,9 @@ export function readAnkiText(text: string, fileName: string): ImportResult {
 
   const at = (note: Note, column: number | undefined) => (column === undefined ? undefined : note.cells[column - 1]);
   const roles = new Set([header.guidColumn, header.notetypeColumn, header.deckColumn, header.tagsColumn].filter((n) => n !== undefined).map((n) => n - 1));
-  const labels = header.columns === undefined ? undefined : (readRows(header.columns, separator).cells[0] ?? []);
+  const labelRows = header.columns === undefined ? undefined : rowsOf(header.columns, separator, header.columnsAt ?? 0);
+  if (labelRows && 'error' in labelRows) return { ok: false, errors: [labelRows.error] };
+  const labels = labelRows?.cells[0] ?? (labelRows ? [] : undefined);
   // The widest row, by a loop: a spread of every note's width overflows the stack past about 120,000
   // notes (the Phase 3 start council's reliability 3).
   let width = labels?.length ?? 0;
@@ -158,11 +161,13 @@ export function readAnkiText(text: string, fileName: string): ImportResult {
 
   const groups = new Map<string, { deck: string; notetype: string; notes: Note[] }>();
   for (const note of notes) {
-    const deck = at(note, header.deckColumn) || fallbackDeck;
-    const notetype = at(note, header.notetypeColumn) || header.notetype || '';
-    const group = groups.get(`${deck}\n${notetype}`) ?? { deck, notetype, notes: [] };
+    // Names lose their line breaks as side names do, and the key can't be forged by one (S-M2).
+    const deck = (at(note, header.deckColumn) || fallbackDeck).replace(/\s+/g, ' ').trim();
+    const notetype = (at(note, header.notetypeColumn) || header.notetype || '').replace(/\s+/g, ' ').trim();
+    const id = JSON.stringify([deck, notetype]);
+    const group = groups.get(id) ?? { deck, notetype, notes: [] };
     group.notes.push(note);
-    groups.set(`${deck}\n${notetype}`, group);
+    groups.set(id, group);
   }
   const notetypesPerDeck = new Map<string, number>();
   for (const g of groups.values()) notetypesPerDeck.set(g.deck, (notetypesPerDeck.get(g.deck) ?? 0) + 1);
