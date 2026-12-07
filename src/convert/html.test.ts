@@ -149,3 +149,17 @@ describe('a literal $ pair is not maths (the Task 4 review, standards I3)', () =
     expect(htmlToMarkdown('\\(x\\) and $5')).toBe('$x$ and $5');
   });
 });
+
+describe('placeholders never collide with the input (the Task 4 review, standards M2)', () => {
+  const open = String.fromCharCode(0xe000);
+  const close = String.fromCharCode(0xe001);
+  const replacement = String.fromCharCode(0xfffd);
+
+  it('keeps an icon-font character as a replacement character instead of deleting text', () => {
+    expect(htmlToMarkdown(`icon ${open}0${close} here`)).toBe(`icon ${replacement}0${replacement} here`);
+  });
+
+  it('never copies a formula into the text', () => {
+    expect(htmlToMarkdown(`\\(x\\) and ${open}0${close}`)).toBe(`$x$ and ${replacement}0${replacement}`);
+  });
+});

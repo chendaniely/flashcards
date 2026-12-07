@@ -163,7 +163,9 @@ function texOf(raw: string): string {
 export function htmlToMarkdown(html: string): string {
   const kept: string[] = [];
   const keep = (text: string) => `${OPEN}${kept.push(text) - 1}${CLOSE}`;
+  // The two placeholder characters can't be in the input: a private-use character there would be mistaken for one.
   const safe = html
+    .replace(/[\uE000\uE001]/g, '\uFFFD')
     .replace(/\\\[([\s\S]+?)\\\]/g, (_, tex: string) => keep(`$$${texOf(tex)}$$`))
     .replace(/\\\(([\s\S]+?)\\\)/g, (_, tex: string) => keep(`$${texOf(tex)}$`))
     .replace(/\[sound:[^\]]*\]/g, (sound) => keep(decodeEntities(sound)));
