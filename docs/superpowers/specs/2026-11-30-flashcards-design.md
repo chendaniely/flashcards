@@ -589,7 +589,7 @@ site.
 | S28 | An `.xlsx` with cards on sheet 1 and settings on sheet 2 | the same deck as its table form | Phase 3, Tasks 1, 9 | `src/convert/xlsx.test.ts` | built |
 | S29 | A deck exported to `.xlsx`, CSV and TSV, then imported | the same deck; the CSV and TSV start with the UTF-8 mark | Phase 3, Tasks 1, 3, 8, 9 | `src/convert/xlsx.test.ts`, `src/convert/csv.test.ts` | planned |
 | S30 | A deck converted table → blocks → table | the same deck | Phase 3, Tasks 2, 8 | `src/convert/convert.test.ts` | built |
-| S31 | Anki's plain-text export imported; a deck exported as Anki text | the deck read correctly; Anki imports the export (the app's own headers kept or left out, per what Anki accepts) | Phase 3, Tasks 4, 5a, 5b, 8 | `src/convert/anki-text.test.ts`; `make anki-check` (Anki's own import) | planned |
+| S31 | Anki's plain-text export imported; a deck exported as Anki text | the deck read correctly; Anki imports the export (the app's own headers kept or left out, per what Anki accepts) | Phase 3, Tasks 4, 5a, 5b, 8 | `src/convert/anki-text.test.ts`; `make anki-check` (Anki's own import) | verified |
 | S32 | Importing a file | a preview; then study on this device only, or save to a repo, which commits it | Phase 3, Tasks 6, 7a, 7b (the preview and study on this device), 8a (until Phase 7, the deck file downloaded to commit by hand); Phase 7, Task 11 (save to a repo, which needs the token; Dan's phase 2 Q&A item 3) | `e2e/import.spec.ts` | planned |
 | S70 | A deck repo holding `hsk1/ch3.xlsx`, refreshed in the Library | the workbook is listed as skipped, unread, saying to save it as CSV UTF-8, or to open it on the Import / Export page and download its deck file to commit; decks in repos stay plain text (Dan, phase 3 Q&A item 2) | Phase 3, Task 8a | `src/ui/library/refresh.test.ts` | planned |
 | S71 | A hostile or huge file picked for Import: a zip bomb, one stray cell at XFD1 or A1048576, a file of 150,000 rows | refused with a sentence before anything is parsed; a file within the limits (10 MB; 50 MB unzipped; 50,000 rows or lines; 64 sides) is read (agent's ruling at Phase 3's start, decided without Dan) | Phase 3, Tasks 1, 5a, 6 | `src/convert/xlsx.test.ts`, `src/convert/anki-text.test.ts`, `src/convert/import.test.ts` | planned |
@@ -626,9 +626,9 @@ site.
 
 ## Open items and risks
 
-- **Anki and unknown header lines:** the Anki manual doesn't say what its text import does with
-  `#key`, `#tts` or `#directions`. Phase 3 tests it in Anki; if Anki refuses them, Anki-text export
-  leaves them out (S31).
+- **Anki and unknown header lines** (answered in Phase 3, Task 5b): Anki 26.9.4's text import
+  skips `#key`, `#tts` and `#directions`, so Anki-text export keeps them, and `make anki-check`
+  checks it with Anki's own code whenever it runs (S31; ruling R7).
 - **Decks that came from Anki** get new Anki IDs here, since decks carry no IDs (Q&A 7). Sent back
   to the same Anki collection, they duplicate once; later exports update them (D5).
 - **The newer `.apkg` layout** (zstd, protobuf media map) is checked against a real export from

@@ -46,9 +46,11 @@
 
 > **Forward (Phase 3 start):** Phase 3's start council rewrote what this plan consumes. Each task's
 > own note says what changed there:
-> - **Task 1:** `make anki-check` imports two files now (`flashcards-check.txt`, `flashcards-hsk.txt`,
->   each into a note type with a field per side), and runs `uv run --locked` with no environment but
->   `PATH` and `HOME`, its packages from `scripts/anki_check.py.lock`; `fflate` 0.8.3 is a direct
+> - **Task 1:** `make anki-check` imports four files now (`flashcards-check.txt`, `flashcards-hsk.txt`,
+>   `flashcards-hostile.txt` and `flashcards-plain.txt`, each into a note type with a field per side),
+>   and runs `uv run --locked --no-build` with no environment but `PATH` and `HOME`, its packages from
+>   `scripts/anki_check.py.lock`; Task 5b's review and fix round tightened it further (*Forward (Phase 3,
+>   Task 5b)* at Tasks 1 and 6). `fflate` 0.8.3 is a direct
 >   dependency already (Phase 3's Task 0b).
 > - **Task 4:** `ttsToAnki` returns `null` for a language that isn't a BCP 47 tag, and
 >   `htmlToMarkdown` keeps a value as written (a `<br>` is a plain line break, list markers take one
@@ -129,6 +131,14 @@ Agent's calls, each a design choice the spec and the council leave open; a revie
 
 **Tier:** 2 · **Scenarios:** S33, S34 (the layouts' facts)
 
+> **Forward (Phase 3, Task 5b):** Phase 3's Task 5b's review and fix round changed `make anki-check`
+> and `scripts/anki_check.py` after this task's listings were written. The recipe now has `--no-build`
+> and checks four files (`flashcards-check.txt`, `flashcards-hsk.txt`, `flashcards-hostile.txt`,
+> `flashcards-plain.txt`); the script's docstring names its new checks (Anki's note count against the
+> file's rows, a skipped note, a deck name or tag kept as raw HTML), and its imports include `csv` and
+> `io`. Step 3's docstring, imports and recipe below start from that text, so applying them keeps the
+> fixes; the Makefile's comment above the target and `anki-sample.test.ts` stay as Phase 3 built them.
+
 > **Forward (Phase 1 end):** Step 3 adds the five pins through Phase 1's `make add` (pinned exactly, no install scripts; `DEV=1` for the test-only two; end council security F3), not a bare `npm install`.
 
 > **Forward (Phase 2 end):** Step 3's two `make add` calls run Phase 3's Task 0 supply-chain check (`build/supply-check.ts`). It lists every entry the lockfile gains or changes, with its publish date, and refuses the change if one was published less than 14 days ago or has no publish date, isn't the npm registry's own tarball for its version, has no integrity hash or one that changed, or has a name or version npm wouldn't publish (Phase 3's Task 0 as built; *Forward (Phase 3, Task 0)*). npm resolves no version newer than 14 days (`--before`), so an exact pin newer than that stops npm with `ETARGET`. Either way, nothing is added. In a scratch run on 2026-12-04, after Phase 3's three adds, both calls passed:
@@ -140,8 +150,8 @@ Agent's calls, each a design choice the spec and the council leave open; a revie
 > **Forward (Phase 3 start):** Phase 3's Task 5b rewrote `scripts/anki_check.py`'s `import-text` (a
 > note type with a field per column, a check that no field is empty), locked its packages
 > (`scripts/anki_check.py.lock`, `[tool.uv]` `exclude-newer`), and runs it with `env -i PATH HOME`
-> and `uv run --locked`; its files are `flashcards-check.txt` and `flashcards-hsk.txt`. Step 3's
-> docstring and recipe above are rewritten to match; `export` adds no Python package, so the lock
+> and `uv run --locked`; its files were `flashcards-check.txt` and `flashcards-hsk.txt` (four now:
+> see *Forward (Phase 3, Task 5b)* above). Step 3's docstring and recipe above are rewritten to match; `export` adds no Python package, so the lock
 > stands. Phase 3's Task 0b made `fflate` 0.8.3 a direct dependency, so Step 3's `make add` changes
 > no `fflate` entry.
 
@@ -479,9 +489,10 @@ declare module 'sql.js/dist/sql-wasm-inline.js' {
 
   import-text FILE...   import each Anki-text file into a fresh collection with Anki's text import,
                         into a note type made with a field for each of the file's columns but its
-                        tags, print what it made, and fail if a file adds no notes, leaves a field
-                        empty, or puts one of the app's own header lines (#key:, #tts:,
-                        #directions:) in a field
+                        tags, print what it made, and fail if Anki adds fewer notes than the file
+                        has rows (or reports a skipped, duplicate or updated note), leaves a field
+                        empty, keeps a deck name or tag as raw HTML, or puts one of the app's own
+                        header lines (#key:, #tts:, #directions:) in a field
   export DIR            make a small collection (two decks, two note types, a picture, a sound,
                         tags, a cloze) and export it as DIR/latest.apkg (the newer layout) and
                         DIR/legacy.apkg ("Support older Anki versions")
@@ -498,6 +509,7 @@ The script's PEP 723 block, with its `[tool.uv]` `exclude-newer`, stays as Phase
 its imports:
 
 ```python
+import csv
 import io
 import math
 import os
@@ -590,14 +602,14 @@ and its command table:
 COMMANDS = {"import-text": import_text, "export": export}
 ```
 
-`Makefile`, Phase 3's `anki-check` recipe with two steps and a closing line appended:
+`Makefile`, Phase 3's `anki-check` recipe (its `import-text` line, which ends the recipe there, gains ` && \`) with two steps and a closing line appended; the comment above the target stays as Phase 3 left it:
 
 ```make
 anki-check: node_modules ## Check this app's Anki files with Anki's own code (the anki Python package, locked, run by uv in a clean environment); DIR=<folder> keeps them
 	@dir="$(DIR)"; [ -n "$$dir" ] || dir=$$(mktemp -d); \
 	ANKI_TEXT_OUT="$$dir" $(MAKE) --no-print-directory test ARGS=src/convert/anki-sample.test.ts && \
-	env -i PATH="$$PATH" HOME="$$HOME" uv run --quiet --locked --script scripts/anki_check.py import-text "$$dir/flashcards-check.txt" "$$dir/flashcards-hsk.txt" && \
-	env -i PATH="$$PATH" HOME="$$HOME" uv run --quiet --locked --script scripts/anki_check.py export "$$dir" && \
+	env -i PATH="$$PATH" HOME="$$HOME" uv run --quiet --locked --no-build --script scripts/anki_check.py import-text "$$dir/flashcards-check.txt" "$$dir/flashcards-hsk.txt" "$$dir/flashcards-hostile.txt" "$$dir/flashcards-plain.txt" && \
+	env -i PATH="$$PATH" HOME="$$HOME" uv run --quiet --locked --no-build --script scripts/anki_check.py export "$$dir" && \
 	APKG_REAL="$$dir" $(MAKE) --no-print-directory test ARGS=src/convert/apkg-real.test.ts && \
 	echo "Anki's own code read and wrote every check file; they are in $$dir"
 ```
@@ -2626,6 +2638,13 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S35, S37
 
+> **Forward (Phase 3, Task 5b):** Phase 3's Task 5b's review and fix round changed `make anki-check`
+> after this task's recipe was written, and Task 1 now starts from the built one. The recipe below
+> keeps `env -i` (with `PATH` and `HOME` only), `--locked` and `--no-build` on every `uv run`, and
+> imports the four files `flashcards-check.txt`, `flashcards-hsk.txt`, `flashcards-hostile.txt` and
+> `flashcards-plain.txt` (the old listing's `flashcards-keep.txt` and `flashcards-strip.txt` no longer
+> exist). The new `import` step runs the same way and adds no Python package, so the lock stands.
+
 > **Forward (Phase 1 end):** S37's test takes `classifyValue` from the `src/format` barrel (Phase 2's Task 0 moved it from `src/render/classify`). The workflow's action pins and `npm ci --ignore-scripts` still match Phase 1's `ci.yml`.
 
 Listing run: at Phase 4's start (consumes code from Phases 1–3). While planning, `make anki-check`'s steps for this task ran green with `anki` 26.9.4: the first import added 4 notes, the second updated 4, 7 cards both times, media and tags kept, card types named `Hanzi → English`.
@@ -3349,14 +3368,14 @@ COMMANDS = {"import-text": import_text, "export": export, "import": import_twice
 `Makefile`, the `anki-check` recipe with two steps before its closing line:
 
 ```make
-anki-check: node_modules ## Check this app's Anki files with Anki's own code (the anki Python package, run by uv); DIR=<folder> keeps them
+anki-check: node_modules ## Check this app's Anki files with Anki's own code (the anki Python package, locked, run by uv in a clean environment); DIR=<folder> keeps them
 	@dir="$(DIR)"; [ -n "$$dir" ] || dir=$$(mktemp -d); \
 	ANKI_TEXT_OUT="$$dir" $(MAKE) --no-print-directory test ARGS=src/convert/anki-sample.test.ts && \
-	uv run --quiet --script scripts/anki_check.py import-text "$$dir/flashcards-keep.txt" "$$dir/flashcards-strip.txt" && \
-	uv run --quiet --script scripts/anki_check.py export "$$dir" && \
+	env -i PATH="$$PATH" HOME="$$HOME" uv run --quiet --locked --no-build --script scripts/anki_check.py import-text "$$dir/flashcards-check.txt" "$$dir/flashcards-hsk.txt" "$$dir/flashcards-hostile.txt" "$$dir/flashcards-plain.txt" && \
+	env -i PATH="$$PATH" HOME="$$HOME" uv run --quiet --locked --no-build --script scripts/anki_check.py export "$$dir" && \
 	APKG_REAL="$$dir" $(MAKE) --no-print-directory test ARGS=src/convert/apkg-real.test.ts && \
 	APKG_OUT="$$dir" $(MAKE) --no-print-directory test ARGS=src/convert/apkg-sample.test.ts && \
-	uv run --quiet --script scripts/anki_check.py import "$$dir/first.apkg" "$$dir/second.apkg" && \
+	env -i PATH="$$PATH" HOME="$$HOME" uv run --quiet --locked --no-build --script scripts/anki_check.py import "$$dir/first.apkg" "$$dir/second.apkg" && \
 	echo "Anki's own code read and wrote every check file; they are in $$dir"
 ```
 

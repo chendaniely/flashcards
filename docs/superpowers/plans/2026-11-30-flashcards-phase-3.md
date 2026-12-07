@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 5b: Writing Anki plain text, checked by Anki's own code, open.
+**Now:** Task 6: One entry point for importing a file, open.
 
 ***
 
@@ -2997,6 +2997,22 @@ git log -1 --format='%(trailers)'
 
 **Tier:** 2 · **Scenarios:** S31
 
+> **Built differently** (fix round 1 and the cap's direct fix; commits 9e8bb71 to 9353b81, f6b28b9;
+> the listings below stay as planned). Checked against Anki 26.9.4 itself:
+> - **Names and tags:** a deck's name and its tags are written with `<`, `>` and `"` escaped
+>   (`ankiName`), and `&` as it is, since Anki stores names literally and shows them escaped. The
+>   reader decodes them back.
+> - **Empty first field:** a card whose first field is empty is named in a warning, since Anki skips
+>   that note.
+> - **`scripts/anki_check.py`** compares Anki's note count and skipped notes with the file's rows,
+>   and reads the file's own `#tags column:`.
+> - **The files checked:** `make anki-check` checks four, adding a deck whose name and tags hold
+>   markup, and one with no tags column.
+> - **The recipe** has `--no-build`, and its comment says `env -i` passes `PATH` and `HOME` only and
+>   doesn't sandbox.
+> - **Docs:** `docs/deck-format.md` gives the media-path rule (R8), writes `#tts:` only for a valid
+>   language, and names the escaping. README lists `make anki-check`.
+
 > **Forward (Task 2's and Task 5a's closes):** this task's doc step also makes `docs/architecture.md`'s
 > `CON` label read "Anki text (Phase 3)" in place of Task 5a's "Anki text (Phase 3; the reading half
 > built)". The `UI -.-> CON` edge stays dashed until Task 7b's page calls it. Diagrams never wait.
@@ -3026,9 +3042,9 @@ Listing run: at Phase 3's start, after Task 5a: `anki-text.test.ts`'s new tests 
   - `src/convert/anki-text.ts`: `writeAnkiText(deck: Deck): { text: string; warnings: Issue[] }`;
   - `scripts/anki_check.py import-text FILE...`, its packages locked in `scripts/anki_check.py.lock`, and `make anki-check [DIR=<folder>]`, which writes `flashcards-check.txt` and `flashcards-hsk.txt` there. Phase 4 adds its own `export` and `import` commands to the same script, and its steps to the same target.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
-- [ ] **Step 1: Write the failing tests.** In `src/convert/anki-text.test.ts`, the two import lines become
+- [x] **Step 1: Write the failing tests.** In `src/convert/anki-text.test.ts`, the two import lines become
 
 ```ts
 import { isAnkiText, readAnkiText, writeAnkiText } from './anki-text';
@@ -3122,9 +3138,9 @@ it('writes the Anki-text files for make anki-check, when asked', () => {
 });
 ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/convert/anki-text.test.ts`, then `make test ARGS=src/convert/anki-sample.test.ts`. Expected: each new test FAILs with `TypeError: writeAnkiText is not a function`, and the reading tests still pass.
+- [x] **Step 2: Run them; watch them fail.** `make test ARGS=src/convert/anki-text.test.ts`, then `make test ARGS=src/convert/anki-sample.test.ts`. Expected: each new test FAILs with `TypeError: writeAnkiText is not a function`, and the reading tests still pass.
 
-- [ ] **Step 3: Write the code.** In `src/convert/anki-text.ts`, the three import lines from `'../format'`, `'./anki-key'` and `'./html'` become
+- [x] **Step 3: Write the code.** In `src/convert/anki-text.ts`, the three import lines from `'../format'`, `'./anki-key'` and `'./html'` become
 
 ```ts
 import { checkRead, classifyValue, deckFromRows, differences, formatDirection, nameFromFile, readRows, separatorFromHeader, type Deck, type Issue } from '../format';
@@ -3184,7 +3200,7 @@ export function writeAnkiText(deck: Deck): { text: string; warnings: Issue[] } {
 }
 ```
 
-- [ ] **Step 4: Add Anki's own check** (council Y6). `scripts/anki_check.py`:
+- [x] **Step 4: Add Anki's own check** (council Y6). `scripts/anki_check.py`:
 
 ```python
 # /// script
@@ -3306,7 +3322,7 @@ flashcards-hsk.txt: 3 notes, fields English, Hanzi, Pinyin, Example, deck HSK 1 
 
 If Anki ever imports an app header into a field, the check fails: the export then leaves those headers out, and that is recorded under *Built differently* and as the spec's open item's new answer.
 
-- [ ] **Step 5: Update the docs.**
+- [x] **Step 5: Update the docs.**
   1. Add to `docs/deck-format.md`, just before its `## Versions` section:
 
      ```markdown
@@ -3353,9 +3369,9 @@ If Anki ever imports an app header into a field, the check fails: the export the
      export function writeAnkiText(deck: Deck): { text: string; warnings: Issue[] }; // read back first; a tts setting that isn't a tag left out
      ```
 
-- [ ] **Step 6: Run the checks; they pass.** `make check`, then `make anki-check` once more.
+- [x] **Step 6: Run the checks; they pass.** `make check`, then `make anki-check` once more.
 
-- [ ] **Step 7: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
+- [x] **Step 7: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
 
 ```text
 feat(convert): 🤖 write Anki plain text, checked by Anki's own code
@@ -3384,7 +3400,7 @@ git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-- [ ] **Step 8: Review, look forward, close** (*Closing a task*). Tier 2; scenario row S31; the start council's reliability 7, security F1 and F5, goal fit 11, simplicity 9; the review checks S15 field by field (security F3's note). Forward: Task 6 (`writeAnkiText`'s `{ text }` in its test), Task 8 (its warnings become Export notes), and Phase 4's plan: its Task 1 extends `scripts/anki_check.py` and the `anki-check` recipe as written here (two files, `--locked`, `env -i`), and re-locks if it adds a package. Spec: set S31 `built`, its proof `src/convert/anki-text.test.ts`; `make anki-check` (Anki's own import), its "Phase and task" cell naming Tasks 4, 5a, 5b and 8; and S31 `verified` once `make anki-check` has passed. Rewrite the spec's open item "Anki and unknown header lines" to its answer: Anki 26.9.4's text import skips them, so the export keeps them, and `make anki-check` checks it whenever it runs. **Now:** `Task 6: One entry point for importing a file, open.`
+- [x] **Step 8: Review, look forward, close** (*Closing a task*). Tier 2; scenario row S31; the start council's reliability 7, security F1 and F5, goal fit 11, simplicity 9; the review checks S15 field by field (security F3's note). Forward: Task 6 (`writeAnkiText`'s `{ text }` in its test), Task 8 (its warnings become Export notes), and Phase 4's plan: its Task 1 extends `scripts/anki_check.py` and the `anki-check` recipe as written here (two files, `--locked`, `env -i`), and re-locks if it adds a package. Spec: set S31 `built`, its proof `src/convert/anki-text.test.ts`; `make anki-check` (Anki's own import), its "Phase and task" cell naming Tasks 4, 5a, 5b and 8; and S31 `verified` once `make anki-check` has passed. Rewrite the spec's open item "Anki and unknown header lines" to its answer: Anki 26.9.4's text import skips them, so the export keeps them, and `make anki-check` checks it whenever it runs. **Now:** `Task 6: One entry point for importing a file, open.`
 
 ***
 ### Task 6: One entry point for importing a file
@@ -5686,3 +5702,10 @@ Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it
 | Task 5a review S-M10 | Minor | `src/convert/anki-text.ts` | open: the header comment describes a check (Task 5b's read-back) that isn't built yet; true once 5b lands, else fix the comment |
 | Task 5a review S-M11 | Minor | `src/convert/anki-text.ts` | open: `#html:true` at the caps costs about a minute (Task 4's per-import budget row covers it) |
 | Task 5a re-review m1 to m8 | Minor | `src/convert/anki-text.ts` and its test | open: the role-column test can't fail on its bug; a comment row still updates the quote state; `MEDIA_FILE` counts a few odd names differently; refusals at line 0; an exported `/g` regex; a wide row's index array built before the side cap (details in the re-review) |
+| Task 5b review S-M2 | Minor; Dan's | `Makefile` (`anki-check`) | open, for Dan: Anki's locked packages run with the user's file access, since `env -i` closes only the environment channel; the hashes and the 14-day age carry the rest. A sandbox would close it; whether it's wanted is Dan's threat model |
+| Task 5b review S-M3 | Minor | `scripts/anki_check.py` | open: the check doesn't compare each imported note's fields (NFC) and tags with the file's rows; Anki NFC-normalises text and gives a tag one case across the collection |
+| Task 5b review S-M4 | Minor | `src/convert/anki-text.ts` | open: the writer repeats `valueBody`'s prefix knowledge and `writeTable`'s header block, and passes the reader's errors on as its own warnings |
+| Task 5b review S-M5 | Minor | `Makefile` (`anki-check`) | open: without `DIR` each run leaves its temporary folder; an exported `DIR` is taken silently (`$(origin DIR)`) |
+| Task 5b re-review N4 | Minor | `src/convert/anki-text.ts`, `docs/deck-format.md` | open: a deck name or tag holding a whole entity (`&lt;3`) reads as `<3`; the reading table doesn't mention the decoding |
+| Task 5b re-review N5 | Minor | `scripts/anki_check.py` | open: no committed check fails if the note-count or tags-column fix regresses (a regression would only change a printed line); a self-check in the script |
+| Task 5b re-review N6, N7 | Minor | `src/convert/anki-text.ts`, `docs/deck-format.md` | open: the first side is converted twice per card; "without a word" may overstate it, since Anki's import log names the skipped note |
