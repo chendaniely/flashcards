@@ -1,7 +1,9 @@
 // The Library: this app's own decks, decks pasted on this device, then each deck repo added here,
 // with its decks, their flagged cards, and the files that were skipped (and why).
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { isHeaderLine, nameFromFile, parseDeck } from '../../format';
+// paths.ts alone, never the src/convert barrel, which brings the spreadsheet libraries into the main chunk.
+import { fileBase } from '../../convert/paths';
+import { count, isHeaderLine, nameFromFile, parseDeck } from '../../format';
 import { APP_REPO, entryKey, forkOf, isLocalName, localDeckId, MAX_LOCAL_NAME, repoKey, repoName, safeBranch, safeSegments, sameRepo, type RepoRef } from '../../github';
 import { progressOf, refreshLogs } from '../../progress';
 import { localDeckUrl } from '../../render';
@@ -76,14 +78,6 @@ export function fencedDeck(text: string): string | null {
   return lines.slice(start + 1, end).join('\n');
 }
 
-/** A file name's stem from a deck's name: letters and digits in any script, other runs as one hyphen. */
-function slug(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, '-')
-    .replace(/^-+|-+$/g, '');
-}
-
 /** The first of name(1), name(2), … that no deck on this device has. */
 async function firstFree(name: (n: number) => string): Promise<string> {
   for (let n = 1; ; n += 1) {
@@ -103,7 +97,7 @@ function pastedFileName(typed: string, deckName: string | null, ext: string): Pr
     const dot = typed.lastIndexOf('.');
     return dot > 0 ? numbered(typed.slice(0, dot), typed.slice(dot)) : numbered(typed, '');
   }
-  const stem = deckName ? slug(deckName) : '';
+  const stem = deckName ? fileBase(deckName) : '';
   return stem ? numbered(stem, ext) : firstFree((n) => `pasted-${n}${ext}`);
 }
 
@@ -127,7 +121,7 @@ function DeckList({ decks, onRemove }: { decks: LoadedDeck[]; onRemove?(loaded: 
       {decks.map((loaded) => (
         <li key={loaded.id}>
           <a href={href(`/study?deck=${encodeURIComponent(loaded.id)}`)}>{loaded.deck.settings.deck}</a>
-          <span className="note">{` · ${loaded.deck.cards.length} cards · ${loaded.path}`}</span>
+          <span className="note">{` · ${count(loaded.deck.cards.length, 'card')} · ${loaded.path}`}</span>
           <DeckProgress deck={loaded} />
           {onRemove && (
             <>

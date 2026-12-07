@@ -1,0 +1,121 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ImportedDeck } from '../../convert';
+import { sampleDeck } from '../../convert/test-decks';
+import type { Deck } from '../../format';
+import { addUnsaved, getDeck, getMedia, listDecks, localMediaKey, putDeck, resetDb, type LoadedDeck } from '../../store';
+import { localDeck, studyHere } from './importActions';
+
+const NOW = new Date('2026-12-01T09:30:00Z');
+const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+function imported(media: [string, number[]][] = [], suggestedPath = 'hsk-1-first-words.txt', deck: Deck = sampleDeck()): ImportedDeck {
+  return { deck, media: new Map(media.map(([path, bytes]) => [path, new Uint8Array(bytes)])), suggestedPath, warnings: [] };
+}
+
+/** A review of the sample's 你好, kept on this device for the deck with this id. */
+const reviewed = (deckId: string, key = '你好') => addUnsaved(deckId, { time: '2026-11-30T09:00:00.000Z', event: 'review', key, direction: 'Hanzi>English,Pinyin', grade: 'good' });
+
+beforeEach(async () => {
+  await resetDb();
+});
+
+describe('studyHere', () => {
+  it('keeps each deck on this device under a local id (S32)', async () => {
+    const deck = localDeck(imported(), NOW);
+    expect(deck).toMatchObject({ id: 'local:hsk-1-first-words.txt', repo: null, path: 'hsk-1-first-words.txt', sha: null, fetchedAt: '2026-12-01T09:30:00.000Z' });
+    expect(await studyHere([imported()], NOW)).toMatchObject({ kind: 'studied', warnings: [] });
+    expect((await getDeck('local:hsk-1-first-words.txt'))?.deck).toEqual(sampleDeck());
+  });
+
+  it("keeps the import's flagged issues as the deck's flags, and its other warnings out of them", () => {
+    const flag = { line: 5, card: 2, flag: true as const, message: 'Line 5: Card 3 repeats the key "你好" of card 1.' };
+    expect(localDeck(imported(), NOW).flagged).toEqual([]);
+    expect(localDeck({ ...imported(), warnings: [{ line: 0, message: 'a note' }, flag] }, NOW).flagged).toEqual([flag]);
+  });
+
+  it('asks before replacing a deck already on this device at the same path, then keeps its progress (R21)', async () => {
+    await studyHere([imported()], NOW);
+    await reviewed('local:hsk-1-first-words.txt');
+    expect(await studyHere([imported()], NOW)).toEqual({ kind: 'exists', replacing: [{ name: 'HSK 1 · first words', from: 'this device', notes: [] }] });
+    expect(await studyHere([imported()], NOW, true)).toMatchObject({ kind: 'studied' });
+    expect((await listDecks()).map((d) => d.id)).toEqual(['local:hsk-1-first-words.txt']);
+  });
+
+  it("says what Replace does to progress: a changed key, and cards whose progress matches no new card (the Phase 3 start council, reliability 6)", async () => {
+    await studyHere([imported()], NOW);
+    await reviewed('local:hsk-1-first-words.txt');
+    const edited = structuredClone(sampleDeck());
+    edited.settings.key = ['English'];
+    const outcome = await studyHere([imported([], 'hsk-1-first-words.txt', edited)], NOW);
+    expect(outcome).toEqual({
+      kind: 'exists',
+      replacing: [
+        {
+          name: 'HSK 1 · first words',
+          from: 'this device',
+          notes: ['its key changes from Hanzi to English, so each card\'s progress is matched on the new key', 'the progress of 1 card matches no card in the new file, and stays on this device unused'],
+        },
+      ],
+    });
+  });
+
+  it('replaces the repo deck a file was exported from, under its own id, so its progress stays (goal fit 7)', async () => {
+    const repoDeck: LoadedDeck = {
+      id: 'learner/chinese@main:hsk1/hsk-1-first-words.txt',
+      repo: { owner: 'learner', repo: 'chinese', branch: 'main' },
+      path: 'hsk1/hsk-1-first-words.txt',
+      url: 'https://raw.githubusercontent.com/learner/chinese/main/hsk1/hsk-1-first-words.txt',
+      sha: 'abc123',
+      deck: sampleDeck(),
+      flagged: [],
+      fetchedAt: '2026-11-30T00:00:00.000Z',
+    };
+    await putDeck(repoDeck);
+    await reviewed(repoDeck.id);
+    const edited = structuredClone(sampleDeck());
+    const first = edited.cards[0];
+    if (first) first.values.English = 'hello, hi';
+    expect(await studyHere([imported([], 'hsk-1-first-words.txt', edited)], NOW)).toEqual({
+      kind: 'exists',
+      replacing: [{ name: 'HSK 1 · first words', from: 'learner/chinese, hsk1/hsk-1-first-words.txt', notes: [] }],
+    });
+    expect(await studyHere([imported([], 'hsk-1-first-words.txt', edited)], NOW, true)).toMatchObject({ kind: 'studied' });
+    expect(await listDecks()).toEqual([{ ...repoDeck, deck: edited, sha: null, fetchedAt: NOW.toISOString() }]);
+  });
+
+  it("refuses the import, keeping none of it, when a deck's path breaks localDeckId's rule (Phase 2 Q&A R27)", async () => {
+    const long = imported([], `${'a'.repeat(1_000)}.txt`);
+    expect(await studyHere([imported(), long], NOW)).toEqual({
+      kind: 'refused',
+      errors: [{ line: 0, message: expect.stringMatching(/^HSK 1 · first words: its file name, made from its name, breaks the rule for a deck kept on this device: at most 1,000 characters/) }],
+    });
+    expect(await getDeck('local:hsk-1-first-words.txt')).toBeUndefined();
+  });
+
+  it('refuses two decks on one path, keeping neither (the Phase 3 start council, reliability 4)', async () => {
+    expect(await studyHere([imported(), imported()], NOW)).toEqual({
+      kind: 'refused',
+      errors: [{ line: 0, message: 'Two decks would both be kept as hsk-1-first-words.txt; neither was kept.' }],
+    });
+    expect(await listDecks()).toEqual([]);
+  });
+
+  it('keeps all of an import or none: a deck the device refuses leaves nothing behind (reliability 5, security F6)', async () => {
+    const unkeepable = imported([], 'second.txt', { ...sampleDeck(), settings: { ...sampleDeck().settings, deck: 'second' } });
+    // A function can't be stored: the device refuses the second deck after the first was put.
+    (unkeepable.deck as unknown as { extra: () => void }).extra = () => undefined;
+    const outcome = await studyHere([imported(), unkeepable], NOW);
+    expect(outcome.kind === 'failed' && outcome.message).toMatch(/^Nothing was kept on this device: /);
+    expect(await listDecks()).toEqual([]);
+  });
+
+  it("stores allowlisted media, typed, under the path from the deck's root, and skips the rest (S5)", async () => {
+    const result = await studyHere([imported([['media/a.png', PNG], ['media/x.html', [0x3c, 0x68]]], 'languages/chinese.txt')], NOW);
+    expect(result.kind === 'studied' && result.warnings.map((w) => w.message)).toEqual([
+      "media/x.html isn't a picture or sound this app keeps (PNG, JPEG, GIF, WebP, SVG, MP3, M4A, Ogg or WAV), so it was left out.",
+    ]);
+    const stored = await getMedia(localMediaKey('local:languages/chinese.txt', 'languages/media/a.png'));
+    expect(stored?.type).toBe('image/png');
+  });
+});

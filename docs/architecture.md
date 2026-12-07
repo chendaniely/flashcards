@@ -314,6 +314,9 @@ export function putDeck(d: LoadedDeck): Promise<void>;
 export function getDeck(id: string): Promise<LoadedDeck | undefined>;
 export function listDecks(): Promise<LoadedDeck[]>;
 export function listDeckIds(prefix?: string): Promise<string[]>;          // every deck id, or those starting with prefix; reads no deck
+export interface ImportedMedia { key: string; type: MediaType; bytes: Uint8Array }  // a file an import brings, typed by its bytes
+export type MediaType = (typeof MEDIA_TYPES)[number];                                // one of MEDIA_TYPES
+export function putImport(decks: LoadedDeck[], media: ImportedMedia[]): Promise<void>;  // one transaction: every deck and file, or none
 export function removeDeck(id: string): Promise<void>;
 // Media keys: `owner/repo@branch:path#sha`, or `local:<deck id>:<path>`, each part percent-encoded (src/github's ref.ts builds them)
 export { localMediaKey, mediaKey } from '../github';
@@ -396,7 +399,7 @@ export function finishRemovals(): Promise<number>;  // each Remove the app close
 // refreshes.ts: each entry's refresh, kept outside the page: one per entry, and Remove (stopRefresh) aborts it and waits
 // builtin.ts: this repo's decks/ folder, bundled into the app's JavaScript at build, parsed once in memory and never stored
 // LibraryPage.tsx: #/library: add a repo, this app's decks/, On this device, then each repo entry with its decks, flags and skipped files
-// LibraryPage.tsx's Paste a deck: its file name held to isLocalName, refused with a sentence otherwise
+// LibraryPage.tsx's Paste a deck: its file name from src/convert's fileBase, held to isLocalName, refused with a sentence otherwise
 // LibraryPage.tsx's "This repo's progress is mine": a box on each repo entry (isMine, setMine); ticking it reads the logs (refreshLogs)
 // LibraryPage.tsx's Remove asks first when the entry's decks hold reviews kept on this device only, which then stay
 export function LibraryPage(): JSX.Element;

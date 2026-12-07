@@ -171,7 +171,9 @@ describe('Remove', () => {
     release();
     await waitFor(() => expect(screen.queryByRole('article', { name: 'learner/race decks' })).toBeNull());
     await waitFor(async () => expect(await listRepos()).toEqual([]));
-    await settle();
+    // Remove's last write clears its mark, after its refresh stopped and its decks went: wait for that
+    // work, not for a time, which a loaded machine overran (the Phase 3 listing run).
+    await waitFor(async () => expect(await listRemovals()).toEqual([]));
     expect(await listDecks()).toEqual([]);
   });
 
@@ -458,6 +460,16 @@ describe('Paste a deck', () => {
     // A deck with no name of its own is named after its file.
     expect(kept.find((loaded) => loaded.id === 'local:pasted-2.txt')?.deck.settings.deck).toBe('pasted-2');
     expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("names a pasted deck's file as Import does, composed, so a name typed on a Mac makes the same file (the Phase 3 start council's goal fit 8)", async () => {
+    render(<App />);
+    const box = await screen.findByRole('form', { name: 'Paste a deck' });
+    await userEvent.click(box.querySelector('textarea') as HTMLTextAreaElement);
+    // "Pínyìn" as a Mac may type it: each accent its own code point (NFD).
+    await userEvent.paste(`#deck:${'Pínyìn'.normalize('NFD')}\n#columns:English|Hanzi\ntea|茶\n`);
+    await userEvent.click(within(box).getByRole('button', { name: 'Study this deck' }));
+    await waitFor(async () => expect((await listDecks()).map((loaded) => loaded.id)).toEqual(['local:pínyìn.txt'.normalize('NFC')]));
   });
 
   it("refuses a typed file name the app wouldn't keep a deck's progress under, saying why, and keeps nothing (the Phase 2 end council's security F1)", async () => {

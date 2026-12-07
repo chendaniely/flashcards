@@ -21,6 +21,7 @@ import {
   onDbTrouble,
   openDb,
   putDeck,
+  putImport,
   putMedia,
   removeDeck,
   resetDb,
@@ -57,6 +58,20 @@ beforeEach(async () => {
 });
 
 describe('decks', () => {
+  it("putImport keeps an import's decks and media in one write, or none of them (the Phase 3 start council's reliability 5)", async () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const file = { key: localMediaKey('local:a.txt', 'media/a.png'), type: 'image/png' as const, bytes: png };
+    await putImport([loaded('a.txt'), loaded('b.txt')], [file]);
+    expect((await listDecks()).map((d) => d.path)).toEqual(['a.txt', 'b.txt']);
+    expect((await getMedia(file.key))?.type).toBe('image/png');
+    await resetDb();
+    // A record the store can't keep (a function can't be stored) after a good one: neither is kept.
+    const unkeepable = { ...loaded('d.txt'), fetchedAt: (() => '') as unknown as string };
+    await expect(putImport([loaded('c.txt'), unkeepable], [file])).rejects.toThrow();
+    expect(await listDecks()).toEqual([]);
+    expect(await getMedia(file.key)).toBeUndefined();
+  });
+
   it('keeps a deck and gives it back as it was', async () => {
     await putDeck(loaded('hsk1.txt'));
     expect(await getDeck('learner/decks@main:hsk1.txt')).toEqual(loaded('hsk1.txt'));
