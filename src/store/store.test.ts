@@ -72,6 +72,27 @@ describe('decks', () => {
     expect(await getMedia(file.key)).toBeUndefined();
   });
 
+  it("putImport writes over only what it was shown: a deck that appeared, or one shown that changed since, keeps the whole import out (Task 7a's review, S-I2)", async () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const file = { key: localMediaKey('local:b.txt', 'media/b.png'), type: 'image/png' as const, bytes: png };
+    const edited = { ...loaded('a.txt'), sha: null, fetchedAt: '2026-12-01T09:30:00.000Z' };
+    await putDeck(loaded('a.txt'));
+    // a.txt was absent when the import read it, and is there now: nothing is written.
+    expect(await putImport([loaded('b.txt'), edited], [file])).toBe('changed');
+    expect(await listDecks()).toEqual([loaded('a.txt')]);
+    expect(await getMedia(file.key)).toBeUndefined();
+    // a.txt was shown, then another write changed it: nothing is written.
+    const shown = await getDeck(loaded('a.txt').id);
+    const changed = { ...loaded('a.txt'), sha: 'b2' };
+    await putDeck(changed);
+    expect(await putImport([loaded('b.txt'), edited], [file], shown ? [shown] : [])).toBe('changed');
+    expect(await listDecks()).toEqual([changed]);
+    // Still as shown: replaced, with the rest of the import.
+    expect(await putImport([loaded('b.txt'), edited], [file], [changed])).toBe('kept');
+    expect(await listDecks()).toEqual([edited, loaded('b.txt')]);
+    expect((await getMedia(file.key))?.type).toBe('image/png');
+  });
+
   it('keeps a deck and gives it back as it was', async () => {
     await putDeck(loaded('hsk1.txt'));
     expect(await getDeck('learner/decks@main:hsk1.txt')).toEqual(loaded('hsk1.txt'));

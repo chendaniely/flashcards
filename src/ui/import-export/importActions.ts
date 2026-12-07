@@ -2,7 +2,8 @@
 // Committing them to a deck repo is Phase 7's (Task 11). Nothing is replaced unasked: a deck already
 // here at the same path, or the repo deck this file was exported from, waits for Replace, which keeps
 // its progress, matched card by card on the key, and says what won't match (the Phase 3 start
-// council's reliability 4 to 6, security F6).
+// council's reliability 4 to 6, security F6). Replace writes over exactly the decks it showed, as it
+// showed them, and the write checks so in its own transaction (Task 7a's review, S-I2).
 import type { ImportedDeck } from '../../convert';
 import { count, nameFromFile, type Deck, type Issue } from '../../format';
 import { deckPathOf, isLocalName, localDeckId, MAX_LOCAL_NAME, repoName } from '../../github';
@@ -13,6 +14,8 @@ import { reasonOf } from '../reason';
 
 /** A deck on this device that Replace would replace, and what happens to its progress. */
 export interface Replacing {
+  /** The deck as the question read it: Replace writes over this record, unchanged, or over nothing. */
+  held: LoadedDeck;
   name: string;
   /** Where the deck on this device came from: "this device", or the repo and path. */
   from: string;
@@ -98,14 +101,28 @@ async function progressNotes(old: LoadedDeck, deck: Deck): Promise<string[]> {
   return notes;
 }
 
+/** The answer when the decks here changed between the import's reads and its write, or since the question. */
+const CHANGED: StudyOutcome = {
+  kind: 'failed',
+  message: 'Nothing was kept on this device: its decks changed after this import looked at them. Try again to see what it would replace now.',
+};
+
+/** The same decks, by id, in any order. */
+const sameIds = (a: readonly LoadedDeck[], b: readonly LoadedDeck[]) => {
+  const ids = (decks: readonly LoadedDeck[]) => JSON.stringify(decks.map((d) => d.id).sort());
+  return ids(a) === ids(b);
+};
+
 /**
  * Keeps the decks, and their allowlisted media, on this device, in one write: all of them, or, if
  * the device refuses, none (`failed`, in the browser's words). A deck already here at the same path,
- * or the repo deck the file was exported from, is replaced only with `replace`, under its own id, so
- * its progress stays with it; a replaced repo deck is read from its repo again at the Library's next
- * refresh.
+ * or the repo deck the file was exported from, is first asked about (`exists`); it is replaced only
+ * when `replace` is that answer's list, under its own id, so its progress stays with it, and only
+ * while every deck the import would write over is the one that list shows, as it showed it: any
+ * other change keeps the whole import out (`failed`; Task 7a's review, S-I2). A replaced repo deck is
+ * read from its repo again at the Library's next refresh.
  */
-export async function studyHere(decks: ImportedDeck[], now: Date, replace = false): Promise<StudyOutcome> {
+export async function studyHere(decks: ImportedDeck[], now: Date, replace?: readonly Replacing[]): Promise<StudyOutcome> {
   // Only a path localDeckId's rule takes, so a progress file can carry the deck's reviews back
   // (Phase 2 Q&A R27; the Phase 2 end council's security F1). Checked before anything is kept.
   const refused = decks.filter((d) => !isLocalName(d.suggestedPath));
@@ -114,31 +131,33 @@ export async function studyHere(decks: ImportedDeck[], now: Date, replace = fals
   const twice = paths.find((path, i) => paths.indexOf(path) !== i);
   if (twice !== undefined) return { kind: 'refused', errors: [{ line: 0, message: `Two decks would both be kept as ${twice}; neither was kept.` }] };
 
-  const kept: LoadedDeck[] = [];
-  const replacing: Replacing[] = [];
+  // Each imported deck, and the deck on this device it would replace, if any.
+  const found: { imported: ImportedDeck; fresh: LoadedDeck; old: LoadedDeck | undefined }[] = [];
   for (const imported of decks) {
     const fresh = localDeck(imported, now);
-    const old = (await getDeck(fresh.id)) ?? (await exportedFrom(imported));
-    if (!old) {
-      kept.push(fresh);
-      continue;
-    }
-    // Under the old deck's id, so its progress stays; a repo deck keeps its place, its sha cleared,
-    // so the next refresh reads the repo's file again.
-    kept.push(old.repo ? { ...old, deck: imported.deck, flagged: fresh.flagged, sha: null, fetchedAt: fresh.fetchedAt } : fresh);
-    replacing.push({
-      name: old.deck.settings.deck,
-      from: old.repo ? `${repoName(old.repo)}, ${old.path}` : 'this device',
-      notes: await progressNotes(old, imported.deck),
-    });
+    found.push({ imported, fresh, old: (await getDeck(fresh.id)) ?? (await exportedFrom(imported)) });
   }
-  if (replacing.length > 0 && !replace) return { kind: 'exists', replacing };
+  const olds = found.flatMap(({ old }) => (old ? [old] : []));
+  if (replace === undefined && olds.length > 0) {
+    const replacing: Replacing[] = [];
+    for (const { imported, old } of found) {
+      if (!old) continue;
+      replacing.push({ held: old, name: old.deck.settings.deck, from: old.repo ? `${repoName(old.repo)}, ${old.path}` : 'this device', notes: await progressNotes(old, imported.deck) });
+    }
+    return { kind: 'exists', replacing };
+  }
+  const shown = (replace ?? []).map((r) => r.held);
+  // Replace agreed to these decks, not to others found since.
+  if (!sameIds(olds, shown)) return CHANGED;
 
+  const held = new Map(shown.map((deck) => [deck.id, deck]));
   const warnings: Issue[] = [];
   const media: ImportedMedia[] = [];
-  for (const [i, imported] of decks.entries()) {
-    const deck = kept[i];
-    if (!deck) continue;
+  const kept = found.map(({ imported, fresh, old }) => {
+    const was = old && held.get(old.id);
+    // Under the old deck's id, so its progress stays; a repo deck keeps its place, its sha cleared,
+    // so the next refresh reads the repo's file again.
+    const deck = was?.repo ? { ...was, deck: imported.deck, flagged: fresh.flagged, sha: null, fetchedAt: fresh.fetchedAt } : fresh;
     for (const [rel, bytes] of imported.media) {
       const type = sniffMediaType(bytes);
       // Keyed by the path from the deck's root, as a repo path would be: "media/x.mp3" beside
@@ -146,9 +165,10 @@ export async function studyHere(decks: ImportedDeck[], now: Date, replace = fals
       if (type === null) warnings.push(skipped(rel));
       else media.push({ key: localMediaKey(deck.id, join(dirname(deck.path), rel)), type, bytes: bytes.slice() });
     }
-  }
+    return deck;
+  });
   try {
-    await putImport(kept, media);
+    if ((await putImport(kept, media, shown)) === 'changed') return CHANGED;
   } catch (error) {
     return { kind: 'failed', message: `Nothing was kept on this device: ${reasonOf(error)}` };
   }

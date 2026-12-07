@@ -4,9 +4,16 @@ import type { ImportedDeck } from '../../convert';
 import { sampleDeck } from '../../convert/test-decks';
 import type { Deck } from '../../format';
 import { addUnsaved, getDeck, getMedia, listDecks, localMediaKey, putDeck, resetDb, type LoadedDeck } from '../../store';
-import { localDeck, studyHere } from './importActions';
+import { localDeck, studyHere, type Replacing, type StudyOutcome } from './importActions';
 
 const NOW = new Date('2026-12-01T09:30:00Z');
+const CHANGED = 'Nothing was kept on this device: its decks changed after this import looked at them. Try again to see what it would replace now.';
+
+/** The `exists` answer's list: what the learner was shown, and agrees to with Replace. */
+function asked(outcome: StudyOutcome): Replacing[] {
+  if (outcome.kind !== 'exists') throw new Error(`expected the question, got ${JSON.stringify(outcome)}`);
+  return outcome.replacing;
+}
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 function imported(media: [string, number[]][] = [], suggestedPath = 'hsk-1-first-words.txt', deck: Deck = sampleDeck()): ImportedDeck {
@@ -37,9 +44,43 @@ describe('studyHere', () => {
   it('asks before replacing a deck already on this device at the same path, then keeps its progress (R21)', async () => {
     await studyHere([imported()], NOW);
     await reviewed('local:hsk-1-first-words.txt');
-    expect(await studyHere([imported()], NOW)).toEqual({ kind: 'exists', replacing: [{ name: 'HSK 1 · first words', from: 'this device', notes: [] }] });
-    expect(await studyHere([imported()], NOW, true)).toMatchObject({ kind: 'studied' });
+    const held = await getDeck('local:hsk-1-first-words.txt');
+    const question = await studyHere([imported()], NOW);
+    expect(question).toEqual({ kind: 'exists', replacing: [{ held, name: 'HSK 1 · first words', from: 'this device', notes: [] }] });
+    expect(await studyHere([imported()], NOW, asked(question))).toMatchObject({ kind: 'studied' });
     expect((await listDecks()).map((d) => d.id)).toEqual(['local:hsk-1-first-words.txt']);
+  });
+
+  it("replaces only what the learner was shown: a deck kept here after the question keeps the whole import out (Task 7a's review, S-I2)", async () => {
+    await studyHere([imported()], NOW);
+    const second = { ...sampleDeck(), settings: { ...sampleDeck().settings, deck: 'second' } };
+    const both = [imported(), imported([], 'second.txt', second)];
+    const question = await studyHere(both, NOW);
+    expect(asked(question).map((r) => r.held.id)).toEqual(['local:hsk-1-first-words.txt']);
+    // Another tab pastes a deck at second.txt while the question is shown.
+    await putDeck(localDeck(imported([], 'second.txt', { ...sampleDeck(), settings: { ...sampleDeck().settings, deck: 'PASTED' } }), NOW));
+    const before = await listDecks();
+    expect(await studyHere(both, NOW, asked(question))).toEqual({ kind: 'failed', message: CHANGED });
+    expect(await listDecks()).toEqual(before);
+  });
+
+  it('replaces only what the learner was shown: a deck that changed after the question keeps the whole import out', async () => {
+    await studyHere([imported()], NOW);
+    const question = await studyHere([imported()], NOW);
+    // Another tab edits the deck while the question is shown.
+    const edited = { ...(asked(question)[0]?.held as LoadedDeck), fetchedAt: '2026-12-01T10:00:00.000Z' };
+    await putDeck(edited);
+    expect(await studyHere([imported()], NOW, asked(question))).toEqual({ kind: 'failed', message: CHANGED });
+    expect(await listDecks()).toEqual([edited]);
+  });
+
+  it('writes over nothing unasked: a deck kept at a path after the import looked there keeps the whole import out', async () => {
+    const second = { ...sampleDeck(), settings: { ...sampleDeck().settings, deck: 'second' } };
+    const pasted = localDeck(imported([], 'second.txt', { ...sampleDeck(), settings: { ...sampleDeck().settings, deck: 'PASTED' } }), NOW);
+    // studyHere reads second.txt first, finds nothing, then the paste lands before its write.
+    const [outcome] = await Promise.all([studyHere([imported([], 'second.txt', second), imported()], NOW), putDeck(pasted)]);
+    expect(outcome).toEqual({ kind: 'failed', message: CHANGED });
+    expect(await listDecks()).toEqual([pasted]);
   });
 
   it("says what Replace does to progress: a changed key, and cards whose progress matches no new card (the Phase 3 start council, reliability 6)", async () => {
@@ -47,11 +88,13 @@ describe('studyHere', () => {
     await reviewed('local:hsk-1-first-words.txt');
     const edited = structuredClone(sampleDeck());
     edited.settings.key = ['English'];
+    const held = await getDeck('local:hsk-1-first-words.txt');
     const outcome = await studyHere([imported([], 'hsk-1-first-words.txt', edited)], NOW);
     expect(outcome).toEqual({
       kind: 'exists',
       replacing: [
         {
+          held,
           name: 'HSK 1 · first words',
           from: 'this device',
           notes: [
@@ -103,11 +146,12 @@ describe('studyHere', () => {
     const edited = structuredClone(sampleDeck());
     const first = edited.cards[0];
     if (first) first.values.English = 'hello, hi';
-    expect(await studyHere([imported([], 'hsk-1-first-words.txt', edited)], NOW)).toEqual({
+    const question = await studyHere([imported([], 'hsk-1-first-words.txt', edited)], NOW);
+    expect(question).toEqual({
       kind: 'exists',
-      replacing: [{ name: 'HSK 1 · first words', from: 'learner/chinese, hsk1/hsk-1-first-words.txt', notes: [] }],
+      replacing: [{ held: repoDeck, name: 'HSK 1 · first words', from: 'learner/chinese, hsk1/hsk-1-first-words.txt', notes: [] }],
     });
-    expect(await studyHere([imported([], 'hsk-1-first-words.txt', edited)], NOW, true)).toMatchObject({ kind: 'studied' });
+    expect(await studyHere([imported([], 'hsk-1-first-words.txt', edited)], NOW, asked(question))).toMatchObject({ kind: 'studied' });
     expect(await listDecks()).toEqual([{ ...repoDeck, deck: edited, sha: null, fetchedAt: NOW.toISOString() }]);
   });
 

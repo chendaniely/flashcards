@@ -316,7 +316,8 @@ export function listDecks(): Promise<LoadedDeck[]>;
 export function listDeckIds(prefix?: string): Promise<string[]>;          // every deck id, or those starting with prefix; reads no deck
 export interface ImportedMedia { key: string; type: MediaType; bytes: Uint8Array }  // a file an import brings, typed by its bytes
 export type MediaType = (typeof MEDIA_TYPES)[number];                                // one of MEDIA_TYPES
-export function putImport(decks: LoadedDeck[], media: ImportedMedia[]): Promise<void>;  // one transaction: every deck and file, or none
+export function putImport(decks: LoadedDeck[], media: ImportedMedia[], replacing?: readonly LoadedDeck[]): Promise<'kept' | 'changed'>;
+// putImport: one transaction, every deck and file or none; 'changed', writing none, when an id holds other than replacing's record (or isn't absent)
 export function removeDeck(id: string): Promise<void>;
 // Media keys: `owner/repo@branch:path#sha`, or `local:<deck id>:<path>`, each part percent-encoded (src/github's ref.ts builds them)
 export { localMediaKey, mediaKey } from '../github';
