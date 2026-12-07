@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { parseDeck } from '../format';
+import { parseDeck, writeDeck } from '../format';
 import { writeAnkiText } from './anki-text';
 import { BOM, writeCsv } from './csv';
 import { readImport } from './import';
@@ -38,6 +38,42 @@ describe('readImport', () => {
   it("sends Anki's text to the Anki reader, by its headers", async () => {
     const read = await readImport(file(writeAnkiText(checkDeck()).text, 'from-anki.txt'));
     expect(read.ok && read.decks[0]?.deck.cards[0]?.values).toEqual({ Front: '你好', Back: 'hello **friend**' });
+  });
+
+  describe("a deck file that says #html:true, or Anki's text (Task 5a's forward note)", () => {
+    // docs/deck-format.md lets a table deck say #html:true: its values are Markdown either way.
+    const CHEM = '#separator:Pipe\n#html:true\n#deck:Chem\n#columns:Term|Meaning\n#key:Term\nester|**R**COOR\n';
+    const chem = () => {
+      const read = parseDeck(CHEM, 'chem.txt');
+      if (!read.ok) throw new Error(JSON.stringify(read.errors));
+      return read.deck;
+    };
+    const asDeckFile = "chem.txt says #html:true, as Anki's text does, but was read as a deck file, its values as Markdown: only Anki's text as Anki and this app write it (\"#separator:tab\", or no #columns line) is read as HTML.";
+
+    it('reads it as the deck file it is, and says so', async () => {
+      const read = await readImport(file(CHEM, 'chem.txt'));
+      expect(read.ok).toBe(true);
+      if (!read.ok) return;
+      expect(read.decks[0]?.deck.cards[0]?.values).toEqual({ Term: 'ester', Meaning: '**R**COOR' });
+      expect(read.decks[0]?.warnings).toEqual([{ line: 0, message: asDeckFile }]);
+    });
+
+    it("tells the app's table writer (#separator:Tab) from its Anki writer (#separator:tab), each read back as the deck", async () => {
+      const deck = chem();
+      const table = writeDeck({ ...deck, table: { separator: '\t', html: true, headerLines: true } });
+      const anki = writeAnkiText(deck).text;
+      expect([table.split('\n').slice(0, 2), anki.split('\n').slice(0, 2)]).toEqual([
+        ['#separator:Tab', '#html:true'],
+        ['#separator:tab', '#html:true'],
+      ]);
+      const [fromTable, fromAnki] = await Promise.all([readImport(file(table, 'chem.txt')), readImport(file(anki, 'chem.txt'))]);
+      expect(fromTable.ok && fromAnki.ok).toBe(true);
+      if (!fromTable.ok || !fromAnki.ok || !fromTable.decks[0] || !fromAnki.decks[0]) return;
+      expect(content(fromTable.decks[0].deck)).toEqual(content(deck));
+      expect(content(fromAnki.decks[0].deck)).toEqual(content(deck));
+      expect(fromTable.decks[0].warnings).toEqual([{ line: 0, message: asDeckFile }]);
+      expect(fromAnki.decks[0].warnings).toEqual([]);
+    });
   });
 
   it('reads a headerless sheet as the same deck as the table reader does', async () => {

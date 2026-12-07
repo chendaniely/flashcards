@@ -70,8 +70,13 @@ function readHeader(lines: string[]): { header: Header; count: number } {
   return { header, count };
 }
 
-/** A file whose header lines are Anki's rather than the table format's: #html:true, or header
- * lines with no #columns line (Anki's own exports). */
+/**
+ * A file whose header lines are Anki's rather than the table format's: header lines with no
+ * #columns line (Anki's own exports), or #html:true with Anki's own separator line,
+ * "#separator:tab", as Anki and writeAnkiText write it. A deck file may say #html:true too, and
+ * writeTable spells its separator "#separator:Tab" (separatorName), so any other #html:true file is
+ * read as the deck file it is (Task 6's ruling, from Task 5a's forward note).
+ */
 export function isAnkiText(text: string): boolean {
   const head: string[] = [];
   // As the table format's reader scans its header: blank lines among the "#" lines are allowed, and a
@@ -81,7 +86,9 @@ export function isAnkiText(text: string): boolean {
     if (!line.startsWith('#')) break;
     head.push(line);
   }
-  return head.length > 0 && (head.some((l) => /^#\s*html\s*:\s*true/i.test(l)) || !head.some((l) => /^#\s*columns\s*:/i.test(l)));
+  if (head.length === 0) return false;
+  if (!head.some((l) => /^#\s*columns\s*:/i.test(l))) return true;
+  return head.some((l) => /^#\s*html\s*:\s*true/i.test(l)) && head.some((l) => l.trimEnd() === '#separator:tab');
 }
 
 /** Empties the rows Anki skips as comments (a row that starts with an unquoted "#"), keeping lines. */

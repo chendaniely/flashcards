@@ -34,12 +34,12 @@ function lineCount(text: string): number {
  * deck exported, edited in a spreadsheet and imported again keeps its file name, and with it its
  * progress (the Phase 3 start council's goal fit 6). Its flagged keys join its warnings.
  */
-function single(read: ParseResult, fileName: string, format: DeckFormat): ImportResult {
+function single(read: ParseResult, fileName: string, format: DeckFormat, notes: Issue[] = []): ImportResult {
   if (!read.ok) return read;
   const stem = fileBase(nameFromFile(fileName)) || fileBase(read.deck.settings.deck) || 'deck';
   return {
     ok: true,
-    decks: [{ deck: read.deck, media: new Map(), suggestedPath: `${stem}.${format === 'blocks' ? 'md' : 'txt'}`, warnings: [...read.warnings, ...read.flagged] }],
+    decks: [{ deck: read.deck, media: new Map(), suggestedPath: `${stem}.${format === 'blocks' ? 'md' : 'txt'}`, warnings: [...notes, ...read.warnings, ...read.flagged] }],
   };
 }
 
@@ -54,7 +54,12 @@ async function readAny(file: File): Promise<ImportResult> {
     return refuse(`${file.name} has ${count(lines, 'line')}; Import reads ${MAX_IMPORT_ROWS.toLocaleString('en')} at most. Split it into smaller decks.`);
   }
   if (format === 'table' && isAnkiText(decoded.text)) return readAnkiText(decoded.text, file.name);
-  return single(parseDeck(decoded.text, file.name), file.name, format);
+  const read = parseDeck(decoded.text, file.name);
+  // A deck file may say #html:true, as Anki's text does: only Anki's own header lines send a file to
+  // the Anki reader (isAnkiText), so the preview names the choice (Task 6's ruling).
+  const html = read.ok && read.deck.table?.html;
+  const note = `${file.name} says #html:true, as Anki's text does, but was read as a deck file, its values as Markdown: only Anki's text as Anki and this app write it ("#separator:tab", or no #columns line) is read as HTML.`;
+  return single(read, file.name, format, html ? [{ line: 0, message: note }] : []);
 }
 
 /** The decks a file holds, or why it can't be imported. A file's size, and a review log's name, are checked before it is read. */

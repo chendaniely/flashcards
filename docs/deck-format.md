@@ -132,7 +132,7 @@ The háng card speaks `tts:一行字`, because a voice reads 行 alone as xíng.
 | Header | From | Meaning |
 |---|---|---|
 | `#separator:` | Anki | `Pipe`, `Tab`, `Comma`, `Semicolon`, `Colon` or `Space` (any case), or the character itself |
-| `#html:` | Anki | `true` or `false`; kept as written, values are read as Markdown either way |
+| `#html:` | Anki | `true` or `false`; kept as written, values are read as Markdown either way (Import reads `#html:true` with `#separator:tab` as Anki's text: *Importing a file*) |
 | `#deck:` | Anki | the `deck` setting |
 | `#columns:` | Anki | the side names, split by the separator |
 | `#tags column:` | Anki | the `tags` setting, as the side's column number, counting from 1 |
@@ -538,7 +538,11 @@ file: pick a note type with a field for each side in Anki's import dialog, and s
 ## Importing a file
 
 The Import / Export page reads a deck file (`.txt`, `.md`, `.csv`, `.tsv`), an Excel workbook
-(`.xlsx`) or Anki's plain text, and shows a preview first. So that a phone can hold what it
+(`.xlsx`) or Anki's plain text, and shows a preview first. A text file is Anki's, its fields read
+as HTML, when its header lines are Anki's: no `#columns:` line, as in Anki's own export, or
+`#html:true` with the separator line `#separator:tab`, as Anki and this app write it (the app's
+deck files spell it `#separator:Tab`). Any other file that says `#html:true` is a deck file, its
+values read as Markdown, and the preview says so. So that a phone can hold what it
 reads, it refuses, before reading it: a file over 10 MB; a workbook whose parts would unzip to
 over 50 MB; a sheet that uses more than 50,000 rows or 64 columns (A to BL), a stray value far
 down or to the right included; a text file of more than 50,000 lines; and a deck of more than 64

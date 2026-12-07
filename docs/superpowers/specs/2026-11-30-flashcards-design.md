@@ -487,7 +487,11 @@ which it also writes back.
   `media` map) and the newer compressed one (`collection.anki21b`, zstd, a protobuf media map). From
   an `.apkg`: each Anki deck and note type becomes one deck file; fields become sides; card types
   become `directions`; HTML becomes Markdown (`\(…\)` maths becomes `$…$`); media goes into a
-  `media/` folder beside the deck; tags are kept. A preview comes first.
+  `media/` folder beside the deck; tags are kept. A preview comes first. A text file is read as
+  Anki's text when its header lines have no `#columns` line, as Anki's own export, or say
+  `#html:true` with Anki's own `#separator:tab`, as the app's Anki export does; any other is a deck
+  file, and one that says `#html:true` is read as Markdown, with a warning saying so (agent's
+  ruling in Phase 3's Task 6, from Task 5a's review, decided without Dan).
 - **Export:** any deck, or several, to table `.txt`, CSV, TSV, `.xlsx`, `.md`, Anki text, or
   `.apkg`: one note type with every side as a field, a card type per direction (front: the prompt
   side; back: the sides chosen), CSS for the Hanzi grid, the media and the tags. Each note's Anki ID

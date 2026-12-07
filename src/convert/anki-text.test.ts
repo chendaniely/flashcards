@@ -220,6 +220,14 @@ describe('isAnkiText', () => {
     expect(isAnkiText('#separator:tab\n\n#html:true\nhello\tworld\n')).toBe(true);
     expect(isAnkiText('\n\nhello\tworld\n')).toBe(false);
   });
+
+  it("reads a deck file that says #html:true as a table, unless its separator line is Anki's own, #separator:tab (Task 6)", () => {
+    const head = (separator: string) => `#separator:${separator}\n#html:true\n#deck:Chem\n#columns:Term${separator === 'Pipe' ? '|' : '\t'}Meaning\n`;
+    expect(isAnkiText(`${head('Pipe')}ester|**R**COOR\n`)).toBe(false);
+    expect(isAnkiText(`${head('Tab')}ester\t**R**COOR\n`)).toBe(false);
+    expect(isAnkiText(`${head('tab')}ester\t<b>R</b>COOR\n`)).toBe(true);
+    expect(isAnkiText('#separator:Tab\n#html:true\nester\t<b>R</b>COOR\n')).toBe(true);
+  });
 });
 
 describe('writeAnkiText', () => {

@@ -573,7 +573,7 @@ export function convertDeck(deck: Deck, to: DeckFormat, options?: ConvertOptions
 export type ConvertResult = { ok: true; deck: Deck; text: string } | { ok: false; errors: Issue[] };
 export interface ConvertOptions { layout?: TableLayout; fileName?: string }  // fileName: a table gets header lines if the name wouldn't give the deck's
 export function readAnkiText(text: string, fileName: string): ImportResult; // one deck per Anki deck and note type
-export function isAnkiText(text: string): boolean;                          // Anki's header lines, not the table format's
+export function isAnkiText(text: string): boolean;                          // Anki's header lines: no #columns, or #html:true with "#separator:tab"
 export interface ImportedDeck { deck: Deck; media: Map<string, Uint8Array>; suggestedPath: string; warnings: Issue[] }
 export type ImportResult = { ok: true; decks: ImportedDeck[] } | { ok: false; errors: Issue[] };
 export function chooseAnkiKey(fields, notes, sortField, guids): AnkiKeyChoice;  // G2; Phase 4's .apkg reader too
