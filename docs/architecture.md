@@ -19,7 +19,7 @@ flowchart LR
     REN["src/render: Markdown, KaTeX, code,<br/>SMILES, Hanzi grid, speech (Phase 1)"]
     STU["src/study: practice, typed answers (Phase 1),<br/>Review's FSRS queue (Phase 2)"]
     PRO["src/progress: the review log, replay,<br/>whose log counts, export, import (Phase 2),<br/>committing it (Phase 7)"]
-    CON["src/convert: xlsx, table ⇄ blocks (Phase 3),<br/>CSV, Anki text (Phase 3, planned),<br/>.apkg via sql.js WASM (Phase 4)"]
+    CON["src/convert: xlsx, table ⇄ blocks, CSV (Phase 3),<br/>Anki text (Phase 3, planned),<br/>.apkg via sql.js WASM (Phase 4)"]
     GH["src/github: the only network code<br/>public reads, ids and paths (Phases 1–2),<br/>the token and commits (Phase 7)"]
     ST[("src/store: IndexedDB<br/>decks, media, settings (Phase 1),<br/>reviews kept here, cached logs (Phase 2)")]
     SW["service worker: offline shell (Phase 1)<br/>app files, and images once shown,<br/>never an API response"]
@@ -565,7 +565,7 @@ export function saveProgress(deck: DeckPlace): Promise<'saved' | 'nothing' | 'lo
 
 ```ts
 // Phase 3
-export function writeCsv(deck: Deck, separator: ',' | '\t'): string;    // starts with U+FEFF
+export function writeCsv(deck: Deck, separator: ',' | '\t', fileName?: string): ConvertResult;  // text starts with U+FEFF (BOM)
 export function writeXlsx(deck: Deck): Promise<{ blob: Blob; warnings: Issue[] }>;  // sheet 1 cards, sheet 2 "settings"; read back first
 export function readXlsx(bytes: ArrayBuffer, fileName: string): Promise<ParseResult>; // checks the unzip and used-range caps first; parses two sheets only
 // limits.ts: MAX_IMPORT_BYTES (10 MB), MAX_XLSX_BYTES (50 MB), MAX_IMPORT_ROWS (50,000), MAX_IMPORT_COLUMNS (64)

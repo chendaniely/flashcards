@@ -462,6 +462,15 @@ gives its readable lines, and the rest stay in the repo.
 2026-12-02T08:00:00.000Z	\=SUM(A1)	review	Formula>Meaning	again
 ```
 
+## CSV and TSV from the app
+
+The app writes a `.csv` or `.tsv` deck with a UTF-8 byte-order mark first, so Excel shows Hanzi
+correctly, and reads it with or without one. A file that isn't UTF-8 is refused: in Excel, save it
+as "CSV UTF-8 (Comma delimited)". A deck whose name its file's name wouldn't give back is written
+with its header lines, so it keeps its name. To edit a deck in Excel, prefer `.xlsx`: a spreadsheet
+may read a CSV cell that starts with `=`, `+`, `-`, `@` or `"` (after any white space) as a
+formula, a deck name, side name or tag included, and the app warns when an export has one.
+
 ## Excel workbooks (`.xlsx`)
 
 A workbook holds one deck. The app reads and writes it like this:
