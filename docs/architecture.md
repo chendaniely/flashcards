@@ -36,7 +36,7 @@ flowchart LR
   UI --> FMT & REN & STU
   REN --> FMT
   STU --> FMT
-  UI -.-> CON
+  UI -- "the Library's paste names its file (fileBase)" --> CON
   CON -- "reads and writes decks" --> FMT
   STU -- "Review's queue: replay, applyReview" --> PRO
   UI -- "refresh, export and import logs" --> PRO
