@@ -505,7 +505,8 @@ export async function readXlsx(bytes: ArrayBuffer, fileName: string): Promise<Pa
       headerLines['tags column'] = String(at + 1);
     }
   }
-  const read = deckFromRows(headerLines, cards, fileName);
+  // The side cap too, before any card is built: a #columns: cell may name more sides than the sheet has columns.
+  const read = deckFromRows(headerLines, cards, fileName, { maxSides: MAX_IMPORT_COLUMNS });
   // deckFromRows counts card i as row i of `cards` (1-based); rowNumbers[i - 1] is its row on the sheet.
   const checked = checkRead(read.ok ? { ...read, lines: { ...read.lines, cards: read.lines.cards.map((i) => rowNumbers[i - 1] ?? 0) } } : read);
   if (!checked.ok) return { ok: false, errors: checked.errors.map(asRow) };

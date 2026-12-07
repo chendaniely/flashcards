@@ -1,6 +1,8 @@
 // @vitest-environment node
+import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it, vi } from 'vitest';
 import { parseDeck, writeDeck } from '../format';
+import { readWork } from '../format/work';
 import { writeAnkiText } from './anki-text';
 import { BOM, writeCsv } from './csv';
 import { readImport } from './import';
@@ -155,6 +157,53 @@ describe('readImport', () => {
     expect(await readImport(file(`${sides.join(',')}\n${sides.map((s) => s.toLowerCase()).join(',')}\n`, 'wide.csv'))).toEqual({
       ok: false,
       errors: [{ line: 0, message: 'wide has 65 sides; a deck from a file can have 64.' }],
+    });
+  });
+
+  describe('the side cap, checked before any card is built (S-I1, P-4)', () => {
+    const names = (n: number) => Array.from({ length: n }, (_, i) => `S${i + 1}`);
+    const csvOf = (sides: number, rows: number) => `${[names(sides).join(','), ...Array.from({ length: rows }, (_, i) => `x${i}`)].join('\n')}\n`;
+    const mdOf = (sides: number, cards: number) =>
+      `---\nsides: [${names(sides).join(', ')}]\n---\n${Array.from({ length: cards }, (_, i) => `S1: x${i}\n---\n`).join('')}`;
+    // The app's CSV saved as a workbook by a spreadsheet: its header lines are the first sheet's first rows.
+    const xlsxOf = (sides: number, rows: number) => {
+      const cell = (row: number, text: string) => `<row r="${row}"><c r="A${row}" t="inlineStr"><is><t>${text}</t></is></c></row>`;
+      const sheet = [cell(1, '#separator:Pipe'), cell(2, `#columns:${names(sides).join('|')}`), ...Array.from({ length: rows }, (_, i) => cell(i + 3, `x${i}`))].join('');
+      const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+      const rels = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+      return zipSync({
+        'xl/workbook.xml': strToU8(`<workbook xmlns="${main}" xmlns:r="${rels}"><sheets><sheet name="cards" sheetId="1" r:id="rId1"/></sheets></workbook>`),
+        'xl/_rels/workbook.xml.rels': strToU8(
+          `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rels}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
+        ),
+        'xl/worksheets/sheet1.xml': strToU8(`<worksheet xmlns="${main}"><sheetData>${sheet}</sheetData></worksheet>`),
+      });
+    };
+    const refused = (n: number) => ({ ok: false, errors: [{ line: 0, message: `wide has ${n} sides; a deck from a file can have 64.` }] });
+
+    it.each([
+      ['.csv', () => file(csvOf(65, 100), 'wide.csv')],
+      ['.md', () => file(mdOf(65, 100), 'wide.md')],
+      ['.xlsx', () => file(xlsxOf(65, 100), 'wide.xlsx')],
+    ])('refuses a %s of 65 sides with no card built', async (_, make) => {
+      readWork.cards = 0;
+      expect(await readImport(make())).toEqual(refused(65));
+      expect(readWork.cards).toBe(0);
+    });
+
+    it.each([
+      ['.csv', () => file(csvOf(1_000, 49_999), 'wide.csv')],
+      ['.md', () => file(mdOf(1_000, 20_000), 'wide.md')],
+      ['.xlsx', () => file(xlsxOf(1_000, 5_000), 'wide.xlsx')],
+    ])("refuses S-I1's %s of 1,000 sides and thousands of rows with no card built", async (_, make) => {
+      readWork.cards = 0;
+      expect(await readImport(make())).toEqual(refused(1_000));
+      expect(readWork.cards).toBe(0);
+    });
+
+    it('reads a deck of 64 sides', async () => {
+      const read = await readImport(file(csvOf(64, 3), 'wide.csv'));
+      expect(read.ok && read.decks[0]?.deck.settings.sides).toEqual(names(64));
     });
   });
 

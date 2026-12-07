@@ -1,5 +1,5 @@
 // Settings shared by both formats: defaults, the directions text, separator names.
-import type { Deck, DeckSettings, Direction } from './types';
+import type { Deck, DeckSettings, Direction, Issue, ReadLimits } from './types';
 
 /** The deck name a file gets when it names none: its base name without the extension. */
 export function nameFromFile(fileName: string): string {
@@ -13,6 +13,12 @@ export function extensionOf(fileName: string): string {
   const base = fileName.split('/').pop() ?? fileName;
   const dot = base.lastIndexOf('.');
   return dot > 0 ? base.slice(dot).toLowerCase() : '';
+}
+
+/** Import's side cap, as the readers apply it once they know the sides: an issue when `limits` allows fewer, else null. */
+export function tooManySides(deckName: string, sides: number, limits: ReadLimits): Issue | null {
+  if (limits.maxSides === undefined || sides <= limits.maxSides) return null;
+  return { line: 0, message: `${deckName} has ${sides} sides; a deck from a file can have ${limits.maxSides}.` };
 }
 
 /** The sides that are studied: every side but the tags side. Takes a deck, or anything with its settings. */

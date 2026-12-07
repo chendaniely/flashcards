@@ -83,3 +83,9 @@ export interface SourceLines {
 export type ReadResult =
   | { ok: true; deck: Deck; warnings: Issue[]; lines: SourceLines }
   | { ok: false; errors: Issue[] };
+
+/** What a reader refuses before it builds any card, when asked: Import's caps (src/convert/limits.ts). */
+export interface ReadLimits {
+  /** The most sides a deck may have. */
+  maxSides?: number;
+}

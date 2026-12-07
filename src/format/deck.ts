@@ -4,7 +4,7 @@
 import { readBlocks, writeBlocks } from './blocks';
 import { extensionOf, normalValue } from './settings';
 import { readTable, writeTable } from './table';
-import type { Deck, DeckFormat, Issue, ParseResult, ReadResult, SettingName } from './types';
+import type { Deck, DeckFormat, Issue, ParseResult, ReadLimits, ReadResult, SettingName } from './types';
 import { cardKey, validateDeck } from './validate';
 import { count } from './words';
 
@@ -21,13 +21,13 @@ export function formatOf(fileName: string): DeckFormat | null {
   return DECK_EXTENSIONS[extensionOf(fileName)] ?? null;
 }
 
-/** Reads a deck file of either format, chosen by the extension, without the checks. */
-export function readDeck(text: string, fileName: string): ReadResult {
+/** Reads a deck file of either format, chosen by the extension, without the checks; `limits` (Import's) refuse before any card is built. */
+export function readDeck(text: string, fileName: string, limits: ReadLimits = {}): ReadResult {
   const format = formatOf(fileName);
   if (!format) {
     return { ok: false, errors: [{ line: 0, message: `${fileName} isn't a deck file: decks end in .txt, .tsv, .csv or .md.` }] };
   }
-  return format === 'table' ? readTable(text, fileName) : readBlocks(text, fileName);
+  return format === 'table' ? readTable(text, fileName, limits) : readBlocks(text, fileName, limits);
 }
 
 /**
@@ -51,8 +51,8 @@ export function checkRead(read: ReadResult): ParseResult {
 }
 
 /** Reads a deck file of either format, then checks it (checkRead). */
-export function parseDeck(text: string, fileName: string): ParseResult {
-  return checkRead(readDeck(text, fileName));
+export function parseDeck(text: string, fileName: string, limits: ReadLimits = {}): ParseResult {
+  return checkRead(readDeck(text, fileName, limits));
 }
 
 /**

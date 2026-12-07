@@ -12,8 +12,10 @@ import {
   parseKey,
   separatorFromHeader,
   separatorName,
+  tooManySides,
 } from './settings';
-import type { Card, Deck, Issue, ReadResult, SettingName, TableLayout } from './types';
+import type { Card, Deck, Issue, ReadLimits, ReadResult, SettingName, TableLayout } from './types';
+import { readWork } from './work';
 
 /** The headers this app reads; any other #name: line is reported and left out on save. */
 const KNOWN_HEADERS = new Set(['separator', 'html', 'deck', 'columns', 'tags column', 'key', 'tts', 'directions']);
@@ -129,7 +131,15 @@ interface Headers {
 }
 
 /** Builds a deck from header values and rows of cells; the shared half of every table reader. */
-function buildDeck(headers: Headers, rows: string[][], rowLines: number[], fileName: string, fallbackSeparator: string, warnings: Issue[]): ReadResult {
+function buildDeck(
+  headers: Headers,
+  rows: string[][],
+  rowLines: number[],
+  fileName: string,
+  fallbackSeparator: string,
+  warnings: Issue[],
+  limits: ReadLimits,
+): ReadResult {
   const header = (name: string) => headers.values[name];
   const lineOf = (name: string) => headers.lines[name] ?? 0;
   const hasHeaders = headers.present;
@@ -159,6 +169,9 @@ function buildDeck(headers: Headers, rows: string[][], rowLines: number[], fileN
   } else {
     return { ok: false, errors: [{ line: 1, message: 'No side names: add a #columns: line naming the sides, or make the first row name them.' }] };
   }
+  // Import's side cap, before any card is built: filling and checking cards costs cards × sides.
+  const tooWide = tooManySides(header('deck') || nameFromFile(fileName), sides.length, limits);
+  if (tooWide) return { ok: false, errors: [tooWide] };
   if (sides.every((side) => !side)) return { ok: false, errors: [{ line: sidesLine, message: `Line ${sidesLine} names no sides.` }] };
   // A first row naming one side is a text file (a LICENSE.txt), or a sentence above a pasted deck,
   // not a deck: refuse it rather than read every line as a one-sided card (goal F1).
@@ -210,6 +223,7 @@ function buildDeck(headers: Headers, rows: string[][], rowLines: number[], fileN
       else values[side] = cell;
     });
     cards.push({ values, tags: cardTags });
+    readWork.cards += 1;
   }
   if (cards.length === 0) warnings.push({ line: sidesLine, message: 'The deck has no cards yet.' });
 
@@ -235,9 +249,9 @@ function buildDeck(headers: Headers, rows: string[][], rowLines: number[], fileN
  * `columns`, `tags column`, `key`, `tts`, `directions`) and rows of cells, as an .xlsx sheet or
  * Anki text gives them. With no `columns`, the first non-empty row names the sides, whatever other
  * headers there are. Lines in the result are 1-based indexes into `rows` (empty rows are skipped
- * but still counted).
+ * but still counted). `limits` are Import's, checked before any card is built.
  */
-export function deckFromRows(headerLines: Record<string, string>, rows: string[][], fileName: string): ReadResult {
+export function deckFromRows(headerLines: Record<string, string>, rows: string[][], fileName: string, limits: ReadLimits = {}): ReadResult {
   const warnings: Issue[] = [];
   const values: Record<string, string> = {};
   for (const [name, value] of Object.entries(headerLines)) {
@@ -256,11 +270,12 @@ export function deckFromRows(headerLines: Record<string, string>, rows: string[]
     fileName,
     fallback,
     warnings,
+    limits,
   );
 }
 
-/** Reads a table deck (.txt, .tsv, .csv) into a Deck, before validateDeck. */
-export function readTable(input: string, fileName: string): ReadResult {
+/** Reads a table deck (.txt, .tsv, .csv) into a Deck, before validateDeck; `limits` are Import's, checked before any card is built. */
+export function readTable(input: string, fileName: string, limits: ReadLimits = {}): ReadResult {
   const text = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const lines = text.split('\n');
   const values: Record<string, string> = {};
@@ -296,7 +311,7 @@ export function readTable(input: string, fileName: string): ReadResult {
 
   const read = scanRows(lines.slice(bodyStart).join('\n'), bodyStart + 1, separator);
   if ('error' in read) return { ok: false, errors: [read.error] };
-  return buildDeck({ values, lines: headerLineNumbers, present: sawHeader, firstRowNamesSides: !sawHeader }, read.cells, read.lines, fileName, separator, warnings);
+  return buildDeck({ values, lines: headerLineNumbers, present: sawHeader, firstRowNamesSides: !sawHeader }, read.cells, read.lines, fileName, separator, warnings, limits);
 }
 
 /** The layout a new table deck gets from its file name: tabs for .tsv, commas for .csv, else pipes. */

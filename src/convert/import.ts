@@ -54,7 +54,7 @@ async function readAny(file: File): Promise<ImportResult> {
     return refuse(`${file.name} has ${count(lines, 'line')}; Import reads ${MAX_IMPORT_ROWS.toLocaleString('en')} at most. Split it into smaller decks.`);
   }
   if (format === 'table' && isAnkiText(decoded.text)) return readAnkiText(decoded.text, file.name);
-  const read = parseDeck(decoded.text, file.name);
+  const read = parseDeck(decoded.text, file.name, { maxSides: MAX_IMPORT_COLUMNS });
   // A deck file may say #html:true, as Anki's text does: only Anki's own header lines send a file to
   // the Anki reader (isAnkiText), so the preview names the choice (Task 6's ruling).
   const html = read.ok && read.deck.table?.html;

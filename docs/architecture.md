@@ -163,8 +163,10 @@ export type ReadResult =                                                 // read
   | { ok: true; deck: Deck; warnings: Issue[]; lines: SourceLines }
   | { ok: false; errors: Issue[] };
 
-export function parseDeck(text: string, fileName: string): ParseResult;   // checkRead(readDeck(text, fileName))
-export function readDeck(text: string, fileName: string): ReadResult;    // either format, by extension, without the checks
+export function parseDeck(text: string, fileName: string, limits?: ReadLimits): ParseResult; // checkRead(readDeck(text, fileName, limits))
+export function readDeck(text: string, fileName: string, limits?: ReadLimits): ReadResult;   // either format, by extension, without the checks
+// types.ts: ReadLimits { maxSides?: number }, Import's caps: a reader given one refuses more sides before it builds any card
+// work.ts: readWork.cards, the cards the readers built, for tests that count work (never time)
 export function checkRead(read: ReadResult): ParseResult;               // validateDeck's issues on their lines ("Line N: …"); flags kept, the rest refuse
 export function formatOf(fileName: string): DeckFormat | null;          // the format an extension means; null when it can't hold a deck
 export function nameFromFile(fileName: string): string;                 // the deck name a file that names none gets: its base name
@@ -182,7 +184,7 @@ export function studySides(deck: { settings }): string[];              // settin
 export function cardKey(deck: Deck, card: Card): string;               // the key sides' values joined with " · "
 // One table reader: spreadsheets and Anki text build decks from cells through these.
 export function readRows(text: string, separator: string): { cells: string[][]; lines: number[] };
-export function deckFromRows(headerLines: Record<string, string>, rows: string[][], fileName: string): ReadResult;
+export function deckFromRows(headerLines: Record<string, string>, rows: string[][], fileName: string, limits?: ReadLimits): ReadResult;
 export function isHeaderLine(line: string): boolean;                   // a `#name:value` line the table format reads as a setting
 // writeDeck escapes, with a leading backslash, a blocks value line that would read as a side name and colon, or as `---`
 // values.ts: what kind a value is, and where its URLs point; pure, so code without a DOM uses it
