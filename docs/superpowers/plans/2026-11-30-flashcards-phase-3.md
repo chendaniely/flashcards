@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 7b: The Import / Export page: import, open.
+**Now:** Task 8: The Import / Export page: export, open.
 
 ***
 
@@ -4282,6 +4282,21 @@ git log -1 --format='%(trailers)'
 
 **Tier:** 2 · **Scenarios:** S32
 
+> **Built differently** (commit a189a94; fix round 1, 7306df7 to 5a9079b; the listings below stay as
+> planned):
+> - **The page** is a `section.page` with an `<h2>` title, and no second `<h1>`. It uses the repo's
+>   own classes (`note error` and the like).
+> - **Accessibility:** status regions stay mounted and are filled when there is news; Replace's button
+>   sits outside its alert; the hint is tied to the input. Focus isn't moved after an outcome, as the
+>   Library moves none.
+> - **Re-picking a file:** the file input is cleared after each pick, so an edited file picked again is
+>   read again.
+> - **Small fixes:** `short()` cuts on code points, list keys are unique, and the hand-written plurals
+>   go through `count`. Practice's deck line keeps its "· " (the build had dropped the space).
+> - **The architecture doc:** its line for the page sits under `src/ui`, and the `src/ui/import-export`
+>   paragraph the listing gives isn't on the page.
+> - **The browser tests** also prove a refused file, Replace's progress notes and the repo-deck line.
+
 > **Forward (Task 7a's close):** `studyHere` is now `studyHere(decks, now, replace?: readonly Replacing[])`,
 > and `Replacing` carries `held: LoadedDeck`; Replace passes back the `exists` answer's own `replacing`
 > list, where it passed `true`. The page keeps that answer in `studied` and sends `studied.replacing`, so
@@ -4316,9 +4331,9 @@ Listing run: at Phase 3's start, after Task 7a, on the built site: before the pa
   - `ImportPanel` and `IssueList({ issues, label })`.
   - Accessible names (Phase 4 and Task 8a use them): the "Choose a file" input; an `article` named "Preview of <deck>", holding `N cards · sides: … · key: …`; lists named "Import errors", "Import warnings", "Replacing", "Study errors" and "Study warnings"; the buttons "Study on this device" and "Replace on this device"; the link "Study it"; the status `On this device now: <names>.`
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
-- [ ] **Step 1: Write the failing test,** `e2e/import.spec.ts`:
+- [x] **Step 1: Write the failing test,** `e2e/import.spec.ts`:
 
 ```ts
 // Import (S32): a file previews, then studies on this device only (saving to a repo is Phase 7's).
@@ -4383,9 +4398,9 @@ test("the page's code loads only when the page opens (Y4)", async ({ page }) => 
 });
 ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make e2e ARGS=e2e/import.spec.ts`. Expected: every test FAILs, timing out on the "Import / Export" link, since there is no such page yet.
+- [x] **Step 2: Run it; watch it fail.** `make e2e ARGS=e2e/import.spec.ts`. Expected: every test FAILs, timing out on the "Import / Export" link, since there is no such page yet.
 
-- [ ] **Step 3: Write the code.** `src/ui/import-export/IssueList.tsx`:
+- [x] **Step 3: Write the code.** `src/ui/import-export/IssueList.tsx`:
 
 ```tsx
 import type { Issue } from '../../format';
@@ -4592,16 +4607,16 @@ The counts, through `count` from `src/format`:
 - `src/ui/study/PracticeSettings.tsx`: `import { studySides } from '../../format';` becomes `import { count, studySides } from '../../format';`, and `` `${loaded.deck.cards.length} cards · ${studySides(loaded.deck).join(', ')}` `` becomes `` `${count(loaded.deck.cards.length, 'card')} · ${studySides(loaded.deck).join(', ')}` ``;
 - `src/ui/study/StudyPage.tsx`: add `import { count } from '../../format';` after the `react` import, and `` `${state.firstTry} of ${state.cards} cards on the first try; ${state.agains} Again ${state.agains === 1 ? 'tap' : 'taps'}.` `` becomes `` `${state.firstTry} of ${count(state.cards, 'card')} on the first try; ${count(state.agains, 'Again tap')}.` ``.
 
-- [ ] **Step 4: Update the docs.** In `docs/architecture.md`, after the `src/convert` block, add (council Y7: UI-internal modules get a line, not their internals):
+- [x] **Step 4: Update the docs.** In `docs/architecture.md`, after the `src/convert` block, add (council Y7: UI-internal modules get a line, not their internals):
 
   ```markdown
   `src/ui/import-export` (Phase 3): the Import / Export page at `#/import-export`, its panels loaded when it opens and
   precached for offline use; `importActions.ts` keeps imports on the device (`studyHere`; committing them is Phase 7's).
   ```
 
-- [ ] **Step 5: Run the checks; they pass.** `make check`.
+- [x] **Step 5: Run the checks; they pass.** `make check`.
 
-- [ ] **Step 6: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
+- [x] **Step 6: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
 
 ```text
 feat(ui): 🤖 Import previews a file, then studies it on this device
@@ -4629,12 +4644,19 @@ git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-- [ ] **Step 7: Review, look forward, close** (*Closing a task*). Tier 2; scenario row S32; the start council's simplicity 2, 4 and 15. Forward: Task 8 (`IssueList`, the panels), Task 8a (the import panel gains "Download for your repo"), Task 9 (the page's labels), and Phase 4's plan (it consumes the accessible names above; "Save to a repo" is Phase 7's). Spec: set S32 `partly built (the preview and studying here, Phase 3; save to a repo, Phase 7, planned)`, its proof `e2e/import.spec.ts` and `src/ui/import-export/importActions.test.ts`, and its "Phase and task" cell naming Tasks 6, 7a, 7b and 8a. **Now:** `Task 8: The Import / Export page: export, open.`
+- [x] **Step 7: Review, look forward, close** (*Closing a task*). Tier 2; scenario row S32; the start council's simplicity 2, 4 and 15. Forward: Task 8 (`IssueList`, the panels), Task 8a (the import panel gains "Download for your repo"), Task 9 (the page's labels), and Phase 4's plan (it consumes the accessible names above; "Save to a repo" is Phase 7's). Spec: set S32 `partly built (the preview and studying here, Phase 3; save to a repo, Phase 7, planned)`, its proof `e2e/import.spec.ts` and `src/ui/import-export/importActions.test.ts`, and its "Phase and task" cell naming Tasks 6, 7a, 7b and 8a. **Now:** `Task 8: The Import / Export page: export, open.`
 
 ***
 ### Task 8: The Import / Export page: export
 
 **Tier:** 2 · **Scenarios:** S29, S30, S31
+
+> **Forward (Task 7b's close):** Task 7b's fix round made the page a `section.page` under an `<h2>`, its sections `<h3>`s,
+> in the repo's own classes, with one status region mounted empty and the hint tied by `aria-describedby`; so the Export
+> section is an `<h3>` beside Import's, and `ExportPanel` follows suit (a `panel`, `opt` deck boxes, a `note` hint, a mounted
+> status, "Nothing was exported:" as the alert above "Export errors"). That second status on the page scopes
+> `ImportPanel.test.tsx`'s status test to the Import region, and Step 4's line goes under `src/ui`'s `ImportExportPage`
+> line, which replaced the `src/ui/import-export` paragraph.
 
 > **Forward (Phase 3, Task 0c):** Step 4 now gives its page lines in full (the page's `src/ui/import-export` entry is a wrapped paragraph from Task 7b, so a clause is a new line of it, not a longer line), each within 160 characters.
 
@@ -4660,7 +4682,7 @@ Listing run: at Phase 3's start, after Task 7b: `exportFormats.test.ts` failed f
 
 **Files:**
 - Create: `src/ui/import-export/exportFormats.ts`, `src/ui/import-export/exportFormats.test.ts`, `src/ui/import-export/ExportPanel.tsx`, `e2e/export.spec.ts`
-- Modify: `src/ui/import-export/ImportExportPanels.tsx` (the export section), `src/ui/download.ts` and `src/ui/download.test.ts` (`textBlob`), `src/ui/progress/DeckProgress.tsx`, `src/ui/progress/OrphanedProgress.tsx`, `src/ui/settings/SettingsPage.tsx` (their Blobs), `src/progress/log.ts` and `src/progress/index.ts` (`FORMULA_START`), `docs/architecture.md`
+- Modify: `src/ui/import-export/ImportExportPanels.tsx` (the export section), `src/ui/import-export/ImportPanel.test.tsx` (its status test scoped to the Import region), `src/ui/download.ts` and `src/ui/download.test.ts` (`textBlob`), `src/ui/progress/DeckProgress.tsx`, `src/ui/progress/OrphanedProgress.tsx`, `src/ui/settings/SettingsPage.tsx` (their Blobs), `src/progress/log.ts` and `src/progress/index.ts` (`FORMULA_START`), `docs/architecture.md`
 
 **Interfaces:**
 - Consumes:
@@ -4668,7 +4690,7 @@ Listing run: at Phase 3's start, after Task 7b: `exportFormats.test.ts` failed f
   - Phase 2's `downloadBlob(name: string, blob: Blob): void` (`src/ui/download.ts`, council Y11), which revokes its URL after 40 s, and `download.test.ts`, whose one import line is `import { downloadBlob } from './download';`;
   - `repoName(ref): string` (`src/github`); `readRows`, `nameFromFile`, `count` (`src/format`); Phase 2's `FORMULA_START`, `/^\s*[=+\-@"]/` (`src/progress/log.ts`);
   - `convertDeck`, `writeCsv`, `BOM`, `writeXlsx`, `writeAnkiText`, `fileBase` and `readImport` (`src/convert`);
-  - Task 7b's `IssueList` and panels.
+  - Task 7b's `IssueList({ issues, label, error? })` (`error` styles the list `note error`) and panels, as its fix round built them: the page a `section.page` under an `<h2>`, the Import section an `<h3>` (`#import-heading`), Import's one status region mounted empty, and `ImportPanel.test.tsx`'s test that the page has one status region.
 - Produces, in `src/ui/download.ts`: `textBlob(text: string, type: string): Blob`, the text in UTF-8 with `;charset=utf-8` on its type.
 - Produces, in `src/ui/import-export/exportFormats.ts` (Task 8a's download and Phase 4's `.apkg` entry use these):
   - `interface ExportFile { name: string; blob: Blob; warnings?: Issue[] }`
@@ -4677,7 +4699,7 @@ Listing run: at Phase 3's start, after Task 7b: `exportFormats.test.ts` failed f
   - `formulaWarnings(text: string, separator: ',' | '\t'): Issue[]` (council S14)
   - `exportNames(decks: LoadedDeck[], extension: string): string[]`
   - `const EXPORT_OPTIONS: ExportOption[]`, with ids `table`, `blocks`, `csv`, `tsv`, `xlsx` and `anki-text`
-- Produces, the page's accessible names: a checkbox per deck, named `<deck> (<owner/repo | this device>)`; the "Format" select, whose option values are the ids; `#export-hint`; the "Export" button; lists named "Export errors" and "Export notes".
+- Produces, the page's accessible names: the regions "Import" and "Export", each section named by its `<h3>`; a checkbox per deck, named `<deck> (<owner/repo | this device>)`; the "Format" select, whose option values are the ids, described by `#export-hint`; the "Export" button; Export's status region, mounted empty, saying "Working…" and then `Downloaded <names>.`; the alert "Nothing was exported:"; lists named "Export errors" and "Export notes".
 - Produces, in `src/progress`: `FORMULA_START`, exported from `log.ts` and the barrel.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
@@ -5017,7 +5039,8 @@ In `src/ui/progress/DeckProgress.tsx`, `src/ui/progress/OrphanedProgress.tsx` an
 ```tsx
 // Export: any deck, or several, in any format; one file per deck (Phase 4's .apkg: one for all).
 // downloadBlob is Phase 2's (src/ui/download.ts). The decks are useAppData's, whole, so the files
-// hold the ticked decks as they are when Export is pressed.
+// hold the ticked decks as they are when Export is pressed. Laid out as Import is (Task 7b's fix
+// round): the repo's classes, the hint tied to its select, the status mounted empty and filled.
 import { useState } from 'react';
 import type { Issue } from '../../format';
 import { repoName } from '../../github';
@@ -5030,6 +5053,7 @@ export function ExportPanel() {
   const { decks } = useAppData();
   const [chosen, setChosen] = useState<string[]>([]);
   const [formatId, setFormatId] = useState(EXPORT_OPTIONS[0]?.id ?? '');
+  const [saved, setSaved] = useState<string[]>([]);
   const [issues, setIssues] = useState<Issue[]>([]);
   const [notes, setNotes] = useState<Issue[]>([]);
   const [busy, setBusy] = useState(false);
@@ -5045,11 +5069,13 @@ export function ExportPanel() {
   async function run() {
     if (!option || picked.length === 0) return;
     setBusy(true);
+    setSaved([]);
     setIssues([]);
     setNotes([]);
     try {
       const files = await option.build(picked);
       for (const file of files) downloadBlob(file.name, file.blob);
+      setSaved(files.map((f) => f.name));
       setNotes(files.flatMap((f) => (f.warnings ?? []).map((w) => ({ line: 0, message: `${f.name}: ${w.message}` }))));
     } catch (error) {
       setIssues(issuesOf(error));
@@ -5059,14 +5085,16 @@ export function ExportPanel() {
   }
 
   return (
-    <div className="export">
+    <div className="panel">
       <fieldset>
         <legend>Decks</legend>
-        {decks.length === 0 && <p>No decks on this device yet.</p>}
+        {decks.length === 0 && <p className="note">No decks on this device yet.</p>}
         {decks.map((d) => (
-          <label key={d.id}>
+          <label className="opt" key={d.id}>
             <input type="checkbox" checked={chosen.includes(d.id)} onChange={() => toggle(d.id)} />
-            {d.deck.settings.deck} <span className="source">({d.repo ? repoName(d.repo) : 'this device'})</span>
+            <span>
+              {d.deck.settings.deck} <small>({d.repo ? repoName(d.repo) : 'this device'})</small>
+            </span>
           </label>
         ))}
       </fieldset>
@@ -5080,20 +5108,28 @@ export function ExportPanel() {
           ))}
         </select>
       </label>
-      <p id="export-hint" className="hint">
+      <p className="note" id="export-hint">
         {option?.hint ?? ''}
       </p>
-      <button type="button" onClick={() => void run()} disabled={busy || picked.length === 0}>
-        Export
-      </button>
-      <IssueList issues={issues} label="Export errors" />
+      <div>
+        <button type="button" className="btn primary" onClick={() => void run()} disabled={busy || picked.length === 0}>
+          Export
+        </button>
+      </div>
+      {/* Mounted empty and filled, so a screen reader announces what it comes to say. */}
+      <p className="note" role="status">
+        {busy && 'Working…'}
+        {!busy && saved.length > 0 && `Downloaded ${saved.join(', ')}.`}
+      </p>
+      {issues.length > 0 && <p className="note error" role="alert">Nothing was exported:</p>}
+      <IssueList issues={issues} label="Export errors" error />
       <IssueList issues={notes} label="Export notes" />
     </div>
   );
 }
 ```
 
-`src/ui/import-export/ImportExportPanels.tsx`, now with both sections:
+`src/ui/import-export/ImportExportPanels.tsx`, now with both sections, each an `<h3>` under the page's `<h2>` (Task 7b's fix round):
 
 ```tsx
 import { ExportPanel } from './ExportPanel';
@@ -5104,16 +5140,38 @@ export default function ImportExportPanels() {
   return (
     <>
       <section aria-labelledby="import-heading">
-        <h2 id="import-heading">Import</h2>
+        <h3 id="import-heading">Import</h3>
         <ImportPanel />
       </section>
       <section aria-labelledby="export-heading">
-        <h2 id="export-heading">Export</h2>
+        <h3 id="export-heading">Export</h3>
         <ExportPanel />
       </section>
     </>
   );
 }
+```
+
+In `src/ui/import-export/ImportPanel.test.tsx`, Export's status region makes a second `status` on the page, so the test of Import's finds it inside the Import region. The first import line becomes `import { render, screen, waitFor, within } from '@testing-library/react';`, and this goes after `picker`:
+
+```tsx
+/** The Import section: the page also has Export's, with its own status region. */
+const importing = () => within(screen.getByRole('region', { name: 'Import' }));
+```
+
+and the test "ties its hint to the input, and mounts the status empty …" becomes:
+
+```tsx
+  it('ties its hint to the input, and mounts the status empty so a screen reader announces what fills it', async () => {
+    const input = await picker();
+    const hint = document.getElementById(input.getAttribute('aria-describedby') ?? '');
+    expect(hint?.textContent).toMatch(/\.txt, \.md, \.csv/);
+    expect(importing().getByRole('status').textContent).toBe('');
+    await userEvent.upload(input, new File([CSV], 'tiny.csv', { type: 'text/csv' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Study on this device' }));
+    await waitFor(() => expect(importing().getByRole('status').textContent).toContain('On this device now: Tiny.'));
+    expect(importing().getAllByRole('status')).toHaveLength(1);
+  });
 ```
 
 - [ ] **Step 4: Update the docs.** In `docs/architecture.md`, each line within 160 characters:
@@ -5130,10 +5188,11 @@ export default function ImportExportPanels() {
   export const FORMULA_START: RegExp;                            // a value a spreadsheet would read as a formula: writeLog escapes it, exports warn
   ```
 
-  And the `src/ui/import-export` paragraph (Task 7b's) gains a third line:
+  And under `src/ui`, after the `ImportExportPage` line (Task 7b's fix round put the page there, in place of a
+  `src/ui/import-export` paragraph):
 
-  ```markdown
-  `exportFormats.ts`'s `EXPORT_OPTIONS` lists the export formats, which Phase 4 extends.
+  ```ts
+  // import-export/exportFormats.ts: EXPORT_OPTIONS lists the export formats, which Phase 4 extends
   ```
 
   And in `docs/deck-format.md`'s CSV paragraph, the sentence ending "…as a formula, a deck name, side name or tag included." gains back the clause Task 3's fix round took out until this task builds the warning: it ends "…a deck name, side name or tag included, and the app warns when an export has one." (Forward, Task 3's close.)
@@ -5154,7 +5213,9 @@ start with the UTF-8 mark and warn about every cell a spreadsheet would read
 as a formula, header lines and tags included (council S14; security F2); the
 .xlsx and Anki-text writers' read-back notes are the file's notes. The four
 recipe decks go through every format and back (goal fit 10). textBlob joins
-downloadBlob in src/ui/download.ts, and the progress downloads use it.
+downloadBlob in src/ui/download.ts, and the progress downloads use it. The
+section is laid out as Import is, with a status region of its own, so
+Import's status test now looks inside the Import region.
 
 Failing first: Error: Cannot find module './exportFormats' imported from src/ui/import-export/exportFormats.test.ts.
 
@@ -5164,7 +5225,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ```bash
 git add src/ui/import-export/exportFormats.ts src/ui/import-export/exportFormats.test.ts src/ui/import-export/ExportPanel.tsx \
-  src/ui/import-export/ImportExportPanels.tsx e2e/export.spec.ts src/ui/download.ts src/ui/download.test.ts \
+  src/ui/import-export/ImportExportPanels.tsx src/ui/import-export/ImportPanel.test.tsx e2e/export.spec.ts src/ui/download.ts src/ui/download.test.ts \
   src/ui/progress/DeckProgress.tsx src/ui/progress/OrphanedProgress.tsx src/ui/settings/SettingsPage.tsx \
   src/progress/log.ts src/progress/index.ts docs/architecture.md docs/deck-format.md
 git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
@@ -5177,6 +5238,12 @@ git log -1 --format='%(trailers)'
 ### Task 8a: From the laptop to the phone
 
 **Tier:** 2 · **Scenarios:** S32 (the deck file for a repo), S70 (a repo's .xlsx), S11 (a repo's non-deck files listed as skipped)
+
+> **Forward (Task 7b's close):** Step 3's `ImportPanel.tsx` is rebuilt from the file Task 7b's fix round left (a `panel`,
+> `note` and `btn` classes, `<h4>` previews, the input cleared after each pick, `short()` by code point, Replace's button
+> outside the alert, keys with their index), adding only the download. Its news joins Import's one status region as a
+> line of its own, since `ImportPanel.test.tsx` holds the panel to one, and "Download errors" gets the alert "Nothing was
+> downloaded:" as Import's other error lists do; Step 4's line goes under `src/ui`, as the fix round removed the paragraph.
 
 > **Forward (Task 7a's close):** this task's `ImportPanel.tsx` listing follows 7b's as rewritten: `study(replace?:
 > readonly Replacing[])` sends `studied.replacing` on Replace. And `localDeck` throws a `RangeError` for a name
@@ -5206,7 +5273,7 @@ Listing run: at Phase 3's start, after Task 8: `refresh.test.ts`'s new test fail
 
 **Interfaces:**
 - Consumes: Task 8's `EXPORT_OPTIONS` and `issuesOf`; Task 7a's `localDeck`; Phase 2's `downloadBlob`; the Library's `refreshRepo` (`report.skipped`, each `{ path, reason }`), `inFolder(ref, path)`.
-- Produces: the import panel's "Deck file" select and "Download for your repo" button, the status `Downloaded <names>. Commit it to your deck repo, …`, and the lists "Download notes" and "Download errors"; `WORKBOOK_SKIPPED` (`src/ui/library/refresh.ts`), a refresh's reason for a repo's `.xlsx`; the Guide's heading "Make a deck in a spreadsheet".
+- Produces: the import panel's "Deck file" select and "Download for your repo" button, the line `Downloaded <names>. Commit it to your deck repo, …` in Import's one status region (a `div`, a `p.note` per piece of news), the alert "Nothing was downloaded:", and the lists "Download notes" and "Download errors"; `WORKBOOK_SKIPPED` (`src/ui/library/refresh.ts`), a refresh's reason for a repo's `.xlsx`; the Guide's heading "Make a deck in a spreadsheet".
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
@@ -5296,7 +5363,11 @@ import { localDeck, studyHere, type Replacing, type StudyOutcome } from './impor
 import { IssueList } from './IssueList';
 
 const PREVIEW_CARDS = 5;
-const short = (text: string) => (text.length > 80 ? `${text.slice(0, 79)}…` : text);
+// Cut on characters (code points), so an emoji or a rare character is never split in half.
+const short = (text: string) => {
+  const chars = [...text];
+  return chars.length > 80 ? `${chars.slice(0, 79).join('')}…` : text;
+};
 /** What "Download for your repo" offers: Export's builders for the deck files the Library reads. */
 const REPO_FORMATS = EXPORT_OPTIONS.filter((o) => ['table', 'blocks', 'csv', 'tsv'].includes(o.id));
 
@@ -5310,7 +5381,10 @@ export function ImportPanel() {
   const [downloaded, setDownloaded] = useState<{ names: string[]; notes: Issue[] } | { errors: Issue[] } | null>(null);
 
   async function choose(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    // Cleared, so choosing the same name again (an edited file) fires `change` again.
+    input.value = '';
     if (!file) return;
     setBusy(true);
     setFileName(file.name);
@@ -5359,24 +5433,39 @@ export function ImportPanel() {
   }
 
   return (
-    <div className="import">
+    <div className="panel">
       <label>
         Choose a file
-        <input type="file" accept={IMPORT_EXTENSIONS.join(',')} onChange={(e) => void choose(e)} disabled={busy} />
+        <input type="file" accept={IMPORT_EXTENSIONS.join(',')} aria-describedby="import-hint" onChange={(e) => void choose(e)} disabled={busy} />
       </label>
-      <p className="hint">{IMPORT_EXTENSIONS.join(', ')}: a deck file, a spreadsheet, or Anki's plain-text export.</p>
-      {busy && <p role="status">Working…</p>}
+      <p className="note" id="import-hint">{IMPORT_EXTENSIONS.join(', ')}: a deck file, a spreadsheet, or Anki's plain-text export.</p>
+      {/* One region, mounted empty and filled, so a screen reader announces what it comes to say; a line per piece of news. */}
+      <div role="status">
+        {busy && <p className="note">Working…</p>}
+        {!busy && studied?.kind === 'studied' && (
+          <p className="note">
+            On this device now: {studied.decks.map((d) => d.deck.settings.deck).join(', ')}.{' '}
+            <a href={href(`/study?deck=${encodeURIComponent(studied.decks[0]?.id ?? '')}`)}>Study it</a>
+          </p>
+        )}
+        {!busy && downloaded && 'names' in downloaded && (
+          <p className="note">
+            Downloaded {downloaded.names.join(', ')}. Commit it to your deck repo, in place of the file it came from if it came
+            from one, then refresh the repo in the <a href={href('/library')}>Library</a>: every device that has the repo studies it.
+          </p>
+        )}
+      </div>
       {result && !result.ok && (
         <>
-          <p role="alert">{fileName} can't be imported:</p>
-          <IssueList issues={result.errors} label="Import errors" />
+          <p className="note error" role="alert">{fileName} can't be imported:</p>
+          <IssueList issues={result.errors} label="Import errors" error />
         </>
       )}
       {result?.ok && (
         <>
           {result.decks.map(({ deck, warnings }, index) => (
-            <article key={index} className="import-preview" aria-label={`Preview of ${deck.settings.deck}`}>
-              <h3>{deck.settings.deck}</h3>
+            <article key={index} className="panel" aria-label={`Preview of ${deck.settings.deck}`}>
+              <h4>{deck.settings.deck}</h4>
               <p>
                 {count(deck.cards.length, 'card')} · sides: {deck.settings.sides.join(', ')} · key: {deck.settings.key.join(', ')}
               </p>
@@ -5401,8 +5490,8 @@ export function ImportPanel() {
               </table>
             </article>
           ))}
-          <div className="import-actions">
-            <button type="button" onClick={() => void study()} disabled={busy}>
+          <div className="row">
+            <button type="button" className="btn primary" onClick={() => void study()} disabled={busy}>
               Study on this device
             </button>
             <label>
@@ -5415,52 +5504,41 @@ export function ImportPanel() {
                 ))}
               </select>
             </label>
-            <button type="button" onClick={() => void download()} disabled={busy}>
+            <button type="button" className="btn" onClick={() => void download()} disabled={busy}>
               Download for your repo
             </button>
           </div>
-          {downloaded && 'names' in downloaded && (
+          {downloaded && 'names' in downloaded && <IssueList issues={downloaded.notes} label="Download notes" />}
+          {downloaded && 'errors' in downloaded && (
             <>
-              <p role="status">
-                Downloaded {downloaded.names.join(', ')}. Commit it to your deck repo, in place of the file it came from if it came
-                from one, then refresh the repo in the <a href={href('/library')}>Library</a>: every device that has the repo studies it.
-              </p>
-              <IssueList issues={downloaded.notes} label="Download notes" />
+              <p className="note error" role="alert">Nothing was downloaded:</p>
+              <IssueList issues={downloaded.errors} label="Download errors" error />
             </>
           )}
-          {downloaded && 'errors' in downloaded && <IssueList issues={downloaded.errors} label="Download errors" />}
           {studied?.kind === 'exists' && (
-            <div role="alert">
-              <p>Already on this device, and replaced only if you say so; each card keeps its progress by its key:</p>
-              <ul aria-label="Replacing">
-                {studied.replacing.map((r) => (
-                  <li key={`${r.from}:${r.name}`}>
+            <>
+              <p className="note error" role="alert">Already on this device, and replaced only if you say so; each card keeps its progress by its key:</p>
+              <ul className="note" aria-label="Replacing">
+                {studied.replacing.map((r, i) => (
+                  <li key={`${i}:${r.from}:${r.name}`}>
                     {r.name} ({r.from}){r.notes.length > 0 ? `: ${r.notes.join('; ')}.` : '.'}
                     {r.from !== 'this device' && ' The Library reads it from its repo again at its next refresh: commit the edited file there first.'}
                   </li>
                 ))}
               </ul>
-              <button type="button" onClick={() => void study(studied.replacing)} disabled={busy}>
+              <button type="button" className="btn" onClick={() => void study(studied.replacing)} disabled={busy}>
                 Replace on this device
               </button>
-            </div>
+            </>
           )}
           {studied?.kind === 'refused' && (
             <>
-              <p role="alert">Nothing was kept on this device:</p>
-              <IssueList issues={studied.errors} label="Study errors" />
+              <p className="note error" role="alert">Nothing was kept on this device:</p>
+              <IssueList issues={studied.errors} label="Study errors" error />
             </>
           )}
-          {studied?.kind === 'failed' && <p role="alert">{studied.message}</p>}
-          {studied?.kind === 'studied' && (
-            <>
-              <p role="status">
-                On this device now: {studied.decks.map((d) => d.deck.settings.deck).join(', ')}.{' '}
-                <a href={href(`/study?deck=${encodeURIComponent(studied.decks[0]?.id ?? '')}`)}>Study it</a>
-              </p>
-              <IssueList issues={studied.warnings} label="Study warnings" />
-            </>
-          )}
+          {studied?.kind === 'failed' && <p className="note error" role="alert">{studied.message}</p>}
+          {studied?.kind === 'studied' && <IssueList issues={studied.warnings} label="Study warnings" />}
         </>
       )}
     </div>
@@ -5515,10 +5593,11 @@ In `src/ui/guide/GuidePage.tsx`, just before `<h3>From a photo to a deck</h3>`:
      export const WORKBOOK_SKIPPED: string;   // refresh.ts: a repo's .xlsx is listed as skipped, unread, with what to do instead
      ```
 
-     and the `src/ui/import-export` paragraph gains a fourth line:
+     and under `src/ui`, after Task 8's `import-export/exportFormats.ts` line (Task 7b's fix round left no
+     `src/ui/import-export` paragraph):
 
-     ```markdown
-     Import's "Download for your repo" uses Export's builders.
+     ```ts
+     // import-export/ImportPanel.tsx: Import's "Download for your repo" saves a deck file through Export's builders
      ```
 
 - [ ] **Step 5: Run the checks; they pass.** `make check`.
@@ -5788,3 +5867,5 @@ Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it
 | Task 7a review S-M5, P-M5 | Minor | `src/ui/import-export/importActions.ts` | open: two matching repo decks, and two more round trips, still make a silent second copy |
 | Task 7a review S-M7, S-M8 | Minor | `src/ui/import-export/importActions.ts` | open: replacing a local deck leaves its earlier media; smells (the review lists them) |
 | Task 7a review P-M6, P-M8 | Minor | `importActions.ts`, `LibraryPage.test.tsx` | open: the note's wording is wrong for a direction change; no test proves the Library's "1 card" |
+| Task 7b fix round | Minor | `e2e/import.spec.ts` | open: no browser test reaches a `refused` study (a picked file's name always passes `isLocalName`; the unit tests cover it) or a `failed` answer (it needs a store stub) |
+| Task 7b review S-M3 | Minor | `src/ui/import-export/ImportPanel.tsx` | open: focus isn't moved to an outcome after an action; the Library moves none either, so decide for both |
