@@ -88,6 +88,14 @@ describe('readAnkiText', () => {
     expect(read.ok && read.decks[0]?.deck.cards.map((c) => c.values.Front)).toEqual(['#tag']);
   });
 
+  it('opens a quote only where a cell starts, as Anki and readRows do, so a mid-cell " neither hides a comment nor fakes one (S-M1)', () => {
+    const head = '#separator:tab\n#html:false\n#notetype:Basic\n';
+    const comment = readAnkiText(`${head}5" screen\tfive inch\n# a comment\nplain\tone\n`, 'm1.txt');
+    expect(comment.ok && comment.decks[0]?.deck.cards.map((c) => c.values.Front)).toEqual(['5" screen', 'plain']);
+    const quoted = readAnkiText(`${head}5" screen\tfive inch\n"two\n#include"\tx\n`, 'm1b.txt');
+    expect(quoted.ok && quoted.decks[0]?.deck.cards.map((c) => c.values.Front)).toEqual(['5" screen', 'two\n#include']);
+  });
+
   it('refuses a note whose quoted field never closes, naming its line in the file', () => {
     expect(readAnkiText('#separator:tab\n#html:false\nhello\tworld\nbye\t"see you\n', 'open.txt')).toEqual({
       ok: false,

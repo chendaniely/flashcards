@@ -85,13 +85,28 @@ export function isAnkiText(text: string): boolean {
 }
 
 /** Empties the rows Anki skips as comments (a row that starts with an unquoted "#"), keeping lines. */
-function blankComments(body: string): string {
+function blankComments(body: string, separator: string): string {
   let quoted = false;
   return body
     .split('\n')
     .map((line) => {
       const comment = !quoted && line.startsWith('#');
-      for (const ch of line) if (ch === '"') quoted = !quoted;
+      // A quote opens a cell only where the cell starts (after spaces), as readRows reads it; inside
+      // one, "" is a quote and a lone " closes it (the Task 5a standards review, M1).
+      let atStart = true;
+      for (let i = 0; i < line.length; i += 1) {
+        const ch = line[i];
+        if (quoted) {
+          if (ch !== '"') continue;
+          if (line[i + 1] === '"') i += 1;
+          else quoted = false;
+        } else if (ch === separator) atStart = true;
+        else if (ch === ' ' && separator !== ' ') continue;
+        else {
+          if (ch === '"' && atStart) quoted = true;
+          atStart = false;
+        }
+      }
       return comment ? '' : line;
     })
     .join('\n');
@@ -128,7 +143,7 @@ export function readAnkiText(text: string, fileName: string): ImportResult {
   const lines = text.replace(/^\uFEFF/, '').split('\n');
   const { header, count } = readHeader(lines);
   const separator = header.separator ?? '\t';
-  const read = rowsOf(blankComments(lines.slice(count).join('\n')), separator, count);
+  const read = rowsOf(blankComments(lines.slice(count).join('\n'), separator), separator, count);
   if ('error' in read) return { ok: false, errors: [read.error] };
   const notes: Note[] = read.cells.map((cells, i) => ({ cells, line: (read.lines[i] ?? 0) + count }));
   if (notes.length === 0) return { ok: false, errors: [{ line: 0, message: `${fileName} has no notes.` }] };
