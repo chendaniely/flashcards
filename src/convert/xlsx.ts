@@ -319,7 +319,8 @@ function openWorkbook(bytes: ArrayBuffer, fileName: string): OpenedWorkbook | { 
       // fflate gives each part a buffer of the size the zip declares and never grows it, so the sum
       // of declared sizes bounds the memory unzipping takes. It keeps inflating past the buffer,
       // though, so a part whose compressed size is more than deflate can make of its declared size
-      // (zlib's own bound, plus a little) is refused before it is inflated: that bounds the time.
+      // (zlib's own bound, plus a little) is refused before it is inflated. Time isn't bounded here,
+      // only by the 10 MB file cap: a part honest about its sizes still inflates in full.
       filter: (file) => {
         declared += file.originalSize;
         if (declared > MAX_XLSX_BYTES) throw new RangeError('the parts are too large');
