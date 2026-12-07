@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { isAnkiText, readAnkiText } from './anki-text';
+import { isAnkiText, MEDIA_FILE, readAnkiText } from './anki-text';
 import * as html from './html';
 import { CHECK_DECK } from './test-decks';
 
@@ -141,6 +141,20 @@ describe('readAnkiText global tags', () => {
       const read = readAnkiText(`${head}\nx\ty\n`, 't.txt');
       expect(read.ok && read.decks[0]?.deck.cards[0]?.tags).toEqual(['a', 'b']);
     }
+  });
+});
+
+describe('MEDIA_FILE', () => {
+  it('counts media the same, in a pattern whose scans stop at the next tag or bracket (S-I4)', () => {
+    const count = (cell: string) => cell.match(MEDIA_FILE)?.length ?? 0;
+    expect(count('<img src="a.png"><img src="b.png">')).toBe(2);
+    expect(count('<img class="x" src=a.png> [sound:a.mp3] [sound:b.mp3]')).toBe(3);
+    expect(count('<img src="https://x.test/a.png"> [sound:https://x.test/a.mp3]')).toBe(0);
+    // A scan that runs to the end of the cell from every opening is quadratic in the cell's length.
+    expect(MEDIA_FILE.source).not.toContain('[^>]*');
+    expect(MEDIA_FILE.source).toContain('[^<>]*?');
+    expect(MEDIA_FILE.source).toContain('[^[\\]\\n]+');
+    expect(count('<img '.repeat(20_000) + '[sound:'.repeat(20_000))).toBe(0);
   });
 });
 

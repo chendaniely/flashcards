@@ -110,7 +110,9 @@ function rowsOf(body: string, separator: string, offset: number): { cells: strin
   }
 }
 
-const MEDIA_FILE = /<img[^>]*\ssrc=["']?(?!https?:)[^"'\s>]+|\[sound:(?!https?:)[^\]]+\]/gi;
+// Each scan stops at the next "<" or "[", so a cell of unclosed openings is read once, not once per
+// opening (the Task 5a standards review, I4).
+export const MEDIA_FILE = /<img\b[^<>]*?\ssrc=["']?(?!https?:)[^"'\s<>]+|\[sound:(?!https?:)[^[\]\n]+\]/gi;
 
 interface Note {
   cells: string[];
