@@ -567,7 +567,7 @@ export function saveProgress(deck: DeckPlace): Promise<'saved' | 'nothing' | 'lo
 // Phase 3
 export function writeCsv(deck: Deck, separator: ',' | '\t'): string;    // starts with U+FEFF
 export function writeXlsx(deck: Deck): Promise<{ blob: Blob; warnings: Issue[] }>;  // sheet 1 cards, sheet 2 "settings"; read back first
-export function readXlsx(bytes: ArrayBuffer, fileName: string): Promise<ParseResult>;  // checks the caps before parsing; issues name sheet rows
+export function readXlsx(bytes: ArrayBuffer, fileName: string): Promise<ParseResult>; // checks the unzip and used-range caps first; parses two sheets only
 // limits.ts: MAX_IMPORT_BYTES (10 MB), MAX_XLSX_BYTES (50 MB), MAX_IMPORT_ROWS (50,000), MAX_IMPORT_COLUMNS (64)
 export function readAnkiText(text: string, fileName: string): ParseResult;
 export function writeAnkiText(deck: Deck): string;

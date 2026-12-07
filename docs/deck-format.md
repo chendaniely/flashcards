@@ -476,13 +476,15 @@ with commas, `Hanzi,Pinyin`), `tts`, `directions` (`Hanzi>English,Pinyin; Englis
 `tags` (the name of the side holding each card's tags). A workbook without a `settings` sheet is
 a deck named after the file, keyed on its first side. The app's own CSV or TSV, opened in a
 spreadsheet and saved as a workbook, reads too: its header lines are the first sheet's first rows.
-Every cell reads as text: numbers as written (`3`, `4.5`), dates as `YYYY-MM-DD`, `TRUE` and
+Every cell reads as text: a number by its stored value, not as the cell shows it (`3`, `4.5`; a cell
+showing `50%` reads `0.5`), a date as `YYYY-MM-DD`, with the time when the cell has one, `TRUE` and
 `FALSE`, a formula as the value it last showed, and an empty cell, or an error such as `#N/A`, as
 an empty value. Blank rows, and columns with neither a side name nor a value, are skipped. A
 column with values but no side name is refused. A repeated or empty key is flagged with its row,
 as in the table format. Other sheets, and the cards sheet's formulas and errors, are named in a
-warning. The app writes every cell as text, in a column formatted as text, so a spreadsheet keeps
-a value that starts with `=` as typed. What Import reads at most is under *Importing a file*.
+warning. The app writes each value it writes as a text cell in the text format, so a spreadsheet keeps
+a value that starts with `=` as typed; a cell left empty, or a row added below, takes the spreadsheet's
+own format. What Import reads at most is under *Importing a file*.
 
 ## Versions
 

@@ -516,7 +516,7 @@ export async function readXlsx(bytes: ArrayBuffer, fileName: string): Promise<Pa
   };
 }
 
-/** A cell written as text, in a column formatted as text ("@"), so a spreadsheet keeps it as typed. */
+/** A value written as a text cell in the text format ("@"), so a spreadsheet keeps it as typed. An empty value is no cell, so it has no format. */
 const text = (value: string) => (value === '' ? null : { value, type: String, format: '@' });
 
 /**
