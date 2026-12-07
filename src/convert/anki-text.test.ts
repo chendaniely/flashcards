@@ -288,6 +288,19 @@ describe('writeAnkiText', () => {
     if (read.ok && read.decks[0]) expect(content(read.decks[0].deck)).toEqual(content(deck));
   });
 
+  it('names a card whose first Anki field is empty, which Anki skips (the Task 5b standards review, I2)', () => {
+    const deck = structuredClone(checkDeck());
+    const second = deck.cards[1];
+    if (second) second.values.Front = '';
+    deck.settings.key = ['Back'];
+    const { warnings } = writeAnkiText(deck);
+    expect(warnings).toContainEqual({
+      line: 0,
+      card: 1,
+      message: 'Card 2 (thanks $x_1$): its Front side is empty, and Anki skips a note whose first field is empty.',
+    });
+  });
+
   it("is Anki's text to isAnkiText, so Import reads it with the Anki reader", () => {
     expect(isAnkiText(writeAnkiText(checkDeck()).text)).toBe(true);
   });

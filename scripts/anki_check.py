@@ -9,9 +9,10 @@
 
   import-text FILE...   import each Anki-text file into a fresh collection with Anki's text import,
                         into a note type made with a field for each of the file's columns but its
-                        tags, print what it made, and fail if a file adds no notes, leaves a field
-                        empty, or puts one of the app's own header lines (#key:, #tts:,
-                        #directions:) in a field
+                        tags, print what it made, and fail if Anki adds fewer notes than the file
+                        has rows (or reports a skipped, duplicate or updated note), leaves a field
+                        empty, keeps a deck name or tag as raw HTML, or puts one of the app's own
+                        header lines (#key:, #tts:, #directions:) in a field
 
 Run it through the Makefile: `make anki-check`. Its packages are pinned with hashes in
 anki_check.py.lock (`uv lock --script`), none newer than the exclude-newer date above, and it runs
@@ -19,6 +20,8 @@ with no environment but PATH and HOME, so no exported secret reaches a package (
 council's security F5).
 """
 
+import csv
+import io
 import os
 import sys
 import tempfile
@@ -41,6 +44,26 @@ def note_type_for(col: Collection, fields: list[str]) -> int:
     return model["id"]
 
 
+def data_rows(path: str) -> int:
+    """The notes a tab-separated file holds: its rows after the leading "#" header lines, but not a
+    row whose line starts with "#" (Anki reads it as a comment); a quoted cell may span lines."""
+    with open(path, encoding="utf-8", newline="") as file:
+        lines = file.read().split("\n")
+    start = 0
+    while start < len(lines) and lines[start].startswith("#"):
+        start += 1
+    reader = csv.reader(io.StringIO("\n".join(lines[start:])), delimiter="\t", quotechar='"')
+    rows, seen = 0, 0
+    for row in reader:
+        first_line = seen  # 0-based index of the row's first line, within lines[start:]
+        seen = reader.line_num
+        text = lines[start + first_line] if start + first_line < len(lines) else ""
+        if not row or text.startswith("#"):
+            continue
+        rows += 1
+    return rows
+
+
 def import_text(args: list[str]) -> int:
     if not args:
         print("import-text needs at least one file", file=sys.stderr)
@@ -57,7 +80,18 @@ def import_text(args: list[str]) -> int:
                 metadata.global_notetype.id = note_type_for(col, fields)
                 del metadata.global_notetype.field_columns[:]
                 metadata.global_notetype.field_columns.extend(columns)
-                col.import_csv(ImportCsvRequest(path=path, metadata=metadata))
+                log = col.import_csv(ImportCsvRequest(path=path, metadata=metadata)).log
+                # Anki skips a note without a word (an empty first field, a duplicate): the count it
+                # made must be the file's rows (the Task 5b standards review, I2).
+                rows = data_rows(path)
+                skipped = {
+                    name: len(getattr(log, name))
+                    for name in ("updated", "duplicate", "conflicting", "empty_first_field")
+                    if len(getattr(log, name))
+                }
+                if len(log.new) != rows or skipped:
+                    print(f"{path}: the file has {rows} rows and Anki added {len(log.new)} notes; it also reported {skipped or 'nothing else'}", file=sys.stderr)
+                    failed = True
                 notes = [col.get_note(nid) for nid in col.find_notes("")]
                 if not notes:
                     print(f"{path}: Anki added no notes", file=sys.stderr)

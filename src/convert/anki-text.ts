@@ -3,7 +3,7 @@
 // #tags column:N". Anki's text import reads every leading "#" line as a header and ignores keys it
 // doesn't know, and skips any later row starting with "#" as a comment; `make anki-check` imports
 // this module's output with Anki's own code (scripts/anki_check.py) to prove it.
-import { checkRead, classifyValue, deckFromRows, differences, formatDirection, nameFromFile, readRows, separatorFromHeader, type Deck, type Issue } from '../format';
+import { cardKey, checkRead, classifyValue, deckFromRows, differences, formatDirection, nameFromFile, readRows, separatorFromHeader, type Deck, type Issue } from '../format';
 import { chooseAnkiKey } from './anki-key';
 import { decodeEntities, escapeHtml, htmlToMarkdown, LANGUAGE_TAG, markdownToHtml, ttsFromAnki, ttsToAnki } from './html';
 import { MAX_IMPORT_BYTES, MAX_IMPORT_COLUMNS } from './limits';
@@ -314,5 +314,15 @@ export function writeAnkiText(deck: Deck): { text: string; warnings: Issue[] } {
   const read = back.ok ? back.decks[0]?.deck : undefined;
   if (!back.ok) warnings.push(...back.errors);
   else if (read) warnings.push(...differences({ ...deck, settings }, read));
+  // Anki skips a note whose first field is empty, without a word (the Task 5b standards review, I2).
+  // The deck's side order is kept, so the first field is its first side that isn't the tags.
+  const first = settings.sides.find((side) => side !== settings.tags);
+  if (first !== undefined) {
+    deck.cards.forEach((card, index) => {
+      if (ankiField(card.values[first] ?? '', settings.tts).trim() !== '') return;
+      const key = cardKey({ ...deck, settings }, card);
+      warnings.push({ line: 0, card: index, message: `Card ${index + 1}${key ? ` (${key})` : ''}: its ${first} side is empty, and Anki skips a note whose first field is empty.` });
+    });
+  }
   return { text, warnings };
 }
