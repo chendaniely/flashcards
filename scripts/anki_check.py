@@ -65,6 +65,12 @@ def import_text(args: list[str]) -> int:
                     continue
                 deck = col.decks.name(col.get_card(notes[0].card_ids()[0]).did)
                 print(f"{os.path.basename(path)}: {len(notes)} notes, fields {', '.join(fields)}, deck {deck}")
+                # A deck name and a tag must stay text: Anki shows them raw through {{Deck}} and {{Tags}}.
+                names = [deck] + [tag for note in notes for tag in note.tags]
+                for name in names:
+                    if "<" in name or ">" in name:
+                        print(f"{path}: a deck name or tag holds raw HTML: {name!r}", file=sys.stderr)
+                        failed = True
                 for number, note in enumerate(notes, 1):
                     for name, value in note.items():
                         if not value.strip():

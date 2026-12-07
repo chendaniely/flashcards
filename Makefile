@@ -90,7 +90,7 @@ e2e: node_modules ## Build for the test server, then run the browser tests (Play
 anki-check: node_modules ## Check this app's Anki files with Anki's own code (the anki Python package, locked, run by uv in a clean environment); DIR=<folder> keeps them
 	@dir="$(DIR)"; [ -n "$$dir" ] || dir=$$(mktemp -d); \
 	ANKI_TEXT_OUT="$$dir" $(MAKE) --no-print-directory test ARGS=src/convert/anki-sample.test.ts && \
-	env -i PATH="$$PATH" HOME="$$HOME" uv run --quiet --locked --script scripts/anki_check.py import-text "$$dir/flashcards-check.txt" "$$dir/flashcards-hsk.txt"
+	env -i PATH="$$PATH" HOME="$$HOME" uv run --quiet --locked --script scripts/anki_check.py import-text "$$dir/flashcards-check.txt" "$$dir/flashcards-hsk.txt" "$$dir/flashcards-hostile.txt"
 
 leaks: ## Scan every tracked file with the leak check and this machine's denylist
 	$(LEAKCHECK) --tracked

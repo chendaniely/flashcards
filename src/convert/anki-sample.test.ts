@@ -14,9 +14,20 @@ it('writes the Anki-text files for make anki-check, when asked', () => {
   const hsk = writeAnkiText(sampleDeck());
   expect([check.warnings, hsk.warnings]).toEqual([[], []]);
   expect(check.text).toContain('#key:Front\n#tts:zh-CN\n#directions:Front>Back; Back>Front\n');
+  // The check deck again, with a deck name and a tag that are HTML: Anki must keep them as text
+  // (the Task 5b standards review, I1).
+  const hostileDeck = structuredClone(checkDeck());
+  hostileDeck.settings.deck = '<img src=x onerror=alert(1)> check';
+  const first = hostileDeck.cards[0];
+  if (first) first.tags = ['<b>x</b>'];
+  const hostile = writeAnkiText(hostileDeck);
+  expect(hostile.warnings).toEqual([]);
+  expect(hostile.text).not.toContain('<img');
+  expect(hostile.text).not.toContain('<b>');
   const dir = process.env.ANKI_TEXT_OUT;
   if (!dir) return;
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'flashcards-check.txt'), check.text);
   writeFileSync(join(dir, 'flashcards-hsk.txt'), hsk.text);
+  writeFileSync(join(dir, 'flashcards-hostile.txt'), hostile.text);
 });

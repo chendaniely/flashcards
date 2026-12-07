@@ -5,7 +5,7 @@
 // this module's output with Anki's own code (scripts/anki_check.py) to prove it.
 import { checkRead, classifyValue, deckFromRows, differences, formatDirection, nameFromFile, readRows, separatorFromHeader, type Deck, type Issue } from '../format';
 import { chooseAnkiKey } from './anki-key';
-import { htmlToMarkdown, LANGUAGE_TAG, markdownToHtml, ttsFromAnki, ttsToAnki } from './html';
+import { decodeEntities, escapeHtml, htmlToMarkdown, LANGUAGE_TAG, markdownToHtml, ttsFromAnki, ttsToAnki } from './html';
 import { MAX_IMPORT_BYTES, MAX_IMPORT_COLUMNS } from './limits';
 import { distinctPaths, suggestedPath } from './paths';
 import type { ImportedDeck, ImportResult } from './types';
@@ -172,12 +172,14 @@ export function readAnkiText(text: string, fileName: string): ImportResult {
   if (fieldColumns.length > MAX_IMPORT_COLUMNS) {
     return { ok: false, errors: [{ line: 0, message: `${fileName} has ${fieldColumns.length} fields; a deck from a file can have ${MAX_IMPORT_COLUMNS} sides. Delete the extra columns and import it again.` }] };
   }
-  const fallbackDeck = header.deck || nameFromFile(fileName);
+  // A deck name and a tag are HTML in an HTML file, written escaped (the Task 5b standards review, I1).
+  const plain = (s: string) => (header.html ? decodeEntities(s) : s);
+  const fallbackDeck = plain(header.deck ?? '') || nameFromFile(fileName);
 
   const groups = new Map<string, { deck: string; notetype: string; notes: Note[] }>();
   for (const note of notes) {
     // Names lose their line breaks as side names do, and the key can't be forged by one (S-M2).
-    const deck = (at(note, header.deckColumn) || fallbackDeck).replace(/\s+/g, ' ').trim();
+    const deck = (plain(at(note, header.deckColumn) ?? '') || fallbackDeck).replace(/\s+/g, ' ').trim();
     const notetype = (at(note, header.notetypeColumn) || header.notetype || '').replace(/\s+/g, ' ').trim();
     const id = JSON.stringify([deck, notetype]);
     const group = groups.get(id) ?? { deck, notetype, notes: [] };
@@ -235,7 +237,7 @@ export function readAnkiText(text: string, fileName: string): ImportResult {
     if (groups.size === 1 && header.directions) headerLines.directions = header.directions;
     if (speech.lang) headerLines.tts = speech.lang;
 
-    const tagsOf = (n: Note) => [...new Set([...header.globalTags, ...(at(n, header.tagsColumn) ?? '').split(/\s+/).filter(Boolean)])];
+    const tagsOf = (n: Note) => [...new Set([...header.globalTags, ...(at(n, header.tagsColumn) ?? '').split(/\s+/).filter(Boolean)].map(plain))];
     if (group.notes.some((n) => tagsOf(n).length > 0)) {
       const label = header.tagsColumn === undefined ? undefined : labels?.[header.tagsColumn - 1]?.trim();
       sides.push(label || (sides.includes('Tags') ? 'Anki tags' : 'Tags'));
@@ -296,7 +298,7 @@ export function writeAnkiText(deck: Deck): { text: string; warnings: Issue[] } {
   const lines = [
     '#separator:tab',
     '#html:true',
-    `#deck:${settings.deck.replace(/[\t\r\n]+/g, ' ').trim()}`,
+    `#deck:${escapeHtml(settings.deck.replace(/[\t\r\n]+/g, ' ').trim())}`,
     `#columns:${settings.sides.map(ankiCell).join('\t')}`,
   ];
   if (settings.tags) lines.push(`#tags column:${settings.sides.indexOf(settings.tags) + 1}`);
@@ -304,7 +306,7 @@ export function writeAnkiText(deck: Deck): { text: string; warnings: Issue[] } {
   if (settings.tts) lines.push(`#tts:${settings.tts}`);
   lines.push(`#directions:${settings.directions.map(formatDirection).join('; ')}`);
   for (const card of deck.cards) {
-    const cells = settings.sides.map((side) => (side === settings.tags ? card.tags.join(' ') : ankiField(card.values[side] ?? '', settings.tts)));
+    const cells = settings.sides.map((side) => (side === settings.tags ? escapeHtml(card.tags.join(' ')) : ankiField(card.values[side] ?? '', settings.tts)));
     lines.push(cells.map(ankiCell).join('\t'));
   }
   const text = `${lines.join('\n')}\n`;

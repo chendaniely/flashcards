@@ -273,6 +273,21 @@ describe('writeAnkiText', () => {
     ]);
   });
 
+  it("escapes a deck's name and tags as every field is, and reads them back the same (the Task 5b standards review, I1)", () => {
+    const deck = structuredClone(checkDeck());
+    deck.settings.deck = '<img src=x onerror=alert(1)> & "q"';
+    const first = deck.cards[0];
+    if (first) first.tags = ['<b>x</b>', 'a&b'];
+    const written = writeAnkiText(deck);
+    expect(written.warnings).toEqual([]);
+    expect(written.text).not.toContain('<img');
+    expect(written.text).not.toContain('<b>');
+    expect(written.text).toContain('#deck:&lt;img src=x onerror=alert(1)&gt; &amp; &quot;q&quot;');
+    const read = readAnkiText(written.text, 'back.txt');
+    expect(read.ok && read.decks.length).toBe(1);
+    if (read.ok && read.decks[0]) expect(content(read.decks[0].deck)).toEqual(content(deck));
+  });
+
   it("is Anki's text to isAnkiText, so Import reads it with the Anki reader", () => {
     expect(isAnkiText(writeAnkiText(checkDeck()).text)).toBe(true);
   });
