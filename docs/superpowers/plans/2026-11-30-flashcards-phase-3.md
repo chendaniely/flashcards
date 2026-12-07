@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 5a: Reading Anki plain text, open.
+**Now:** Task 5b: Writing Anki plain text, checked by Anki's own code, open.
 
 ***
 
@@ -2366,6 +2366,27 @@ git log -1 --format='%(trailers)'
 
 **Tier:** 2 · **Scenarios:** S31 (the reading half), S71 (50,000 lines read without a stack overflow)
 
+> **Built differently** (fix round 1 and the cap's direct fix; commits 6ccf162 to 5703a68, 7a64ab9; the
+> listings below stay as planned). The reviews found a hostile Anki file could cost far more than its
+> size, and some decks read wrong:
+> - **Caps before building:** a row, or a `#columns:` line, wider than 64 sides is refused as it is
+>   read; a tags line whose length times the notes passes 10 MB is refused before copying. Both
+>   refusals give line 0.
+> - **`distinctPaths`** reserves every original path first, then numbers each repeat from a per-stem
+>   counter, so the work is linear and a repeat never takes another deck's own path.
+> - **`MEDIA_FILE`** scans a cell in one pass. It is now exported.
+> - **Decks:** each deck keeps its own speech language. `isAnkiText` passes blank lines among header
+>   lines.
+> - **Names:** deck and note-type names have their white space folded, and decks are grouped on
+>   `JSON.stringify([deck, notetype])`.
+> - **Parsing:** `#columns:` is parsed through `rowsOf`, so a bad quote there is a result on its own
+>   line, not a throw. `blankComments` opens a quote only at a cell's start.
+> - **`fileBase`** keeps a combining mark only after a letter or digit, so Hindi stems keep their vowel
+>   signs and an emoji's variation selector isn't a file name.
+> - **`isKey`** trims for sameness.
+> - **Smaller differences:** the `CON` label reads "Anki text (Phase 3; the reading half built)". M2 and
+>   M3 share commit 5edc0d0.
+
 > **Forward (Phase 3 start):** the old Task 5 split in two (the start council's simplicity 13): this
 > half reads Anki's text; Task 5b writes it and adds `make anki-check`. Since the old listing:
 > `readRows` still throws on an unclosed quote, so `readAnkiText` catches it and gives the file's own
@@ -2395,9 +2416,9 @@ Listing run: at Phase 3's start, after Task 4: `paths.test.ts`, `anki-key.test.t
   - `src/convert/anki-text.ts`: `isAnkiText(text: string): boolean`, `readAnkiText(text: string, fileName: string): ImportResult` (one deck per Anki deck and note type);
   - `src/convert/test-decks.ts`, for tests: `CHECK_DECK`, `checkDeck(): Deck`.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
-- [ ] **Step 1: Write the failing tests.** Add to `src/convert/test-decks.ts`, just above `export function sampleDeck()`:
+- [x] **Step 1: Write the failing tests.** Add to `src/convert/test-decks.ts`, just above `export function sampleDeck()`:
 
 ```ts
 /** A small deck whose sides map onto Anki's Basic note type by name. */
@@ -2601,9 +2622,9 @@ describe('isAnkiText', () => {
 });
 ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/convert/paths.test.ts`, then the same for `anki-key.test.ts` and `anki-text.test.ts`. Expected: each FAILs with `Error: Cannot find module './paths' imported from …` (and `'./anki-key'`, `'./anki-text'`), and no tests run.
+- [x] **Step 2: Run them; watch them fail.** `make test ARGS=src/convert/paths.test.ts`, then the same for `anki-key.test.ts` and `anki-text.test.ts`. Expected: each FAILs with `Error: Cannot find module './paths' imported from …` (and `'./anki-key'`, `'./anki-text'`), and no tests run.
 
-- [ ] **Step 3: Write the code.** `src/convert/types.ts`:
+- [x] **Step 3: Write the code.** `src/convert/types.ts`:
 
 ```ts
 import type { Deck, Issue } from '../format';
@@ -2927,7 +2948,7 @@ export function readAnkiText(text: string, fileName: string): ImportResult {
 }
 ```
 
-- [ ] **Step 4: Update the docs.** In `docs/architecture.md`'s `src/convert` block, under `// Phase 3`, replace the planned `readAnkiText` line with these, each within 160 characters, then delete the `ImportedDeck` line under `// Phase 4`:
+- [x] **Step 4: Update the docs.** In `docs/architecture.md`'s `src/convert` block, under `// Phase 3`, replace the planned `readAnkiText` line with these, each within 160 characters, then delete the `ImportedDeck` line under `// Phase 4`:
 
   ```ts
   export function readAnkiText(text: string, fileName: string): ImportResult; // one deck per Anki deck and note type
@@ -2939,9 +2960,9 @@ export function readAnkiText(text: string, fileName: string): ImportResult {
   export function suggestedPath(deckName: string, format?: DeckFormat): string; // and distinctPaths: a repeat gets -2
   ```
 
-- [ ] **Step 5: Run the checks; they pass.** `make check`.
+- [x] **Step 5: Run the checks; they pass.** `make check`.
 
-- [ ] **Step 6: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
+- [x] **Step 6: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
 
 ```text
 feat(convert): 🤖 read Anki's plain-text export
@@ -2969,16 +2990,16 @@ git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-- [ ] **Step 7: Review, look forward, close** (*Closing a task*). Tier 2; scenario row S31; the start council's reliability 3 and 4, simplicity 6 and 13. Forward: Task 5b (it appends the writer), Task 6 (`readAnkiText`, `isAnkiText`, `ImportResult`), Task 7a (`fileBase` for the paste), and Phase 4's plan (it consumes `ImportedDeck`, `ImportResult`, `chooseAnkiKey`, `fileBase`, `suggestedPath`; `fileBase` now gives `""` where it gave `deck`, so a Phase 4 caller that wants a name uses `suggestedPath`). Spec: none yet. **Now:** `Task 5b: Writing Anki plain text, checked by Anki's own code, open.`
+- [x] **Step 7: Review, look forward, close** (*Closing a task*). Tier 2; scenario row S31; the start council's reliability 3 and 4, simplicity 6 and 13. Forward: Task 5b (it appends the writer), Task 6 (`readAnkiText`, `isAnkiText`, `ImportResult`), Task 7a (`fileBase` for the paste), and Phase 4's plan (it consumes `ImportedDeck`, `ImportResult`, `chooseAnkiKey`, `fileBase`, `suggestedPath`; `fileBase` now gives `""` where it gave `deck`, so a Phase 4 caller that wants a name uses `suggestedPath`). Spec: none yet. **Now:** `Task 5b: Writing Anki plain text, checked by Anki's own code, open.`
 
 ***
 ### Task 5b: Writing Anki plain text, checked by Anki's own code
 
 **Tier:** 2 · **Scenarios:** S31
 
-> **Forward (Task 2's close):** this task's doc step also takes "(Phase 3, planned)" off Anki text in
-> `docs/architecture.md`'s `CON` label, which Task 2 drew solid. The `UI -.-> CON` edge stays dashed
-> until Task 7b's page calls it. Diagrams never wait.
+> **Forward (Task 2's and Task 5a's closes):** this task's doc step also makes `docs/architecture.md`'s
+> `CON` label read "Anki text (Phase 3)" in place of Task 5a's "Anki text (Phase 3; the reading half
+> built)". The `UI -.-> CON` edge stays dashed until Task 7b's page calls it. Diagrams never wait.
 
 > **Forward (Phase 3 start):** the writing half of the old Task 5 (the start council's simplicity
 > 13). Since the old listing: the app's `#key`, `#tts` and `#directions` lines are always written,
@@ -3369,6 +3390,16 @@ git log -1 --format='%(trailers)'
 ### Task 6: One entry point for importing a file
 
 **Tier:** 2 · **Scenarios:** S32, S71
+
+> **Forward (Task 5a's close):** `isAnkiText`'s `#html:true` rule sends a valid table deck to the Anki
+> reader. `docs/deck-format.md` lets a table deck carry `#html:true` ("values are read as Markdown
+> either way"), and `writeTable` keeps it. Probe: `#separator:Pipe`, `#html:true`, `#deck:Chem`,
+> `#columns:Term|Meaning`, `#key:Term`, then `ester|**R**COOR`. `parseDeck` gives `**R**COOR`, but
+> through Import, `readAnkiText` gives `**R\**COOR`.
+> - This task's router must read such a file as the table deck it is, and still send the Anki text
+>   Task 5b writes to the Anki reader. Add the probe as a test, with a Task 5b-shaped file beside it.
+> - If no rule tells the two apart without guessing, refuse to guess: read it as a table deck, and
+>   name the choice in a warning. Record the ruling.
 
 > **Forward (Phase 3, Task 0c):** `docs/architecture.md` is now a map held by `src/architecture.test.ts`, so Step 4's listing also names the barrel's other exports (`convertDeck`, `ConvertOptions`, `ConvertResult`, `BOM`, `SETTINGS_SHEET`, `ANKI_ID_SIDE`, `exportTarget`) rather than leaving them to the test's failure, each line within its 160 characters.
 
@@ -5647,3 +5678,11 @@ Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it
 | Task 4 re-review, new | Minor | `src/convert/html.ts` | open: `\( \)` becomes `$$`, which pairs with the next `$$`; `bareLink` takes an https "address" GFM doesn't autolink (`https://[x](javascript:…)`), no more than an Anki link can do |
 | Task 4, the work bound | Minor | `src/convert/html.ts` (`unescape`) | open: each block is bounded (4,096 characters, 16 trials), but a whole hostile 10 MB Anki file still costs time linear in its size times the block cap, about a minute; a per-import budget |
 | Task 4 review, Spec | Minor | `src/convert/html.test.ts` | open: no direct bare-link test; no nested-list test |
+| Task 5a re-review N2, O2 | Important | `src/convert/anki-text.ts` | open: a long `#deck:` or `#notetype:` value is normalised again for every note (1 MB value: 2.5 s at 4,000 notes; about 2.5 minutes for a 5 MB file inside both caps), and a long `#columns:` label is copied into every deck (about 85 s at the caps); normalise each once, group with a nested Map, and cap a side name's length as the labels are read |
+| Task 5a re-review N3 | Minor | `src/convert/anki-text.ts` | open: deck names that differ only in white space now merge into one deck (the cost of S-M2's folding); name the merge in a warning |
+| Task 5a review S-M6 | Minor | `src/convert/paths.ts` | open: `suggestedPath` has no length bound; a 300-character deck name passes the common 255-byte file-name limit |
+| Task 5a review S-M7, S-M8 | Minor | `src/convert/anki-text.ts` | open: `readAnkiText` is a long function (extract `deckOfGroup`); `rowsOf` gets the line back by parsing an English message |
+| Task 5a review S-M9 | Minor | `src/convert/anki-text.test.ts` | open: the 50,000-line test can't fail on the spread bug it names (that overflowed past about 120,000); the same hazard's other spreads |
+| Task 5a review S-M10 | Minor | `src/convert/anki-text.ts` | open: the header comment describes a check (Task 5b's read-back) that isn't built yet; true once 5b lands, else fix the comment |
+| Task 5a review S-M11 | Minor | `src/convert/anki-text.ts` | open: `#html:true` at the caps costs about a minute (Task 4's per-import budget row covers it) |
+| Task 5a re-review m1 to m8 | Minor | `src/convert/anki-text.ts` and its test | open: the role-column test can't fail on its bug; a comment row still updates the quote state; `MEDIA_FILE` counts a few odd names differently; refusals at line 0; an exported `/g` regex; a wide row's index array built before the side cap (details in the re-review) |
