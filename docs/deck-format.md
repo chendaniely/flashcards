@@ -498,6 +498,8 @@ warning. The app writes each value it writes as a text cell in the text format, 
 a value that starts with `=` as typed; a cell left empty, or a row added below, takes the spreadsheet's
 own format. What Import reads at most is under *Importing a file*.
 
+An Excel workbook (`.xlsx`) in a repo isn't read as a deck: the app lists it as skipped and says what to do. Save it as CSV UTF-8, or open it on the Import / Export page and download its deck file to commit.
+
 ## Anki plain text
 
 The app reads the file Anki writes with **File › Export › Notes in Plain Text** (Anki 2.1.55 or

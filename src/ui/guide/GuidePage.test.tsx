@@ -45,3 +45,16 @@ describe('the Guide on Review and progress (final review, spec F1)', () => {
     expect(log).toMatch(/A deck's Import progress, which every deck has/);
   });
 });
+
+describe("the Guide's spreadsheet recipe (the Phase 3 start council's goal fit 9)", () => {
+  it('says how to lay out a deck in a spreadsheet, and how it reaches every device until the app writes to GitHub', () => {
+    render(<GuidePage />);
+    const heading = screen.getByRole('heading', { level: 3, name: 'Make a deck in a spreadsheet' });
+    const recipe = [heading.nextElementSibling, heading.nextElementSibling?.nextElementSibling].map((p) => p?.textContent ?? '').join(' ');
+    expect(recipe).toMatch(/the cards on the first sheet, under a first row naming the sides, and the settings on a sheet named settings/);
+    expect(recipe).toMatch(/Hanzi,Pinyin/);
+    expect(recipe).toMatch(/CSV UTF-8/);
+    expect(recipe).toMatch(/press "Download for your repo", commit that deck file to your deck repo/);
+    expect(recipe).toMatch(/a workbook committed as it is shows there as skipped/);
+  });
+});

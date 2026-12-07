@@ -7,7 +7,7 @@ import { FakeGitHub, type FakeFile } from '../../test/fake-github';
 import { builtinDecks } from './builtin';
 import { covers, deckLocation } from './location';
 import { errorMessage } from './messages';
-import { forgetRepo, isDeckCandidate, MAX_DECK_BYTES, refreshRepo } from './refresh';
+import { forgetRepo, isDeckCandidate, MAX_DECK_BYTES, refreshRepo, WORKBOOK_SKIPPED } from './refresh';
 
 vi.mock('../../format', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../format')>();
@@ -55,6 +55,19 @@ describe('refreshRepo', () => {
     expect(stored?.url).toBe('https://raw.githubusercontent.com/learner/chinese/main/hsk1/chapter-1.txt');
     expect(stored?.media).toEqual({ 'hsk1/media/cat.svg': fake.sha('learner', 'chinese', 'hsk1/media/cat.svg') });
     expect(await getMedia(`learner/chinese@main:hsk1/media/cat.svg#${stored?.media?.['hsk1/media/cat.svg']}`)).toBeUndefined();
+  });
+
+  it("lists a repo's Excel workbook as skipped, saying what to do, and never reads it (Dan, phase 3 Q&A item 2)", async () => {
+    const fake = github('sheets', [
+      { path: 'hsk1/ch3.xlsx', bytes: Buffer.from('PK') },
+      { path: 'hsk1/ch2.txt', text: '#columns:English|Hanzi\ntea|茶\n' },
+      { path: 'other/ch9.xlsx', bytes: Buffer.from('PK') },
+    ]);
+    const report = await refreshRepo({ owner: 'learner', repo: 'sheets', folder: 'hsk1' });
+    expect(report.skipped).toEqual([{ path: 'hsk1/ch3.xlsx', reason: WORKBOOK_SKIPPED }]);
+    expect(WORKBOOK_SKIPPED).toMatch(/CSV UTF-8.*Import \/ Export page, download its deck file/);
+    expect(fake.requests.filter((request) => request.includes('.xlsx'))).toEqual([]);
+    expect((await listDecks()).map((loaded) => loaded.path)).toEqual(['hsk1/ch2.txt']);
   });
 
   it('goal F1: a text file whose first row names one side, a LICENSE.txt say, is skipped with that reason', async () => {

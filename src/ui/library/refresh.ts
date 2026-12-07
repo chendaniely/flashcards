@@ -53,6 +53,13 @@ export function isDeckCandidate(path: string): boolean {
 }
 
 /**
+ * Why a refresh lists a repo's Excel workbook as skipped, unread: decks in repos stay plain text, and a
+ * refresh never parses a spreadsheet (Dan, phase 3 Q&A item 2). It says the two ways to a deck file.
+ */
+export const WORKBOOK_SKIPPED =
+  "An Excel workbook isn't read from a repo. Save it as CSV UTF-8 (Excel and Numbers both can) and commit that, or open it on the Import / Export page, download its deck file for your repo, and commit that.";
+
+/**
  * Why a file that didn't read as a deck was skipped, when it is a review log saved under another name:
  * `words.reviews (1).tsv`, as a browser names a second download, or `words.reviews-2.tsv`, is one
  * with a readable event, and the name it needs is `words.reviews.tsv` beside it (the Phase 2 end
@@ -122,6 +129,8 @@ export async function refreshRepo(ref: RepoRef, signal?: AbortSignal, opts: Refr
   if (!opts.all && !ref.folder && bytes > LARGE_REPO_BYTES) {
     return { ...report, large: { files: fresh.length, bytes } };
   }
+  // A workbook is listed, never read, so a learner sees why it isn't a deck here (Dan, phase 3 Q&A item 2).
+  for (const file of files) if (/\.xlsx$/i.test(file.path) && inFolder(ref, file.path)) report.skipped.push({ path: file.path, reason: WORKBOOK_SKIPPED });
   // Whether this refresh wrote or deleted a deck: only then can media have lost its last deck.
   let changed = false;
   const before = JSON.stringify(memos);

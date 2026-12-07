@@ -394,6 +394,7 @@ export function covers(ref: RepoRef, loaded: Pick<LoadedDeck, 'repo' | 'path'>):
 // Refresh, Remove and finishing a Remove decide from deck ids (listDeckIds, inRepo), never listDecks
 export function refreshRepo(ref: RepoRef, signal?: AbortSignal, opts?: RefreshOptions): Promise<RefreshReport>;  // the files skipped and why, how many read
 export interface RefreshOptions { all?: boolean }   // all: read a large repo whole (the Library's "Read them all")
+export const WORKBOOK_SKIPPED: string;   // refresh.ts: a repo's .xlsx is listed as skipped, unread, with what to do instead
 export const LARGE_REPO_BYTES: number;              // 10_000_000: a whole repo with more new deck bytes than this to read reads none
 export function placesOf(ref: RepoRef): Promise<Pick<LoadedDeck, 'id' | 'repo' | 'path'>[]>;  // the stored decks an entry covers, from their ids
 export function forgetRepo(ref: RepoRef, remaining?: RepoRef[]): Promise<void>;  // the entry's decks no remaining entry covers, its media and memos
@@ -472,6 +473,7 @@ export class ExportError extends Error { issues: Issue[] }      // why an export
 export function issuesOf(error: unknown): Issue[];              // an ExportError's issues, else the error's own words
 export function exportNames(decks: LoadedDeck[], extension: string): string[];  // each deck's file stem, a repeat numbered, case ignored
 export function formulaWarnings(text: string, separator: ',' | '\t'): Issue[];  // cells a spreadsheet may read as formulas; never throws
+// import-export/ImportPanel.tsx: Import's "Download for your repo" saves a deck file through Export's builders
 // study/: Practice at #/study?mode=practice, Review at #/study?mode=review; #/study opens the mode used last; ?deck=<id> opens Practice
 export function StudyPage(): JSX.Element;      // StudyPage.tsx
 export function PracticeSettings(props: { mode?; decks; choices: StudyChoices; onChange(next); onRestart() }): JSX.Element;  // Review hides start and order

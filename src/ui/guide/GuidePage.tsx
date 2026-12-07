@@ -149,6 +149,20 @@ export function GuidePage() {
         </article>
       ))}
 
+      <h3>Make a deck in a spreadsheet</h3>
+      <p>
+        A deck can start in Excel or Numbers. On <a href={href('/import-export')}>Import / Export</a>, export a recipe deck as an
+        Excel workbook (.xlsx) and use it as a template: the cards on the first sheet, under a first row naming the sides, and the
+        settings on a sheet named <code>settings</code>, one a row, its name then its value. A key of two sides, such as{' '}
+        <code>Hanzi,Pinyin</code>, keeps 行 xíng and 行 háng two cards. Keep it as .xlsx, or save it as CSV UTF-8, which keeps
+        Hanzi; a plain CSV may not.
+      </p>
+      <p>
+        Open the file on Import / Export, on the laptop, or on a phone from Files or Drive. "Study on this device" keeps it on that
+        device only. For every device, press "Download for your repo", commit that deck file to your deck repo, and refresh the
+        repo in the Library: a workbook committed as it is shows there as skipped, since decks in repos are text. A deck from a
+        repo comes back the same way: export it, edit it, import it, and Replace keeps its progress, card by card.
+      </p>
       <h3>From a photo to a deck</h3>
       <p>
         Take a photo of a vocabulary sheet. Paste this prompt, with the photo, into an AI chat. Paste its answer into the
