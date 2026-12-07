@@ -85,10 +85,10 @@ e2e: node_modules ## Build for the test server, then run the browser tests (Play
 	npx playwright test $(ARGS)
 
 # Anki's Python packages come only as scripts/anki_check.py.lock pins them, by hash, as built wheels
-# (--no-build: no source build runs, a missing wheel fails). `env -i` keeps every exported variable
-# from reaching uv or Anki's code; it doesn't sandbox them, since they run with the user's file
-# access, and the hashes and the 14-day age of the pins carry that (the Phase 3 start council's
-# security F5).
+# (--no-build: no source build runs, a missing wheel fails). `env -i` passes only PATH and HOME, so
+# no other exported variable reaches uv or Anki's code. It doesn't sandbox them: they run with the
+# user's file access, and the hashes and the 14-day age of the pins carry that (the Phase 3 start
+# council's security F5).
 anki-check: node_modules ## Check this app's Anki files with Anki's own code (the anki Python package, locked, run by uv in a clean environment); DIR=<folder> keeps them
 	@dir="$(DIR)"; [ -n "$$dir" ] || dir=$$(mktemp -d); \
 	ANKI_TEXT_OUT="$$dir" $(MAKE) --no-print-directory test ARGS=src/convert/anki-sample.test.ts && \

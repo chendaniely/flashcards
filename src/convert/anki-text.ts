@@ -5,7 +5,7 @@
 // this module's output with Anki's own code (scripts/anki_check.py) to prove it.
 import { cardKey, checkRead, classifyValue, deckFromRows, differences, formatDirection, nameFromFile, readRows, separatorFromHeader, type Deck, type Issue } from '../format';
 import { chooseAnkiKey } from './anki-key';
-import { decodeEntities, escapeHtml, htmlToMarkdown, LANGUAGE_TAG, markdownToHtml, ttsFromAnki, ttsToAnki } from './html';
+import { decodeEntities, htmlToMarkdown, LANGUAGE_TAG, markdownToHtml, ttsFromAnki, ttsToAnki } from './html';
 import { MAX_IMPORT_BYTES, MAX_IMPORT_COLUMNS } from './limits';
 import { distinctPaths, suggestedPath } from './paths';
 import type { ImportedDeck, ImportResult } from './types';
@@ -288,6 +288,9 @@ function ankiField(value: string, tts: string | undefined): string {
  * reliability 7): `warnings` names the first value that wouldn't come back the same, and a `tts`
  * setting that isn't a language tag, which is left out (security F1).
  */
+/** A deck name or tags for Anki, which stores them as written and shows them escaped: only what could open a tag or an attribute. */
+const ankiName = (text: string): string => text.replace(/[<>"]/g, (c) => (c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&quot;'));
+
 export function writeAnkiText(deck: Deck): { text: string; warnings: Issue[] } {
   const settings = { ...deck.settings };
   const warnings: Issue[] = [];
@@ -298,7 +301,7 @@ export function writeAnkiText(deck: Deck): { text: string; warnings: Issue[] } {
   const lines = [
     '#separator:tab',
     '#html:true',
-    `#deck:${escapeHtml(settings.deck.replace(/[\t\r\n]+/g, ' ').trim())}`,
+    `#deck:${ankiName(settings.deck.replace(/[\t\r\n]+/g, ' ').trim())}`,
     `#columns:${settings.sides.map(ankiCell).join('\t')}`,
   ];
   if (settings.tags) lines.push(`#tags column:${settings.sides.indexOf(settings.tags) + 1}`);
@@ -306,7 +309,7 @@ export function writeAnkiText(deck: Deck): { text: string; warnings: Issue[] } {
   if (settings.tts) lines.push(`#tts:${settings.tts}`);
   lines.push(`#directions:${settings.directions.map(formatDirection).join('; ')}`);
   for (const card of deck.cards) {
-    const cells = settings.sides.map((side) => (side === settings.tags ? escapeHtml(card.tags.join(' ')) : ankiField(card.values[side] ?? '', settings.tts)));
+    const cells = settings.sides.map((side) => (side === settings.tags ? ankiName(card.tags.join(' ')) : ankiField(card.values[side] ?? '', settings.tts)));
     lines.push(cells.map(ankiCell).join('\t'));
   }
   const text = `${lines.join('\n')}\n`;

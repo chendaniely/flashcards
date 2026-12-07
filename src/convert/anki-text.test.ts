@@ -282,9 +282,24 @@ describe('writeAnkiText', () => {
     expect(written.warnings).toEqual([]);
     expect(written.text).not.toContain('<img');
     expect(written.text).not.toContain('<b>');
-    expect(written.text).toContain('#deck:&lt;img src=x onerror=alert(1)&gt; &amp; &quot;q&quot;');
+    expect(written.text).toContain('#deck:&lt;img src=x onerror=alert(1)&gt; & &quot;q&quot;');
+    expect(written.text).toContain('a&b');
+    expect(written.text).not.toContain('&amp;');
     const read = readAnkiText(written.text, 'back.txt');
     expect(read.ok && read.decks.length).toBe(1);
+    if (read.ok && read.decks[0]) expect(content(read.decks[0].deck)).toEqual(content(deck));
+  });
+
+  it('writes a bare & in a deck name or tag as it is, since Anki stores names literally (the Task 5b re-review, N1)', () => {
+    const deck = structuredClone(checkDeck());
+    deck.settings.deck = 'Math & Science';
+    const first = deck.cards[0];
+    if (first) first.tags = ['R&D'];
+    const written = writeAnkiText(deck);
+    expect(written.warnings).toEqual([]);
+    expect(written.text).toContain('#deck:Math & Science');
+    expect(written.text).toContain('R&D');
+    const read = readAnkiText(written.text, 'back.txt');
     if (read.ok && read.decks[0]) expect(content(read.decks[0].deck)).toEqual(content(deck));
   });
 

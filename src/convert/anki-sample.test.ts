@@ -6,9 +6,10 @@ import { writeAnkiText } from './anki-text';
 import { parseDeck } from '../format';
 import { checkDeck, sampleDeck } from './test-decks';
 
-// `make anki-check` sets ANKI_TEXT_OUT, and this writes the two files scripts/anki_check.py then
-// imports with Anki's own code: the check deck, whose sides are Anki's Basic fields, and the HSK
-// sample, with four sides and tags (the Phase 3 start council's goal fit 11). Without it, the test
+// `make anki-check` sets ANKI_TEXT_OUT, and this writes the four files scripts/anki_check.py then
+// imports with Anki's own code: the check deck, whose sides are Anki's Basic fields; the HSK
+// sample, with four sides and tags (the Phase 3 start council's goal fit 11); a deck whose name and
+// tags hold markup; and a deck with no tags column (the Task 5b review). Without it, the test
 // only checks they carry the app's headers and read back here whole.
 it('writes the Anki-text files for make anki-check, when asked', () => {
   const check = writeAnkiText(checkDeck());
