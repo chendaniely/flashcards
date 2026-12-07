@@ -490,10 +490,12 @@ which it also writes back.
   an `.apkg`: each Anki deck and note type becomes one deck file; fields become sides; card types
   become `directions`; HTML becomes Markdown (`\(…\)` maths becomes `$…$`); media goes into a
   `media/` folder beside the deck; tags are kept. A preview comes first. A text file is read as
-  Anki's text when its header lines have no `#columns` line, as Anki's own export, or say
-  `#html:true` with Anki's own `#separator:tab`, as the app's Anki export does; any other is a deck
-  file, and one that says `#html:true` is read as Markdown, with a warning saying so (agent's
-  ruling in Phase 3's Task 6, from Task 5a's review, decided without Dan).
+  Anki's text only when its `#` lines are all headers Anki or the app's Anki export writes, in
+  Anki's shape: `#separator:tab` (spelled so) with `#html:true` and `#columns`, as the app's Anki
+  export writes; or no `#columns`, with `#separator:tab` and an `#html:` line, as Anki's own export
+  writes, or with one of Anki's column headers. Any other is a deck file, and one that says
+  `#html:true` is read as Markdown, with a warning saying so (agent's rulings in Phase 3's Task 6,
+  from Task 5a's review and Task 6's, decided without Dan).
 - **Export:** any deck, or several, to table `.txt`, CSV, TSV, `.xlsx`, `.md`, Anki text, or
   `.apkg`: one note type with every side as a field, a card type per direction (front: the prompt
   side; back: the sides chosen), CSS for the Hanzi grid, the media and the tags. Each note's Anki ID

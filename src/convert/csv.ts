@@ -1,7 +1,7 @@
 // CSV and TSV: the table format with a comma or a tab as the separator (spec, Deck files ›
 // Spreadsheets), written by src/format's writer behind a UTF-8 byte-order mark for Excel. Reading
 // is src/format's too: its table reader takes Excel's ";" and padded "#" lines (council Y1), and
-// Import sends a .csv or .tsv straight to parseDeck (Task 6).
+// Import sends a .csv or .tsv to parseDeck unless its header lines are Anki's (isAnkiText, Task 6).
 import type { Deck } from '../format';
 import { convertDeck, type ConvertResult } from './convert';
 

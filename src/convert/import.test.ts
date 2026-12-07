@@ -50,7 +50,8 @@ describe('readImport', () => {
       if (!read.ok) throw new Error(JSON.stringify(read.errors));
       return read.deck;
     };
-    const asDeckFile = "chem.txt says #html:true, as Anki's text does, but was read as a deck file, its values as Markdown: only Anki's text as Anki and this app write it (\"#separator:tab\", or no #columns line) is read as HTML.";
+    const asDeckFile =
+      "chem.txt says #html:true, as Anki's text does, but was read as a deck file, its values as Markdown: only a file with Anki's own header lines, as Anki and this app write them (#separator:tab, #html:true), is read as HTML.";
 
     it('reads it as the deck file it is, and says so', async () => {
       const read = await readImport(file(CHEM, 'chem.txt'));
@@ -75,6 +76,43 @@ describe('readImport', () => {
       expect(content(fromAnki.decks[0].deck)).toEqual(content(deck));
       expect(fromTable.decks[0].warnings).toEqual([{ line: 0, message: asDeckFile }]);
       expect(fromAnki.decks[0].warnings).toEqual([]);
+    });
+  });
+
+  describe("only Anki-shaped text reaches the Anki reader (Task 6's review, S-I6, P-3)", () => {
+    it.each([
+      ['a sheet whose first column is named #', '#,English,Hanzi\n1,hello,你好\n', 'rows.csv'],
+      ['the same, tab-separated', '#\tEnglish\tHanzi\n1\thello\t你好\n', 'rows.tsv'],
+      ['a #deck: line with no #columns', '#deck:HSK 1\nEnglish|Hanzi\nhello|你好\n', 'hsk.txt'],
+      ["Anki's header lines with one this app and Anki don't know", '#separator:tab\n#html:true\n#colour:red\nester\tRCOOR\n', 'odd.txt'],
+    ])("gives %s the table reader's result", async (_, text, name) => {
+      expect(await readImport(file(text, name))).toEqual(parseDeck(text, name));
+    });
+
+    // The header lines Anki 26.9.4 writes for Notes in Plain Text (four of its 32 option sets, probed
+    // with Anki's own exporter): #separator:tab, #html:, then the columns it was asked for.
+    it.each([
+      ['no options', '#separator:tab\n#html:false\nester\tRCOOR\n', 'anki', ['Field 1', 'Field 2'], 'RCOOR'],
+      ['tags', '#separator:tab\n#html:false\n#tags column:3\nester\tRCOOR\tchem\n', 'anki', ['Field 1', 'Field 2', 'Tags'], 'RCOOR'],
+      ['HTML and the deck', '#separator:tab\n#html:true\n#deck column:1\nChem\tester\t<b>R</b>COOR\n', 'Chem', ['Field 1', 'Field 2'], '**R**COOR'],
+      [
+        'every option',
+        '#separator:tab\n#html:true\n#guid column:1\n#notetype column:2\n#deck column:3\n#tags column:6\nabc123\tBasic\tChem\tester\t<b>R</b>COOR\tchem\n',
+        'Chem',
+        ['Front', 'Back', 'Tags'],
+        '**R**COOR',
+      ],
+    ])("sends Anki's own export (%s) to the Anki reader", async (_, text, deck, sides, second) => {
+      const read = await readImport(file(text, 'anki.txt'));
+      expect(read.ok).toBe(true);
+      if (!read.ok || !read.decks[0]) return;
+      const { settings, cards } = read.decks[0].deck;
+      expect([settings.deck, settings.sides, cards[0]?.values[sides[1] ?? '']]).toEqual([deck, sides, second]);
+    });
+
+    it('sends a hand-written Anki file with a column header and no #columns to the Anki reader', async () => {
+      const read = await readImport(file('#separator:Pipe\n#tags column:3\nester|RCOOR|chem\n', 'hand.txt'));
+      expect(read.ok && read.decks[0]?.deck.settings.sides).toEqual(['Field 1', 'Field 2', 'Tags']);
     });
   });
 

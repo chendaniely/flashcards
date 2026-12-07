@@ -226,7 +226,17 @@ describe('isAnkiText', () => {
     expect(isAnkiText(`${head('Pipe')}ester|**R**COOR\n`)).toBe(false);
     expect(isAnkiText(`${head('Tab')}ester\t**R**COOR\n`)).toBe(false);
     expect(isAnkiText(`${head('tab')}ester\t<b>R</b>COOR\n`)).toBe(true);
-    expect(isAnkiText('#separator:Tab\n#html:true\nester\t<b>R</b>COOR\n')).toBe(true);
+    expect(isAnkiText(`#separator:tab\n#html:false\n#columns:Term\tMeaning\nester\tRCOOR\n`)).toBe(false);
+  });
+
+  it("reads only Anki's shape as Anki's text: its own headers, and its export's lines or a column header (Task 6, S-I6)", () => {
+    expect(isAnkiText('#separator:tab\n#html:false\nester\tRCOOR\n')).toBe(true);
+    expect(isAnkiText('#separator:Pipe\n#tags column:3\nester|RCOOR|chem\n')).toBe(true);
+    // Neither Anki's export lines nor a column header: the table reader says to add #columns.
+    expect(isAnkiText('#separator:Tab\n#html:true\nester\t<b>R</b>COOR\n')).toBe(false);
+    expect(isAnkiText('#,English,Hanzi\n1,hello,你好\n')).toBe(false);
+    expect(isAnkiText('#deck:HSK 1\nEnglish|Hanzi\nhello|你好\n')).toBe(false);
+    expect(isAnkiText('#separator:tab\n#html:true\n#colour:red\nester\tRCOOR\n')).toBe(false);
   });
 });
 

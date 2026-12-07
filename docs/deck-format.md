@@ -539,11 +539,16 @@ file: pick a note type with a field for each side in Anki's import dialog, and s
 ## Importing a file
 
 The Import / Export page reads a deck file (`.txt`, `.md`, `.csv`, `.tsv`), an Excel workbook
-(`.xlsx`) or Anki's plain text, and shows a preview first. A text file is Anki's, its fields read
-as HTML, when its header lines are Anki's: no `#columns:` line, as in Anki's own export, or
-`#html:true` with the separator line `#separator:tab`, as Anki and this app write it (the app's
-deck files spell it `#separator:Tab`). Any other file that says `#html:true` is a deck file, its
-values read as Markdown, and the preview says so. So that a phone can hold what it
+(`.xlsx`) or Anki's plain text, and shows a preview first. A text file is read as Anki's text
+when every `#` line at its top is a header Anki writes (`#separator:`, `#html:`, `#tags:`,
+`#columns:`, `#deck:`, `#notetype:` and the `… column:` lines) or one of this app's (`#key:`,
+`#tts:`, `#directions:`), and it has Anki's shape: with `#columns:`, `#separator:tab` spelled so
+and `#html:true`, as this app's Anki export writes them; without `#columns:`, `#separator:tab` and
+an `#html:` line, as Anki's own export writes them, or one of Anki's `#guid column:`,
+`#notetype column:`, `#deck column:` or `#tags column:` lines. Its fields are read as HTML when it
+says `#html:true`. Any other file is a deck file (the app's deck files spell a tab
+`#separator:Tab`): one that says `#html:true` has its values read as Markdown, and the preview says
+so. So that a phone can hold what it
 reads, it refuses a file over 10 MB before reading it, and, before it builds any card: a workbook
 whose parts would unzip to over 50 MB; a sheet that uses more than 50,000 rows or 64 columns (A to
 BL), a stray value far down or to the right included; a text file of more than 50,000 lines; and a

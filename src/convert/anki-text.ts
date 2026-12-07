@@ -70,25 +70,38 @@ function readHeader(lines: string[]): { header: Header; count: number } {
   return { header, count };
 }
 
+/** The header names Anki's text import reads, and the three this app's writer adds (Anki skips them). */
+const ANKI_HEADERS = new Set(['separator', 'html', 'tags', 'columns', 'deck', 'notetype', 'guid column', 'notetype column', 'deck column', 'tags column', 'key', 'tts', 'directions']);
+/** The column headers Anki's export writes, which the table format doesn't read without #columns. */
+const ANKI_COLUMNS = new Set(['guid column', 'notetype column', 'deck column', 'tags column']);
+
 /**
- * A file whose header lines are Anki's rather than the table format's: header lines with no
- * #columns line (Anki's own exports), or #html:true with Anki's own separator line,
- * "#separator:tab", as Anki and writeAnkiText write it. A deck file may say #html:true too, and
- * writeTable spells its separator "#separator:Tab" (separatorName), so any other #html:true file is
- * read as the deck file it is (Task 6's ruling, from Task 5a's forward note).
+ * Whether a file is Anki's text, by a positive rule (Task 6's rulings, from Task 5a's forward note and
+ * Task 6's review, S-I6): every leading "#" line is a `#name:value` header Anki or writeAnkiText writes,
+ * and the file has Anki's shape:
+ * - with #columns, "#separator:tab" (in that spelling) and #html:true, as writeAnkiText writes them:
+ *   writeTable spells a tab "#separator:Tab" (separatorName), and a deck file may say #html:true too;
+ * - without #columns, "#separator:tab" and an #html: line, as Anki 26.9.4 writes every export, or one
+ *   of Anki's column headers (#guid, #notetype, #deck or #tags column), which a deck file never needs.
+ * Anything else, a sheet whose first column is named "#" or a #deck: line above a header row included,
+ * goes to the table reader, which reads it or says what to change.
  */
 export function isAnkiText(text: string): boolean {
-  const head: string[] = [];
-  // As the table format's reader scans its header: blank lines among the "#" lines are allowed, and a
-  // name is trimmed and case-folded (the Task 5a standards review, I6).
+  const names = new Map<string, string>();
+  let tabLine = false;
+  // Blank lines among the "#" lines are allowed, as the table format's reader allows them.
   for (const line of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
     if (line.trim() === '') continue;
     if (!line.startsWith('#')) break;
-    head.push(line);
+    const colon = line.indexOf(':');
+    const name = colon < 0 ? '' : line.slice(1, colon).trim().toLowerCase();
+    if (!ANKI_HEADERS.has(name)) return false;
+    names.set(name, line.slice(colon + 1).trim().toLowerCase());
+    if (line.trimEnd() === '#separator:tab') tabLine = true;
   }
-  if (head.length === 0) return false;
-  if (!head.some((l) => /^#\s*columns\s*:/i.test(l))) return true;
-  return head.some((l) => /^#\s*html\s*:\s*true/i.test(l)) && head.some((l) => l.trimEnd() === '#separator:tab');
+  if (names.size === 0) return false;
+  if (names.has('columns')) return tabLine && names.get('html') === 'true';
+  return (tabLine && names.has('html')) || [...names.keys()].some((name) => ANKI_COLUMNS.has(name));
 }
 
 /** Empties the rows Anki skips as comments (a row that starts with an unquoted "#"), keeping lines. */
