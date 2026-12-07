@@ -605,3 +605,6 @@ export function readApkg(bytes: Uint8Array): Promise<ImportedDeck[]>;
 export function writeApkg(decks: { deck: Deck; media: Map<string, Uint8Array> }[]): Promise<Uint8Array>;
 export function ankiGuid(deckName: string, key: string): string;        // stable across exports
 ```
+
+`src/ui/import-export` (Phase 3): the Import / Export page at `#/import-export`, its panels loaded when it opens and
+precached for offline use; `importActions.ts` keeps imports on the device (`studyHere`; committing them is Phase 7's).

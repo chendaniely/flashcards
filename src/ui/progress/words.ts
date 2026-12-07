@@ -2,10 +2,10 @@
 // repo's log only once a log read from the repo holds them; until sign-in comes (Phase 7), the app
 // keeps the rest on the device, and export is how they get to a repo. Also the one home of how the
 // app names a log's or a file's lines it can't read (Task 9's re-review, N5; Task 13's close).
-import type { Issue } from '../../format';
+import { count, type Issue } from '../../format';
 import { MAX_LOG_PROBLEMS, type DeckProgressState, type LogNote } from '../../progress';
 
-export const reviews = (n: number): string => `${n} ${n === 1 ? 'review' : 'reviews'}`;
+export const reviews = (n: number): string => count(n, 'review');
 
 /** A deck's progress in a sentence: "In the repo's log.", or how many reviews are kept on this device. */
 export function progressWords(progress: DeckProgressState): string {
