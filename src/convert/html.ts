@@ -2,8 +2,9 @@
 // and [sound:…] tags; decks here hold Markdown with $…$ and $$…$$. Both directions keep maths and
 // sound tags out of the converters' escaping by swapping them for placeholders first. A value the
 // app writes comes back as written (the Phase 3 start council's reliability 7): a line break is a
-// line break, list markers take one space, a link whose text is its address stays bare, and each
-// backslash turndown adds is kept only where the value would show differently without it.
+// line break, list markers take one space, a link whose text is its address stays bare, and a
+// backslash turndown adds is dropped where the value shows the same without it, as far as a bounded
+// number of trials can tell; past them, and in a block too long to judge, it stays.
 import { Marked, type Tokens, type TokenizerAndRendererExtension } from 'marked';
 import TurndownService from 'turndown';
 
@@ -143,9 +144,11 @@ turndown.addRule('bareLink', {
   replacement: (_, node) => (node as Element).getAttribute('href') ?? '',
 });
 
-/** Turndown's Markdown without each backslash the value shows the same without: "a\_b" → "a_b", but "\<b>" stays. */
+/** Turndown's Markdown without the backslashes the value shows the same without, within the bounds: "a\_b" → "a_b", "\<b>" stays. */
 function unescape(md: string): string {
   // Each block is judged on its own, so a long value costs a few parses per block, not one per backslash.
+  // A fenced code block may hold blank lines, so a value with a fence is judged whole (the Task 4 re-review).
+  if (/^ {0,3}(?:`{3,}|~{3,})/m.test(md)) return unescapeBlock(md);
   return md
     .split(/(\n{2,})/)
     .map((part, index) => (index % 2 === 1 ? part : unescapeBlock(part)))
@@ -154,6 +157,9 @@ function unescape(md: string): string {
 
 /** The most single-backslash trials in one block, after the try of dropping them all. Past it, the escapes stay: the value shows the same. */
 const MAX_TRIALS_PER_BLOCK = 16;
+
+/** The longest block judged: marked can take time quadratic in a block's length, so a longer one keeps its escapes. */
+const MAX_JUDGED_BLOCK = 4_096;
 
 /** For tests: how many times `unescape` asked the renderer to parse (work, never time). */
 export const unescapeWork = { parses: 0 };
@@ -164,7 +170,7 @@ function showing(md: string): string {
 }
 
 function unescapeBlock(block: string): string {
-  if (!block.includes('\\')) return block;
+  if (!block.includes('\\') || block.length > MAX_JUDGED_BLOCK) return block;
   const want = showing(block);
   const bare = block.replace(/\\/g, '');
   if (showing(bare) === want) return bare;

@@ -126,6 +126,16 @@ describe('htmlToMarkdown work bound (the Task 4 review, standards I1)', () => {
     const html = '<div>a_b_c_d_e</div>'.repeat(50);
     expect(parsesFor(html)).toBeLessThanOrEqual(50 * 4);
   });
+
+  it('leaves a block longer than it judges as turndown wrote it, with no parse (the Task 4 re-review, S-I1)', () => {
+    const html = 'snake_case '.repeat(460); // 5,060 characters in one block
+    expect(parsesFor(html)).toBe(0);
+    expect(htmlToMarkdown(html)).toContain('snake\\_case');
+  });
+
+  it('judges a value holding a code fence whole, so a blank line inside the fence keeps its backslashes (the Task 4 re-review)', () => {
+    expect(htmlToMarkdown('<pre><code>re = r"\\."\n\nm = r"\\.txt"</code></pre>')).toContain('m = r"\\.txt"');
+  });
 });
 
 describe('maths with inner spaces (the Task 4 review, standards I2)', () => {
