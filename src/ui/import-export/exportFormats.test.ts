@@ -93,6 +93,18 @@ describe('formulaWarnings', () => {
   });
 });
 
+describe('formulaWarnings never throws', () => {
+  it('exports a deck named with a quoted word after a comma, as CSV, with its file (the Task 8 standards review, I2)', async () => {
+    const [file] = await option('csv').build([loaded('Words, "basic" set')]);
+    expect(file?.name).toBe('hsk-1-first-words.csv');
+    expect(await file?.blob.text()).toContain('#deck:Words, "basic" set');
+  });
+
+  it('counts a malformed quoted cell as it can, and never throws', () => {
+    expect(formulaWarnings('#deck:Words, "basic" set\nEnglish,Hanzi\n=1,x\n', ',')[0]?.message).toMatch(/^In 1 cell, /);
+  });
+});
+
 describe('exportNames', () => {
   it("names each file after the deck's own file, so a repo deck sent out and back keeps its progress (goal fit 6), and gives a repeated name its own", () => {
     const repo = { ...loaded('HSK 1 · chapter 3', sampleDeck(), 'hsk1/ch3.txt'), repo: { owner: 'learner', repo: 'chinese', branch: 'main' } };

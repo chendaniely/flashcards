@@ -43,13 +43,28 @@ export function exportNames(decks: LoadedDeck[], extension: string): string[] {
 }
 
 /**
+ * How many cells of `text`, split at `separator`, start like a formula. A header line is written raw,
+ * so a deck name such as `Words, "basic" set` isn't valid CSV and readRows refuses it; then each line
+ * is split at the separator and a leading quote dropped. That may count a cell more or less than a
+ * spreadsheet would, which is harmless: the result is only a warning, never a rewrite (the Task 8
+ * standards review, I2).
+ */
+function formulaCells(text: string, separator: string): number {
+  try {
+    return readRows(text, separator).cells.flat().filter((cell) => FORMULA_START.test(cell)).length;
+  } catch {
+    return text.split('\n').flatMap((line) => line.split(separator)).filter((cell) => FORMULA_START.test(cell.trim().replace(/^"+/, ''))).length;
+  }
+}
+
+/**
  * The cells of a CSV or TSV a spreadsheet may read as a formula (council S14): a warning, never a
  * rewrite, so a formula card comes back as it went out. Every cell of the written file counts, its
  * header lines' too, so a deck name, a side name or a tag is warned about as a value is (the Phase 3
  * start council's security F2). The signs are those Phase 2's review log escapes (FORMULA_START).
  */
 export function formulaWarnings(text: string, separator: ',' | '\t'): Issue[] {
-  const cells = readRows(text.startsWith(BOM) ? text.slice(BOM.length) : text, separator).cells.flat().filter((cell) => FORMULA_START.test(cell)).length;
+  const cells = formulaCells(text.startsWith(BOM) ? text.slice(BOM.length) : text, separator);
   if (cells === 0) return [];
   return [{ line: 0, message: `In ${count(cells, 'cell')}, the first character other than white space is =, +, -, @ or ", which a spreadsheet may read as a formula when it opens this file. To edit in Excel, export .xlsx instead.` }];
 }
