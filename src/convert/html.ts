@@ -54,7 +54,20 @@ export function exportTarget(url: string): string | null {
   if (/^[a-z][a-z\d+.-]*:/i.test(text)) return /^https:\/\//i.test(text) ? text : null;
   // A relative target is a media file name or a path under the media folder: in Anki it resolves against
   // Anki's own media server, whose /_anki/ paths are not media (this narrows council S15's "relative").
-  return text.startsWith('/') || /^[?#]/.test(text) || text.split('/').includes('..') ? null : text;
+  return isMediaPath(text) ? text : null;
+}
+
+/** A relative target as the URL parser will read it: percent-decoded first, so %2e%2e is "..". */
+function isMediaPath(text: string): boolean {
+  let path: string;
+  try {
+    path = decodeURIComponent(text);
+  } catch {
+    return false;
+  }
+  if (/^[/\\?#]/.test(path) || path.includes('\\') || /[\p{Cc}]/u.test(path)) return false;
+  const segments = path.split('/');
+  return !segments.some((segment) => segment === '.' || segment === '..') && segments[0]?.toLowerCase() !== '_anki';
 }
 
 const marked = new Marked({

@@ -202,3 +202,17 @@ describe('exportTarget keeps a relative target only if it names a media file (th
     expect(exportTarget('a..b.png')).toBe('a..b.png');
   });
 });
+
+describe('exportTarget reads a relative target as the URL parser will (the automated security review)', () => {
+  it('refuses percent-encoded dot segments, backslashes, bad encodings and Anki\'s own folder', () => {
+    for (const url of ['%2e%2e/_anki/x', '.%2E/x', 'media/%2e%2e/x', './x.png', '_ANKI/x', '_anki/x', 'a%ZZ.png', '%5C..%5Cx', '%2F_anki/x', 'a%5Cb.png']) {
+      expect(exportTarget(url), url).toBeNull();
+    }
+  });
+
+  it('still passes names and paths that decode to a plain media path, as written', () => {
+    expect(exportTarget('media/a%20b.png')).toBe('media/a%20b.png');
+    expect(exportTarget('a.png')).toBe('a.png');
+    expect(exportTarget('media/a.png')).toBe('media/a.png');
+  });
+});
