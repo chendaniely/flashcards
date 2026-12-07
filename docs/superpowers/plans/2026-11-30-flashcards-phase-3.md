@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 6: One entry point for importing a file, open.
+**Now:** Task 7a: Keeping an import on this device, open.
 
 ***
 
@@ -3407,6 +3407,30 @@ git log -1 --format='%(trailers)'
 
 **Tier:** 2 · **Scenarios:** S32, S71
 
+> **Built differently** (commits b3cc338, 5d50b43; fix round 1, 3b2fa63 to 0a2a0ec; the cap's direct
+> fix, 0be9b88; the listings below stay as planned):
+> - **Routing (R9):** a file reaches `readAnkiText` only when every leading `#` line is a header that
+>   Anki or `writeAnkiText` writes, and one of these holds:
+>   - it has `#columns` with `#separator:tab` and `#html:true`;
+>   - it has no `#columns`, with `#separator:tab` and an `#html:` line;
+>   - it has one of Anki's `… column:` lines.
+>
+>   Anything else goes to the table reader, and a deck file saying `#html:true` is read as Markdown
+>   with a warning. The rule comes from Anki 26.9.4's own exporter over all 32 of its option sets,
+>   and the app's two writers.
+> - **Caps:** the 64-side cap refuses in the readers, before any card is built: `.csv`, `.tsv`, `.txt`,
+>   `.md`, `.xlsx` and Anki text, with `readImport`'s check kept as a backstop. A lone `\r` counts as
+>   a line break under the line cap.
+> - **Phase 1's code** (escaped from Phase 1, found by this task's review):
+>   - the header padding regex is linear;
+>   - validation messages quote at most 40 characters of a setting;
+>   - a direction names each missing side once;
+>   - a key that names a side twice reads as written, and one that names it more than twice counts it
+>     once, with a warning (R10).
+> - **Docs:** `docs/deck-format.md` is version 3, dated 2026-12-07, and `spec-examples.test.ts`
+>   follows. The UTF-8 sentence is back. The Overview has a solid `CON --> FMT` edge.
+> - **`architecture.md`** doesn't repeat the `convertDeck` lines already on the page.
+
 > **Forward (Task 5a's close):** `isAnkiText`'s `#html:true` rule sends a valid table deck to the Anki
 > reader. `docs/deck-format.md` lets a table deck carry `#html:true` ("values are read as Markdown
 > either way"), and `writeTable` keeps it. Probe: `#separator:Pipe`, `#html:true`, `#deck:Chem`,
@@ -3441,9 +3465,9 @@ Listing run: at Phase 3's start, after Task 5b: `import.test.ts` failed first wi
   - `src/convert/import.ts`: `IMPORT_EXTENSIONS: string[]` (`['.txt', '.md', '.csv', '.tsv', '.xlsx']`); `decodeUtf8(bytes, fileName)`; `readImport(file: File): Promise<ImportResult>`, which catches any thrown `Error` as `{ ok: false, errors: [{ line: 0, message: "<name> couldn't be read: <message>" }] }`.
   - `src/convert/index.ts`, the barrel. Phase 4 adds `'.apkg'` to `IMPORT_EXTENSIONS`, a case to `readAny`, and its own exports to the barrel.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
-- [ ] **Step 1: Write the failing test,** `src/convert/import.test.ts`:
+- [x] **Step 1: Write the failing test,** `src/convert/import.test.ts`:
 
 ```ts
 // @vitest-environment node
@@ -3580,9 +3604,9 @@ describe('readImport', () => {
 });
 ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/convert/import.test.ts`. Expected: FAIL with `Error: Cannot find module './import' imported from …/src/convert/import.test.ts`, and no tests run.
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/convert/import.test.ts`. Expected: FAIL with `Error: Cannot find module './import' imported from …/src/convert/import.test.ts`, and no tests run.
 
-- [ ] **Step 3: Write the code.** `src/convert/import.ts`:
+- [x] **Step 3: Write the code.** `src/convert/import.ts`:
 
 ```ts
 // A file from the device → the decks it holds, for Import's preview (S32). One entry point, and one
@@ -3685,7 +3709,7 @@ export { readXlsx, SETTINGS_SHEET, writeXlsx } from './xlsx';
 
 In `src/architecture.test.ts`, `BARRELS` gains `'src/convert/index.ts'` at its end.
 
-- [ ] **Step 4: Update the docs.**
+- [x] **Step 4: Update the docs.**
   1. In `docs/architecture.md`'s `src/convert` block, under the Phase 3 lines, add these, each within 160 characters, and a line for any other barrel name the test says is missing:
 
      ```ts
@@ -3729,9 +3753,9 @@ In `src/architecture.test.ts`, `BARRELS` gains `'src/convert/index.ts'` at its e
   3. The spec's *Deck files › Spreadsheets* has named these limits since the phase start (S71): make sure it says what was built.
   4. In `docs/deck-format.md`'s CSV paragraph, after "…and reads it with or without one.", put back the sentence Task 3's fix round took out until this task builds it: `A file that isn't UTF-8 is refused: in Excel, save it as "CSV UTF-8 (Comma delimited)".` (Forward, Task 3's close.)
 
-- [ ] **Step 5: Run the checks; they pass.** `make check`.
+- [x] **Step 5: Run the checks; they pass.** `make check`.
 
-- [ ] **Step 6: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
+- [x] **Step 6: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
 
 ```text
 feat(convert): 🤖 one entry point for importing a file, within its limits
@@ -3759,7 +3783,7 @@ git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-- [ ] **Step 7: Review, look forward, close** (*Closing a task*). Tier 2; scenario row S32; the start council's reliability 1–3, security F7, goal fit 6 and 12, simplicity 5. Forward: Task 7a and 7b (`readImport`, `IMPORT_EXTENSIONS`, the barrel), Task 8 (`readImport` in its round trips), and Phase 4's plan (its `.apkg` case goes in `readAny`; the 10 MB cap is for deck files and workbooks, so Phase 4's Task 8 checks an `.apkg` against its own limits, 128 MB a file, before `readImport`'s cap: its Task 8 note says so). Spec: set S71 `built`, its proof as the row names it; S32's proof stays `e2e/import.spec.ts` (Task 7b). **Now:** `Task 7a: Keeping an import on this device, open.`
+- [x] **Step 7: Review, look forward, close** (*Closing a task*). Tier 2; scenario row S32; the start council's reliability 1–3, security F7, goal fit 6 and 12, simplicity 5. Forward: Task 7a and 7b (`readImport`, `IMPORT_EXTENSIONS`, the barrel), Task 8 (`readImport` in its round trips), and Phase 4's plan (its `.apkg` case goes in `readAny`; the 10 MB cap is for deck files and workbooks, so Phase 4's Task 8 checks an `.apkg` against its own limits, 128 MB a file, before `readImport`'s cap: its Task 8 note says so). Spec: set S71 `built`, its proof as the row names it; S32's proof stays `e2e/import.spec.ts` (Task 7b). **Now:** `Task 7a: Keeping an import on this device, open.`
 
 ***
 ### Task 7a: Keeping an import on this device
@@ -5709,3 +5733,10 @@ Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it
 | Task 5b re-review N4 | Minor | `src/convert/anki-text.ts`, `docs/deck-format.md` | open: a deck name or tag holding a whole entity (`&lt;3`) reads as `<3`; the reading table doesn't mention the decoding |
 | Task 5b re-review N5 | Minor | `scripts/anki_check.py` | open: no committed check fails if the note-count or tags-column fix regresses (a regression would only change a printed line); a self-check in the script |
 | Task 5b re-review N6, N7 | Minor | `src/convert/anki-text.ts`, `docs/deck-format.md` | open: the first side is converted twice per card; "without a word" may overstate it, since Anki's import log names the skipped note |
+| Task 6 re-review N2 | Minor | `src/convert/anki-text.ts` (`isAnkiText`) | open: a lone-`\r` Anki file is refused, since `isAnkiText` splits only on `\r?\n` while the line cap now counts `\r` |
+| Task 6 re-review N3 | Minor | `src/format/settings.ts` | open: the repeated-key warning starts in lower case after "Line N: " |
+| Task 6 re-review, out of scope | Minor | `src/ui/library/refresh.ts` | open: a repo deck read by the Library meets only the 2 MB file cap, not Import's 50,000-line cap; the side cap now holds in the readers for both |
+| Task 6 re-review, out of scope | Minor | `src/format/table.ts` | open: the table reader's "or make the first row name them" advice fails when a file has header lines |
+| Task 6 review S-M1, S-M2 | Minor | `docs/deck-format.md` | open: the version promise and the routing rule (lines 5, 134) need one sentence that agrees; *Importing a file* says two things that aren't so (the review lists them) |
+| Task 6 review S-M3 to S-M6 | Minor | `src/convert/csv.ts`, `src/convert/import.ts`, `src/convert/import.test.ts`, `src/format/deck.ts` | open: a stale comment in csv.ts; "before" tests that count no work; uneven refusal messages; one list of formats kept in three places |
+| Phase 1 (seen in Task 6's fix round) | Minor | `src/format/table.test.ts:55` | open: a literal U+FEFF in a test string since Phase 1; write it as the six-character escape |
