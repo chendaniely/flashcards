@@ -32,14 +32,15 @@ check: test test-utc test-dst lint leaks e2e ## Everything a task runs before re
 
 # npm ci again whenever the lockfile is newer than the installed packages.
 node_modules: package-lock.json
-	npm ci
+	npm ci || { rm -rf node_modules; exit 1; }
 	@touch node_modules
 
 # Every new package goes in through here, pinned exactly and with no install script (council S8; the
 # phase 1 end council's F3), and only past the supply-chain check (the phase 2 end council's F5). npm
 # first changes package.json and package-lock.json alone, taking no version published after the
 # check's cutoff, 14 days ago; then build/supply-check.ts lists each package the lockfile gains and
-# refuses the change if one is under 14 days old, from another host or without an integrity hash. A
+# refuses the change if one was published less than 14 days before, has no publish date, comes from
+# anywhere but the npm registry's own tarball for that version, or has no integrity hash. A
 # refused change, or one stopped before the check passed, leaves both files as they were, and nothing
 # is installed; a stop while npm ci installs removes node_modules, so the next make installs again
 # (the phase 3 start council's F8). A bare npm install outside make would skip all of this, and run
@@ -47,13 +48,13 @@ node_modules: package-lock.json
 add: ## Add npm packages, pinned exactly, with no install scripts, past the supply-chain check: make add PKGS="name@1.2.3" [DEV=1]
 	@[ -n "$(PKGS)" ] || { echo 'name the packages: make add PKGS="name@1.2.3"'; exit 1; }
 	@cutoff=$$(node build/supply-check.ts --cutoff) && [ -n "$$cutoff" ] && kept=$$(mktemp -d) && cp package.json package-lock.json "$$kept/" && \
-	restore() { cp "$$kept/package.json" "$$kept/package-lock.json" . && rm -rf "$$kept"; echo 'make add: refused or stopped, so package.json and package-lock.json are as they were'; } && \
+	restore() { if cp "$$kept/package.json" "$$kept/package-lock.json" .; then rm -rf "$$kept"; echo 'make add: refused or stopped, so package.json and package-lock.json are as they were'; else echo 'make add: could not put package.json and package-lock.json back; restore them with git'; fi; } && \
 	trap 'restore; exit 1' HUP INT TERM && \
 	if npm install --package-lock-only --save-exact --ignore-scripts --before="$$cutoff" $(if $(DEV),--save-dev,) $(PKGS) && \
 	  node build/supply-check.ts "$$kept/package-lock.json" package-lock.json; then \
-	  rm -rf "$$kept"; \
 	  trap 'rm -rf node_modules; echo "make add: stopped while installing, so the next make installs again"; exit 1' HUP INT TERM; \
-	  echo 'npm ci' && npm ci && touch node_modules; \
+	  rm -rf "$$kept"; \
+	  echo 'npm ci'; if ! npm ci; then rm -rf node_modules; echo 'make add: npm ci failed, so the next make installs again'; exit 1; fi; touch node_modules; \
 	else \
 	  trap - HUP INT TERM; restore; exit 1; \
 	fi
