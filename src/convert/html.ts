@@ -153,13 +153,18 @@ function unescapeBlock(block: string): string {
   return out;
 }
 
+/** The TeX inside MathJax delimiters as $ maths holds it: a <br> a space, entities decoded, no space just inside the dollars. */
+function texOf(raw: string): string {
+  return decodeEntities(raw.replace(/<br\s*\/?>/gi, ' ')).replace(/\u00a0/g, ' ').trim();
+}
+
 /** Anki field HTML → the Markdown a side holds. */
 export function htmlToMarkdown(html: string): string {
   const kept: string[] = [];
   const keep = (text: string) => `${OPEN}${kept.push(text) - 1}${CLOSE}`;
   const safe = html
-    .replace(/\\\[([\s\S]+?)\\\]/g, (_, tex: string) => keep(`$$${decodeEntities(tex)}$$`))
-    .replace(/\\\(([\s\S]+?)\\\)/g, (_, tex: string) => keep(`$${decodeEntities(tex)}$`))
+    .replace(/\\\[([\s\S]+?)\\\]/g, (_, tex: string) => keep(`$$${texOf(tex)}$$`))
+    .replace(/\\\(([\s\S]+?)\\\)/g, (_, tex: string) => keep(`$${texOf(tex)}$`))
     .replace(/\[sound:[^\]]*\]/g, (sound) => keep(decodeEntities(sound)));
   return unescape(turndown.turndown(safe))
     .replace(PLACEHOLDER, (_, index: string) => kept[Number(index)] ?? '')

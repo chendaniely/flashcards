@@ -127,3 +127,16 @@ describe('htmlToMarkdown work bound (the Task 4 review, standards I1)', () => {
     expect(parsesFor(html)).toBeLessThanOrEqual(50 * 4);
   });
 });
+
+describe('maths with inner spaces (the Task 4 review, standards I2)', () => {
+  it('trims the TeX, so Anki \\( x^2 \\) is $x^2$ and \\[ … \\] is $$…$$', () => {
+    expect(htmlToMarkdown('\\( x^2 \\)')).toBe('$x^2$');
+    expect(htmlToMarkdown('\\[ \\frac{1}{2} \\]')).toBe('$$\\frac{1}{2}$$');
+    expect(htmlToMarkdown('\\(&nbsp;x&nbsp;\\)')).toBe('$x$');
+    expect(htmlToMarkdown('\\(a<br>b\\)')).toBe('$a b$');
+  });
+
+  it('writes the trimmed maths back as MathJax', () => {
+    expect(markdownToHtml(htmlToMarkdown('\\( x^2 \\) and \\[ y \\]'))).toBe('\\(x^2\\) and \\[y\\]');
+  });
+});
