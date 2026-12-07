@@ -152,6 +152,18 @@ describe('readImport', () => {
     });
   });
 
+  it('counts lines as the readers split them, a lone \\r one break and \\r\\n one break (S-I3)', async () => {
+    const rows = (n: number, end: string) => ['Term,Meaning', ...Array.from({ length: n - 1 }, (_, i) => `w${i},m`)].join(end) + end;
+    readWork.cards = 0;
+    expect(await readImport(file(rows(500_000, '\r'), 'mac.csv'))).toEqual({
+      ok: false,
+      errors: [{ line: 0, message: 'mac.csv has 500000 lines; Import reads 50,000 at most. Split it into smaller decks.' }],
+    });
+    expect(readWork.cards).toBe(0);
+    const crlf = await readImport(file(rows(50_000, '\r\n'), 'windows.csv'));
+    expect(crlf.ok && crlf.decks[0]?.deck.cards.length).toBe(49_999);
+  });
+
   it('refuses a deck of more than 64 sides', async () => {
     const sides = Array.from({ length: 65 }, (_, i) => `S${i + 1}`);
     expect(await readImport(file(`${sides.join(',')}\n${sides.map((s) => s.toLowerCase()).join(',')}\n`, 'wide.csv'))).toEqual({

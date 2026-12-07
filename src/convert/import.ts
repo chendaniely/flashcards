@@ -22,11 +22,23 @@ export function decodeUtf8(bytes: ArrayBuffer, fileName: string): { ok: true; te
   }
 }
 
-/** The text's lines, counted without splitting it. */
+/**
+ * The text's lines, counted without splitting it, as the readers split them: "\r\n", a lone "\r"
+ * (Excel for Mac's "CSV (Macintosh)") and "\n" each end one (Task 6's standards review, S-I3).
+ */
 function lineCount(text: string): number {
-  let lines = text === '' || text.endsWith('\n') ? 0 : 1;
-  for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) lines += 1;
-  return lines;
+  let lines = 0;
+  for (let at = 0; at < text.length; at += 1) {
+    const code = text.charCodeAt(at);
+    if (code === 13) {
+      lines += 1;
+      if (text.charCodeAt(at + 1) === 10) at += 1;
+    } else if (code === 10) {
+      lines += 1;
+    }
+  }
+  const last = text.charCodeAt(text.length - 1);
+  return text === '' || last === 10 || last === 13 ? lines : lines + 1;
 }
 
 /**
