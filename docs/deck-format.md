@@ -519,16 +519,20 @@ the files. A backslash that Markdown would need only to keep a character as text
 `a_b`, `C:\Users`, `x * y` and a leading `=` read as written.
 
 Writing: `#separator:tab`, `#html:true`, `#deck:`, `#columns:` (the side names) and, for a deck
-with tags, `#tags column:N`; then the app's `#key:`, `#tts:` and `#directions:`, which Anki's
-import skips. Each card is one note, and each side is a field holding that side's Markdown as
-HTML (`$…$` → `\(…\)`, a line break → `<br>`, `<`, `>` and `&` escaped, raw HTML shown as
-text, only `https:` and relative links kept), or a `tts:` value as Anki's speech tag, written
-only when the deck's `tts` is a language tag such as `zh-CN`; otherwise the setting is left out,
-with a warning, and the values stay text. A field that starts with `#` is quoted, so Anki doesn't
-read its row as a comment. The app reads the file back before it gives it out, and names the first
-value that wouldn't come back the same, such as `__bold__`, which comes back as `**bold**`.
-Directions don't become Anki card types in a text file: pick a note type with a field for each
-side in Anki's import dialog.
+with tags, `#tags column:N`; then the app's `#key:`, `#tts:` (when the deck has a valid speech
+language) and `#directions:`, which Anki's import skips. Each card is one note, and each side is a
+field holding that side's Markdown as HTML (`$…$` → `\(…\)`, a line break → `<br>`, `<`, `>` and
+`&` escaped, raw HTML shown as text, only `https:` links and media-file paths kept: relative, read
+percent-decoded, with no leading `/`, no `..`, `?`, `#` or `_anki`), or a `tts:` value as Anki's
+speech tag, written only when the deck's `tts` is a language tag such as `zh-CN`; otherwise the
+setting is left out, with a warning, and the values stay text. The deck's name and the tags are
+escaped the same way, since Anki shows them as HTML. A field that starts with `#` is quoted, so
+Anki doesn't read its row as a comment. The app reads the file back before it gives it out, and
+names the first value that wouldn't come back the same, such as `__bold__`, which comes back as
+`**bold**`. It also names each card whose first field, the deck's first side that isn't the tags,
+is empty: Anki skips such a note without a word. Directions don't become Anki card types in a text
+file: pick a note type with a field for each side in Anki's import dialog, and set Tags to
+"Nothing" for a deck without tags.
 
 ## Versions
 

@@ -50,6 +50,7 @@ then:
 | `make lint` | type-check, then ESLint |
 | `make e2e` | build, then the browser tests (Playwright, Chromium) |
 | `make check` | everything a change needs before review |
+| `make anki-check` | import this app's Anki text files with Anki's own code (the `anki` Python package, locked by hash, run by `uv` in a clean environment); needs `uv` and, the first time, the network to fetch the packages; `make check` doesn't run it |
 | `make add PKGS="name@1.2.3"` | add a package, pinned exactly, with no install scripts, after a check that lists every package it brings in and refuses one published less than 14 days before, with no publish date, from anywhere but the npm registry's own tarball for that version, or with no integrity hash; CI runs the same check, the base's copy of it, on every pull request that changes the lockfile (`DEV=1` for a dev dependency) |
 
 CI runs Node 24, the version in `.node-version`. Your machine may run a newer one (`package.json`
