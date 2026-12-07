@@ -6,7 +6,7 @@
 import { checkRead, deckFromRows, formatDirection, nameFromFile, readRows, separatorFromHeader, type Issue } from '../format';
 import { chooseAnkiKey } from './anki-key';
 import { htmlToMarkdown, ttsFromAnki } from './html';
-import { MAX_IMPORT_COLUMNS } from './limits';
+import { MAX_IMPORT_BYTES, MAX_IMPORT_COLUMNS } from './limits';
 import { distinctPaths, suggestedPath } from './paths';
 import type { ImportedDeck, ImportResult } from './types';
 
@@ -126,6 +126,16 @@ export function readAnkiText(text: string, fileName: string): ImportResult {
   if ('error' in read) return { ok: false, errors: [read.error] };
   const notes: Note[] = read.cells.map((cells, i) => ({ cells, line: (read.lines[i] ?? 0) + count }));
   if (notes.length === 0) return { ok: false, errors: [{ line: 0, message: `${fileName} has no notes.` }] };
+  // Tags that apply to every note are copied into each: refuse when the copies alone would be more
+  // than a file may hold, before any is made (the Task 5a standards review, I2).
+  header.globalTags = [...new Set(header.globalTags)];
+  const globalTagsLength = header.globalTags.reduce((sum, tag) => sum + tag.length + 1, 0);
+  if (globalTagsLength * notes.length > MAX_IMPORT_BYTES) {
+    return {
+      ok: false,
+      errors: [{ line: 0, message: `${fileName} gives every note ${header.globalTags.length} tags in its tags line, which would make the decks larger than a file may be. Shorten that line, or put the tags on the notes, and import it again.` }],
+    };
+  }
 
   const at = (note: Note, column: number | undefined) => (column === undefined ? undefined : note.cells[column - 1]);
   const roles = new Set([header.guidColumn, header.notetypeColumn, header.deckColumn, header.tagsColumn].filter((n) => n !== undefined).map((n) => n - 1));

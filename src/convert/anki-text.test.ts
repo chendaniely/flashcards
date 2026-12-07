@@ -124,6 +124,26 @@ describe('readAnkiText caps', () => {
   });
 });
 
+describe('readAnkiText global tags', () => {
+  it('refuses a tags line that, copied into every note, would pass the size of a file (S-I2)', () => {
+    vi.mocked(html.htmlToMarkdown).mockClear();
+    const tags = Array.from({ length: 4000 }, (_, i) => `tag${i}`).join(' ');
+    const notes = Array.from({ length: 4000 }, (_, i) => `n${i}\tx`);
+    const read = readAnkiText(['#separator:tab', '#html:true', `#tags:${tags}`, ...notes, ''].join('\n'), 'tags.txt');
+    expect(read.ok).toBe(false);
+    if (read.ok) return;
+    expect(read.errors[0]?.message).toMatch(/^tags\.txt gives every note 4000 tags/);
+    expect(vi.mocked(html.htmlToMarkdown)).not.toHaveBeenCalled();
+  });
+
+  it('copies a few global tags into each note, from #tags: and from tags:, once each', () => {
+    for (const head of ['tags:a b a\n#separator:tab\n#html:false', '#separator:tab\n#html:false\n#tags:a b a']) {
+      const read = readAnkiText(`${head}\nx\ty\n`, 't.txt');
+      expect(read.ok && read.decks[0]?.deck.cards[0]?.tags).toEqual(['a', 'b']);
+    }
+  });
+});
+
 describe('isAnkiText', () => {
   it("tells Anki's text from the app's table format", () => {
     expect(isAnkiText(ANKI_EXPORT)).toBe(true);
