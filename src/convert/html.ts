@@ -1,0 +1,164 @@
+// HTML ⇄ Markdown for Anki fields. Anki stores fields as HTML with MathJax maths (\(…\), \[…\])
+// and [sound:…] tags; decks here hold Markdown with $…$ and $$…$$. Both directions keep maths and
+// sound tags out of the converters' escaping by swapping them for placeholders first. A value the
+// app writes comes back as written (the Phase 3 start council's reliability 7): a line break is a
+// line break, list markers take one space, a link whose text is its address stays bare, and each
+// backslash turndown adds is kept only where the value would show differently without it.
+import { Marked, type Tokens, type TokenizerAndRendererExtension } from 'marked';
+import TurndownService from 'turndown';
+
+const OPEN = '\uE000';
+const CLOSE = '\uE001';
+const PLACEHOLDER = new RegExp(`${OPEN}(\\d+)${CLOSE}`, 'g');
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
+
+/** Decodes the HTML entities Anki writes (named basics and numeric) in a string of text. */
+export function decodeEntities(text: string): string {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, entity: string) => {
+    if (entity.startsWith('#')) {
+      const hex = entity[1] === 'x' || entity[1] === 'X';
+      const code = Number.parseInt(entity.slice(hex ? 2 : 1), hex ? 16 : 10);
+      return Number.isFinite(code) && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+    }
+    return ENTITIES[entity.toLowerCase()] ?? whole;
+  });
+}
+
+export function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+const maths: TokenizerAndRendererExtension = {
+  name: 'ankiMaths',
+  level: 'inline',
+  start(src: string) {
+    const at = src.indexOf('$');
+    return at < 0 ? undefined : at;
+  },
+  tokenizer(src: string) {
+    const match = /^\$\$([\s\S]+?)\$\$|^\$([^\s$](?:[^$\n]*?[^\s$])?)\$(?!\d)/.exec(src);
+    if (!match) return undefined;
+    return { type: 'ankiMaths', raw: match[0], display: match[1] !== undefined, text: match[1] ?? match[2] ?? '' };
+  },
+  renderer(token: Tokens.Generic) {
+    const text = escapeHtml(String(token.text));
+    return token.display ? `\\[${text}\\]` : `\\(${text}\\)`;
+  },
+};
+
+/** A link or image target Anki may follow: an https address, or a relative path (a media file).
+ * Anything else (javascript:, data:, //host, control characters, backslashes) is dropped (council S15). */
+export function exportTarget(url: string): string | null {
+  const text = url.trim();
+  if (text === '' || text.startsWith('//') || /[\p{Cc}\\]/u.test(text)) return null;
+  if (/^[a-z][a-z\d+.-]*:/i.test(text)) return /^https:\/\//i.test(text) ? text : null;
+  return text;
+}
+
+const marked = new Marked({
+  gfm: true,
+  breaks: true, // a line break typed in a side is a line break in Anki
+  async: false,
+  extensions: [maths],
+  renderer: {
+    // Raw HTML in a side is shown as text, never passed into Anki as markup.
+    html(token: Tokens.HTML | Tokens.Tag) {
+      return escapeHtml(token.text);
+    },
+    link(token: Tokens.Link) {
+      const text = this.parser.parseInline(token.tokens);
+      const href = exportTarget(token.href);
+      return href === null ? text : `<a href="${escapeHtml(href)}">${text}</a>`;
+    },
+    image(token: Tokens.Image) {
+      const src = exportTarget(token.href);
+      return src === null ? escapeHtml(token.text) : `<img src="${escapeHtml(src)}" alt="${escapeHtml(token.text)}">`;
+    },
+  },
+});
+
+/** A side's Markdown → Anki field HTML; one paragraph comes out without its <p>. */
+export function markdownToHtml(md: string): string {
+  const html = marked.parse(md, { async: false }).trim();
+  const single = /^<p>([\s\S]*)<\/p>$/.exec(html);
+  return single?.[1] !== undefined && !single[1].includes('<p>') ? single[1] : html;
+}
+
+// What a value shows in the app, as far as Markdown decides it: marked as src/render sets it up (GFM,
+// a line break a break), with $ maths, and raw HTML left as HTML. Only for comparing two values.
+const shown = new Marked({ gfm: true, breaks: true, async: false, extensions: [maths] });
+
+const turndown = new TurndownService({
+  headingStyle: 'atx',
+  codeBlockStyle: 'fenced',
+  bulletListMarker: '-',
+  emDelimiter: '*',
+  strongDelimiter: '**',
+  br: '', // a <br> is a line break, which the app's renderer shows as one (breaks: true)
+});
+turndown.remove(['script', 'style']);
+const escapeMarkdown = turndown.escape.bind(turndown);
+// A literal "<" in a field must stay text: escaped, it can't open an HTML tag in the Markdown.
+turndown.escape = (text: string) => escapeMarkdown(text).replace(/</g, '\\<');
+// List items as the app writes them, one space after the marker: "1. step", "- item".
+turndown.addRule('listItem', {
+  filter: 'li',
+  replacement(content, node) {
+    const parent = node.parentNode as Element | null;
+    const ordered = parent?.nodeName === 'OL';
+    const prefix = ordered ? `${Number(parent.getAttribute('start') ?? 1) + Array.prototype.indexOf.call(parent.children, node)}. ` : '- ';
+    const paragraph = /\n$/.test(content);
+    const body = `${content.replace(/^\n+|\n+$/g, '')}${paragraph ? '\n' : ''}`.replace(/\n/g, `\n${' '.repeat(prefix.length)}`);
+    return prefix + body + (node.nextSibling ? '\n' : '');
+  },
+});
+// A link whose text is its own address is a bare address, as written (marked made it a link).
+turndown.addRule('bareLink', {
+  filter: (node) => node.nodeName === 'A' && node.getAttribute('href') !== null && node.getAttribute('href') === node.textContent,
+  replacement: (_, node) => (node as Element).getAttribute('href') ?? '',
+});
+
+/** Turndown's Markdown without each backslash the value shows the same without: "a\_b" → "a_b", but "\<b>" stays. */
+function unescape(md: string): string {
+  const want = shown.parse(md, { async: false });
+  let out = md;
+  for (let at = out.indexOf('\\'); at >= 0; at = out.indexOf('\\', at + 1)) {
+    const without = out.slice(0, at) + out.slice(at + 1);
+    if (shown.parse(without, { async: false }) === want) out = without;
+  }
+  return out;
+}
+
+/** Anki field HTML → the Markdown a side holds. */
+export function htmlToMarkdown(html: string): string {
+  const kept: string[] = [];
+  const keep = (text: string) => `${OPEN}${kept.push(text) - 1}${CLOSE}`;
+  const safe = html
+    .replace(/\\\[([\s\S]+?)\\\]/g, (_, tex: string) => keep(`$$${decodeEntities(tex)}$$`))
+    .replace(/\\\(([\s\S]+?)\\\)/g, (_, tex: string) => keep(`$${decodeEntities(tex)}$`))
+    .replace(/\[sound:[^\]]*\]/g, (sound) => keep(decodeEntities(sound)));
+  return unescape(turndown.turndown(safe))
+    .replace(PLACEHOLDER, (_, index: string) => kept[Number(index)] ?? '')
+    .replace(/\u00a0/g, ' ')
+    .trim();
+}
+
+/** A BCP 47 language tag, as a deck's `tts` setting names one: "zh-CN", "en", "yue-Hant-HK" (the Phase 3 start council's security F1). */
+export const LANGUAGE_TAG = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$/;
+
+const TTS_TAG = /^\[anki:tts\b([^\]]*)\]([\s\S]*?)\[\/anki:tts\]$/;
+
+/** A `tts:` value's text as Anki's speech tag (council G14): "你好" in zh-CN → [anki:tts lang=zh_CN]你好[/anki:tts].
+ * Null when `lang` isn't a language tag: a deck's setting never reaches a field's markup (security F1). */
+export function ttsToAnki(text: string, lang: string): string | null {
+  if (!LANGUAGE_TAG.test(lang)) return null;
+  return `[anki:tts lang=${lang.replace(/-/g, '_')}]${escapeHtml(text.trim())}[/anki:tts]`;
+}
+
+/** Anki's speech tag filling a whole field, as its text and BCP 47 language; null for any other field. */
+export function ttsFromAnki(field: string): { text: string; lang: string } | null {
+  const match = TTS_TAG.exec(field.trim());
+  if (!match) return null;
+  const lang = /\blang=([\w-]+)/.exec(match[1] ?? '')?.[1]?.replace(/_/g, '-') ?? '';
+  return { text: decodeEntities(match[2] ?? '').trim(), lang };
+}

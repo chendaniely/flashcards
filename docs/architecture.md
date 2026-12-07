@@ -574,11 +574,13 @@ export type ConvertResult = { ok: true; deck: Deck; text: string } | { ok: false
 export interface ConvertOptions { layout?: TableLayout; fileName?: string }  // fileName: a table gets header lines if the name wouldn't give the deck's
 export function readAnkiText(text: string, fileName: string): ParseResult;
 export function writeAnkiText(deck: Deck): string;
+export function htmlToMarkdown(html: string): string;
+export function markdownToHtml(md: string): string;
+export function ttsToAnki(text: string, lang: string): string | null;  // and ttsFromAnki; null for a lang LANGUAGE_TAG refuses
+export const LANGUAGE_TAG: RegExp;                                     // a BCP 47 tag, as a deck's tts names one
 // Phase 4
 export interface ImportedDeck { deck: Deck; media: Map<string, Uint8Array>; suggestedPath: string }
 export function readApkg(bytes: Uint8Array): Promise<ImportedDeck[]>;
 export function writeApkg(decks: { deck: Deck; media: Map<string, Uint8Array> }[]): Promise<Uint8Array>;
-export function htmlToMarkdown(html: string): string;
-export function markdownToHtml(md: string): string;
 export function ankiGuid(deckName: string, key: string): string;        // stable across exports
 ```

@@ -1,0 +1,105 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { exportTarget, htmlToMarkdown, markdownToHtml, ttsFromAnki, ttsToAnki } from './html';
+
+describe('htmlToMarkdown', () => {
+  it('turns Anki field HTML into Markdown', () => {
+    expect(htmlToMarkdown('<b>bold</b> and <i>it</i>')).toBe('**bold** and *it*');
+    expect(htmlToMarkdown('你好<br>nǐ hǎo')).toBe('你好\nnǐ hǎo');
+    expect(htmlToMarkdown('<div>Protonate</div><div>Attack</div>')).toBe('Protonate\n\nAttack');
+    expect(htmlToMarkdown('<ol><li>one</li><li>two</li></ol>')).toBe('1. one\n2. two');
+    expect(htmlToMarkdown('<ul><li>one</li><li>two</li></ul>')).toBe('- one\n- two');
+  });
+
+  it("keeps a backslash only where the value would show differently without it (the Phase 3 start council's reliability 7)", () => {
+    expect(htmlToMarkdown('a_b_c x * y [x] #hashtag')).toBe('a_b_c x * y [x] #hashtag');
+    expect(htmlToMarkdown('=SUM(A1:A3) @dataclass')).toBe('=SUM(A1:A3) @dataclass');
+    expect(htmlToMarkdown('C:\\Users\\dan')).toBe('C:\\Users\\dan');
+    expect(htmlToMarkdown('2026. a year')).toBe('2026\\. a year');
+    expect(htmlToMarkdown('*not emphasis*')).toBe('*not emphasis\\*');
+  });
+
+  it('turns MathJax into $ maths, decoding entities, with nothing escaped inside', () => {
+    expect(htmlToMarkdown('x \\(a_1 &lt; b_{2}\\) and \\[\\frac{1}{2}\\]')).toBe(
+      'x $a_1 < b_{2}$ and $$\\frac{1}{2}$$',
+    );
+  });
+
+  it('keeps [sound:] tags and image sources as written', () => {
+    expect(htmlToMarkdown('[sound:hello_1.mp3]')).toBe('[sound:hello_1.mp3]');
+    expect(htmlToMarkdown('<img src="https://example.org/a%20b.png?q=1&amp;r=2">')).toBe(
+      '![](https://example.org/a%20b.png?q=1&r=2)',
+    );
+    expect(htmlToMarkdown('<img src="hello world.jpg">')).toBe('![](<hello world.jpg>)');
+  });
+
+  it('keeps a literal < as text, drops scripts and styles, and turns no-break spaces into spaces', () => {
+    expect(htmlToMarkdown('List&lt;String&gt;')).toBe('List\\<String>');
+    expect(htmlToMarkdown('<script>alert(1)</script><style>p{}</style>keep')).toBe('keep');
+    expect(htmlToMarkdown('nǐ&nbsp;hǎo&nbsp;')).toBe('nǐ hǎo');
+  });
+
+  it('leaves the app’s own value kinds alone', () => {
+    expect(htmlToMarkdown('tts:你好')).toBe('tts:你好');
+    expect(htmlToMarkdown('smiles:CC(=O)O')).toBe('smiles:CC(=O)O');
+  });
+});
+
+describe('markdownToHtml', () => {
+  it('writes one paragraph without <p>, and blocks as HTML', () => {
+    expect(markdownToHtml('**bold**')).toBe('<strong>bold</strong>');
+    expect(markdownToHtml('1. a\n2. b')).toBe('<ol>\n<li>a</li>\n<li>b</li>\n</ol>');
+    expect(markdownToHtml('a & b < c')).toBe('a &amp; b &lt; c');
+    expect(markdownToHtml('line1\nline2')).toBe('line1<br>line2');
+  });
+
+  it('turns $ maths into MathJax, and leaves code and prices alone', () => {
+    expect(markdownToHtml('$x_1 < 2$ and $$\\frac{1}{2}$$')).toBe('\\(x_1 &lt; 2\\) and \\[\\frac{1}{2}\\]');
+    expect(markdownToHtml('`$HOME/$PATH`')).toBe('<code>$HOME/$PATH</code>');
+    expect(markdownToHtml('costs $5 and $6')).toBe('costs $5 and $6');
+  });
+
+  it('escapes raw HTML instead of passing it to Anki', () => {
+    expect(markdownToHtml('<img src=x onerror=alert(1)>')).toBe('&lt;img src=x onerror=alert(1)&gt;');
+    expect(markdownToHtml('a <b>raw</b> c')).toBe('a &lt;b&gt;raw&lt;/b&gt; c');
+  });
+
+  it('keeps only https and relative link and image targets (S15)', () => {
+    expect(markdownToHtml('[x](javascript:alert(1))')).toBe('x');
+    expect(markdownToHtml('[site](https://example.org/a?b=1&c=2)')).toBe('<a href="https://example.org/a?b=1&amp;c=2">site</a>');
+    expect(markdownToHtml('![a](media/a.png)')).toBe('<img src="media/a.png" alt="a">');
+    expect(markdownToHtml('![a](data:image/png;base64,AAAA)')).toBe('a');
+    expect(['//evil.example/x', 'http://x.org', 'a\\b', ' https://x.org/ok '].map(exportTarget)).toEqual([null, null, null, 'https://x.org/ok']);
+  });
+
+  it('leaves [sound:], tts: and smiles: values as text', () => {
+    expect(markdownToHtml('[sound:x.mp3]')).toBe('[sound:x.mp3]');
+    expect(markdownToHtml('tts:你好')).toBe('tts:你好');
+  });
+
+  it('round-trips plain values, emphasis, maths and sound tags through HTML', () => {
+    for (const md of ['你好', '**bold** and *it*', 'x $a_1$ y', 'List\\<String>', '[sound:x.mp3]']) {
+      expect(htmlToMarkdown(markdownToHtml(md))).toBe(md);
+    }
+  });
+
+  it("round-trips what turndown would otherwise change: _, \\, <, >, line breaks, a leading =, lists and bare links (reliability 7)", () => {
+    for (const md of ['a_b_c', 'C:\\Users\\dan', 'x * y', 'a < b > c', 'line one\nline two', '=SUM(A1:A3) @dataclass', '1. step\n2. next', '- item', '[x]', 'https://example.org/a_b']) {
+      expect(htmlToMarkdown(markdownToHtml(md))).toBe(md);
+    }
+  });
+});
+
+describe('Anki speech tags', () => {
+  it('writes a tts: text as Anki\'s tag and reads a whole-field tag back (G14)', () => {
+    expect(ttsToAnki('你好', 'zh-CN')).toBe('[anki:tts lang=zh_CN]你好[/anki:tts]');
+    expect(ttsFromAnki(' [anki:tts lang=zh_CN]你好[/anki:tts] ')).toEqual({ text: '你好', lang: 'zh-CN' });
+    expect(ttsFromAnki('say [anki:tts lang=zh_CN]你好[/anki:tts]')).toBeNull();
+  });
+
+  it("writes no tag for a language that isn't a BCP 47 tag, and escapes the text (security F1)", () => {
+    expect(ttsToAnki('你好', 'zh]<img src=x onerror=alert(1)>[x')).toBeNull();
+    expect(ttsToAnki('你好', 'zh CN')).toBeNull();
+    expect(ttsToAnki('<b>hi</b>', 'yue-Hant-HK')).toBe('[anki:tts lang=yue_Hant_HK]&lt;b&gt;hi&lt;/b&gt;[/anki:tts]');
+  });
+});
