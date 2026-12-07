@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deckFromRows, isHeaderLine, newTableLayout, readRows, readTable } from './table';
+import { deckFromRows, isHeaderLine, newTableLayout, PADDING, readRows, readTable } from './table';
 import { validateDeck } from './validate';
 
 const HSK = [
@@ -94,6 +94,15 @@ describe('readTable', () => {
     const tab = read('#separator:\t\n#columns:A\tB\none\ttwo\n', 'x.txt');
     expect(tab.deck.table?.separator).toBe('\t');
     expect(tab.deck.cards[0].values).toEqual({ A: 'one', B: 'two' });
+  });
+
+  it('Y1: trims a header line\'s padding in time linear in the line (Phase 3 Task 6 review, S-I4)', () => {
+    // A match starts only where a run of separators starts, so no run is scanned twice: /[,;\t]+$/
+    // retried a run from each of its characters, and an 80 KB #deck: line froze the tab for 13 s.
+    expect(PADDING.source).toBe('(?<![,;\\t])[,;\\t]+$');
+    expect(read(`#columns:a|b\n#deck:${','.repeat(80_000)}x\nfoo|bar\n`, 'x.txt').deck.settings.deck).toBe(`${','.repeat(80_000)}x`);
+    expect(read(`#columns:a|b\n#deck:HSK${',;\t'.repeat(300_000)}\nfoo|bar\n`, 'x.txt').deck.settings.deck).toBe('HSK');
+    expect(isHeaderLine(`#deck:${','.repeat(80_000)}x`)).toBe(true);
   });
 
   it('S64: a key of two sides keeps 行 xíng and 行 háng as two cards, with nothing flagged', () => {

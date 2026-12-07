@@ -20,8 +20,13 @@ import { readWork } from './work';
 /** The headers this app reads; any other #name: line is reported and left out on save. */
 const KNOWN_HEADERS = new Set(['separator', 'html', 'deck', 'columns', 'tags column', 'key', 'tts', 'directions']);
 const HEADER = /^#([^:]+):(.*)$/;
-/** Excel pads a saved sheet's short rows with separators, so `#deck:HSK,,,` means `HSK`. */
-const PADDING = /[,;\t]+$/;
+/**
+ * Excel pads a saved sheet's short rows with separators, so `#deck:HSK,,,` means `HSK`. A match
+ * starts only where a run of separators starts (the lookbehind), so each run is scanned once and the
+ * trim takes time linear in the line; `/[,;\t]+$/` retried a run from each of its characters, and an
+ * 80 KB `#deck:,,,…,x` line froze the tab for 13 s (Phase 3 Task 6's standards review, S-I4).
+ */
+export const PADDING = /(?<![,;\t])[,;\t]+$/;
 
 /**
  * Splits text into rows of cells, honouring double-quoted cells ("" for a quote, line breaks
