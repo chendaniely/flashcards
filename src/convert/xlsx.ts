@@ -7,10 +7,10 @@
 // Before read-excel-file parses anything, openWorkbook bounds what a file can cost (the Phase 3
 // start council's reliability 1–3, security F7): parts that unzip to over MAX_XLSX_BYTES are refused
 // unread; only the workbook's XML is unzipped (the library's own unzip takes every part); and a
-// sheet that uses more than MAX_IMPORT_ROWS rows or MAX_IMPORT_COLUMNS columns is refused, since the
+// cards sheet or settings sheet that uses more than MAX_IMPORT_ROWS rows or MAX_IMPORT_COLUMNS columns is refused, since the
 // library pads every row out to the last column in use.
 import { unzipSync, zipSync, type Unzipped } from 'fflate';
-import readXlsxFile from 'read-excel-file/universal';
+import { readSheet } from 'read-excel-file/universal';
 import writeXlsxFile from 'write-excel-file/universal';
 import { checkRead, count, deckFromRows, differences, formatDirection, isHeaderLine, separatorFromHeader, type Deck, type Issue, type ParseResult } from '../format';
 import { MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS, MAX_XLSX_BYTES } from './limits';
@@ -279,11 +279,29 @@ function listSheets(parts: Unzipped): { name: string; path: string | undefined }
   return relationships === 'malformed' || workbook === 'malformed' ? null : sheets;
 }
 
+/** The sheet holding the deck's settings: named "settings", in any case. */
+const isSettingsSheet = (name: string) => name.trim().toLowerCase() === SETTINGS_SHEET;
+
+interface OpenedWorkbook {
+  ok: true;
+  /** The workbook's XML, without the parts of sheets the deck doesn't use. */
+  workbook: ArrayBuffer;
+  /** Every sheet's name, in order. */
+  names: string[];
+  /** The cards sheet's and the settings sheet's places among them (0-based), the settings sheet's if there is one. */
+  cards: number;
+  settings: number | undefined;
+  /** The cards sheet's scan. */
+  scan: SheetScan;
+}
+
 /**
- * The workbook's XML parts, unzipped within MAX_XLSX_BYTES and zipped again without compression for
- * read-excel-file, and each sheet's scan; or why the file is refused, before anything is parsed.
+ * The workbook's XML parts, unzipped within MAX_XLSX_BYTES, then only the cards sheet and the
+ * settings sheet scanned against the caps and kept (the library parses every sheet it is given, and
+ * pads each to its used range), zipped again without compression for read-excel-file; or why the
+ * file is refused, before anything is parsed.
  */
-function openWorkbook(bytes: ArrayBuffer, fileName: string): { ok: true; workbook: ArrayBuffer; sheets: SheetScan[] } | { ok: false; errors: Issue[] } {
+function openWorkbook(bytes: ArrayBuffer, fileName: string): OpenedWorkbook | { ok: false; errors: Issue[] } {
   let declared = 0;
   let parts: Unzipped;
   try {
@@ -304,21 +322,35 @@ function openWorkbook(bytes: ArrayBuffer, fileName: string): { ok: true; workboo
   }
   const listed = listSheets(parts);
   if (!listed) return unreadable(fileName, 'its list of sheets is malformed');
-  const sheets: SheetScan[] = [];
-  for (const { name, path } of listed) {
-    const xml = path === undefined ? undefined : parts[path];
-    if (!xml) return unreadable(fileName, `the sheet "${name}" has no part in the file`);
-    const scan = scanSheet(name, new TextDecoder().decode(xml));
-    if (!scan.ok) return unreadable(fileName, `the sheet "${name}" can't be checked: ${scan.reason}`);
-    if (scan.rows > MAX_IMPORT_ROWS || scan.lastColumn >= MAX_IMPORT_COLUMNS) {
+  const settings = listed.findIndex((sheet) => isSettingsSheet(sheet.name));
+  const cards = listed.findIndex((sheet) => !isSettingsSheet(sheet.name));
+  if (cards < 0) return refuse(`${fileName} has no sheet of cards; the first sheet holds them.`);
+  let scan: SheetScan | undefined;
+  for (const place of [cards, settings]) {
+    const sheet = listed[place];
+    if (!sheet) continue;
+    const xml = sheet.path === undefined ? undefined : parts[sheet.path];
+    if (!xml) return unreadable(fileName, `the sheet "${sheet.name}" has no part in the file`);
+    const scanned = scanSheet(sheet.name, new TextDecoder().decode(xml));
+    if (!scanned.ok) return unreadable(fileName, `the sheet "${sheet.name}" can't be checked: ${scanned.reason}`);
+    if (scanned.rows > MAX_IMPORT_ROWS || scanned.lastColumn >= MAX_IMPORT_COLUMNS) {
       return refuse(
-        `The sheet "${name}" uses ${count(scan.rows, 'row')} and ${count(scan.lastColumn + 1, 'column')}; a deck's sheet can use ${MAX_IMPORT_ROWS.toLocaleString('en')} rows and ${MAX_IMPORT_COLUMNS} columns (A to ${columnLetter(MAX_IMPORT_COLUMNS - 1)}). Delete what lies past them, such as a stray value far down or to the right, and import it again.`,
+        `The sheet "${sheet.name}" uses ${count(scanned.rows, 'row')} and ${count(scanned.lastColumn + 1, 'column')}; a deck's sheet can use ${MAX_IMPORT_ROWS.toLocaleString('en')} rows and ${MAX_IMPORT_COLUMNS} columns (A to ${columnLetter(MAX_IMPORT_COLUMNS - 1)}). Delete what lies past them, such as a stray value far down or to the right, and import it again.`,
       );
     }
-    sheets.push(scan);
+    if (place === cards) scan = scanned;
   }
+  // The sheets left out are only named: their parts aren't handed to the library at all.
+  for (const [place, sheet] of listed.entries()) if (place !== cards && place !== settings && sheet.path !== undefined) delete parts[sheet.path];
   const workbook = zipSync(parts, { level: 0 });
-  return { ok: true, workbook: workbook.buffer.slice(workbook.byteOffset, workbook.byteOffset + workbook.byteLength) as ArrayBuffer, sheets };
+  return {
+    ok: true,
+    workbook: workbook.buffer.slice(workbook.byteOffset, workbook.byteOffset + workbook.byteLength) as ArrayBuffer,
+    names: listed.map((sheet) => sheet.name),
+    cards,
+    settings: settings < 0 ? undefined : settings,
+    scan: scan as SheetScan,
+  };
 }
 
 /** Up to NAMED_CELLS cell addresses, then how many more. */
@@ -409,24 +441,22 @@ const asRow = (issue: Issue): Issue => ({ ...issue, message: issue.message.repla
 export async function readXlsx(bytes: ArrayBuffer, fileName: string): Promise<ParseResult> {
   const opened = openWorkbook(bytes, fileName);
   if (!opened.ok) return opened;
-  let sheets: { sheet: string; data: unknown[][] }[];
+  let cardsData: unknown[][];
+  let settingsData: unknown[][] | undefined;
   try {
-    sheets = await readXlsxFile(opened.workbook, { trim: false });
+    // Positions are 1-based, among the sheets as the scan listed them: the library lists them alike.
+    cardsData = await readSheet(opened.workbook, opened.cards + 1, { trim: false });
+    settingsData = opened.settings === undefined ? undefined : await readSheet(opened.workbook, opened.settings + 1, { trim: false });
   } catch (error) {
     return unreadable(fileName, error instanceof Error ? error.message : String(error));
   }
-  const settingsSheet = sheets.find((s) => s.sheet.trim().toLowerCase() === SETTINGS_SHEET);
-  const cardsSheet = sheets.find((s) => s !== settingsSheet);
-  if (!cardsSheet) return refuse(`${fileName} has no sheet of cards; the first sheet holds them.`);
   const notes: Issue[] = [];
-  const others = sheets.filter((s) => s !== cardsSheet && s !== settingsSheet).map((s) => `"${s.sheet}"`);
+  const others = opened.names.filter((_, place) => place !== opened.cards && place !== opened.settings).map((name) => `"${name}"`);
   if (others.length > 0) notes.push({ line: 0, message: `A workbook holds one deck, on its first sheet, so these sheets were left out: ${others.join(', ')}.` });
-  // The library lists the sheets as the scan did, so the cards sheet's scan is at its position.
-  const cardsScan = opened.sheets[sheets.indexOf(cardsSheet)];
-  const formulas = cardsScan ? formulaNote(cardsScan) : null;
+  const formulas = formulaNote(opened.scan);
   if (formulas) notes.push(formulas);
 
-  const kept = cardsSheet.data.map((cells, i) => ({ cells: cells.map(cellText), row: i + 1 })).filter(({ cells: row }) => row.some((c) => c.trim() !== ''));
+  const kept = cardsData.map((cells, i) => ({ cells: cells.map(cellText), row: i + 1 })).filter(({ cells: row }) => row.some((c) => c.trim() !== ''));
   const header = headerRows(kept);
   let headerLines: Record<string, string>;
   let cards: string[][];
@@ -439,7 +469,7 @@ export async function readXlsx(bytes: ArrayBuffer, fileName: string): Promise<Pa
     cards = body.map((r) => trimRow(r.cells));
     rowNumbers = body.map((r) => r.row);
   } else {
-    const read = settingsSheet ? readSettings(settingsSheet.data) : { settings: {}, warnings: [] };
+    const read = settingsData ? readSettings(settingsData) : { settings: {}, warnings: [] };
     warnings = read.warnings;
     const sheet = sheetRows(kept);
     if (sheet.errors.length > 0) return { ok: false, errors: sheet.errors };

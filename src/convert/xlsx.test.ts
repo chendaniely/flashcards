@@ -210,6 +210,40 @@ describe('readXlsx on a huge or hostile workbook (the Phase 3 start council, rel
     expect(libraryCalls()).toBe(0);
   });
 
+  /** A workbook of sheets given as name and XML, each its own part. */
+  const manySheets = (sheets: { name: string; sheetData: string }[]) =>
+    zipped({
+      'xl/workbook.xml': `<workbook xmlns="${MAIN}" xmlns:r="${RELS}"><sheets>${sheets.map((s, i) => `<sheet name="${s.name}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`,
+      'xl/_rels/workbook.xml.rels': `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${RELS}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}</Relationships>`,
+      ...Object.fromEntries(sheets.map((s, i) => [`xl/worksheets/sheet${i + 1}.xml`, `<worksheet xmlns="${MAIN}"><sheetData>${s.sheetData}</sheetData></worksheet>`])),
+    });
+
+  it('hands the library the cards sheet and the settings sheet only, however many sheets the workbook has (spec I1)', async () => {
+    // Twenty sheets, each within the caps (one value at BL50000): parsed, each costs 50 MB of padding.
+    const big = `<row r="50000">${inline('BL50000', 'x')}</row>`;
+    const other = Array.from({ length: 20 }, (_, i) => ({ name: `Other ${i + 1}`, sheetData: big }));
+    const cards = { name: 'cards', sheetData: HEADER };
+    const settings = { name: 'Settings', sheetData: `<row r="1">${inline('A1', 'deck')}${inline('B1', 'Chemistry')}</row>` };
+    const read = await readXlsx(manySheets([cards, ...other.slice(0, 10), settings, ...other.slice(10)]), 'many.xlsx');
+    expect(read.ok && read.deck.settings.deck).toBe('Chemistry');
+    expect(vi.mocked(readSheet).mock.calls.length).toBeLessThanOrEqual(2);
+    expect(vi.mocked(readXlsxFile)).not.toHaveBeenCalled();
+    expect(read.ok && read.warnings.map((w) => w.message)).toEqual([
+      `A workbook holds one deck, on its first sheet, so these sheets were left out: ${other.map((o) => `"${o.name}"`).join(', ')}.`,
+    ]);
+  });
+
+  it('never parses the sheets it leaves out: one the library would reject, or one past the caps, is only named', async () => {
+    const outOfOrder = `<row r="2">${inline('A2', 'x')}</row><row r="1">${inline('A1', 'y')}</row>`;
+    const past = `<row r="3"><c r="XFD3"><v>1</v></c></row>`;
+    const read = await readXlsx(manySheets([{ name: 'cards', sheetData: HEADER }, { name: 'Broken', sheetData: outOfOrder }, { name: 'Huge', sheetData: past }]), 'left-out.xlsx');
+    expect(read.ok && read.deck.cards).toHaveLength(1);
+    expect(read.ok && read.warnings.map((w) => w.message)).toEqual(['A workbook holds one deck, on its first sheet, so these sheets were left out: "Broken", "Huge".']);
+    // The cards sheet itself is still held to the caps.
+    const refused = await readXlsx(manySheets([{ name: 'cards', sheetData: past }, { name: 'Other', sheetData: HEADER }]), 'cards-past.xlsx');
+    expect(refused.ok || refused.errors[0]?.message).toMatch(CAP);
+  });
+
   it('refuses an unclosed run of 40,000 tags after a number of steps linear in the sheet, never a search', async () => {
     for (const unclosed of ['<c'.repeat(40_000), '<row '.repeat(40_000), '<c r="A1">'.repeat(40_000), '<row r="1">'.repeat(40_000)]) {
       const xml = `<worksheet><sheetData>${unclosed}`;
