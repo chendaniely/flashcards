@@ -6,6 +6,19 @@ import type { Card, Deck, Issue } from './types';
 // The one studySides lives in ./settings; the barrel and the editor (Phase 5) import it from here.
 export { studySides };
 
+/** The most characters of a deck's own setting text an issue repeats, card after card or side after side. */
+const QUOTE_CHARS = 40;
+
+/**
+ * A setting's text as an issue repeats it: cut to QUOTE_CHARS characters, never mid-character, so the
+ * issues a file can produce grow with the file, never its square (Phase 3 Task 6's review, S-I5; as
+ * src/progress/log.ts quotes a field).
+ */
+function clip(text: string): string {
+  if (text.length <= QUOTE_CHARS) return text;
+  return `${text.slice(0, QUOTE_CHARS).replace(/[\uD800-\uDBFF]$/, '')}…`;
+}
+
 /** The card's key: the values of the key's sides, joined with " · " ("" when any one is empty). */
 export function cardKey(deck: Deck, card: Card): string {
   const parts = deck.settings.key.map((side) => (card.values[side] ?? '').trim());
@@ -50,8 +63,9 @@ export function validateDeck(deck: Deck): Issue[] {
   // A direction's history is tied to its prompt and its first revealed side (council G9).
   const starts = new Set<string>();
   for (const direction of settings.directions) {
-    const label = formatDirection(direction);
-    for (const side of [direction.prompt, ...direction.reveal]) {
+    const label = clip(formatDirection(direction));
+    // Each missing side once, however often the direction names it.
+    for (const side of new Set([direction.prompt, ...direction.reveal])) {
       if (!studied.includes(side)) deckIssue('directions', `The direction ${label} names ${side}, which is not a side.`);
     }
     const start = `${direction.prompt}>${direction.reveal[0] ?? ''}`;
@@ -63,11 +77,12 @@ export function validateDeck(deck: Deck): Issue[] {
 
   const keyUsable = settings.key.length > 0 && settings.key.every((side) => studied.includes(side));
   if (keyUsable) {
+    const keySides = clip(settings.key.join(', '));
     const firstCardWithKey = new Map<string, number>();
     deck.cards.forEach((card, index) => {
       const empty = settings.key.some((side) => !(card.values[side] ?? '').trim());
       if (empty) {
-        issues.push({ line: 0, card: index, flag: true, message: `Card ${index + 1} has an empty key (${settings.key.join(', ')}).` });
+        issues.push({ line: 0, card: index, flag: true, message: `Card ${index + 1} has an empty key (${keySides}).` });
         return;
       }
       const key = cardKey(deck, card);

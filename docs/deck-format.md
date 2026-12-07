@@ -32,7 +32,8 @@ without losing anything.
 | `tags` | the side that holds each card's tags, space-separated; it is never studied or shown | none |
 
 A **key** of several sides joins their values with ` · `, so two cards may share a Hanzi as long
-as their Pinyin differs: 行 · xíng and 行 · háng are two cards.
+as their Pinyin differs: 行 · xíng and 行 · háng are two cards. A key counts each side once:
+`#key:Hanzi,Hanzi` is the key `Hanzi`, with a warning naming the side named again.
 
 A **direction** is written `Prompt>Side,Side`: `Hanzi>English,Pinyin` shows the Hanzi and reveals
 the English and the Pinyin. Review (spaced repetition) schedules each direction of a card on its
@@ -557,4 +558,5 @@ is the same deck, with its progress.
   sides), the four drawn kinds of value, and backslash escapes in the block format.
 - **2** (2026-12-02): review logs, `<deck>.reviews.tsv`, beside each deck; a progress
   file of every deck's log, each after a #deck line.
-- **3** (2026-12-07): Excel workbooks and Anki plain text, read and written; what Import reads.
+- **3** (2026-12-07): Excel workbooks and Anki plain text, read and written; what Import reads; a
+  key counts each side once.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkRead, parseDeck, readDeck } from './deck';
-import type { Deck } from './types';
+import type { Deck, ParseResult } from './types';
 import { cardKey, studySides, validateDeck } from './validate';
 
 function deck(overrides: Partial<Deck['settings']> = {}, cards: Deck['cards'] = []): Deck {
@@ -140,6 +140,42 @@ describe('studySides and cardKey', () => {
 
   it("reads a card's key from the key side", () => {
     expect(cardKey(deck(), card('tea', '茶', 'chá'))).toBe('茶');
+  });
+});
+
+describe('the issues a file can produce grow with the file, never its square (Phase 3 Task 6 review, S-I5)', () => {
+  const issues = (read: ParseResult) => (read.ok ? [...read.warnings, ...read.flagged] : read.errors);
+  const length = (read: ParseResult) => issues(read).reduce((sum, issue) => sum + issue.message.length, 0);
+
+  it.each([2_000, 20_000])('a key that names one side %i times counts it once, and says so once', (n) => {
+    const read = parseDeck(`#columns:a|b\n#key:${'a,'.repeat(n)}\n${'x|y\n'.repeat(n)}`, 'repeat.txt');
+    expect(read.ok && read.deck.settings.key).toEqual(['a']);
+    expect(read.ok && read.warnings).toEqual([{ line: 2, message: "Line 2: the key names a more than once; each side counts once in a card's key." }]);
+    expect(read.ok && read.flagged).toHaveLength(n - 1);
+    expect(length(read)).toBeLessThan(60 * n);
+  });
+
+  it("a block deck's key list that repeats a side counts it once too", () => {
+    const read = parseDeck('---\nsides: [Name, Steps]\nkey: [Name, Name]\n---\nName: ester\nSteps: mix\n---\n', 'r.md');
+    expect(read.ok && read.deck.settings.key).toEqual(['Name']);
+    expect(read.ok && read.warnings).toEqual([{ line: 3, message: "Line 3: the key names Name more than once; each side counts once in a card's key." }]);
+  });
+
+  it("an empty key quotes at most 40 characters of the key's side names, card after card", () => {
+    const long = 'L'.repeat(50_000);
+    const read = parseDeck(`#columns:${long}|b\n#key:${long}\n${'|y\n'.repeat(1_000)}`, 'long.txt');
+    expect(read.ok && read.flagged[0]?.message).toBe(`Line 3: Card 1 has an empty key (${'L'.repeat(40)}…).`);
+    expect(length(read)).toBeLessThan(100 * 1_000);
+  });
+
+  it('a direction naming missing sides names each once, quoting at most 40 characters of the direction', () => {
+    const missing = Array.from({ length: 2_000 }, (_, i) => `z${i % 1_000}`);
+    const read = parseDeck(`#columns:a|b\n#directions:a>${missing.join(',')}\nx|y\n`, 'dir.txt');
+    const label = `a>${missing.join(',')}`;
+    expect(read.ok).toBe(false);
+    expect(issues(read)).toHaveLength(1_000);
+    expect(issues(read)[0]?.message).toBe(`Line 2: The direction ${label.slice(0, 40)}… names z0, which is not a side.`);
+    expect(length(read)).toBeLessThan(100 * 1_000);
   });
 });
 

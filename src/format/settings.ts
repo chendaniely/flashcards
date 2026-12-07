@@ -37,9 +37,27 @@ export function defaultDirections(settings: Pick<DeckSettings, 'sides' | 'tags'>
   return first === undefined ? [] : [{ prompt: first, reveal: rest }];
 }
 
-/** Reads a key setting: one side name, or several joined by commas ("Hanzi,Pinyin"), or a list. */
-export function parseKey(input: string | string[]): string[] {
-  return (Array.isArray(input) ? input : input.split(',')).map((side) => side.trim()).filter(Boolean);
+/**
+ * Reads a key setting: one side name, or several joined by commas ("Hanzi,Pinyin"), or a list. Each
+ * side counts once, and `repeated` names, once each, the sides named again: a key that named one side
+ * 20,000 times made every card's key and message 20,000 parts long (Phase 3 Task 6's review, S-I5).
+ */
+export function parseKey(input: string | string[]): { key: string[]; repeated: string[] } {
+  const named = (Array.isArray(input) ? input : input.split(',')).map((side) => side.trim()).filter(Boolean);
+  const key = [...new Set(named)];
+  const repeated = new Set<string>();
+  const seen = new Set<string>();
+  for (const side of named) {
+    if (seen.has(side)) repeated.add(side);
+    seen.add(side);
+  }
+  return { key, repeated: [...repeated] };
+}
+
+/** The warning for a key that names a side more than once, at its line (0: none known). */
+export function repeatedKeyWarning(repeated: string[], line: number): Issue {
+  const at = line > 0 ? `Line ${line}: ` : '';
+  return { line, message: `${at}the key names ${repeated.join(', ')} more than once; each side counts once in a card's key.` };
 }
 
 /** What joins the values of a key's sides into one key: "行 · xíng". */

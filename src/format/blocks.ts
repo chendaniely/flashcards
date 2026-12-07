@@ -1,7 +1,17 @@
 // The block format: YAML front matter, then cards of "Side: value" lines, each card ended by a
 // line of --- (docs/deck-format.md, "The block format").
 import { Document, parse as parseYaml, YAMLParseError } from 'yaml';
-import { defaultDirections, formatDirection, hasDefaultDirections, nameFromFile, normalValue, parseDirections, parseKey, tooManySides } from './settings';
+import {
+  defaultDirections,
+  formatDirection,
+  hasDefaultDirections,
+  nameFromFile,
+  normalValue,
+  parseDirections,
+  parseKey,
+  repeatedKeyWarning,
+  tooManySides,
+} from './settings';
 import type { Card, Deck, Issue, ReadLimits, ReadResult, SettingName } from './types';
 import { readWork } from './work';
 
@@ -88,9 +98,10 @@ export function readBlocks(input: string, fileName: string, limits: ReadLimits =
   if (tags !== undefined) settingLines.tags = lineOf('tags');
   const studied = sides.filter((side) => side !== tags);
   const keyInput = Array.isArray(front.key) ? front.key.map((side) => asText(side) ?? '') : asText(front.key);
-  const parsedKey = keyInput === undefined ? [] : parseKey(keyInput);
-  const key = parsedKey.length > 0 ? parsedKey : studied.length > 0 ? [studied[0]] : [];
+  const parsedKey = keyInput === undefined ? { key: [], repeated: [] } : parseKey(keyInput);
+  const key = parsedKey.key.length > 0 ? parsedKey.key : studied.length > 0 ? [studied[0]] : [];
   if (front.key !== undefined) settingLines.key = lineOf('key');
+  if (parsedKey.repeated.length > 0) warnings.push(repeatedKeyWarning(parsedKey.repeated, lineOf('key')));
   if (front.deck !== undefined) settingLines.deck = lineOf('deck');
 
   let directions = defaultDirections({ sides, tags });

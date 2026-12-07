@@ -11,6 +11,7 @@ import {
   parseDirections,
   parseKey,
   separatorFromHeader,
+  repeatedKeyWarning,
   separatorName,
   tooManySides,
 } from './settings';
@@ -200,8 +201,9 @@ function buildDeck(
   let key = studied.length > 0 ? [studied[0]] : [];
   if (header('key') !== undefined) {
     const parsed = parseKey(header('key') ?? '');
-    if (parsed.length > 0) key = parsed;
+    if (parsed.key.length > 0) key = parsed.key;
     settingLines.key = lineOf('key');
+    if (parsed.repeated.length > 0) warnings.push(repeatedKeyWarning(parsed.repeated, lineOf('key')));
   }
 
   let directions = defaultDirections({ sides, tags });
