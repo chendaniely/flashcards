@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 8: The Import / Export page: export, open.
+**Now:** Task 8a: From the laptop to the phone, open.
 
 ***
 
@@ -4651,6 +4651,17 @@ git log -1 --format='%(trailers)'
 
 **Tier:** 2 · **Scenarios:** S29, S30, S31
 
+> **Built differently** (commit d3188a2; fix round 1, c57234e to c271931; the listings below stay as
+> planned):
+> - **File names:** `exportNames` goes through Task 5a's `distinctPaths`, which gained `extension` and
+>   `ignoreCase` (off by default). No two files of one export share a name, and names that differ only
+>   in case count as the same, as on macOS and Windows.
+> - **The formula count** never throws: a deck named like `Words, "basic" set` falls back to a lenient
+>   split. A CSV warns on the most cells any of a `,`, `;` or tab split makes, and its values stay as
+>   written (S14).
+> - **The Overview** draws `UI --> FILES` for deck exports, and labels `UI --> CON` with Import /
+>   Export. Each `exportFormats.ts` export has its own line on the page.
+
 > **Forward (Task 7b's close):** Task 7b's fix round made the page a `section.page` under an `<h2>`, its sections `<h3>`s,
 > in the repo's own classes, with one status region mounted empty and the hint tied by `aria-describedby`; so the Export
 > section is an `<h3>` beside Import's, and `ExportPanel` follows suit (a `panel`, `opt` deck boxes, a `note` hint, a mounted
@@ -4702,9 +4713,9 @@ Listing run: at Phase 3's start, after Task 7b: `exportFormats.test.ts` failed f
 - Produces, the page's accessible names: the regions "Import" and "Export", each section named by its `<h3>`; a checkbox per deck, named `<deck> (<owner/repo | this device>)`; the "Format" select, whose option values are the ids, described by `#export-hint`; the "Export" button; Export's status region, mounted empty, saying "Working…" and then `Downloaded <names>.`; the alert "Nothing was exported:"; lists named "Export errors" and "Export notes".
 - Produces, in `src/progress`: `FORMULA_START`, exported from `log.ts` and the barrel.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
-- [ ] **Step 1: Write the failing tests.** `src/ui/import-export/exportFormats.test.ts`:
+- [x] **Step 1: Write the failing tests.** `src/ui/import-export/exportFormats.test.ts`:
 
 ```ts
 // @vitest-environment node
@@ -4898,9 +4909,9 @@ test('an .xlsx download imports back as the same cards (S29)', async ({ page }) 
 });
 ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/ui/import-export/exportFormats.test.ts`. Expected: FAIL with `Error: Cannot find module './exportFormats' imported from …/src/ui/import-export/exportFormats.test.ts`, and no tests run. Then `make test ARGS=src/ui/download.test.ts`. Expected: the new test FAILs with `TypeError: textBlob is not a function`, and `downloadBlob`'s still passes. Then `make e2e ARGS=e2e/export.spec.ts`. Expected: FAIL, timing out on `getByRole('checkbox', { name: /^HSK sample/ })`, since there's no export section yet.
+- [x] **Step 2: Run them; watch them fail.** `make test ARGS=src/ui/import-export/exportFormats.test.ts`. Expected: FAIL with `Error: Cannot find module './exportFormats' imported from …/src/ui/import-export/exportFormats.test.ts`, and no tests run. Then `make test ARGS=src/ui/download.test.ts`. Expected: the new test FAILs with `TypeError: textBlob is not a function`, and `downloadBlob`'s still passes. Then `make e2e ARGS=e2e/export.spec.ts`. Expected: FAIL, timing out on `getByRole('checkbox', { name: /^HSK sample/ })`, since there's no export section yet.
 
-- [ ] **Step 3: Write the code.** In `src/progress/log.ts`, `const FORMULA_START` becomes `export const FORMULA_START`; in `src/progress/index.ts`, the `'./log'` line's list gains `FORMULA_START` after `eventLine`.
+- [x] **Step 3: Write the code.** In `src/progress/log.ts`, `const FORMULA_START` becomes `export const FORMULA_START`; in `src/progress/index.ts`, the `'./log'` line's list gains `FORMULA_START` after `eventLine`.
 
 `src/ui/import-export/exportFormats.ts`:
 
@@ -5174,7 +5185,7 @@ and the test "ties its hint to the input, and mounts the status empty …" becom
   });
 ```
 
-- [ ] **Step 4: Update the docs.** In `docs/architecture.md`, each line within 160 characters:
+- [x] **Step 4: Update the docs.** In `docs/architecture.md`, each line within 160 characters:
 
   Under `src/ui`, after the `downloadBlob` line:
 
@@ -5197,9 +5208,9 @@ and the test "ties its hint to the input, and mounts the status empty …" becom
 
   And in `docs/deck-format.md`'s CSV paragraph, the sentence ending "…as a formula, a deck name, side name or tag included." gains back the clause Task 3's fix round took out until this task builds the warning: it ends "…a deck name, side name or tag included, and the app warns when an export has one." (Forward, Task 3's close.)
 
-- [ ] **Step 5: Run the checks; they pass.** `make check`.
+- [x] **Step 5: Run the checks; they pass.** `make check`.
 
-- [ ] **Step 6: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
+- [x] **Step 6: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
 
 ```text
 feat(ui): 🤖 Export decks as table, blocks, CSV, TSV, .xlsx or Anki text
@@ -5232,7 +5243,7 @@ git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-- [ ] **Step 7: Review, look forward, close** (*Closing a task*). Tier 2; scenario rows S29, S30, S31; the start council's goal fit 6 and 10, reliability 8, security F2, simplicity 4, 7, 8 and 10. Forward: Task 8a (`EXPORT_OPTIONS`, `issuesOf`), Task 9 (its e2e test uses the export section), and Phase 4's plan (it appends to `EXPORT_OPTIONS`; its Task 9 adds `Settings` back, with the code its Forward note gives, and relies on `hint`, `warnings` and `ExportError`). Spec: S29, S30 and S31's proofs gain `e2e/export.spec.ts` and `src/ui/import-export/exportFormats.test.ts`, and their "Phase and task" cells name Task 8. **Now:** `Task 8a: From the laptop to the phone, open.`
+- [x] **Step 7: Review, look forward, close** (*Closing a task*). Tier 2; scenario rows S29, S30, S31; the start council's goal fit 6 and 10, reliability 8, security F2, simplicity 4, 7, 8 and 10. Forward: Task 8a (`EXPORT_OPTIONS`, `issuesOf`), Task 9 (its e2e test uses the export section), and Phase 4's plan (it appends to `EXPORT_OPTIONS`; its Task 9 adds `Settings` back, with the code its Forward note gives, and relies on `hint`, `warnings` and `ExportError`). Spec: S29, S30 and S31's proofs gain `e2e/export.spec.ts` and `src/ui/import-export/exportFormats.test.ts`, and their "Phase and task" cells name Task 8. **Now:** `Task 8a: From the laptop to the phone, open.`
 
 ***
 ### Task 8a: From the laptop to the phone
@@ -5869,3 +5880,6 @@ Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it
 | Task 7a review P-M6, P-M8 | Minor | `importActions.ts`, `LibraryPage.test.tsx` | open: the note's wording is wrong for a direction change; no test proves the Library's "1 card" |
 | Task 7b fix round | Minor | `e2e/import.spec.ts` | open: no browser test reaches a `refused` study (a picked file's name always passes `isLocalName`; the unit tests cover it) or a `failed` answer (it needs a store stub) |
 | Task 7b review S-M3 | Minor | `src/ui/import-export/ImportPanel.tsx` | open: focus isn't moved to an outcome after an action; the Library moves none either, so decide for both |
+| Task 8 review S-M1 | Minor | `src/ui/import-export/ExportPanel.tsx` | open: export runs synchronously on the main thread, so "Working…" never shows for the text formats; 12 MB of Anki text took 3.8 s with no yield |
+| Task 8 review S-M3, S-M5 | Minor | `src/ui/import-export/exportFormats.ts`, `ExportPanel.tsx` | open: the file's header comment describes a reuse that doesn't exist yet; the TSV option has no hint, and the CSV hint names only `=` |
+| Task 8 review, Spec M1 | Minor | `src/ui/import-export/ExportPanel.tsx` | open: no component test of its alert, lists, deck order or disabled button; only the browser tests' happy paths touch it |
