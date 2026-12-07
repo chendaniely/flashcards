@@ -55,8 +55,8 @@ export function importNote(imported: string, problems: LogNote[]): string {
   const unread = problems.filter((problem) => problem.kind === 'unreadable');
   const parts = [imported];
   if (unread.length > 0) {
-    const count = unread.length > MAX_LOG_PROBLEMS ? `More than ${MAX_LOG_PROBLEMS} lines` : `${unread.length} ${unread.length === 1 ? 'line' : 'lines'}`;
-    parts.push(`${count} couldn't be read (${lineList(unread)}).`);
+    const lines = unread.length > MAX_LOG_PROBLEMS ? `More than ${MAX_LOG_PROBLEMS} lines` : count(unread.length, 'line');
+    parts.push(`${lines} couldn't be read (${lineList(unread)}).`);
   }
   for (const note of problems.filter((problem) => problem.kind !== 'unreadable')) parts.push(note.message);
   return parts.join(' ');

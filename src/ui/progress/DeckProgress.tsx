@@ -4,6 +4,7 @@
 // .tsv. A deck with no history on this device has Import alone, so another device's log can come in
 // (the Phase 2 end council's goal fit 3).
 import { useContext, useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { count } from '../../format';
 import { exportLog, importProgress, logCollisions, logPath, readTime, refreshLogs } from '../../progress';
 import { MAX_FILE_BYTES, repoName } from '../../github';
 import type { LoadedDeck } from '../../store';
@@ -101,7 +102,7 @@ export function DeckProgress({ deck }: { deck: LoadedDeck }) {
     }
     try {
       const { added, problems } = await importProgress(deck, await file.text());
-      setNote(importNote(`Imported ${added} ${added === 1 ? 'event' : 'events'}.`, problems));
+      setNote(importNote(`Imported ${count(added, 'event')}.`, problems));
     } catch (error) {
       // A store that refuses the write (full, or another tab's newer version) says so, never an unhandled rejection.
       setNote(reasonOf(error));
@@ -123,7 +124,7 @@ export function DeckProgress({ deck }: { deck: LoadedDeck }) {
           {info.problems.length > 0 && <p className="note error">{repoLogNote(info.problems)}</p>}
           {sharing && <p className="note error">{`Shares its review log with ${sharing.join(', ')}: Review leaves both out until one is renamed.`}</p>}
           {info.unmatched > 0 && (
-            <p className="note">{`History for ${info.unmatched} ${info.unmatched === 1 ? 'card' : 'cards'} no longer matches this deck: a key or a direction's sides were changed outside the editor.`}</p>
+            <p className="note">{`History for ${count(info.unmatched, 'card')} no longer matches this deck: a key or a direction's sides were changed outside the editor.`}</p>
           )}
           <p className="note">{`Export gives this deck's log. ${whereItGoes(deck, info, unchecked)} ${SPREADSHEET_NOTE}`}</p>
         </>

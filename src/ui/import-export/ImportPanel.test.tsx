@@ -47,6 +47,13 @@ describe('ImportPanel', () => {
     expect(screen.getByRole('alert').textContent).toContain('Already on this device');
   });
 
+  it('cuts a long value at a character, never inside a surrogate pair', async () => {
+    const input = await picker();
+    await userEvent.upload(input, new File([`#separator:Comma\n#deck:Long\n#key:Hanzi\n#columns:English,Hanzi\n${'😀'.repeat(100)},茶\n`], 'long.csv', { type: 'text/csv' }));
+    const cell = (await screen.findByRole('cell', { name: /^😀/ })).textContent ?? '';
+    expect(cell).toBe(`${'😀'.repeat(79)}…`);
+  });
+
   it("says a refusal in the repo's note error style", async () => {
     const input = await picker();
     await userEvent.upload(input, new File(['#deck:Bad\n#columns:A|B\n#key:Nope\nx|y\n'], 'bad.txt', { type: 'text/plain' }));

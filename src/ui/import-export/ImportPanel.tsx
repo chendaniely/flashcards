@@ -9,7 +9,11 @@ import { studyHere, type Replacing, type StudyOutcome } from './importActions';
 import { IssueList } from './IssueList';
 
 const PREVIEW_CARDS = 5;
-const short = (text: string) => (text.length > 80 ? `${text.slice(0, 79)}…` : text);
+// Cut on characters (code points), so an emoji or a rare character is never split in half.
+const short = (text: string) => {
+  const chars = [...text];
+  return chars.length > 80 ? `${chars.slice(0, 79).join('')}…` : text;
+};
 
 export function ImportPanel() {
   const { reloadDecks } = useAppData();
@@ -107,8 +111,8 @@ export function ImportPanel() {
             <>
               <p className="note error" role="alert">Already on this device, and replaced only if you say so; each card keeps its progress by its key:</p>
               <ul className="note" aria-label="Replacing">
-                {studied.replacing.map((r) => (
-                  <li key={`${r.from}:${r.name}`}>
+                {studied.replacing.map((r, i) => (
+                  <li key={`${i}:${r.from}:${r.name}`}>
                     {r.name} ({r.from}){r.notes.length > 0 ? `: ${r.notes.join('; ')}.` : '.'}
                     {r.from !== 'this device' && ' The Library reads it from its repo again at its next refresh: commit the edited file there first.'}
                   </li>

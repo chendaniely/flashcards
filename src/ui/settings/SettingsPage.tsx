@@ -1,6 +1,7 @@
 // Settings: each change is saved at once, on this device only; how much the app keeps here; and
 // every deck's progress exported or imported in one file.
 import { useEffect, useState, type ChangeEvent } from 'react';
+import { count } from '../../format';
 import { exportAllProgress, importAllProgress, MAX_PROGRESS_FILE_BYTES } from '../../progress';
 import type { Settings } from '../../store';
 import { useAppData } from '../AppData';
@@ -64,7 +65,7 @@ function ProgressFile() {
     }
     try {
       const { added, decks, problems } = await importAllProgress(await file.text());
-      setNote(importNote(`Imported ${added} ${added === 1 ? 'event' : 'events'} for ${decks} ${decks === 1 ? 'deck' : 'decks'}.`, problems));
+      setNote(importNote(`Imported ${count(added, 'event')} for ${count(decks, 'deck')}.`, problems));
     } catch (error) {
       setNote(reasonOf(error)); // a store that refused the write: said, never an unhandled rejection
     }

@@ -32,7 +32,7 @@ export function PracticeSettings({ mode = 'practice', decks, choices, onChange, 
     <details className="settings" open={typeof window !== 'undefined' && window.matchMedia?.('(min-width: 860px)').matches}>
       <summary>
         <span>Study settings</span>
-        <span className="sum">{`${ticked.length} ${ticked.length === 1 ? 'deck' : 'decks'} · ${mode === 'review' ? 'due cards, then new' : `${startLabel} · ${choices.order === 'shuffle' ? 'shuffled' : 'in order'}`}`}</span>
+        <span className="sum">{`${count(ticked.length, 'deck')} · ${mode === 'review' ? 'due cards, then new' : `${startLabel} · ${choices.order === 'shuffle' ? 'shuffled' : 'in order'}`}`}</span>
       </summary>
       <div className="set-body">
         <fieldset>
