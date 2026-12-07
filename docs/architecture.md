@@ -569,6 +569,9 @@ export function writeCsv(deck: Deck, separator: ',' | '\t'): string;    // start
 export function writeXlsx(deck: Deck): Promise<{ blob: Blob; warnings: Issue[] }>;  // sheet 1 cards, sheet 2 "settings"; read back first
 export function readXlsx(bytes: ArrayBuffer, fileName: string): Promise<ParseResult>; // checks the unzip and used-range caps first; parses two sheets only
 // limits.ts: MAX_IMPORT_BYTES (10 MB), MAX_XLSX_BYTES (50 MB), MAX_IMPORT_ROWS (50,000), MAX_IMPORT_COLUMNS (64)
+export function convertDeck(deck: Deck, to: DeckFormat, options?: ConvertOptions): ConvertResult; // table <-> blocks; readsBack first
+export type ConvertResult = { ok: true; deck: Deck; text: string } | { ok: false; errors: Issue[] };
+export interface ConvertOptions { layout?: TableLayout; fileName?: string }  // fileName: a table gets header lines if the name wouldn't give the deck's
 export function readAnkiText(text: string, fileName: string): ParseResult;
 export function writeAnkiText(deck: Deck): string;
 // Phase 4
