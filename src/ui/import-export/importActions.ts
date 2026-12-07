@@ -129,9 +129,19 @@ const sameIds = (a: readonly LoadedDeck[], b: readonly LoadedDeck[]) => {
  * when `replace` is that answer's list, under its own id, so its progress stays with it, and only
  * while every deck the import would write over is the one that list shows, as it showed it: any
  * other change keeps the whole import out (`failed`; Task 7a's review, S-I2). A replaced repo deck is
- * read from its repo again at the Library's next refresh.
+ * read from its repo again at the Library's next refresh. Any refusal, a read's before the write
+ * included, is `failed`, never a rejection (Task 7a's review, S-M4).
  */
 export async function studyHere(decks: ImportedDeck[], now: Date, replace?: readonly Replacing[]): Promise<StudyOutcome> {
+  try {
+    return await keepImport(decks, now, replace);
+  } catch (error) {
+    return { kind: 'failed', message: `Nothing was kept on this device: ${reasonOf(error)}` };
+  }
+}
+
+/** studyHere's work; a refusal rejects, and studyHere words it. */
+async function keepImport(decks: ImportedDeck[], now: Date, replace: readonly Replacing[] | undefined): Promise<StudyOutcome> {
   // Only a path localDeckId's rule takes, so a progress file can carry the deck's reviews back
   // (Phase 2 Q&A R27; the Phase 2 end council's security F1). Checked before anything is kept.
   const refused = decks.filter((d) => !isLocalName(d.suggestedPath));
@@ -176,10 +186,6 @@ export async function studyHere(decks: ImportedDeck[], now: Date, replace?: read
     }
     return deck;
   });
-  try {
-    if ((await putImport(kept, media, shown)) === 'changed') return CHANGED;
-  } catch (error) {
-    return { kind: 'failed', message: `Nothing was kept on this device: ${reasonOf(error)}` };
-  }
+  if ((await putImport(kept, media, shown)) === 'changed') return CHANGED;
   return { kind: 'studied', decks: kept, warnings };
 }

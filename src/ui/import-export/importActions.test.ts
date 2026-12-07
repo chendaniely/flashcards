@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ImportedDeck } from '../../convert';
 import { sampleDeck } from '../../convert/test-decks';
 import type { Deck } from '../../format';
@@ -194,6 +194,20 @@ describe('studyHere', () => {
       kind: 'refused',
       errors: [{ line: 0, message: 'Two decks would both be kept as hsk-1-first-words.txt; neither was kept.' }],
     });
+    expect(await listDecks()).toEqual([]);
+  });
+
+  it("answers a read the device refuses before the write with failed, in the browser's words, never a rejection (Task 7a's review, S-M4)", async () => {
+    vi.stubGlobal('indexedDB', {
+      open: () => {
+        throw new DOMException('The database is closed.', 'InvalidStateError');
+      },
+    });
+    try {
+      expect(await studyHere([imported()], NOW)).toEqual({ kind: 'failed', message: 'Nothing was kept on this device: The database is closed.' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
     expect(await listDecks()).toEqual([]);
   });
 
