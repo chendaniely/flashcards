@@ -150,15 +150,22 @@ describe('the issues a file can produce grow with the file, never its square (Ph
   it.each([2_000, 20_000])('a key that names one side %i times counts it once, and says so once', (n) => {
     const read = parseDeck(`#columns:a|b\n#key:${'a,'.repeat(n)}\n${'x|y\n'.repeat(n)}`, 'repeat.txt');
     expect(read.ok && read.deck.settings.key).toEqual(['a']);
-    expect(read.ok && read.warnings).toEqual([{ line: 2, message: "Line 2: the key names a more than once; each side counts once in a card's key." }]);
+    expect(read.ok && read.warnings).toEqual([{ line: 2, message: "Line 2: the key names a more than twice; each side counts once in a card's key." }]);
     expect(read.ok && read.flagged).toHaveLength(n - 1);
     expect(length(read)).toBeLessThan(60 * n);
   });
 
-  it("a block deck's key list that repeats a side counts it once too", () => {
-    const read = parseDeck('---\nsides: [Name, Steps]\nkey: [Name, Name]\n---\nName: ester\nSteps: mix\n---\n', 'r.md');
+  it('a key that names a side twice reads as written, so a card keeps the key its progress is under (the Task 6 re-review, N1)', () => {
+    const read = parseDeck('#columns:Hanzi|English\n#key:Hanzi,Hanzi\n行|to walk\n', 'twice.txt');
+    expect(read.ok && read.deck.settings.key).toEqual(['Hanzi', 'Hanzi']);
+    expect(read.ok && read.warnings).toEqual([]);
+    if (read.ok) expect(cardKey(read.deck, read.deck.cards[0]!)).toBe('行 · 行');
+  });
+
+  it("a block deck's key list that names a side three times counts it once too", () => {
+    const read = parseDeck('---\nsides: [Name, Steps]\nkey: [Name, Name, Name]\n---\nName: ester\nSteps: mix\n---\n', 'r.md');
     expect(read.ok && read.deck.settings.key).toEqual(['Name']);
-    expect(read.ok && read.warnings).toEqual([{ line: 3, message: "Line 3: the key names Name more than once; each side counts once in a card's key." }]);
+    expect(read.ok && read.warnings).toEqual([{ line: 3, message: "Line 3: the key names Name more than twice; each side counts once in a card's key." }]);
   });
 
   it("an empty key quotes at most 40 characters of the key's side names, card after card", () => {

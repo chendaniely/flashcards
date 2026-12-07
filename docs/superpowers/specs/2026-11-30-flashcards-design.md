@@ -190,9 +190,10 @@ Reaction: smiles:CC(=O)O.OCC>>CC(=O)OCC.O
 
 Keys must be non-empty and unique within a deck. A key may name several sides
 (`#key:Hanzi,Pinyin`), joined into one key, so homographs such as 行 xíng and 行 háng are two
-cards; the HSK recipe and the photo prompt key this way. A key counts each side once: one that
-names a side again is read with it once, and a warning says so (agent's ruling in Phase 3's Task 6,
-from its review's S-I5, decided without Dan). No two directions may share both a prompt
+cards; the HSK recipe and the photo prompt key this way. A key that names a side twice reads as
+written, so a card keeps its progress; one that names a side more than twice is read with it once,
+and a warning says so (agent's ruling in Phase 3's Task 6, from its review's S-I5 and re-review's
+N1, decided without Dan). No two directions may share both a prompt
 side and a first revealed side. A deck that breaks either rule is flagged, with the line, but still
 studied in Practice; Review leaves out only the cards with an empty or repeated key, or the clashing
 directions, and says which (agent's ruling after the kickoff council, decided without Dan).

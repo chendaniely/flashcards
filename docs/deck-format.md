@@ -2,7 +2,8 @@
 
 **Version 3** (2026-12-07). This page is the contract for deck files: what the flashcards app
 reads and writes, and what a script in R, Python or anything else should write. A later version
-only adds rules; a file that follows version 1 always reads the same way. Every example below
+only adds rules; a file that follows version 1 always reads the same way, except a key naming one
+side more than twice, which version 3 reads with the side once. Every example below
 that names a file is read by a test (`src/format/spec-examples.test.ts`), and the review log's
 example is read and written back by another (`src/progress/log.test.ts`), so the examples and the
 app can't drift apart.
@@ -32,8 +33,9 @@ without losing anything.
 | `tags` | the side that holds each card's tags, space-separated; it is never studied or shown | none |
 
 A **key** of several sides joins their values with ` · `, so two cards may share a Hanzi as long
-as their Pinyin differs: 行 · xíng and 行 · háng are two cards. A key counts each side once:
-`#key:Hanzi,Hanzi` is the key `Hanzi`, with a warning naming the side named again.
+as their Pinyin differs: 行 · xíng and 行 · háng are two cards. A key that names a side twice reads
+as written (`#key:Hanzi,Hanzi` keys 行 · 行), so a card keeps the key its progress is under; one that
+names a side more than twice counts each side once, with a warning naming it (version 3).
 
 A **direction** is written `Prompt>Side,Side`: `Hanzi>English,Pinyin` shows the Hanzi and reveals
 the English and the Pinyin. Review (spaced repetition) schedules each direction of a card on its
