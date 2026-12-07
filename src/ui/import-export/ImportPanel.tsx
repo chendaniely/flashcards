@@ -19,7 +19,10 @@ export function ImportPanel() {
   const [studied, setStudied] = useState<StudyOutcome | null>(null);
 
   async function choose(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    // Cleared, so choosing the same name again (an edited file) fires `change` again.
+    input.value = '';
     if (!file) return;
     setBusy(true);
     setFileName(file.name);
