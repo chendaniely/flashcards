@@ -1206,6 +1206,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S46
 
+> **Forward (Phase 3, Task 0c):** the page's `Settings` is now an interface over several lines, so Step 3's "the `Settings` line gains" is a field line inside it; and Step 3's `replayOnce` (170 characters) and `planReminders` (185) signatures and the long comment are wrapped, since `src/architecture.test.ts` holds each line of *Module interfaces* to 160.
+
 > **Forward (Phase 2 end):** rewritten against Phase 2 as built (`phase-2` at 45968cb).
 > - **One replay per deck a sync** (the Phase 2 end council's reliability 3, Important). As listed,
 >   `planReminders` called `buildReview` once a reminder time with no states, so each sync replayed
@@ -1795,11 +1797,25 @@ export { isAndroidApp } from './platform';
 export * from './reminders';
 ```
 
-`docs/architecture.md`: the `src/store` `Settings` line gains `reminderTime?: string` (with the
-comment `// "HH:MM", Android reminders (Phase 6); absent means off`), and the `src/android` block
-gains Task 2's Produces above, under the comment `// N = buildReview(…).length at each time, over
-the decks Review deals (reminderDecks), each replayed once a sync and kept while its log is
-unchanged (replayOnce); nothing before any review; days with none due get no reminder`.
+`docs/architecture.md`, each line within 160 characters (`src/architecture.test.ts`). In the
+`src/store` block, the `Settings` interface (several lines now) gains a field line after
+`autoSave: boolean;`:
+
+```ts
+  reminderTime?: string;                      // "HH:MM", Android reminders (Phase 6); absent means off
+```
+
+and the `src/android` block gains Task 2's Produces above, except that its two long signatures are
+wrapped and a comment sits above them:
+
+```ts
+// N = buildReview(…).length at each time, over the decks Review deals (reminderDecks), each replayed once a sync
+// and kept while its log is unchanged (replayOnce); nothing before any review; days with none due get no reminder
+export function replayOnce(decks: LoadedDeck[], logs: Map<string, LogEvent[]>, now: Date, retention: number,
+  cache: ReplayCache): Map<string, Map<string, ScheduleState>>;
+export function planReminders(decks: LoadedDeck[], logs: Map<string, LogEvent[]>, settings: Settings, times: Date[],
+  states: Map<string, Map<string, ScheduleState>>): PlannedReminder[];
+```
 
 - [ ] **Step 4: Run the checks; they pass.** `make check` (the suite runs again under `TZ=UTC`, and
   under `TZ=America/New_York` through Phase 1's `make test-dst`).
@@ -2641,6 +2657,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ### Task 5: Back up and restore progress through the clipboard
 
 **Tier:** 1 · **Scenarios:** S45; kickoff council R2 and G7
+
+> **Forward (Phase 3, Task 0c):** Step 3's `src/progress` listing had two lines over the 160 characters `src/architecture.test.ts` allows (`unpackBackup`, 192; `restoreBackup`, 169), and named only four of the barrel's twelve backup exports, so the progress barrel's test would have failed: it now wraps nothing but gives each export a line, its long result types as `BackupSummary` and `RestoreResult`, the same words. The anchor (the `// Phase 7 (moved from Phase 2)` comment, ending in a comma) is on the trimmed page as quoted.
 
 > **Forward (Phase 2 end):** rewritten against Phase 2 as built (`phase-2` at 45968cb). The Tier
 > line moved up from below the older notes.
@@ -3573,10 +3591,18 @@ Restoring twice adds nothing."
 // progress file, exportAllProgress; the decks kept only here, by their local: names; the Library's repos) as one JSON
 // text, gzipped, in base64, in parts of at most BACKUP_PART_CHARS (200,000) characters, one clip each; restoring checks
 // each entry as Add does and each name by isLocalName, then merges the progress through importAllProgress.
+export const BACKUP_FORMAT: string;                                 // 'flashcards-progress-backup': the JSON text's format field
+export const BACKUP_PART_MARK: string;                              // a part's first line: this, the backup's time, "k/n"
+export const BACKUP_PART_CHARS = 200_000;                           // the most characters a part holds, its first line included
+export const BACKUP_MAX_BYTES = 100_000_000;                        // the most a pasted backup unpacks to that is read
+export const NOT_A_BACKUP: string;                                  // the sentence a BackupFormatError carries for text that isn't a backup
+export class BackupFormatError extends Error {}                     // a part missing, parts of two backups, or text that isn't one
+export interface BackupSummary { parts: string[]; reviews: number; decks: number }
+export interface RestoreResult { added: number; decks: number; kept: number; repos: number; problems: LogNote[]; skipped: string[] }
 export function packBackup(text: string, id: string, partChars?: number): Promise<string[]>;
-export function unpackBackup(pasted: string): Promise<string>;      // the parts in any order; BackupFormatError names a part missing or parts of two backups; at most BACKUP_MAX_BYTES unpacked
-export function makeBackup(now: Date): Promise<{ parts: string[]; reviews: number; decks: number }>;
-export function restoreBackup(pasted: string, now: Date): Promise<{ added: number; decks: number; kept: number; repos: number; problems: LogNote[]; skipped: string[] }>;
+export function unpackBackup(pasted: string): Promise<string>;      // the parts in any order; BackupFormatError names a part missing or parts of two backups
+export function makeBackup(now: Date): Promise<BackupSummary>;
+export function restoreBackup(pasted: string, now: Date): Promise<RestoreResult>;
 ```
 
 The spec, *Pages*: Task 4's `the time of the daily "cards due" reminder, from Phase 6)` becomes
@@ -3745,6 +3771,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ### Task 7: Phase end
 
+> **Forward (Phase 3, Task 0c):** step 4 no longer names the page's "Nothing is built yet" intro sentence: the trimmed page's *Module interfaces* intro is a map that `src/architecture.test.ts` holds, so nothing there needs making true.
+
 > **Forward (Phase 2 start):** this is no longer the last phase: Phase 7 (sign-in, private repos and
 > saving to GitHub) follows it (phase 2 Q&A item 3). So step 5's forward look rewrites Phase 7's
 > plan to fit what Phases 2 to 6 built, its start council and listing run do the rest, and step 10's
@@ -3780,8 +3808,8 @@ the same trailer.
 
 - [ ] **4. The phase-end list worked through:** each row fixed in its own commit at the tier of
   what it touches, or moved to the spec's Later with a reason. Docs: README's *Status* and
-  *Planned* (the Android app built), `docs/architecture.md` (every Phase 6 node solid; the intro's
-  "Nothing is built yet" sentence true), the spec's code layout and *Build and checks*.
+  *Planned* (the Android app built), `docs/architecture.md` (every Phase 6 node solid; its *Module interfaces*
+  intro, a map `src/architecture.test.ts` holds, stays true as it is), the spec's code layout and *Build and checks*.
 
 - [ ] **5. The forward look, at the last phase:** no later phase to rewrite. Each Later row is
   offered to Dan by *Asking Dan* (list first, then one at a time): plan it, keep it optional, or

@@ -1030,6 +1030,8 @@ git log -1 --format='%(trailers)'
 
 ### Task 3: The editor's draft
 
+> **Forward (Phase 3, Task 0c):** Step 3's `src/ui` line for `editor/` was 373 characters, and `src/architecture.test.ts` (Phase 3's Task 0c) holds each line of the page's *Module interfaces* to 160; it is now three `//` comment lines, the same words.
+
 > **Forward (Phase 2 end):** two rewrites.
 > - **`planNewDeck` holds a new deck's path and branch to the id rules** Phase 2 built after this
 >   listing was written: a repo deck id round-trips through Settings' progress file only when
@@ -1800,7 +1802,9 @@ export function sideRenames(draft: Draft): Rename[] {
   `docs/architecture.md`: in the `ts` block under the `src/ui` heading, which gives each UI module a comment line (council Y7), add after the `pages.tsx` lines
 
 ```ts
-// editor/ (Phase 5): the Editor page at #/editor, loaded lazily (council Y4); its pure draft (draft.ts) and upload (media.ts) helpers, and open.ts and save.ts, which read decks through src/github only; until Phase 7 Save keeps the deck on the device, its renames as the deck's unsaved events, and downloads the file, and Phase 7's Task 11 commits it through commitWithLogs
+// editor/ (Phase 5): the Editor page at #/editor, loaded lazily (council Y4); its pure draft (draft.ts) and upload (media.ts) helpers,
+// and open.ts and save.ts, which read decks through src/github only; until Phase 7 Save keeps the deck on the device,
+// its renames as the deck's unsaved events, and downloads the file, and Phase 7's Task 11 commits it through commitWithLogs
 ```
 
 - [ ] **Step 4: Run the checks; they pass.** `make check` (the suite, the suite again under `TZ=UTC`, lint, the leak scan, the build and the browser tests). Expected: all green.
@@ -4155,6 +4159,8 @@ git log -1 --format='%(trailers)'
 
 ### Task 8: Unsaved edits: asked before leaving, kept on the device
 
+> **Forward (Phase 3, Task 0c):** Step 3's `useLeaveGuard` line was 217 characters, over the 160 that `src/architecture.test.ts` allows each line of the page's *Module interfaces*: its signature is now one line and its comment the next. The anchors hold on the trimmed page: the `src/store` block still has its `// Phase 7 (moved from Phase 2)` line, and `src/ui`'s `router.ts` lines are the comment and four one-line signatures, `navigate` last.
+
 > **Forward (Phase 2 end):** the `db.ts` meta lines the replacement quotes are byte for byte the
 > file at 45968cb (`'review'` now holds `ReviewChoices { leftOut, added }`, still under the same
 > type name), and `router.ts` is unchanged since Phase 1, so neither listing moves. One rewrite:
@@ -4577,7 +4583,8 @@ with
   `docs/architecture.md`: in the `ts` block under the `src/store` heading, just before its `// Phase 7 (moved from Phase 2)` line, add the `KeptDraft` block above (from `// Phase 5`); and in the `ts` block under the `src/ui` heading, after the `router.ts` line's signatures, add
 
 ```ts
-export function useLeaveGuard(when: boolean, message: string): void;  // router.ts (Phase 5): while `when`, a nav link, the back button, navigate() or closing the tab asks first; declining keeps the page (council R14)
+export function useLeaveGuard(when: boolean, message: string): void;
+// useLeaveGuard (router.ts, Phase 5): while `when`, a nav link, the back button, navigate() or closing the tab asks first; declining keeps the page (R14)
 ```
 
 - [ ] **Step 4: Run the checks; they pass.** `make check` (the suite, the suite again under `TZ=UTC`, lint, the leak scan, the build and the browser tests). Expected: all green.

@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 0c: docs/architecture.md trimmed to what later plans consume, open.
+**Now:** Task 1: Spreadsheet .xlsx in and out, open.
 
 ***
 
@@ -709,6 +709,20 @@ git log -1 --format='%(trailers)'
 
 **Tier:** 3 (docs, and a test of them) · **Scenarios:** none
 
+> **Built differently** (commit c70702f; the rules below stay as planned): the page went from 89,628
+> bytes and 644 lines to 49,687 and 574, its longest line 160 characters.
+> - **The two `// Phase 7 (moved from Phase 2)` markers stay, word for word,** in `src/store` and
+>   `src/progress`, against rule 2's example. Phase 5's Task 2 and its KeptDraft task insert just before
+>   them, and Phase 6's backup task quotes one in full. `src/github`'s marker, which no plan quotes, lost
+>   its parenthesis.
+> - **Signatures and rules that wouldn't fit 160 characters were split.** A few signatures became short
+>   multi-line ones (`Settings`, `putLog`, `useReview`, `buildReview` and others), and a rule a later
+>   phase keeps became its own `//` line under its signature.
+> - **`src/github`'s three Phase 7 error classes moved under its `// Phase 7` marker.**
+> - **The diagrams' text has no `;` or `#`,** which Mermaid's sequence parser may end a message at. This
+>   is unchecked in a renderer.
+> - **`readSpreadsheet` went,** as rule 6 lists. It is in no file under `src/`.
+
 > **Forward (Phase 3 start):** new, from the start council's simplicity 3, the Phase 2 retro ("trim it
 > at Phase 3's start") and the Phase 2 end council's simplicity 11. The page is 89.6 KB; its *Module
 > interfaces* are 520 lines, 173 of them over 160 characters, and Tasks 1 and 4 to 8 each add to them.
@@ -725,9 +739,9 @@ Listing run: at Phase 3's start, the test's two checks ran as a Node script agai
 - Consumes: the barrels of the built modules: `src/format/index.ts`, `src/github/index.ts`, `src/store/index.ts`, `src/progress/index.ts`, `src/render/index.ts`, `src/study/index.ts`.
 - Produces: `docs/architecture.md` with *Module interfaces* lines of 160 characters or fewer, naming every barrel export; `src/architecture.test.ts`'s `BARRELS`, which Task 6 extends with `src/convert/index.ts`.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
-- [ ] **Step 1: Write the failing test,** `src/architecture.test.ts`:
+- [x] **Step 1: Write the failing test,** `src/architecture.test.ts`:
 
 ```ts
 // @vitest-environment node
@@ -766,9 +780,9 @@ describe('docs/architecture.md', () => {
 });
 ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/architecture.test.ts`. Expected: FAIL: the first case lists 173 lines; `src/format/index.ts`'s names `formatOf` and `nameFromFile`, `src/store/index.ts`'s `resetDb`, and `src/render/index.ts`'s `getDeckMedia`, `localDeckUrl`, `DeckMediaRef`, `SpeakResult` and `SideValueProps`; the other three barrel cases pass.
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/architecture.test.ts`. Expected: FAIL: the first case lists 173 lines; `src/format/index.ts`'s names `formatOf` and `nameFromFile`, `src/store/index.ts`'s `resetDb`, and `src/render/index.ts`'s `getDeckMedia`, `localDeckUrl`, `DeckMediaRef`, `SpeakResult` and `SideValueProps`; the other three barrel cases pass.
 
-- [ ] **Step 3: Trim the page.** Edit `docs/architecture.md` by these rules, until the test passes:
+- [x] **Step 3: Trim the page.** Edit `docs/architecture.md` by these rules, until the test passes:
   1. **One line, one name.** Each line in *Module interfaces* is a signature, or a short comment, of 160 characters or fewer: the name, its type, and at most one clause after `//` saying what a caller must know (a unit, a default, what `null` means). The rest of what a line says now goes: the plans and their commit bodies keep it.
   2. **No history.** "built (Task 8a)", "the Phase 2 end council's simplicity 1", "Task 14's review, standards M1", "moved from Phase 2" and the like go, except one phase marker per block heading. Each heading is `` ### `src/<module>` `` and its phases, under 160 characters.
   3. **Keep what later plans consume.** Every name a barrel exports keeps a line, and the eight the test names get one each. A name only a module's own file uses goes, unless a later plan's *Consumes* line names it (grep the Phase 4 to 7 plans for it). Phase 7's planned names stay, one line each.
@@ -778,9 +792,9 @@ describe('docs/architecture.md', () => {
 
   Then `make test ARGS=src/architecture.test.ts`. Expected: 7 passed.
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`.
+- [x] **Step 4: Run the checks; they pass.** `make check`.
 
-- [ ] **Step 5: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
+- [x] **Step 5: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
 
 ```text
 docs(repo): 🤖 trim docs/architecture.md to what later plans consume
@@ -806,7 +820,7 @@ git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-- [ ] **Step 6: Review, look forward, close** (*Closing a task*). Tier 3: the self-review checks that no rule a later phase consumes went (rule 4: media keys, deck ids, the log's layout, the 10 MB and 50 MB limits, the Phase 7 names), against the *Consumes* lines of Phases 4 to 7. Forward: later plans that quote the page (grep `docs/superpowers/plans` for `docs/architecture.md`): Phase 4's Task 5 replaces "the lines under its `// Phase 4` comment", which stay; every Phase 3 doc step below adds one line per export, within 160 characters. Docs: the page itself. **Now:** `Task 1: Spreadsheet .xlsx in and out, open.`
+- [x] **Step 6: Review, look forward, close** (*Closing a task*). Tier 3: the self-review checks that no rule a later phase consumes went (rule 4: media keys, deck ids, the log's layout, the 10 MB and 50 MB limits, the Phase 7 names), against the *Consumes* lines of Phases 4 to 7. Forward: later plans that quote the page (grep `docs/superpowers/plans` for `docs/architecture.md`): Phase 4's Task 5 replaces "the lines under its `// Phase 4` comment", which stay; every Phase 3 doc step below adds one line per export, within 160 characters. Docs: the page itself. **Now:** `Task 1: Spreadsheet .xlsx in and out, open.`
 
 ***
 ### Task 1: Spreadsheet .xlsx in and out
@@ -3298,6 +3312,8 @@ git log -1 --format='%(trailers)'
 
 **Tier:** 2 · **Scenarios:** S32, S71
 
+> **Forward (Phase 3, Task 0c):** `docs/architecture.md` is now a map held by `src/architecture.test.ts`, so Step 4's listing also names the barrel's other exports (`convertDeck`, `ConvertOptions`, `ConvertResult`, `BOM`, `SETTINGS_SHEET`, `ANKI_ID_SIDE`, `exportTarget`) rather than leaving them to the test's failure, each line within its 160 characters.
+
 > **Forward (Phase 3 start):** `readImport` is the one switch on a file's type (the start council's
 > simplicity 5): `.xlsx` to `readXlsx`; a deck extension (`formatOf`) to `decodeUtf8`, then Anki's
 > text by its headers, else `parseDeck`; anything else refused. Before anything is read it refuses a
@@ -3571,6 +3587,16 @@ In `src/architecture.test.ts`, `BARRELS` gains `'src/convert/index.ts'` at its e
      export const IMPORT_EXTENSIONS: string[];                    // ['.txt', '.md', '.csv', '.tsv', '.xlsx']; Phase 4 adds '.apkg'
      export function readImport(file: File): Promise<ImportResult>; // the one entry point; size, lines, sides and a log's name checked first
      export function decodeUtf8(bytes: ArrayBuffer, fileName: string): { ok: true; text: string } | { ok: false; errors: Issue[] };
+     export type ConvertResult = { ok: true; deck: Deck; text: string } | { ok: false; errors: Issue[] };
+     export interface ConvertOptions {
+       layout?: TableLayout;     // a table's layout; else the deck's own, else a new one
+       fileName?: string;        // the file the text goes into: a table gets header lines when its name wouldn't give the deck's back
+     }
+     export function convertDeck(deck: Deck, to: DeckFormat, options?: ConvertOptions): ConvertResult;  // checked to read back as the same deck
+     export const BOM: string;                                    // U+FEFF, the mark CSV and TSV start with
+     export const SETTINGS_SHEET: string;                         // 'settings': the .xlsx's second sheet
+     export const ANKI_ID_SIDE: string;                           // 'Anki ID': the side chooseAnkiKey adds when no field can be the key
+     export function exportTarget(url: string): string | null;    // a link or image target Anki may follow: https or relative; else null
      ```
 
   2. Add to `docs/deck-format.md`, just before its `## Versions` section:
@@ -3633,6 +3659,8 @@ git log -1 --format='%(trailers)'
 ### Task 7a: Keeping an import on this device
 
 **Tier:** 1 (it stores and replaces a learner's decks on the device) · **Scenarios:** S32 (studying here)
+
+> **Forward (Phase 3, Task 0c):** Step 4 now gives the three `src/store` lines and the paste's reworded line in full, each within the 160 characters `src/architecture.test.ts` allows (the page's `MediaType` had no line, so the store barrel's test would fail), and quotes the paste line as the trimmed page has it.
 
 > **Forward (Phase 3 start):** the old Task 7 split in two (the start council's simplicity 2): this
 > half keeps decks on the device, at Tier 1 by AGENTS.md's extended line; Task 7b is the page. Its
@@ -4046,7 +4074,19 @@ In `src/ui/library/LibraryPage.tsx`:
 - the private `slug` function and its doc comment go, and in `pastedFileName`, `const stem = deckName ? slug(deckName) : '';` becomes `const stem = deckName ? fileBase(deckName) : '';`;
 - in `DeckList`, `` {` · ${loaded.deck.cards.length} cards · ${loaded.path}`} `` becomes `` {` · ${count(loaded.deck.cards.length, 'card')} · ${loaded.path}`} ``.
 
-- [ ] **Step 4: Update the docs.** In `docs/architecture.md`: under `src/store`, `putImport(decks, media): Promise<void>` ("one transaction: every deck and file, or none"), `ImportedMedia` and `MediaType`, which the barrel now exports (`src/architecture.test.ts` checks it); under `src/ui/library`, the paste's line gains "its file name from src/convert's `fileBase`". Each within 160 characters.
+- [ ] **Step 4: Update the docs.** In `docs/architecture.md`, under `src/store`, after the `listDeckIds` line, add these (the barrel now exports all three, and `src/architecture.test.ts` checks it), each within 160 characters:
+
+  ```ts
+  export interface ImportedMedia { key: string; type: MediaType; bytes: Uint8Array }  // a file an import brings, typed by its bytes
+  export type MediaType = (typeof MEDIA_TYPES)[number];                                // one of MEDIA_TYPES
+  export function putImport(decks: LoadedDeck[], media: ImportedMedia[]): Promise<void>;  // one transaction: every deck and file, or none
+  ```
+
+  Under `src/ui/library`, the line `// LibraryPage.tsx's Paste a deck: its file name held to isLocalName, refused with a sentence otherwise` becomes:
+
+  ```ts
+  // LibraryPage.tsx's Paste a deck: its file name from src/convert's fileBase, held to isLocalName, refused with a sentence otherwise
+  ```
 
 - [ ] **Step 5: Run the checks; they pass.** `make check`, and the Library's tests ten times: `for i in 1 2 3 4 5 6 7 8 9 10; do make test ARGS=src/ui/library/LibraryPage.test.tsx || break; done`.
 
@@ -4434,6 +4474,8 @@ git log -1 --format='%(trailers)'
 ### Task 8: The Import / Export page: export
 
 **Tier:** 2 · **Scenarios:** S29, S30, S31
+
+> **Forward (Phase 3, Task 0c):** Step 4 now gives its page lines in full (the page's `src/ui/import-export` entry is a wrapped paragraph from Task 7b, so a clause is a new line of it, not a longer line), each within 160 characters.
 
 > **Forward (Phase 3 start):** since the old listing:
 > - **A file keeps its deck's own name** (`exportNames`: the stem of the deck's path, `hsk1/ch3.txt`
@@ -4913,7 +4955,25 @@ export default function ImportExportPanels() {
 }
 ```
 
-- [ ] **Step 4: Update the docs.** In `docs/architecture.md`: under `src/ui`, `textBlob(text, type): Blob` beside `downloadBlob`; under `src/progress`, `FORMULA_START`; and the `src/ui/import-export` line gains "`exportFormats.ts`'s `EXPORT_OPTIONS` lists the export formats, which Phase 4 extends". Each within 160 characters.
+- [ ] **Step 4: Update the docs.** In `docs/architecture.md`, each line within 160 characters:
+
+  Under `src/ui`, after the `downloadBlob` line:
+
+  ```ts
+  export function textBlob(text: string, type: string): Blob;     // download.ts: a text file as a Blob, for downloadBlob
+  ```
+
+  Under `src/progress`, after the `eventLine` line:
+
+  ```ts
+  export const FORMULA_START: RegExp;                            // a value a spreadsheet would read as a formula: writeLog escapes it, exports warn
+  ```
+
+  And the `src/ui/import-export` paragraph (Task 7b's) gains a third line:
+
+  ```markdown
+  `exportFormats.ts`'s `EXPORT_OPTIONS` lists the export formats, which Phase 4 extends.
+  ```
 
 - [ ] **Step 5: Run the checks; they pass.** `make check`.
 
@@ -4954,6 +5014,8 @@ git log -1 --format='%(trailers)'
 ### Task 8a: From the laptop to the phone
 
 **Tier:** 2 · **Scenarios:** S32 (the deck file for a repo), S70 (a repo's .xlsx), S11 (a repo's non-deck files listed as skipped)
+
+> **Forward (Phase 3, Task 0c):** Step 4's page lines are now given in full, each within the 160 characters `src/architecture.test.ts` allows; the `src/ui/import-export` clause is a new line of Task 7b's wrapped paragraph, not a longer line.
 
 > **Forward (Phase 3 start):** new, from the start council's goal fit 2, 3 and 9 and Dan's answer to
 > phase 3 Q&A item 2. Without "Save to a repo", a deck studied on the laptop stayed there; a repo is the
@@ -5270,7 +5332,17 @@ In `src/ui/guide/GuidePage.tsx`, just before `<h3>From a photo to a deck</h3>`:
   1. The spec's *Deck repos, tokens and security (D3)* has said, since the phase start, that the Library lists a repo's `.xlsx` as skipped with what to do (S70), and that Import's file can be downloaded as a deck file to commit by hand: make sure both say what was built.
   2. `README.md`, if its feature list names Import: it gains "Download for your repo".
   3. `docs/deck-format.md`, under `# Decks`, after its first paragraph: "An Excel workbook (`.xlsx`) in a repo isn't read as a deck: the app lists it as skipped and says what to do. Save it as CSV UTF-8, or open it on the Import / Export page and download its deck file to commit."
-  4. `docs/architecture.md`: under `src/ui/library`, `WORKBOOK_SKIPPED` ("a repo's .xlsx: listed as skipped, unread"); the `src/ui/import-export` line gains "Import's "Download for your repo" uses Export's builders". Each within 160 characters.
+  4. `docs/architecture.md`, each line within 160 characters: under `src/ui/library`, after the `refresh.ts` lines:
+
+     ```ts
+     export const WORKBOOK_SKIPPED: string;   // refresh.ts: a repo's .xlsx is listed as skipped, unread, with what to do instead
+     ```
+
+     and the `src/ui/import-export` paragraph gains a fourth line:
+
+     ```markdown
+     Import's "Download for your repo" uses Export's builders.
+     ```
 
 - [ ] **Step 5: Run the checks; they pass.** `make check`.
 
