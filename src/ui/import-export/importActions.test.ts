@@ -54,10 +54,37 @@ describe('studyHere', () => {
         {
           name: 'HSK 1 · first words',
           from: 'this device',
-          notes: ['its key changes from Hanzi to English, so each card\'s progress is matched on the new key', 'the progress of 1 card matches no card in the new file, and stays on this device unused'],
+          notes: [
+            "its key changes from Hanzi to English, so each card's progress is matched on the new key",
+            'the progress of 1 card ("你好") matches no card or direction in the new file, and stays on this device unused',
+          ],
         },
       ],
     });
+  });
+
+  it("names each card whose progress Replace would detach, even when an orphan's progress matches again (Task 7a's review, I1)", async () => {
+    await studyHere([imported()], NOW);
+    await reviewed('local:hsk-1-first-words.txt'); // 你好: a card of the deck kept here
+    await reviewed('local:hsk-1-first-words.txt', '茶'); // a card no longer in it
+    const edited = structuredClone(sampleDeck());
+    const first = edited.cards[0];
+    if (first) first.values.Hanzi = '茶'; // 你好 goes, 茶 comes back
+    const outcome = await studyHere([imported([], 'hsk-1-first-words.txt', edited)], NOW);
+    expect(outcome.kind === 'exists' && outcome.replacing.map((r) => r.notes)).toEqual([
+      ['the progress of 1 card ("你好") matches no card or direction in the new file, and stays on this device unused'],
+    ]);
+  });
+
+  it('names the first ten cards whose progress Replace would detach, and counts the rest', async () => {
+    const many = structuredClone(sampleDeck());
+    many.cards = Array.from({ length: 12 }, (_, i) => ({ values: { English: `word ${i + 1}`, Hanzi: `字${i + 1}`, Pinyin: '', Example: '' }, tags: [] }));
+    await studyHere([imported([], 'hsk-1-first-words.txt', many)], NOW);
+    for (let i = 1; i <= 12; i += 1) await reviewed('local:hsk-1-first-words.txt', `字${i}`);
+    const outcome = await studyHere([imported()], NOW);
+    expect(outcome.kind === 'exists' && outcome.replacing.map((r) => r.notes)).toEqual([
+      ['the progress of 12 cards ("字1", "字2", "字3", "字4", "字5", "字6", "字7", "字8", "字9", "字10" and 2 more) matches no card or direction in the new file, and stays on this device unused'],
+    ]);
   });
 
   it('replaces the repo deck a file was exported from, under its own id, so its progress stays (goal fit 7)', async () => {

@@ -6,7 +6,7 @@
 import type { ImportedDeck } from '../../convert';
 import { count, nameFromFile, type Deck, type Issue } from '../../format';
 import { deckPathOf, isLocalName, localDeckId, MAX_LOCAL_NAME, repoName } from '../../github';
-import { loadReviewLog, unmatchedHistory } from '../../progress';
+import { detachedKeys, loadReviewLog } from '../../progress';
 import { localDeckUrl } from '../../render/deckMedia';
 import { getDeck, listDeckIds, localMediaKey, putImport, sniffMediaType, type ImportedMedia, type LoadedDeck } from '../../store';
 import { reasonOf } from '../reason';
@@ -77,15 +77,24 @@ async function exportedFrom(imported: ImportedDeck): Promise<LoadedDeck | undefi
   return found.length === 1 ? found[0] : undefined;
 }
 
-/** What Replace does to an old deck's progress: a changed key, and cards whose progress matches no new card (reliability 6). */
+/** How many cards' keys a note names before it counts the rest. */
+const NAMED = 10;
+
+/** Keys as a note names them: "你好", "谢谢" and 3 more. */
+const named = (keys: string[]) => `${keys.slice(0, NAMED).map((k) => `"${k}"`).join(', ')}${keys.length > NAMED ? ` and ${keys.length - NAMED} more` : ''}`;
+
+/**
+ * What Replace does to an old deck's progress: a changed key, and each card whose progress matched
+ * the old deck and matches no card or direction of the new one (reliability 6; Task 7a's review, I1).
+ */
 async function progressNotes(old: LoadedDeck, deck: Deck): Promise<string[]> {
   const events = await loadReviewLog(old.id);
   if (events.length === 0) return [];
   const notes: string[] = [];
   const key = (d: Deck) => d.settings.key.join(', ');
   if (key(old.deck) !== key(deck)) notes.push(`its key changes from ${key(old.deck)} to ${key(deck)}, so each card's progress is matched on the new key`);
-  const lost = unmatchedHistory(deck, events) - unmatchedHistory(old.deck, events);
-  if (lost > 0) notes.push(`the progress of ${count(lost, 'card')} matches no card in the new file, and stays on this device unused`);
+  const lost = [...detachedKeys(old.deck, deck, events)];
+  if (lost.length > 0) notes.push(`the progress of ${count(lost.length, 'card')} (${named(lost)}) matches no card or direction in the new file, and stays on this device unused`);
   return notes;
 }
 

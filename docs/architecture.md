@@ -526,6 +526,7 @@ export function directionIdOf(logged: string): string;                 // the sa
 export function replay(events: LogEvent[], now: Date, retention: number): Map<string, ScheduleState>; // by stateKey; events after now wait
 // replay: a rename onto a name with history merges the two histories, never overwrites one
 export function unmatchedHistory(deck: Deck, events: LogEvent[]): number; // cards with history whose key or direction changed outside the editor
+export function detachedKeys(from: Deck, to: Deck, events: LogEvent[]): Set<string>; // keys whose history matches from's cards and none of to's: Replace's
 export function keysWithHistory(events: LogEvent[]): Set<string>;      // renames applied, and old keys a rename still sends on
 // keysWithHistory: Phase 5's editor refuses a rename or a new card onto one of its keys
 // mine.ts: whose log counts: until Phase 7, the learner's answer, a repo ticked "mine"; never APP_REPO, never a device-only deck
