@@ -205,7 +205,15 @@ byte-order mark so Excel shows Hanzi correctly. An `.xlsx` holds the cards on it
 names as the header row, and the settings on a second sheet named `settings`. One table reader
 reads them all, and takes what spreadsheet programs write: a `.csv` separated by `;`, `#` lines
 padded with trailing separators, and empty rows, which it skips (agent's ruling after the kickoff
-council, decided without Dan).
+council, decided without Dan). Import reads at most a 10 MB file, a workbook whose parts unzip to
+50 MB, a sheet using 50,000 rows and 64 columns, a text file of 50,000 lines, and a deck of 64
+sides, each checked before anything is parsed, so a phone holds what it reads (S71; agent's ruling
+at Phase 3's start, from its start council's reliability 1–3 and security F7, decided without Dan).
+A deck kept from a file is named after the file, and Export names a file after its deck's own, so
+a deck exported, edited in a spreadsheet and imported again keeps its progress (agent's ruling at
+Phase 3's start, goal fit 6 and 7). A workbook is read only through Import: in a deck repo it is
+listed as skipped, saying what to do, and decks in repos stay plain text (S70; Dan, phase 3 Q&A
+item 2).
 
 ### The spec
 
@@ -218,7 +226,11 @@ which it also writes back.
 
 - **The Library** lists deck repos, each `owner/repo` with an optional branch and folder, as many
   as wanted. This repo's `decks/` folder is always listed. Every file that parses as a deck is a
-  deck; other files (a `README.md`) are skipped, and the skip is shown with its reason. From
+  deck; other files (a `README.md`) are skipped, and the skip is shown with its reason. An Excel
+  workbook (`.xlsx`) is listed as skipped, unread, saying to save it as CSV UTF-8, or to download its
+  deck file from Import / Export and commit that: decks in repos stay plain text, and a refresh
+  never parses a spreadsheet (S70; Dan, [phase 3 Q&A](../plans/2026-11-30-flashcards-phase-3-qa.md)
+  item 2). From
   Phase 1, "Paste a deck to study on this device" takes a deck's text, such as the photo prompt's
   answer, checks it as it would a file, and keeps it on the device (agent's ruling after the kickoff
   council, decided without Dan), each paste under its own name: the deck's, else `pasted-N`, so a
@@ -247,7 +259,11 @@ which it also writes back.
   repo's deck can't fill another repo's media.
 - **Import** opens a file from the device (a spreadsheet, an `.apkg`, a deck file): study it on
   this device only, or save it to a deck repo, which commits it (from Phase 7, which brings the
-  token; until then it is studied on this device).
+  token; until then it is studied on this device, or downloaded as a deck file, "Download for your
+  repo", to commit by hand). Replacing a deck already on the device, or the repo deck a file was
+  exported from, waits for the learner's Replace, keeps the deck's progress card by card on its key,
+  and says first what won't match; one import is kept whole or not at all (agent's ruling at Phase
+  3's start, from its start council's reliability 4–6 and goal fit 7, decided without Dan).
 - **Until Phase 7** (Dan, [phase 2 Q&A](../plans/2026-11-30-flashcards-phase-2-qa.md) item 3: build
   the app now, and the token work at the very end): the app has no sign-in and holds
   no token. It reads public repos only, as Phase 1 does; Dan makes his deck repos public, or waits
@@ -513,7 +529,7 @@ site.
 |---|---|---|
 | 1 | Study app live | Both formats read (CSV and TSV included), and their writer built, used from Phase 3; every kind of side drawn; Practice with typing; a Library of public repos, with "Paste a deck to study on this device" (agent's ruling after the kickoff council, decided without Dan); offline install; the Guide with four recipes and the photo prompt; About; `docs/deck-format.md`; CI and the Pages deploy; live at the Pages URL |
 | 2 | Spaced repetition | Review with FSRS, with no token; the review log read beside decks in public repos the learner marks as theirs, and cached on the device; progress kept on the device; each deck's progress, and all of it in one progress file, exported and imported (Dan, phase 2 Q&A item 3) |
-| 3 | Spreadsheets and Anki text | `.xlsx` in and out; table ⇄ blocks; Anki text in and out; Import's "study here" (its "save to a repo" is Phase 7's) |
+| 3 | Spreadsheets and Anki text | `.xlsx` in and out; table ⇄ blocks; Anki text in and out; Import's "study here", and its "Download for your repo", a deck file to commit by hand (its "save to a repo" is Phase 7's); a repo's `.xlsx` listed as skipped, saying what to do (Dan, phase 3 Q&A item 2); what an import may cost, checked before it is read |
 | 4 | Anki packages | `.apkg` import in both layouts; `.apkg` export with directions, media and tags |
 | 5 | Deck editor | Grid and card views; uploads; checks; saved on the device and downloaded; renames carried into the log (committing, with save-if-unchanged, is Phase 7's) |
 | 6 | Android app | A Capacitor build of the same site, installed directly, with "cards due" reminders on the phone |
@@ -565,8 +581,10 @@ site.
 | S28 | An `.xlsx` with cards on sheet 1 and settings on sheet 2 | the same deck as its table form | Phase 3, Tasks 1, 9 | `src/convert/xlsx.test.ts` | planned |
 | S29 | A deck exported to `.xlsx`, CSV and TSV, then imported | the same deck; the CSV and TSV start with the UTF-8 mark | Phase 3, Tasks 1, 3, 8, 9 | `src/convert/xlsx.test.ts`, `src/convert/csv.test.ts` | planned |
 | S30 | A deck converted table → blocks → table | the same deck | Phase 3, Tasks 2, 8 | `src/convert/convert.test.ts` | planned |
-| S31 | Anki's plain-text export imported; a deck exported as Anki text | the deck read correctly; Anki imports the export (the app's own headers kept or left out, per what Anki accepts) | Phase 3, Tasks 4, 5, 8 | `src/convert/anki-text.test.ts`; `make anki-check` (Anki's own import) | planned |
-| S32 | Importing a file | a preview; then study on this device only, or save to a repo, which commits it | Phase 3, Tasks 6, 7 (the preview and study on this device); Phase 7, Task 11 (save to a repo, which needs the token; Dan's phase 2 Q&A item 3) | `e2e/import.spec.ts` | planned |
+| S31 | Anki's plain-text export imported; a deck exported as Anki text | the deck read correctly; Anki imports the export (the app's own headers kept or left out, per what Anki accepts) | Phase 3, Tasks 4, 5a, 5b, 8 | `src/convert/anki-text.test.ts`; `make anki-check` (Anki's own import) | planned |
+| S32 | Importing a file | a preview; then study on this device only, or save to a repo, which commits it | Phase 3, Tasks 6, 7a, 7b (the preview and study on this device), 8a (until Phase 7, the deck file downloaded to commit by hand); Phase 7, Task 11 (save to a repo, which needs the token; Dan's phase 2 Q&A item 3) | `e2e/import.spec.ts` | planned |
+| S70 | A deck repo holding `hsk1/ch3.xlsx`, refreshed in the Library | the workbook is listed as skipped, unread, saying to save it as CSV UTF-8, or to open it on the Import / Export page and download its deck file to commit; decks in repos stay plain text (Dan, phase 3 Q&A item 2) | Phase 3, Task 8a | `src/ui/library/refresh.test.ts` | planned |
+| S71 | A hostile or huge file picked for Import: a zip bomb, one stray cell at XFD1 or A1048576, a file of 150,000 rows | refused with a sentence before anything is parsed; a file within the limits (10 MB; 50 MB unzipped; 50,000 rows or lines; 64 sides) is read (agent's ruling at Phase 3's start, decided without Dan) | Phase 3, Tasks 1, 5a, 6 | `src/convert/xlsx.test.ts`, `src/convert/anki-text.test.ts`, `src/convert/import.test.ts` | planned |
 | S33 | An `.apkg` in the older layout with two decks, two note types, media and tags | one deck file per deck and note type; fields → sides; card types → directions; HTML → Markdown; media in `media/`; tags kept | Phase 4, Tasks 2, 3, 5, 8 | `src/convert/apkg-read.test.ts` | planned |
 | S34 | The same content in the newer compressed layout | the same result | Phase 4, Tasks 1, 2, 3, 5, 8 | `src/convert/apkg-read.test.ts` | planned |
 | S35 | A deck exported to `.apkg`, then imported into Anki, then exported again and imported again | one note per card with every side; a card type per direction; media and tags present; the second import updates instead of duplicating | Phase 4, Tasks 6, 9, and the phase end | `src/convert/apkg-write.test.ts`; manual check in Anki | planned |

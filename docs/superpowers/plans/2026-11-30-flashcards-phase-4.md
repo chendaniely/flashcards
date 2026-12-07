@@ -44,6 +44,22 @@
 >   Review on its own, as every deck now does (Dan's Phase 2 Q&A item 4); no listing here needs to
 >   change for it.
 
+> **Forward (Phase 3 start):** Phase 3's start council rewrote what this plan consumes. Each task's
+> own note says what changed there:
+> - **Task 1:** `make anki-check` imports two files now (`flashcards-check.txt`, `flashcards-hsk.txt`,
+>   each into a note type with a field per side), and runs `uv run --locked` with no environment but
+>   `PATH` and `HOME`, its packages from `scripts/anki_check.py.lock`; `fflate` 0.8.3 is a direct
+>   dependency already (Phase 3's Task 0b).
+> - **Task 4:** `ttsToAnki` returns `null` for a language that isn't a BCP 47 tag, and
+>   `htmlToMarkdown` keeps a value as written (a `<br>` is a plain line break, list markers take one
+>   space, a backslash stays only where it changes what shows).
+> - **Task 8:** `readImport` refuses a file over 10 MB before it reads it, and `studyHere` answers
+>   four ways: `studied`, `exists` (with `replacing`), `refused` and `failed`.
+> - **Task 9:** Phase 3's `ExportOption` has no `Settings`, and `build` takes the decks alone: Task 9
+>   adds both back, with the `.apkg` option that uses them.
+> - **Phase end, step 9:** Dan's look in Anki desktop now covers the Anki-text export too (Phase 3's
+>   Task 10, moved here, as the kickoff council's Y6 had it).
+
 ## Global Constraints
 
 Every task's requirements include these. Quotes are the spec's words; "council" points at `docs/superpowers/specs/2026-11-30-flashcards-kickoff-council.md`, *Decisions*.
@@ -119,7 +135,15 @@ Agent's calls, each a design choice the spec and the council leave open; a revie
 > - the first listed `fzstd` 0.1.1 (published 2024-03-15) and `sql.js` 1.16.0 (2026-11-10). `fflate` 0.8.3 was already in the lockfile from Phase 3, so it gained no entry;
 > - the second listed `@hpcc-js/wasm-zstd` 1.17.0 (2026-10-21), `@types/emscripten` 1.41.6 (2026-09-01) and `@types/sql.js` 1.4.11 (2026-03-27).
 >
-> Copy both lists into Step 6's commit body. On a refusal the task stops, as Phase 3's Task 1 note says: an age refusal waits, or a ruling pins an older version, logged as decided without Dan; another host or a missing integrity hash is a stop for Dan.
+> Copy both lists into Step 6's commit body. On a refusal the task stops, as Phase 3's Task 0b says: an age refusal waits, or a ruling pins an older version, logged as decided without Dan; another host or a missing integrity hash is a stop for Dan.
+
+> **Forward (Phase 3 start):** Phase 3's Task 5b rewrote `scripts/anki_check.py`'s `import-text` (a
+> note type with a field per column, a check that no field is empty), locked its packages
+> (`scripts/anki_check.py.lock`, `[tool.uv]` `exclude-newer`), and runs it with `env -i PATH HOME`
+> and `uv run --locked`; its files are `flashcards-check.txt` and `flashcards-hsk.txt`. Step 3's
+> docstring and recipe above are rewritten to match; `export` adds no Python package, so the lock
+> stands. Phase 3's Task 0b made `fflate` 0.8.3 a direct dependency, so Step 3's `make add` changes
+> no `fflate` entry.
 
 Listing run: at Phase 4's start (consumes code from Phases 1–3). While planning, on 2026-11-30, this task's listings ran green against real exports from `anki` 26.9.4 (see *Checked while planning*).
 
@@ -454,15 +478,22 @@ declare module 'sql.js/dist/sql-wasm-inline.js' {
 """Check flashcards' Anki files against Anki's own code: the `anki` package is Anki's Rust core.
 
   import-text FILE...   import each Anki-text file into a fresh collection with Anki's text import,
-                        print what it made, and fail if a file adds no notes or a field holds one
-                        of the app's own header lines (#key:, #tts:, #directions:)
+                        into a note type made with a field for each of the file's columns but its
+                        tags, print what it made, and fail if a file adds no notes, leaves a field
+                        empty, or puts one of the app's own header lines (#key:, #tts:,
+                        #directions:) in a field
   export DIR            make a small collection (two decks, two note types, a picture, a sound,
                         tags, a cloze) and export it as DIR/latest.apkg (the newer layout) and
                         DIR/legacy.apkg ("Support older Anki versions")
 
-Run it through the Makefile: `make anki-check`.
+Run it through the Makefile: `make anki-check`. Its packages are pinned with hashes in
+anki_check.py.lock (`uv lock --script`), none newer than the exclude-newer date above, and it runs
+with no environment but PATH and HOME, so no exported secret reaches a package (the Phase 3 start
+council's security F5).
 """
 ```
+
+The script's PEP 723 block, with its `[tool.uv]` `exclude-newer`, stays as Phase 3 left it, and so does `scripts/anki_check.py.lock`: `export` uses Anki's own code and the standard library only. If a step here adds a Python package, `uv lock --script scripts/anki_check.py` runs again and the lock joins the commit.
 
 its imports:
 
@@ -562,11 +593,11 @@ COMMANDS = {"import-text": import_text, "export": export}
 `Makefile`, Phase 3's `anki-check` recipe with two steps and a closing line appended:
 
 ```make
-anki-check: node_modules ## Check this app's Anki files with Anki's own code (the anki Python package, run by uv); DIR=<folder> keeps them
+anki-check: node_modules ## Check this app's Anki files with Anki's own code (the anki Python package, locked, run by uv in a clean environment); DIR=<folder> keeps them
 	@dir="$(DIR)"; [ -n "$$dir" ] || dir=$$(mktemp -d); \
 	ANKI_TEXT_OUT="$$dir" $(MAKE) --no-print-directory test ARGS=src/convert/anki-sample.test.ts && \
-	uv run --quiet --script scripts/anki_check.py import-text "$$dir/flashcards-keep.txt" "$$dir/flashcards-strip.txt" && \
-	uv run --quiet --script scripts/anki_check.py export "$$dir" && \
+	env -i PATH="$$PATH" HOME="$$HOME" uv run --quiet --locked --script scripts/anki_check.py import-text "$$dir/flashcards-check.txt" "$$dir/flashcards-hsk.txt" && \
+	env -i PATH="$$PATH" HOME="$$HOME" uv run --quiet --locked --script scripts/anki_check.py export "$$dir" && \
 	APKG_REAL="$$dir" $(MAKE) --no-print-directory test ARGS=src/convert/apkg-real.test.ts && \
 	echo "Anki's own code read and wrote every check file; they are in $$dir"
 ```
@@ -1662,6 +1693,14 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S33, S36, S37
 
+> **Forward (Phase 3 start):** Phase 3's `src/convert/html.ts` was rewritten at its start (its Task
+> 4): `ttsToAnki(text, lang)` returns `string | null`, null for a language `LANGUAGE_TAG` refuses, so
+> `valueToField` falls back to the escaped text (rewritten below; the `.apkg` export doesn't yet warn,
+> as Anki text does: this task's review decides whether it should); `htmlToMarkdown` writes a `<br>`
+> as a plain line break, list items with one space after the marker, and keeps a backslash only
+> where the value would show differently without it. Where an expectation below quotes the old
+> output, it follows the new one (drift, not a change of meaning).
+
 > **Forward (Phase 1 end):** `classifyValue` comes from the `src/format` barrel: Phase 2's Task 0 moves `src/render/classify.ts` to `src/format/values.ts`. The hostile-HTML test still renders through Phase 1's `renderMarkdown`, whose per-side limits (20,000 characters, 50 levels, 500 formulas; ruling R1) the test's short value is well inside.
 
 Listing run: at Phase 4's start (consumes code from Phases 1–3). While planning, its tests passed against Phase 3's own listing of `src/convert/html.ts`; the expected Markdown (`**thank** you`, `![](media/…)`, `$x^2$`) is what that listing gives. If Phase 3 is built differently, the expectations follow its output (drift, not a change of meaning).
@@ -1904,7 +1943,8 @@ export function valueToField(value: string, ctx: FieldContext): string {
   const trimmed = value.trim();
   switch (classifyValue(trimmed)) {
     case 'tts':
-      return ctx.tts ? ttsToAnki(trimmed.slice('tts:'.length), ctx.tts) : escapeHtml(trimmed);
+      // ttsToAnki gives null for a language that isn't a BCP 47 tag: the value goes as text (Phase 3's security F1).
+      return (ctx.tts ? ttsToAnki(trimmed.slice('tts:'.length), ctx.tts) : null) ?? escapeHtml(trimmed);
     case 'smiles':
       return escapeHtml(trimmed); // Anki can't draw SMILES; the text survives a round trip
     case 'hanzi':
@@ -2000,6 +2040,12 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ### Task 5: readApkg: a deck per Anki deck and note type
 
 **Tier:** 2 · **Scenarios:** S33, S34, S36
+
+> **Forward (Phase 3 start):** Phase 3's `fileBase` now gives `""` for a name with no letter or digit
+> (its Task 5a: the Library's paste uses it, and its own fallback is `pasted-N`); `suggestedPath`
+> keeps the `deck` fallback. `deckPath` below adds `|| 'deck'` to each folder level, rewritten here,
+> and Task 9's `.apkg` file name does the same. Phase 3's `distinctPaths` numbers repeats as this
+> task's `used` set does; this task keeps its own, which also sees folders.
 
 > **Forward (Phase 1 end):** Phase 1's `Issue` also carries `setting?` and `flag?: true`, and `validateDeck` marks an empty or repeated key, and two directions with one start, `flag: true` (its Task 4 ruling). `readApkg` now keeps `validateDeck`'s issues whole in a deck's warnings, rather than their messages alone, so Phase 3's `localDeck` finds the flagged ones for `LoadedDeck.flagged`. No test's expectation changes: none of these decks has a `validateDeck` issue.
 
@@ -2495,7 +2541,8 @@ function deckPath(deckName: string, notetypeName: string | null, format: DeckFor
   const levels = deckName.split('::');
   const last = levels.pop() ?? deckName;
   const file = suggestedPath(notetypeName === null ? last : `${last} ${notetypeName}`, format);
-  const folders = levels.map((level) => `${fileBase(level)}/`).join('');
+  // Phase 3's fileBase gives "" for a name with no letter or digit; suggestedPath's own fallback is "deck".
+  const folders = levels.map((level) => `${fileBase(level) || 'deck'}/`).join('');
   const dot = file.lastIndexOf('.');
   let path = `${folders}${file}`;
   for (let n = 2; used.has(path); n++) path = `${folders}${file.slice(0, dot)}-${n}${file.slice(dot)}`;
@@ -3587,6 +3634,17 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S33, S34
 
+> **Forward (Phase 3 start):** Phase 3's `readImport` (its Task 6) refuses a file over 10 MB
+> (`MAX_IMPORT_BYTES`) before it reads it, and a review log by its name, then switches on the type in
+> `readAny`, a run of `if`s. Those limits are for deck files and workbooks: an `.apkg` meets this
+> plan's own (128 MB a file, 512 MB unpacked), so Step 3's edit, rewritten here, leaves it out of the
+> 10 MB check and puts its case first in `readAny`. Phase 3's `studyHere` (its Task 7a) keeps an import in one transaction (`putImport`),
+> media included, and answers `studied`, `exists` (each deck it would replace, `{ name, from, notes }`,
+> listed under "Replacing"), `refused` or `failed` (the browser's words); this task's e2e test
+> expects `studied`, so it stands. An `.apkg`'s decks can also go out through Import's "Download for
+> your repo" (Phase 3's Task 8a), as deck files without their media: the page's hint should say so,
+> and this task's review checks it does.
+
 > **Forward (Phase 1 end):** Phase 1's service worker precaches with `globPatterns: ['**/*.{js,css,html,svg,png,woff2}']`, so every JavaScript chunk, sql.js's inline build included, goes into the precache unless something leaves it out: `globIgnores` is what keeps sql.js out, and the e2e test fails without it once the `.apkg` case reaches sql.js. The inline build carries its WebAssembly inside the JavaScript; no `.wasm` file is emitted, and `globPatterns` names no `.wasm` either. The test now also checks that the worker lists no `.wasm` file. Consumes names the current `workbox` block (`registerType: 'prompt'`, the cross-site image cache), which this task leaves as it is.
 
 > **Forward (Phase 2 end):**
@@ -3611,7 +3669,7 @@ Phase 3's Import page needs no change: it previews whatever `readImport` returns
 - Test: `src/convert/import-apkg.test.ts`, `e2e/apkg.spec.ts`
 
 **Interfaces:**
-- Consumes: Phase 3's `IMPORT_EXTENSIONS: string[]` and `readImport(file: File): Promise<ImportResult>` (`src/convert/import.ts`: `readImport` lower-cases the extension and calls `readAny`, a switch, inside a try/catch), the barrel `src/convert/index.ts`, and its Import page: the file input labelled "Choose a file", an `article` named `Preview of <deck>` per deck with a `<p>` reading `<n> cards · sides: <sides> · key: <key>`, a `list` named "Import warnings", a table of the first cards, the "Study on this device" button and its status text `On this device now: <names>.`; Phase 1's `vite.config.ts` (`VitePWA({ registerType: 'prompt', injectRegister: false, manifest, workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], navigateFallback: '/flashcards/index.html', cleanupOutdatedCaches: true, clientsClaim: true, runtimeCaching: [the cross-site image cache, 100 entries, emptied on a quota error] } })`, no `globIgnores` yet) and e2e conventions (`page.goto('#/…')`, `test.use({ serviceWorkers: 'block' })`, `baseURL` `http://localhost:4173/flashcards/`); Task 5's `readApkgImport`; the builder's `buildApkg`, `SAMPLE`, `SAMPLE_MEDIA`.
+- Consumes: Phase 3's `IMPORT_EXTENSIONS: string[]` and `readImport(file: File): Promise<ImportResult>` (`src/convert/import.ts`: `readImport` refuses a review log by name and a file over `MAX_IMPORT_BYTES`, then calls `readAny`, a run of `if`s on the file's name, inside a try/catch), the barrel `src/convert/index.ts`, and its Import page: the file input labelled "Choose a file", an `article` named `Preview of <deck>` per deck with a `<p>` reading `<n> cards · sides: <sides> · key: <key>`, a `list` named "Import warnings", a table of the first cards, the "Study on this device" button and its status text `On this device now: <names>.`; Phase 1's `vite.config.ts` (`VitePWA({ registerType: 'prompt', injectRegister: false, manifest, workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], navigateFallback: '/flashcards/index.html', cleanupOutdatedCaches: true, clientsClaim: true, runtimeCaching: [the cross-site image cache, 100 entries, emptied on a quota error] } })`, no `globIgnores` yet) and e2e conventions (`page.goto('#/…')`, `test.use({ serviceWorkers: 'block' })`, `baseURL` `http://localhost:4173/flashcards/`); Task 5's `readApkgImport`; the builder's `buildApkg`, `SAMPLE`, `SAMPLE_MEDIA`.
 - Produces: `.apkg` in `IMPORT_EXTENSIONS`; `readApkg` and `readApkgImport` in the barrel; `globIgnores: ['**/sql-wasm-inline-*.js']`.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
@@ -3697,11 +3755,16 @@ add `'.apkg'` at the end of `IMPORT_EXTENSIONS`:
 export const IMPORT_EXTENSIONS: string[] = ['.txt', '.md', '.csv', '.tsv', '.xlsx', '.apkg'];
 ```
 
-and a case in `readAny`'s switch, before its `default`:
+and, as `readAny`'s first line, before its `.xlsx` line (Phase 3's `readAny` is a run of `if`s, not a switch):
 
 ```ts
-    case '.apkg':
-      return readApkgImport(file);
+  if (/\.apkg$/i.test(file.name)) return readApkgImport(file);
+```
+
+and in `readImport`, the size check, which is for deck files and workbooks, leaves an `.apkg` to its own limits (Task 2's, 128 MB a file):
+
+```ts
+  if (!/\.apkg$/i.test(file.name) && file.size > MAX_IMPORT_BYTES) {
 ```
 
 In `src/convert/index.ts`, add:
@@ -3775,6 +3838,32 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ***
 
 ### Task 9: .apkg on the Export page, with a card type picker
+
+> **Forward (Phase 3 start):** Phase 3's start council (simplicity 8) took `Settings` out of
+> `ExportOption`, since no Phase 3 option had one; this task, whose `.apkg` option is its first user,
+> puts it back, in two more files' edits, before Step 1's tests run:
+> - `src/ui/import-export/exportFormats.ts`: add `import type { JSX } from 'react';`, this interface
+>   after `ExportFile`,
+>
+>   ```ts
+>   export interface ExportSettingsProps {
+>     decks: LoadedDeck[];
+>     value: unknown;
+>     onChange: (value: unknown) => void;
+>   }
+>   ```
+>
+>   and, in `ExportOption`, before `build`, `Settings?: (props: ExportSettingsProps) => JSX.Element;`
+>   (doc comment: "Option-specific choices, drawn under the hint: the .apkg card type picker (council
+>   G4)."), with `build(decks: LoadedDeck[], settings?: unknown): Promise<ExportFile[]>;`.
+> - `src/ui/import-export/ExportPanel.tsx`: `const [settings, setSettings] = useState<unknown>(undefined);`
+>   after `busy`'s; `setSettings(undefined);` at the end of `toggle`, and in the select's `onChange`
+>   after `setFormatId(e.target.value)`; `option.build(picked, settings)` in `run`; and after the
+>   hint, `{option?.Settings && <option.Settings decks={picked} value={settings} onChange={setSettings} />}`.
+>
+> The panel otherwise is as the Phase 2 end note below describes. Phase 3's options' `build`
+> functions take the decks alone, which a `build(decks, settings?)` type accepts. Phase 3's
+> `issuesOf` shows a thrown error's issues, and each file's `warnings` show under "Export notes".
 
 > **Forward (Phase 2 start):** Phase 2's Task 8a no longer keeps per-deck summaries (Phase 2 start
 > council, simplicity 3; spec S67): `useAppData().decks` stays Phase 1's `LoadedDeck[]`, with every
@@ -4186,7 +4275,7 @@ export async function apkgExportFiles(decks: LoadedDeck[], settings?: unknown): 
   );
   return [
     {
-      name: only === undefined ? 'flashcards.apkg' : `${fileBase(only.deck.settings.deck)}.apkg`,
+      name: only === undefined ? 'flashcards.apkg' : `${fileBase(only.deck.settings.deck) || 'deck'}.apkg`,
       blob: new Blob([bytes.slice()], { type: 'application/octet-stream' }),
       warnings,
     },
@@ -4311,6 +4400,7 @@ git log --format= --numstat origin/main..HEAD |
   - **[Dan, on the Mac]** `make anki-check DIR=<a new folder outside the repo>`; on the live site, Import / Export: choose `latest.apkg` from that folder, press "Study on this device"; in Export, tick `Check::Sub (this device)`, choose "Anki package (.apkg)", keep both card types, press Export (`check-sub.apkg`).
   - **[Dan, in Anki]** File → Switch Profile → Add, `flashcards check`; File → Import → `check-sub.apkg`. Expected: 1 note added; note type `flashcards: Check::Sub` with fields Front and Back; cards `Front → Back` and `Back → Front`; tags `greeting` and `hsk1`; the red square shows and the tone plays.
   - **[Dan]** In Anki, change the note's Back to `changed in Anki`; export `Check::Sub` again from the site and import that file. Expected: 1 note updated, none added; still 1 note and 2 cards; Back reads `你好` and the sound again, as the Export page's hint warned.
+  - **[Dan, in Anki]** Phase 3's Anki-text export, by eye (its Task 10, moved here; the kickoff council's Y6): in the same profile, File → Import → `flashcards-hsk.txt` from the same folder, into a note type with fields English, Hanzi, Pinyin and Example (Anki's import dialog can add one). Expected: 3 notes in the deck "HSK 1 · first words", every field filled, `hsk1` and `greeting` among the tags, and no field holding `#key:`, `#tts:` or `#directions:`. Then delete the profile `flashcards check`.
 
 ***
 

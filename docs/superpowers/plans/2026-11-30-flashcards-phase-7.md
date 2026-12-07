@@ -6452,6 +6452,27 @@ the new controls; run at Phase 7's start.
 
 ### Task 11: Committing decks: Import's "save to a repo" (Phase 3) and the editor's save (Phase 5)
 
+> **Forward (Phase 3 start):** Phase 3's start council cut Import's save from its plan (it used this
+> phase's `commitFiles`, `ConflictError`, `canWrite` and `signedIn`, and didn't build). This task takes
+> its rules, not its code, and writes the listing against this phase's `commitWithLogs` (council Y9:
+> one read, merge, commit and retry helper, the editor's too), so there is no second commit loop:
+> - **Chunks (council R17):** at most 40 files a commit, a minute apart, media before the decks that
+>   name them, so a large import stays under GitHub's limit on content-creating requests; progress
+>   shown as files committed of the total; a limit reached says what was saved and when to try again.
+> - **Replace only what was shown (council R21):** a file already in the repo stops the save and shows
+>   its sha; Replace commits only over that sha, and a repo that moved on since is a conflict that
+>   overwrites nothing.
+> - **Never into this app's own repo** (`sameRepo(ref, APP_REPO)`), and only into a repo the token can
+>   write to (`canWrite`).
+> - **The formats** are Phase 3's `EXPORT_OPTIONS` builders for the deck files the Library reads
+>   (Table, Blocks, CSV, TSV), as Import's "Download for your repo" uses them, not a second list; each
+>   file is named as the download names it, so the save and the download give the same file.
+> - **What Phase 3 built that this extends:** `src/ui/import-export/ImportPanel.tsx` (its "Download for
+>   your repo" select and button sit where "Save to a repo" goes), `importActions.ts` (`studyHere`,
+>   `localDeck`), and `e2e/import.spec.ts` (four tests, none signed in). The commit message stays the
+>   spec's style: `flashcards: import chinese/hsk-1.txt (120 cards)`, or `flashcards: import 2 decks
+>   (240 cards)`, and `flashcards: import media for … (part N of M)` for a media chunk.
+
 > **Forward (Phase 2 end):** for the listing Phase 7's start writes here, from Phase 2 as built and
 > the Phase 5 plan's own Phase 2 end notes:
 > - **The cache.** `commitWithLogs` (Task 8) now caches each log through `mine.ts`'s one writer,
