@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 7a: Keeping an import on this device, open.
+**Now:** Task 7b: The Import / Export page: import, open.
 
 ***
 
@@ -3015,7 +3015,7 @@ git log -1 --format='%(trailers)'
 
 > **Forward (Task 2's and Task 5a's closes):** this task's doc step also makes `docs/architecture.md`'s
 > `CON` label read "Anki text (Phase 3)" in place of Task 5a's "Anki text (Phase 3; the reading half
-> built)". The `UI -.-> CON` edge stays dashed until Task 7b's page calls it. Diagrams never wait.
+> built)". The `UI -.-> CON` edge is already solid, since Task 7a (its Library paste imports `src/convert/paths`; Task 7a's close). Diagrams never wait.
 
 > **Forward (Phase 3 start):** the writing half of the old Task 5 (the start council's simplicity
 > 13). Since the old listing: the app's `#key`, `#tts` and `#directions` lines are always written,
@@ -3790,6 +3790,24 @@ git log -1 --format='%(trailers)'
 
 **Tier:** 1 (it stores and replaces a learner's decks on the device) · **Scenarios:** S32 (studying here)
 
+> **Built differently** (commit 2b9f22f; fix round 1, 0c286a2 to f66198c; the listings below stay as
+> planned):
+> - **Replace's notes** name each card whose progress Replace would detach, by sets (`detachedKeys` in
+>   `src/progress`), at most 10 keys and then "and N more". The planned net count could say nothing
+>   while a card's progress detached.
+> - **Replace writes only over what the learner was shown:**
+>   - `studyHere(decks, now, replace?: readonly Replacing[])` takes the `replacing` list the `exists`
+>     answer gave, each with `held` (the record as the question read it);
+>   - `putImport(decks, media, replacing?)` checks each target inside its one transaction, comparing
+>     records by their JSON, and returns `'kept' | 'changed'`;
+>   - a deck that changed or appeared since the question gives `failed`, and nothing is kept. A deck
+>     pasted in another tab after the question was overwritten before.
+> - **Matching a repo deck:** a repo deck is matched by its stem folded with `fileBase` (names in NFC),
+>   so `HSK1.txt` or `Chapter 3.txt` re-imports under its id.
+> - **Failures and names:** a refused read gives `failed`, never a rejection. `localDeck` makes its id
+>   through `localDeckId` and throws `RangeError` for a name `isLocalName` refuses.
+> - **The Overview** draws `UI --> CON` solid, since the Library's paste calls `src/convert/paths`.
+
 > **Forward (Phase 3, Task 0c):** Step 4 now gives the three `src/store` lines and the paste's reworded line in full, each within the 160 characters `src/architecture.test.ts` allows (the page's `MediaType` had no line, so the store barrel's test would fail), and quotes the paste line as the trimmed page has it.
 
 > **Forward (Phase 3 start):** the old Task 7 split in two (the start council's simplicity 2): this
@@ -3831,9 +3849,9 @@ Listing run: at Phase 3's start, after Task 6: `importActions.test.ts` failed fi
   - in `src/store/decks.ts`: `interface ImportedMedia { key: string; type: MediaType; bytes: Uint8Array }` and `putImport(decks: LoadedDeck[], media: ImportedMedia[]): Promise<void>`, one transaction, all or none; the barrel exports both, and `type MediaType`;
   - in `src/ui/import-export/importActions.ts` (Task 7b's page, Task 8a's download and Phase 4 use these): `interface Replacing { name; from; notes: string[] }`, `type StudyOutcome = { kind: 'studied'; decks; warnings } | { kind: 'exists'; replacing: Replacing[] } | { kind: 'refused'; errors } | { kind: 'failed'; message }`, `localDeck(imported, now): LoadedDeck`, `studyHere(decks, now, replace?): Promise<StudyOutcome>`.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
-- [ ] **Step 1: Write the failing tests.** `src/ui/import-export/importActions.test.ts`:
+- [x] **Step 1: Write the failing tests.** `src/ui/import-export/importActions.test.ts`:
 
 ```ts
 // @vitest-environment node
@@ -3999,9 +4017,9 @@ and in the test "R5: Remove right after Add, while its refresh is reading, leave
     await waitFor(async () => expect(await listRemovals()).toEqual([]));
 ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/ui/import-export/importActions.test.ts`. Expected: FAIL with `Error: Cannot find module './importActions' imported from …/src/ui/import-export/importActions.test.ts`, and no tests run. Then `make test ARGS=src/store/store.test.ts`: the new test FAILs with `TypeError: putImport is not a function`. Then `make test ARGS=src/ui/library/LibraryPage.test.tsx`: the paste test FAILs with `expected [ 'local:pi-nyi-n.txt' ] to deeply equal [ 'local:pínyìn.txt' ]`.
+- [x] **Step 2: Run them; watch them fail.** `make test ARGS=src/ui/import-export/importActions.test.ts`. Expected: FAIL with `Error: Cannot find module './importActions' imported from …/src/ui/import-export/importActions.test.ts`, and no tests run. Then `make test ARGS=src/store/store.test.ts`: the new test FAILs with `TypeError: putImport is not a function`. Then `make test ARGS=src/ui/library/LibraryPage.test.tsx`: the paste test FAILs with `expected [ 'local:pi-nyi-n.txt' ] to deeply equal [ 'local:pínyìn.txt' ]`.
 
-- [ ] **Step 3: Write the code.** In `src/store/decks.ts`, add `import type { MediaType } from './media';` after the `./db` import, and this after `putDeck`:
+- [x] **Step 3: Write the code.** In `src/store/decks.ts`, add `import type { MediaType } from './media';` after the `./db` import, and this after `putDeck`:
 
 ```ts
 /** A media file an import brings, under its key, already typed by its bytes (sniffMediaType; council S5). */
@@ -4204,7 +4222,7 @@ In `src/ui/library/LibraryPage.tsx`:
 - the private `slug` function and its doc comment go, and in `pastedFileName`, `const stem = deckName ? slug(deckName) : '';` becomes `const stem = deckName ? fileBase(deckName) : '';`;
 - in `DeckList`, `` {` · ${loaded.deck.cards.length} cards · ${loaded.path}`} `` becomes `` {` · ${count(loaded.deck.cards.length, 'card')} · ${loaded.path}`} ``.
 
-- [ ] **Step 4: Update the docs.** In `docs/architecture.md`, under `src/store`, after the `listDeckIds` line, add these (the barrel now exports all three, and `src/architecture.test.ts` checks it), each within 160 characters:
+- [x] **Step 4: Update the docs.** In `docs/architecture.md`, under `src/store`, after the `listDeckIds` line, add these (the barrel now exports all three, and `src/architecture.test.ts` checks it), each within 160 characters:
 
   ```ts
   export interface ImportedMedia { key: string; type: MediaType; bytes: Uint8Array }  // a file an import brings, typed by its bytes
@@ -4218,9 +4236,9 @@ In `src/ui/library/LibraryPage.tsx`:
   // LibraryPage.tsx's Paste a deck: its file name from src/convert's fileBase, held to isLocalName, refused with a sentence otherwise
   ```
 
-- [ ] **Step 5: Run the checks; they pass.** `make check`, and the Library's tests ten times: `for i in 1 2 3 4 5 6 7 8 9 10; do make test ARGS=src/ui/library/LibraryPage.test.tsx || break; done`.
+- [x] **Step 5: Run the checks; they pass.** `make check`, and the Library's tests ten times: `for i in 1 2 3 4 5 6 7 8 9 10; do make test ARGS=src/ui/library/LibraryPage.test.tsx || break; done`.
 
-- [ ] **Step 6: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
+- [x] **Step 6: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
 
 ```text
 feat(ui): 🤖 keep an import on this device, all of it or none
@@ -4249,7 +4267,7 @@ git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-- [ ] **Step 7: Review, look forward, close** (*Closing a task*). Tier 1; scenario row S32; the start council's reliability 4 to 6, security F6, goal fit 7 and 8, simplicity 2 and 10. The security checklist, with a data-safety line (what Replace keeps, its atomicity, its bounds):
+- [x] **Step 7: Review, look forward, close** (*Closing a task*). Tier 1; scenario row S32; the start council's reliability 4 to 6, security F6, goal fit 7 and 8, simplicity 2 and 10. The security checklist, with a data-safety line (what Replace keeps, its atomicity, its bounds):
   - **secrets:** none handled; a refusal's message is the browser's words, never a deck's content;
   - **permissions:** writes only to this device's store, only on the learner's click, and replaces a deck only after Replace;
   - **network exposure:** none; nothing here calls `src/github` but its pure id helpers;
@@ -4264,9 +4282,16 @@ git log -1 --format='%(trailers)'
 
 **Tier:** 2 · **Scenarios:** S32
 
-> **Forward (Task 2's close):** this task's doc step also makes `docs/architecture.md`'s `UI -.-> CON`
-> edge solid (`UI -- "Import / Export" --> CON`), since this page is the first to call `src/convert`.
-> Diagrams never wait.
+> **Forward (Task 7a's close):** `studyHere` is now `studyHere(decks, now, replace?: readonly Replacing[])`,
+> and `Replacing` carries `held: LoadedDeck`; Replace passes back the `exists` answer's own `replacing`
+> list, where it passed `true`. The page keeps that answer in `studied` and sends `studied.replacing`, so
+> a deck that changed since the question is not written over: studyHere answers `failed` ("Nothing was
+> kept on this device: its decks changed after this import looked at them. …"), which the page already
+> shows. Replace's notes now name at most 10 keys, then "and N more". The steps below are rewritten to it.
+>
+> **Forward (Task 2's close, as Task 7a's close left it):** the `UI -.-> CON` edge is already solid
+> (`UI --> CON`, drawn by Task 7a's Library paste, which imports `src/convert/paths`), so this task's doc
+> step has no edge to change. Diagrams never wait.
 
 > **Forward (Phase 3 start):** the page half of the old Task 7 (the start council's simplicity 2), with
 > its save half cut (Phase 7's Task 11; the listing run's R4). The page shows `studyHere`'s four
@@ -4388,7 +4413,7 @@ import { IMPORT_EXTENSIONS, readImport, type ImportResult } from '../../convert'
 import { count } from '../../format';
 import { useAppData } from '../AppData';
 import { href } from '../router';
-import { studyHere, type StudyOutcome } from './importActions';
+import { studyHere, type Replacing, type StudyOutcome } from './importActions';
 import { IssueList } from './IssueList';
 
 const PREVIEW_CARDS = 5;
@@ -4412,7 +4437,9 @@ export function ImportPanel() {
     setBusy(false);
   }
 
-  async function study(replace: boolean) {
+  // Replace passes back the `replacing` list the question gave (`studied.replacing`), so studyHere writes over
+  // only the decks the learner was shown, as shown; a plain study passes nothing.
+  async function study(replace?: readonly Replacing[]) {
     if (!result?.ok) return;
     setBusy(true);
     try {
@@ -4468,7 +4495,7 @@ export function ImportPanel() {
             </article>
           ))}
           <div className="import-actions">
-            <button type="button" onClick={() => void study(false)} disabled={busy}>
+            <button type="button" onClick={() => void study()} disabled={busy}>
               Study on this device
             </button>
           </div>
@@ -4483,7 +4510,7 @@ export function ImportPanel() {
                   </li>
                 ))}
               </ul>
-              <button type="button" onClick={() => void study(true)} disabled={busy}>
+              <button type="button" onClick={() => void study(studied.replacing)} disabled={busy}>
                 Replace on this device
               </button>
             </div>
@@ -5151,6 +5178,11 @@ git log -1 --format='%(trailers)'
 
 **Tier:** 2 · **Scenarios:** S32 (the deck file for a repo), S70 (a repo's .xlsx), S11 (a repo's non-deck files listed as skipped)
 
+> **Forward (Task 7a's close):** this task's `ImportPanel.tsx` listing follows 7b's as rewritten: `study(replace?:
+> readonly Replacing[])` sends `studied.replacing` on Replace. And `localDeck` throws a `RangeError` for a name
+> `isLocalName` refuses, so "Download for your repo" catches it and tells the learner in a sentence ("This deck's
+> name can't be kept on this device: …"), never in the code's words `localDeckId` or `isLocalName` (the re-review's M-B).
+
 > **Forward (Phase 3, Task 0c):** Step 4's page lines are now given in full, each within the 160 characters `src/architecture.test.ts` allows; the `src/ui/import-export` clause is a new line of Task 7b's wrapped paragraph, not a longer line.
 
 > **Forward (Phase 3 start):** new, from the start council's goal fit 2, 3 and 9 and Dan's answer to
@@ -5260,7 +5292,7 @@ import { useAppData } from '../AppData';
 import { downloadBlob } from '../download';
 import { href } from '../router';
 import { EXPORT_OPTIONS, issuesOf } from './exportFormats';
-import { localDeck, studyHere, type StudyOutcome } from './importActions';
+import { localDeck, studyHere, type Replacing, type StudyOutcome } from './importActions';
 import { IssueList } from './IssueList';
 
 const PREVIEW_CARDS = 5;
@@ -5299,13 +5331,22 @@ export function ImportPanel() {
       for (const file of files) downloadBlob(file.name, file.blob);
       setDownloaded({ names: files.map((f) => f.name), notes: files.flatMap((f) => (f.warnings ?? []).map((w) => ({ line: 0, message: `${f.name}: ${w.message}` }))) });
     } catch (error) {
-      setDownloaded({ errors: issuesOf(error) });
+      // localDeck throws a RangeError for a name the device's rule refuses (Task 7a's fix round): say it as
+      // a sentence, never in the code's words.
+      setDownloaded({
+        errors:
+          error instanceof RangeError
+            ? [{ line: 0, message: "This deck's name can't be kept on this device: its file name, made from its name, is too long or has a character the rule for a deck kept here refuses. Shorten its name in the file, then import it again." }]
+            : issuesOf(error),
+      });
     } finally {
       setBusy(false);
     }
   }
 
-  async function study(replace: boolean) {
+  // Replace passes back the `replacing` list the question gave (`studied.replacing`), so studyHere writes over
+  // only the decks the learner was shown, as shown; a plain study passes nothing.
+  async function study(replace?: readonly Replacing[]) {
     if (!result?.ok) return;
     setBusy(true);
     try {
@@ -5361,7 +5402,7 @@ export function ImportPanel() {
             </article>
           ))}
           <div className="import-actions">
-            <button type="button" onClick={() => void study(false)} disabled={busy}>
+            <button type="button" onClick={() => void study()} disabled={busy}>
               Study on this device
             </button>
             <label>
@@ -5399,7 +5440,7 @@ export function ImportPanel() {
                   </li>
                 ))}
               </ul>
-              <button type="button" onClick={() => void study(true)} disabled={busy}>
+              <button type="button" onClick={() => void study(studied.replacing)} disabled={busy}>
                 Replace on this device
               </button>
             </div>
@@ -5740,3 +5781,10 @@ Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it
 | Task 6 review S-M1, S-M2 | Minor | `docs/deck-format.md` | open: the version promise and the routing rule (lines 5, 134) need one sentence that agrees; *Importing a file* says two things that aren't so (the review lists them) |
 | Task 6 review S-M3 to S-M6 | Minor | `src/convert/csv.ts`, `src/convert/import.ts`, `src/convert/import.test.ts`, `src/format/deck.ts` | open: a stale comment in csv.ts; "before" tests that count no work; uneven refusal messages; one list of formats kept in three places |
 | Phase 1 (seen in Task 6's fix round) | Minor | `src/format/table.test.ts:55` | open: a literal U+FEFF in a test string since Phase 1; write it as the six-character escape |
+| Task 7a re-review M-A | Minor | `src/ui/import-export/importActions.ts` | open: a review logged in another tab between the question and Replace can detach progress the question never named; nothing is deleted (it stays as orphaned progress) |
+| Task 7a re-review, out of scope | Minor | `src/ui/library/LibraryPage.tsx` (about :84 then :464) | open: the Library's paste reads, then writes, with the same gap Replace had: a deck written by another tab between them is overwritten; give the paste `putImport`'s check |
+| Task 7a review S-M1, P-M4 | Minor | `src/ui/import-export/importActions.ts` | open: two decks in one import can land on one stored id, the outcome saying both were kept; not reachable through `readImport` or Task 7b (Phase 4's `.apkg` could) |
+| Task 7a review S-M2, S-M3 | Minor | `src/store/decks.ts` (`putImport`) | open: a media path from the file goes into a store key unchecked, and the media type its caller gives is trusted; both latent until Phase 4's media |
+| Task 7a review S-M5, P-M5 | Minor | `src/ui/import-export/importActions.ts` | open: two matching repo decks, and two more round trips, still make a silent second copy |
+| Task 7a review S-M7, S-M8 | Minor | `src/ui/import-export/importActions.ts` | open: replacing a local deck leaves its earlier media; smells (the review lists them) |
+| Task 7a review P-M6, P-M8 | Minor | `importActions.ts`, `LibraryPage.test.tsx` | open: the note's wording is wrong for a direction change; no test proves the Library's "1 card" |

@@ -57,6 +57,9 @@
 >   space, a backslash stays only where it changes what shows).
 > - **Task 8:** `readImport` refuses a file over 10 MB before it reads it, and `studyHere` answers
 >   four ways: `studied`, `exists` (with `replacing`), `refused` and `failed`.
+>   Since Task 7a's close, `studyHere(decks, now, replace?)` takes on Replace the `replacing` list the
+>   `exists` answer gave (each with `held`, the record as the question read it), not `true`, and
+>   `putImport` writes only over what was shown: a deck changed since the question gives `failed`.
 > - **Task 9:** Phase 3's `ExportOption` has no `Settings`, and `build` takes the decks alone: Task 9
 >   adds both back, with the `.apkg` option that uses them.
 > - **Phase end, step 9:** Dan's look in Anki desktop now covers the Anki-text export too (Phase 3's
