@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb } from '../../store';
@@ -16,6 +16,9 @@ async function picker() {
   return (await screen.findByLabelText('Choose a file')) as HTMLInputElement;
 }
 
+/** The Import section: the page also has Export's, with its own status region. */
+const importing = () => within(screen.getByRole('region', { name: 'Import' }));
+
 describe('ImportPanel', () => {
   it('is a page like the others: a section.page titled by an h2, with the app header the only h1', async () => {
     await picker();
@@ -28,11 +31,11 @@ describe('ImportPanel', () => {
     const input = await picker();
     const hint = document.getElementById(input.getAttribute('aria-describedby') ?? '');
     expect(hint?.textContent).toMatch(/\.txt, \.md, \.csv/);
-    expect(screen.getByRole('status').textContent).toBe('');
+    expect(importing().getByRole('status').textContent).toBe('');
     await userEvent.upload(input, new File([CSV], 'tiny.csv', { type: 'text/csv' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Study on this device' }));
-    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('On this device now: Tiny.'));
-    expect(screen.getAllByRole('status')).toHaveLength(1);
+    await waitFor(() => expect(importing().getByRole('status').textContent).toContain('On this device now: Tiny.'));
+    expect(importing().getAllByRole('status')).toHaveLength(1);
   });
 
   it("keeps Replace's button out of the alert that asks about it", async () => {

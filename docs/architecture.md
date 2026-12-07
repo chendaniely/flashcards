@@ -463,6 +463,7 @@ export function SettingsPage(): JSX.Element;   // #/settings: each change saved 
 export function AboutPage(): JSX.Element;      // #/about: what leaves the device and what stays
 export function GuidePage(): JSX.Element;      // #/guide: how decks work, Review, both ways to keep progress until Phase 7, the recipes
 export function ImportExportPage(): JSX.Element;  // #/import-export: its panels load when it opens, precached; importActions.ts keeps imports on the device
+// import-export/exportFormats.ts: EXPORT_OPTIONS lists the export formats, which Phase 4 extends
 // study/: Practice at #/study?mode=practice, Review at #/study?mode=review; #/study opens the mode used last; ?deck=<id> opens Practice
 export function StudyPage(): JSX.Element;      // StudyPage.tsx
 export function PracticeSettings(props: { mode?; decks; choices: StudyChoices; onChange(next); onRestart() }): JSX.Element;  // Review hides start and order
@@ -479,6 +480,7 @@ export function ReviewSession(props: { decks; all: DeckPlace[]; choices; setting
 // ReviewSession.tsx: the Review screen and its Progress region, which never says "saved"; Phase 7 adds Save and auto save there
 export function reasonOf(error: unknown): string;               // reason.ts: a refusal's words: an error's own message, else the value as text
 export function downloadBlob(name: string, blob: Blob): void;   // download.ts: the one download helper; Phase 3's exports import it
+export function textBlob(text: string, type: string): Blob;     // download.ts: a text file as a Blob, for downloadBlob
 // progress/words.ts: what the app says about progress, the same everywhere, and how it names a log's unreadable lines
 export function reviews(n: number): string;                     // "1 review", "2 reviews"
 export function progressWords(p: DeckProgressState): string;    // a deck's progress in words; never "saved" before Phase 7
@@ -512,6 +514,7 @@ export const MAX_LOG_PROBLEMS = 100;                                   // the mo
 export function parseLog(text: string): LogEvent[];                    // readLog's events
 export function logProblems(text: string): LogNote[];                  // readLog's problems
 export function eventLine(e: LogEvent): string;                        // one event's line, no line break: what merges and imports dedupe by
+export const FORMULA_START: RegExp;                            // a value a spreadsheet would read as a formula: writeLog escapes it, exports warn
 export function writeLog(events: LogEvent[]): string;                  // in the order given, a line break after each; \t, \n, \r and \ escaped
 // writeLog puts a backslash before a field whose first character other than white space is =, +, -, @ or "; readers drop it at a field's start
 export function mergeLogs(a: LogEvent[], b: LogEvent[]): LogEvent[];   // union, exact duplicates dropped, by time, then line text

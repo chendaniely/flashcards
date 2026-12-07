@@ -9,7 +9,7 @@ import { exportLog, importProgress, logCollisions, logPath, readTime, refreshLog
 import { MAX_FILE_BYTES, repoName } from '../../github';
 import type { LoadedDeck } from '../../store';
 import { useAppData } from '../AppData';
-import { downloadBlob } from '../download';
+import { downloadBlob, textBlob } from '../download';
 import { reasonOf } from '../reason';
 import { ProgressReadsContext, readInfo, sharedRead, type Info } from './reads';
 import { importNote, progressWords, repoLogNote, SPREADSHEET_NOTE } from './words';
@@ -83,7 +83,7 @@ export function DeckProgress({ deck }: { deck: LoadedDeck }) {
       const missed = (await refreshLogs([deck])).unchecked.includes(deck.id);
       setUncheckedFor(missed ? deck : null);
       const { text, warning } = await exportLog(deck.id, { unchecked: missed });
-      downloadBlob(progressFileName(deck.path), new Blob([text], { type: 'text/tab-separated-values;charset=utf-8' }));
+      downloadBlob(progressFileName(deck.path), textBlob(text, 'text/tab-separated-values'));
       setNote(warning);
     } catch (error) {
       setNote(reasonOf(error));

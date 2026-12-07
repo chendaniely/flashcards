@@ -9,7 +9,7 @@ const UNESCAPE: Record<string, string> = { '\\': '\\', t: '\t', n: '\n', r: '\r'
 // A cell a spreadsheet would read as a formula: its first character other than white space is one of these
 // (start council security 13). A spreadsheet drops a leading "…" text qualifier before it looks, so " counts
 // too (Task 6's review, standards I1).
-const FORMULA_START = /^\s*[=+\-@"]/;
+export const FORMULA_START = /^\s*[=+\-@"]/;
 /**
  * The most unreadable lines a log's reader names one by one (problemTally); one more issue counts the
  * rest, and LogFormatError's sentence stops naming them here. With quote's limit, a hostile log's

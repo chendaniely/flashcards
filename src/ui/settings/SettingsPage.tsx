@@ -5,7 +5,7 @@ import { count } from '../../format';
 import { exportAllProgress, importAllProgress, MAX_PROGRESS_FILE_BYTES } from '../../progress';
 import type { Settings } from '../../store';
 import { useAppData } from '../AppData';
-import { downloadBlob } from '../download';
+import { downloadBlob, textBlob } from '../download';
 import { importNote, SPREADSHEET_NOTE } from '../progress/words';
 import { reasonOf } from '../reason';
 
@@ -48,7 +48,7 @@ function ProgressFile() {
         setNote('No progress on this device yet.');
         return;
       }
-      downloadBlob(`flashcards-progress-${new Date().toISOString().slice(0, 10)}.tsv`, new Blob([text], { type: 'text/tab-separated-values;charset=utf-8' }));
+      downloadBlob(`flashcards-progress-${new Date().toISOString().slice(0, 10)}.tsv`, textBlob(text, 'text/tab-separated-values'));
       setNote(null);
     } catch (error) {
       setNote(reasonOf(error)); // a store that refused the read: said, never an unhandled rejection
