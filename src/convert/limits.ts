@@ -1,4 +1,4 @@
-// What a file picked for Import may cost, checked before any of it is parsed (the Phase 3 start
+// What a file picked for Import may cost, checked before any card is built (the Phase 3 start
 // council's reliability 1 to 3 and security F7): a phone's tab must survive a huge or hostile file.
 // docs/deck-format.md names each, under "Importing a file".
 

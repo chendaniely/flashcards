@@ -206,9 +206,9 @@ names as the header row, and the settings on a second sheet named `settings`, on
 name, then its value. One table reader reads them all, and takes what spreadsheet programs write: a
 `.csv` separated by `;`, `#` lines padded with trailing separators, and empty rows, which it skips
 (agent's ruling after the kickoff council, decided without Dan). Import reads at most a 10 MB file,
-a workbook whose parts unzip to 50 MB, a sheet using 50,000 rows and 64 columns, and a text file of
-50,000 lines, each checked before anything is parsed, so a phone holds what it reads, and a deck of
-64 sides (S71; agent's ruling at Phase 3's start, from its start council's reliability 1–3 and
+a workbook whose parts unzip to 50 MB, a sheet using 50,000 rows and 64 columns, a text file of
+50,000 lines, and a deck of 64 sides, each checked before any card is built, so a phone holds what
+it reads (S71; agent's ruling at Phase 3's start, from its start council's reliability 1–3 and
 security F7, decided without Dan). It never reads a review log (`*.reviews.tsv`) as a deck (the
 start council's goal fit 12).
 A deck kept from a file is named after the file, and Export names a file after its deck's own, so
@@ -542,7 +542,7 @@ site.
 |---|---|---|
 | 1 | Study app live | Both formats read (CSV and TSV included), and their writer built, used from Phase 3; every kind of side drawn; Practice with typing; a Library of public repos, with "Paste a deck to study on this device" (agent's ruling after the kickoff council, decided without Dan); offline install; the Guide with four recipes and the photo prompt; About; `docs/deck-format.md`; CI and the Pages deploy; live at the Pages URL |
 | 2 | Spaced repetition | Review with FSRS, with no token; the review log read beside decks in public repos the learner marks as theirs, and cached on the device; progress kept on the device; each deck's progress, and all of it in one progress file, exported and imported (Dan, phase 2 Q&A item 3) |
-| 3 | Spreadsheets and Anki text | `.xlsx` in and out; table ⇄ blocks; Anki text in and out; Import's "study here", and its "Download for your repo", a deck file to commit by hand (its "save to a repo" is Phase 7's); a repo's `.xlsx` listed as skipped, saying what to do (Dan, phase 3 Q&A item 2); what an import may cost, checked before it is read |
+| 3 | Spreadsheets and Anki text | `.xlsx` in and out; table ⇄ blocks; Anki text in and out; Import's "study here", and its "Download for your repo", a deck file to commit by hand (its "save to a repo" is Phase 7's); a repo's `.xlsx` listed as skipped, saying what to do (Dan, phase 3 Q&A item 2); what an import may cost, checked before any card is built |
 | 4 | Anki packages | `.apkg` import in both layouts; `.apkg` export with directions, media and tags |
 | 5 | Deck editor | Grid and card views; uploads; checks; saved on the device and downloaded; renames carried into the log (committing, with save-if-unchanged, is Phase 7's) |
 | 6 | Android app | A Capacitor build of the same site, installed directly, with "cards due" reminders on the phone |

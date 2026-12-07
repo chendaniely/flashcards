@@ -37,6 +37,7 @@ flowchart LR
   REN --> FMT
   STU --> FMT
   UI -.-> CON
+  CON -- "reads and writes decks" --> FMT
   STU -- "Review's queue: replay, applyReview" --> PRO
   UI -- "refresh, export and import logs" --> PRO
   PRO -- "logs of repos marked mine" --> GH
@@ -588,7 +589,7 @@ export function ttsToAnki(text: string, lang: string): string | null;  // null f
 export function ttsFromAnki(field: string): { text: string; lang: string } | null;  // a whole-field speech tag, else null
 export const LANGUAGE_TAG: RegExp;                                     // a BCP 47 tag, as a deck's tts names one
 export const IMPORT_EXTENSIONS: string[];                    // ['.txt', '.md', '.csv', '.tsv', '.xlsx']; Phase 4 adds '.apkg'
-export function readImport(file: File): Promise<ImportResult>; // the one entry point; size, lines, sides and a log's name checked first
+export function readImport(file: File): Promise<ImportResult>; // the one entry point; size, lines, sides and a log's name checked before any card is built
 export function decodeUtf8(bytes: ArrayBuffer, fileName: string): { ok: true; text: string } | { ok: false; errors: Issue[] };
 export const BOM: string;                                    // U+FEFF, the mark CSV and TSV start with
 export const SETTINGS_SHEET: string;                         // 'settings': the .xlsx's second sheet

@@ -543,10 +543,10 @@ as HTML, when its header lines are Anki's: no `#columns:` line, as in Anki's own
 `#html:true` with the separator line `#separator:tab`, as Anki and this app write it (the app's
 deck files spell it `#separator:Tab`). Any other file that says `#html:true` is a deck file, its
 values read as Markdown, and the preview says so. So that a phone can hold what it
-reads, it refuses, before reading it: a file over 10 MB; a workbook whose parts would unzip to
-over 50 MB; a sheet that uses more than 50,000 rows or 64 columns (A to BL), a stray value far
-down or to the right included; a text file of more than 50,000 lines; and a deck of more than 64
-sides. A review log (`*.reviews.tsv`) is never read as a deck: it goes back in through its deck's
+reads, it refuses a file over 10 MB before reading it, and, before it builds any card: a workbook
+whose parts would unzip to over 50 MB; a sheet that uses more than 50,000 rows or 64 columns (A to
+BL), a stray value far down or to the right included; a text file of more than 50,000 lines; and a
+deck of more than 64 sides. A review log (`*.reviews.tsv`) is never read as a deck: it goes back in through its deck's
 Import in the Library, or a progress file through Settings. A deck kept from a file is named
 after the file (`ch3.xlsx` is kept as `ch3.txt`), so a deck exported, edited and imported again
 is the same deck, with its progress.

@@ -1,7 +1,7 @@
 // A file from the device → the decks it holds, for Import's preview (S32). One entry point, and one
 // switch on the file's type, for every kind of file (the Phase 3 start council's simplicity 5);
 // Phase 4 adds '.apkg' to IMPORT_EXTENSIONS and a case to readAny. What a file may cost is checked
-// before any of it is parsed (limits.ts; reliability 1 to 3, security F7).
+// before any card is built (limits.ts; reliability 1 to 3, security F7).
 import { count, formatOf, nameFromFile, parseDeck, type DeckFormat, type Issue, type ParseResult } from '../format';
 import { isAnkiText, readAnkiText } from './anki-text';
 import { MAX_IMPORT_BYTES, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS } from './limits';
