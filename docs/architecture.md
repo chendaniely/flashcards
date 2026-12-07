@@ -169,7 +169,12 @@ export function checkRead(read: ReadResult): ParseResult;               // valid
 export function formatOf(fileName: string): DeckFormat | null;          // the format an extension means; null when it can't hold a deck
 export function nameFromFile(fileName: string): string;                 // the deck name a file that names none gets: its base name
 export function writeDeck(deck: Deck, format?: DeckFormat): string;   // stable: write(read(write(d))) === write(d)
-export function readsBack(deck: Deck, format?: DeckFormat): Issue[];   // what differs once written and read back; [] when the same: every save calls it
+// what differs once written and read back under fileName (the file's name); [] when the same: every save calls it
+export function readsBack(deck: Deck, format?: DeckFormat, fileName?: string): Issue[];
+// readsBack's comparison: the first difference, or []; the .xlsx and Anki writers reuse it
+export function differences(deck: Deck, back: Deck): Issue[];
+export function separatorFromHeader(value: string): string | null;      // the separator a #separator value names ("Pipe" → "|"); null when it names none
+export function count(n: number, noun: string, nouns?: string): string; // "1 card", "3 cards": the one plural helper
 export function newTableLayout(fileName: string): TableLayout;          // tabs for .tsv, commas for .csv, else pipes; header lines on
 export function formatDirection(direction: Direction): string;         // "Hanzi>English,Pinyin"
 export function validateDeck(deck: Deck): Issue[];                     // empty or duplicate keys; unknown sides; two directions with one start
@@ -561,7 +566,9 @@ export function saveProgress(deck: DeckPlace): Promise<'saved' | 'nothing' | 'lo
 ```ts
 // Phase 3
 export function writeCsv(deck: Deck, separator: ',' | '\t'): string;    // starts with U+FEFF
-export function writeXlsx(deck: Deck): Promise<Blob>;                   // sheet 1 cards, sheet 2 "settings"
+export function writeXlsx(deck: Deck): Promise<{ blob: Blob; warnings: Issue[] }>;  // sheet 1 cards, sheet 2 "settings"; read back first
+export function readXlsx(bytes: ArrayBuffer, fileName: string): Promise<ParseResult>;  // checks the caps before parsing; issues name sheet rows
+// limits.ts: MAX_IMPORT_BYTES (10 MB), MAX_XLSX_BYTES (50 MB), MAX_IMPORT_ROWS (50,000), MAX_IMPORT_COLUMNS (64)
 export function readAnkiText(text: string, fileName: string): ParseResult;
 export function writeAnkiText(deck: Deck): string;
 // Phase 4

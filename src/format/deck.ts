@@ -6,6 +6,7 @@ import { extensionOf, normalValue } from './settings';
 import { readTable, writeTable } from './table';
 import type { Deck, DeckFormat, Issue, ParseResult, ReadResult, SettingName } from './types';
 import { cardKey, validateDeck } from './validate';
+import { count } from './words';
 
 /** The file extensions that can hold a deck, and the format each one is read as. */
 export const DECK_EXTENSIONS: Record<string, DeckFormat> = {
@@ -63,14 +64,24 @@ export function writeDeck(deck: Deck, format: DeckFormat = deck.format): string 
 }
 
 /**
- * Writes the deck, reads it back, and names what came back different: [] when it reads back as
- * the same deck (values compared trimmed). Every path that saves a deck calls this first.
+ * Writes the deck, reads it back under `fileName`, and names what came back different: [] when it
+ * reads back as the same deck (values compared trimmed). Every path that saves a deck calls this
+ * first. `fileName` is the name the file will have, the deck's own by default: a table written
+ * without header lines takes its deck's name from the file's (the Phase 3 start council's
+ * reliability 8).
  */
-export function readsBack(deck: Deck, format: DeckFormat = deck.format): Issue[] {
-  const fileName = `${deck.settings.deck || 'deck'}${format === 'table' ? '.txt' : '.md'}`;
+export function readsBack(deck: Deck, format: DeckFormat = deck.format, fileName = `${deck.settings.deck || 'deck'}${format === 'table' ? '.txt' : '.md'}`): Issue[] {
   const read = readDeck(writeDeck(deck, format), fileName);
   if (!read.ok) return read.errors.map((error) => ({ line: 0, message: `The deck doesn't read back: ${error.message}` }));
-  const back = read.deck;
+  return differences(deck, read.deck);
+}
+
+/**
+ * What `back`, a deck read from a file written from `deck`, holds differently: [] when it is the
+ * same deck (values compared trimmed), else the first difference: a setting, a card's side, or the
+ * number of cards. readsBack's check, and Phase 3's .xlsx and Anki-text writers'.
+ */
+export function differences(deck: Deck, back: Deck): Issue[] {
   const { settings } = deck;
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
   const differs: SettingName | undefined = (
@@ -88,7 +99,7 @@ export function readsBack(deck: Deck, format: DeckFormat = deck.format): Issue[]
     const other = back.cards[index] ?? { values: {}, tags: [] };
     for (const side of settings.sides) {
       const want = side === settings.tags ? card.tags.join(' ') : normalValue(card.values[side] ?? '');
-      const got = side === settings.tags ? other.tags.join(' ') : (other.values[side] ?? '');
+      const got = side === settings.tags ? other.tags.join(' ') : normalValue(other.values[side] ?? '');
       if (want !== got) {
         const key = cardKey(deck, card);
         return [{ line: 0, card: index, message: `Card ${index + 1}${key ? ` (${key})` : ''}: its ${side} side doesn't read back the same.` }];
@@ -96,7 +107,7 @@ export function readsBack(deck: Deck, format: DeckFormat = deck.format): Issue[]
     }
   }
   if (back.cards.length !== deck.cards.length) {
-    return [{ line: 0, message: `The deck reads back with ${back.cards.length} cards, not ${deck.cards.length}.` }];
+    return [{ line: 0, message: `The deck reads back with ${count(back.cards.length, 'card')}, not ${deck.cards.length}.` }];
   }
   return [];
 }

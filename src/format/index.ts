@@ -2,8 +2,9 @@
 // exports what other modules use, now or in a written plan (simplicity 7); the rest is imported
 // from its own file.
 export type { Card, Deck, DeckFormat, DeckSettings, Direction, Issue, ParseResult, ReadResult, SettingName, SourceLines, TableLayout } from './types';
-export { checkRead, formatOf, parseDeck, readDeck, readsBack, writeDeck } from './deck';
+export { checkRead, differences, formatOf, parseDeck, readDeck, readsBack, writeDeck } from './deck';
 export { deckFromRows, isHeaderLine, newTableLayout, readRows } from './table';
 export { cardKey, studySides, validateDeck } from './validate';
-export { formatDirection, nameFromFile } from './settings';
+export { formatDirection, nameFromFile, separatorFromHeader } from './settings';
 export { classifyValue, mediaRefs, resolveUrl, valueBody, type ValueKind } from './values';
+export { count } from './words';

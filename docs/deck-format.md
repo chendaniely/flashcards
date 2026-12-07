@@ -462,6 +462,28 @@ gives its readable lines, and the rest stay in the repo.
 2026-12-02T08:00:00.000Z	\=SUM(A1)	review	Formula>Meaning	again
 ```
 
+## Excel workbooks (`.xlsx`)
+
+A workbook holds one deck. The app reads and writes it like this:
+
+| Sheet | Holds |
+|---|---|
+| the first sheet (the app names it `cards`) | the side names in its first row, then one card per row |
+| a sheet named `settings`, in any case | one setting a row: its name in column A, its value in column B; a first row reading `setting`, `value` is a heading |
+
+The settings take the table format's names and text: `deck`, `key` (one side, or several joined
+with commas, `Hanzi,Pinyin`), `tts`, `directions` (`Hanzi>English,Pinyin; English>Hanzi`) and
+`tags` (the name of the side holding each card's tags). A workbook without a `settings` sheet is
+a deck named after the file, keyed on its first side. The app's own CSV or TSV, opened in a
+spreadsheet and saved as a workbook, reads too: its header lines are the first sheet's first rows.
+Every cell reads as text: numbers as written (`3`, `4.5`), dates as `YYYY-MM-DD`, `TRUE` and
+`FALSE`, a formula as the value it last showed, and an empty cell, or an error such as `#N/A`, as
+an empty value. Blank rows, and columns with neither a side name nor a value, are skipped. A
+column with values but no side name is refused. A repeated or empty key is flagged with its row,
+as in the table format. Other sheets, and the cards sheet's formulas and errors, are named in a
+warning. The app writes every cell as text, in a column formatted as text, so a spreadsheet keeps
+a value that starts with `=` as typed. What Import reads at most is under *Importing a file*.
+
 ## Versions
 
 - **1** (2026-11-30): the table and block formats, the six settings (a key of one or more

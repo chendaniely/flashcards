@@ -202,7 +202,7 @@ Which sides can be typed is chosen in the study settings, not the file (Q&A 8; a
 
 CSV and TSV are the table format with a comma or a tab as the separator; the app writes a UTF-8
 byte-order mark so Excel shows Hanzi correctly. An `.xlsx` holds the cards on its first sheet, side
-names as the header row, and the settings on a second sheet named `settings`. One table reader
+names as the header row, and the settings on a second sheet named `settings`, one setting a row: its name, then its value. One table reader
 reads them all, and takes what spreadsheet programs write: a `.csv` separated by `;`, `#` lines
 padded with trailing separators, and empty rows, which it skips (agent's ruling after the kickoff
 council, decided without Dan). Import reads at most a 10 MB file, a workbook whose parts unzip to
