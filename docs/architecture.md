@@ -28,7 +28,7 @@ flowchart LR
   PAGES["GitHub Pages<br/>chendaniely.github.io/flashcards<br/>(Phase 1: CI deploys main)"]
   API["api.github.com<br/>deck repos: decks, media,<br/>*.reviews.tsv logs"]
   MEDIA["any https host<br/>images and audio by URL"]
-  FILES["the learner's files: a deck's log,<br/>the progress file (Phase 2),<br/>committed by hand until Phase 7"]
+  FILES["the learner's files: a deck's log,<br/>the progress file (Phase 2), decks out (Phase 3),<br/>committed by hand until Phase 7"]
 
   PAGES -- "app files" --> SW
   MEDIA -- "images, once shown" --> SW
@@ -36,7 +36,7 @@ flowchart LR
   UI --> FMT & REN & STU
   REN --> FMT
   STU --> FMT
-  UI -- "the Library's paste names its file (fileBase)" --> CON
+  UI -- "Import, Export, the paste's file name" --> CON
   CON -- "reads and writes decks" --> FMT
   STU -- "Review's queue: replay, applyReview" --> PRO
   UI -- "refresh, export and import logs" --> PRO
@@ -48,6 +48,7 @@ flowchart LR
   GH -- "list and read, no token" --> API
   GH -. "commit, sign-in (Phase 7):<br/>the token goes only here" .-> API
   UI -- "export and import progress" --> FILES
+  UI -- "export decks (Phase 3)" --> FILES
   REN -- "img: a full https address" --> SW
   REN -- "audio, online only" --> MEDIA
   REN -- "a deck's own media, first show" --> GH
@@ -463,7 +464,14 @@ export function SettingsPage(): JSX.Element;   // #/settings: each change saved 
 export function AboutPage(): JSX.Element;      // #/about: what leaves the device and what stays
 export function GuidePage(): JSX.Element;      // #/guide: how decks work, Review, both ways to keep progress until Phase 7, the recipes
 export function ImportExportPage(): JSX.Element;  // #/import-export: its panels load when it opens, precached; importActions.ts keeps imports on the device
-// import-export/exportFormats.ts: EXPORT_OPTIONS lists the export formats, which Phase 4 extends
+// import-export/exportFormats.ts: the export formats, which Phase 4 extends; Task 8a's download reuses them
+export const EXPORT_OPTIONS: ExportOption[];                    // table, blocks, csv, tsv, xlsx, anki-text: build(decks) makes one file per deck
+export interface ExportOption { id: string; label: string; hint?: string; build(decks: LoadedDeck[]): Promise<ExportFile[]> }
+export interface ExportFile { name: string; blob: Blob; warnings?: Issue[] }  // warnings: the file's notes, shown after the download
+export class ExportError extends Error { issues: Issue[] }      // why an export made no file, each issue naming its deck
+export function issuesOf(error: unknown): Issue[];              // an ExportError's issues, else the error's own words
+export function exportNames(decks: LoadedDeck[], extension: string): string[];  // each deck's file stem, a repeat numbered, case ignored
+export function formulaWarnings(text: string, separator: ',' | '\t'): Issue[];  // cells a spreadsheet may read as formulas; never throws
 // study/: Practice at #/study?mode=practice, Review at #/study?mode=review; #/study opens the mode used last; ?deck=<id> opens Practice
 export function StudyPage(): JSX.Element;      // StudyPage.tsx
 export function PracticeSettings(props: { mode?; decks; choices: StudyChoices; onChange(next); onRestart() }): JSX.Element;  // Review hides start and order
@@ -484,7 +492,7 @@ export function textBlob(text: string, type: string): Blob;     // download.ts: 
 // progress/words.ts: what the app says about progress, the same everywhere, and how it names a log's unreadable lines
 export function reviews(n: number): string;                     // "1 review", "2 reviews"
 export function progressWords(p: DeckProgressState): string;    // a deck's progress in words; never "saved" before Phase 7
-export const SPREADSHEET_NOTE: string;                          // said beside every export: how a formula sign is written
+export const SPREADSHEET_NOTE: string;                          // said beside every progress export: how a formula sign is written
 export function importNote(imported: string, problems: LogNote[]): string; // an import's message: what it imported, then each note
 // progress/reads.ts: a deck's progress read once per Library load and shared by every row that shows the deck
 // progress/DeckProgress.tsx: each deck's progress in the Library, with Export and Import of its log (no file over MAX_FILE_BYTES read)
@@ -590,7 +598,7 @@ export interface ImportedDeck { deck: Deck; media: Map<string, Uint8Array>; sugg
 export type ImportResult = { ok: true; decks: ImportedDeck[] } | { ok: false; errors: Issue[] };
 export function chooseAnkiKey(fields, notes, sortField, guids): AnkiKeyChoice;  // G2; Phase 4's .apkg reader too
 export function fileBase(name: string): string;                             // "HSK 1 · first words" → "hsk-1-first-words"
-export function suggestedPath(deckName: string, format?: DeckFormat): string; // and distinctPaths: a repeat gets -2
+export function suggestedPath(deckName: string, format?: DeckFormat): string; // and distinctPaths(paths, { extension?, ignoreCase? }): -2
 export function writeAnkiText(deck: Deck): { text: string; warnings: Issue[] }; // read back first; a tts setting that isn't a tag left out
 export function htmlToMarkdown(html: string): string;
 export function markdownToHtml(md: string): string;
