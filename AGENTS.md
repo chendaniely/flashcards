@@ -140,8 +140,8 @@ end is done.
 reset of a commit included), deleting branches or data; anything outside the repo (creating repos,
 publishing, sending messages); secrets, and spending money; weakening a guard (a check loosened or
 removed in the hooks, `gitleaks.toml`, `leakcheck.py`, `build/supply-check.ts` or `make add`, or CI's
-leak, supply or publish jobs, or Dependabot's cooldown shortened; any allow marker
-or ignore entry added); the repo's visibility; tags and releases; repo settings (rulesets, Pages,
+leak, supply or publish jobs, or Dependabot's cooldown shortened; any allow marker or ignore entry
+added); the repo's visibility; tags and releases; repo settings (rulesets, Pages,
 `gh api` writes, `gh` scopes); merging a PR you didn't open, Dependabot's too; an open Critical; a
 file the leak check couldn't scan going out; a missing or invalid denylist. Also a stop: a diverged
 branch (ahead and behind, whatever the other side's commits look like), or a merge or rebase

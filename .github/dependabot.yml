@@ -1,8 +1,8 @@
 # Made from plan-driven-development's template: proposals for the pinned Actions and the npm
 # libraries, Fridays, a few at a time. Actions stay pinned by commit SHA; Dependabot moves a SHA pin
 # and its version comment together. The npm entry waits two weeks (cooldown), as make add's supply
-# check does, and CI's supply job checks every package its PRs bring in; package.json pins exact versions. Dependabot's PRs are Dan's to merge, into
-# main, between phases.
+# check does, and CI's supply job checks every package its PRs bring in; package.json pins exact
+# versions. Dependabot's PRs are Dan's to merge, into main, between phases.
 version: 2
 updates:
   - package-ecosystem: github-actions

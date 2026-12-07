@@ -294,11 +294,14 @@ which it also writes back.
   and a label's `for`), and its `<details>` folds show as plain blocks (*Constraints*; agent's
   ruling after the kickoff council, decided without Dan; the Phase 2 end council's security F4; the
   wave 4a reviews; Phase 2 Q&A R26). Dependabot
-  watches the libraries, proposing nothing under 14 days old. `make add` lists every package a new
-  one brings in, and refuses the change if one was published less than 14 days before, comes from
-  another host or has no integrity hash; CI runs the same check on every pull request that changes
-  the lockfile (Phase 3's Task 0; the Phase 2 end council's security F5, the Phase 3 start council's
-  F4). The token, request and sanitising code, with the URL rule the sanitiser
+  watches the libraries, waiting 14 days before it proposes a new version; every package its pull
+  requests bring in, those versions' own dependencies included, meets CI's check. `make add` lists
+  every package a new one brings in, and refuses the change if one was published less than 14 days
+  before, has no publish date, comes from anywhere but the npm registry's own tarball for that
+  version, or has no integrity hash; CI runs the same check, the base's copy of it, on every pull
+  request that changes the lockfile (Phase 3's Task 0; the Phase 2 end council's security F5, the
+  Phase 3 start council's F4 and F8; agent's ruling at Phase 3's start, decided without Dan, Phase 3
+  Q&A R6). The token, request and sanitising code, with the URL rule the sanitiser
   applies (`resolveUrl` in `src/format/values.ts`; Phase 2 Q&A R22), is reviewed at Tier 1.
 
 ## Studying and progress (D4)
