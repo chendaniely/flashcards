@@ -1,6 +1,8 @@
 // Import (S32): a file previews, then studies on this device only (saving to a repo is Phase 7's).
 import { expect, test, type Page } from '@playwright/test';
 import writeXlsxFile from 'write-excel-file/universal';
+import { writeLog } from '../src/progress/log';
+import { fakeGitHub } from './fake-github';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -57,4 +59,49 @@ test("the page's code loads only when the page opens (Y4)", async ({ page }) => 
   await page.getByRole('link', { name: 'Import / Export' }).click();
   await expect(page.getByLabel('Choose a file')).toBeVisible();
   expect(scripts.some((url) => /ImportExportPanels-[\w-]+\.js$/.test(url))).toBe(true);
+});
+
+test('a file that is not a deck says why, in "Import errors"', async ({ page }) => {
+  await page.goto('#/study');
+  await choose(page, 'bad.txt', '#deck:Bad\n#columns:A|B\n#key:Nope\nx|y\n', 'text/plain');
+  await expect(page.getByText("bad.txt can't be imported:")).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Import errors' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Study on this device' })).toHaveCount(0);
+});
+
+test("Replace says what it does to a card's progress before the learner agrees (S32, reliability 6)", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 1, 9));
+  await page.goto('#/study');
+  await choose(page, 'hsk-sample.csv', CSV, 'text/csv');
+  await page.getByRole('button', { name: 'Study on this device' }).click();
+  await expect(page.getByText('On this device now: HSK sample.')).toBeVisible();
+
+  // A review of 茶 on this device; the next file drops that card.
+  const log = writeLog([{ time: new Date(2026, 10, 30, 9).toISOString(), key: '茶', event: 'review', direction: 'English>Hanzi', grade: 'good' }]);
+  await page.goto('#/library');
+  const line = page.getByRole('group', { name: 'Progress: HSK sample' });
+  await line.getByText('No progress on this device yet.').click();
+  await line.getByLabel('Import progress').setInputFiles({ name: 'hsk-sample.reviews.tsv', mimeType: 'text/tab-separated-values', buffer: Buffer.from(log) });
+  await expect(line.getByText('Imported 1 event.')).toBeVisible();
+
+  await choose(page, 'hsk-sample.csv', CSV.replace('tea,茶,chá\n', ''), 'text/csv');
+  await page.getByRole('button', { name: 'Study on this device' }).click();
+  await expect(page.getByRole('list', { name: 'Replacing' })).toContainText('the progress of 1 card ("茶") matches no card or direction in the new file, and stays on this device unused');
+  await page.getByRole('button', { name: 'Replace on this device' }).click();
+  await expect(page.getByText('On this device now: HSK sample.')).toBeVisible();
+});
+
+test('a deck exported from a repo asks first, naming the repo and its file, then keeps the repo deck in place', async ({ page }) => {
+  await fakeGitHub(page, [{ owner: 'deck-owner', repo: 'decks', branch: 'main', files: [{ path: 'hsk/hsk-sample.txt', text: '#deck:HSK sample\n#columns:English|Hanzi|Pinyin\n#key:Hanzi\ntea|茶|chá\n' }] }]);
+  await page.goto('#/library');
+  await page.getByLabel('Repo').fill('deck-owner/decks');
+  await page.getByRole('button', { name: 'Add' }).click();
+  await expect(page.getByRole('article', { name: 'deck-owner/decks decks' }).getByRole('link', { name: 'HSK sample', exact: true })).toBeVisible();
+
+  await choose(page, 'hsk-sample.csv', CSV, 'text/csv');
+  await page.getByRole('button', { name: 'Study on this device' }).click();
+  await expect(page.getByRole('list', { name: 'Replacing' })).toContainText('HSK sample (deck-owner/decks, hsk/hsk-sample.txt).');
+  await expect(page.getByRole('list', { name: 'Replacing' })).toContainText("The Library reads it from its repo again at its next refresh: commit the edited file there first.");
+  await page.getByRole('button', { name: 'Replace on this device' }).click();
+  await expect(page.getByText('On this device now: HSK sample.')).toBeVisible();
 });
