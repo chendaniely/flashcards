@@ -64,7 +64,10 @@ function formulaCells(text: string, separator: string): number {
  * start council's security F2). The signs are those Phase 2's review log escapes (FORMULA_START).
  */
 export function formulaWarnings(text: string, separator: ',' | '\t'): Issue[] {
-  const cells = formulaCells(text.startsWith(BOM) ? text.slice(BOM.length) : text, separator);
+  // A .csv may be opened splitting at ; (many European locales) or a tab, so those cells count too,
+  // and the largest count is reported; values stay as written (council S14), only the warning widens.
+  const body = text.startsWith(BOM) ? text.slice(BOM.length) : text;
+  const cells = Math.max(...(separator === ',' ? [',', ';', '\t'] : ['\t']).map((s) => formulaCells(body, s)));
   if (cells === 0) return [];
   return [{ line: 0, message: `In ${count(cells, 'cell')}, the first character other than white space is =, +, -, @ or ", which a spreadsheet may read as a formula when it opens this file. To edit in Excel, export .xlsx instead.` }];
 }

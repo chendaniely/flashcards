@@ -105,6 +105,19 @@ describe('formulaWarnings never throws', () => {
   });
 });
 
+describe('formulaWarnings across separators', () => {
+  it('warns about a CSV cell a spreadsheet splitting at ; or a tab would read as a formula, and keeps the value (the Task 8 standards review, I3)', async () => {
+    expect(formulaWarnings('English,Hanzi\nx;=1+1,y\n', ',')[0]?.message).toMatch(/^In 1 cell, /);
+    expect(formulaWarnings('English,Hanzi\nx\t=1+1,y\n', ',')[0]?.message).toMatch(/^In 1 cell, /);
+    expect(formulaWarnings('English\tHanzi\nx;=1+1\ty\n', '\t')).toEqual([]);
+    const deck = parseDeck('English,Hanzi\nx;=1+1,y\n', 'a.csv');
+    if (!deck.ok) throw new Error('the sheet reads');
+    const [file] = await option('csv').build([loaded('Vocab', deck.deck)]);
+    expect(file?.warnings?.[0]?.message).toMatch(/^In 1 cell, /);
+    expect(await file?.blob.text()).toContain('x;=1+1');
+  });
+});
+
 describe('exportNames', () => {
   it("names each file after the deck's own file, so a repo deck sent out and back keeps its progress (goal fit 6), and gives a repeated name its own", () => {
     const repo = { ...loaded('HSK 1 · chapter 3', sampleDeck(), 'hsk1/ch3.txt'), repo: { owner: 'learner', repo: 'chinese', branch: 'main' } };
