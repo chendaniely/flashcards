@@ -50,10 +50,19 @@ export function ImportPanel() {
     <div className="panel">
       <label>
         Choose a file
-        <input type="file" accept={IMPORT_EXTENSIONS.join(',')} onChange={(e) => void choose(e)} disabled={busy} />
+        <input type="file" accept={IMPORT_EXTENSIONS.join(',')} aria-describedby="import-hint" onChange={(e) => void choose(e)} disabled={busy} />
       </label>
-      <p className="note">{IMPORT_EXTENSIONS.join(', ')}: a deck file, a spreadsheet, or Anki's plain-text export.</p>
-      {busy && <p role="status">Working…</p>}
+      <p className="note" id="import-hint">{IMPORT_EXTENSIONS.join(', ')}: a deck file, a spreadsheet, or Anki's plain-text export.</p>
+      {/* Mounted empty and filled, so a screen reader announces what it comes to say. */}
+      <p className="note" role="status">
+        {busy && 'Working…'}
+        {!busy && studied?.kind === 'studied' && (
+          <>
+            On this device now: {studied.decks.map((d) => d.deck.settings.deck).join(', ')}.{' '}
+            <a href={href(`/study?deck=${encodeURIComponent(studied.decks[0]?.id ?? '')}`)}>Study it</a>
+          </>
+        )}
+      </p>
       {result && !result.ok && (
         <>
           <p className="note error" role="alert">{fileName} can't be imported:</p>
@@ -95,9 +104,9 @@ export function ImportPanel() {
             </button>
           </div>
           {studied?.kind === 'exists' && (
-            <div className="note error" role="alert">
-              <p>Already on this device, and replaced only if you say so; each card keeps its progress by its key:</p>
-              <ul aria-label="Replacing">
+            <>
+              <p className="note error" role="alert">Already on this device, and replaced only if you say so; each card keeps its progress by its key:</p>
+              <ul className="note" aria-label="Replacing">
                 {studied.replacing.map((r) => (
                   <li key={`${r.from}:${r.name}`}>
                     {r.name} ({r.from}){r.notes.length > 0 ? `: ${r.notes.join('; ')}.` : '.'}
@@ -108,7 +117,7 @@ export function ImportPanel() {
               <button type="button" className="btn" onClick={() => void study(studied.replacing)} disabled={busy}>
                 Replace on this device
               </button>
-            </div>
+            </>
           )}
           {studied?.kind === 'refused' && (
             <>
@@ -117,15 +126,7 @@ export function ImportPanel() {
             </>
           )}
           {studied?.kind === 'failed' && <p className="note error" role="alert">{studied.message}</p>}
-          {studied?.kind === 'studied' && (
-            <>
-              <p role="status">
-                On this device now: {studied.decks.map((d) => d.deck.settings.deck).join(', ')}.{' '}
-                <a href={href(`/study?deck=${encodeURIComponent(studied.decks[0]?.id ?? '')}`)}>Study it</a>
-              </p>
-              <IssueList issues={studied.warnings} label="Study warnings" />
-            </>
-          )}
+          {studied?.kind === 'studied' && <IssueList issues={studied.warnings} label="Study warnings" />}
         </>
       )}
     </div>

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDb } from '../../store';
@@ -22,6 +22,29 @@ describe('ImportPanel', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Import / Export' }).closest('section.page')).not.toBeNull();
     expect(screen.queryByRole('heading', { level: 1, name: 'Import / Export' })).toBeNull();
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  });
+
+  it('ties its hint to the input, and mounts the status empty so a screen reader announces what fills it', async () => {
+    const input = await picker();
+    const hint = document.getElementById(input.getAttribute('aria-describedby') ?? '');
+    expect(hint?.textContent).toMatch(/\.txt, \.md, \.csv/);
+    expect(screen.getByRole('status').textContent).toBe('');
+    await userEvent.upload(input, new File([CSV], 'tiny.csv', { type: 'text/csv' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Study on this device' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('On this device now: Tiny.'));
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+  });
+
+  it("keeps Replace's button out of the alert that asks about it", async () => {
+    const input = await picker();
+    await userEvent.upload(input, new File([CSV], 'tiny.csv', { type: 'text/csv' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Study on this device' }));
+    await screen.findByText(/On this device now/);
+    await userEvent.upload(input, new File([CSV], 'tiny.csv', { type: 'text/csv' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Study on this device' }));
+    const replace = await screen.findByRole('button', { name: 'Replace on this device' });
+    expect(replace.closest('[role=alert]')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toContain('Already on this device');
   });
 
   it("says a refusal in the repo's note error style", async () => {
