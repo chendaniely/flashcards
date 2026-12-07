@@ -462,6 +462,7 @@ export const PAGES: { path: string; label: string; nav: boolean; Component: Comp
 export function SettingsPage(): JSX.Element;   // #/settings: each change saved at once: Review's settings, storage use, progress out and in
 export function AboutPage(): JSX.Element;      // #/about: what leaves the device and what stays
 export function GuidePage(): JSX.Element;      // #/guide: how decks work, Review, both ways to keep progress until Phase 7, the recipes
+export function ImportExportPage(): JSX.Element;  // #/import-export: its panels load when it opens, precached; importActions.ts keeps imports on the device
 // study/: Practice at #/study?mode=practice, Review at #/study?mode=review; #/study opens the mode used last; ?deck=<id> opens Practice
 export function StudyPage(): JSX.Element;      // StudyPage.tsx
 export function PracticeSettings(props: { mode?; decks; choices: StudyChoices; onChange(next); onRestart() }): JSX.Element;  // Review hides start and order
@@ -605,6 +606,3 @@ export function readApkg(bytes: Uint8Array): Promise<ImportedDeck[]>;
 export function writeApkg(decks: { deck: Deck; media: Map<string, Uint8Array> }[]): Promise<Uint8Array>;
 export function ankiGuid(deckName: string, key: string): string;        // stable across exports
 ```
-
-`src/ui/import-export` (Phase 3): the Import / Export page at `#/import-export`, its panels loaded when it opens and
-precached for offline use; `importActions.ts` keeps imports on the device (`studyHere`; committing them is Phase 7's).

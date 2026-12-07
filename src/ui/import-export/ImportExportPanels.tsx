@@ -4,7 +4,7 @@ import { ImportPanel } from './ImportPanel';
 export default function ImportExportPanels() {
   return (
     <section aria-labelledby="import-heading">
-      <h2 id="import-heading">Import</h2>
+      <h3 id="import-heading">Import</h3>
       <ImportPanel />
     </section>
   );

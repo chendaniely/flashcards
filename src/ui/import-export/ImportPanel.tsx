@@ -47,24 +47,24 @@ export function ImportPanel() {
   }
 
   return (
-    <div className="import">
+    <div className="panel">
       <label>
         Choose a file
         <input type="file" accept={IMPORT_EXTENSIONS.join(',')} onChange={(e) => void choose(e)} disabled={busy} />
       </label>
-      <p className="hint">{IMPORT_EXTENSIONS.join(', ')}: a deck file, a spreadsheet, or Anki's plain-text export.</p>
+      <p className="note">{IMPORT_EXTENSIONS.join(', ')}: a deck file, a spreadsheet, or Anki's plain-text export.</p>
       {busy && <p role="status">Working…</p>}
       {result && !result.ok && (
         <>
-          <p role="alert">{fileName} can't be imported:</p>
-          <IssueList issues={result.errors} label="Import errors" />
+          <p className="note error" role="alert">{fileName} can't be imported:</p>
+          <IssueList issues={result.errors} label="Import errors" error />
         </>
       )}
       {result?.ok && (
         <>
           {result.decks.map(({ deck, warnings }, index) => (
-            <article key={index} className="import-preview" aria-label={`Preview of ${deck.settings.deck}`}>
-              <h3>{deck.settings.deck}</h3>
+            <article key={index} className="panel" aria-label={`Preview of ${deck.settings.deck}`}>
+              <h4>{deck.settings.deck}</h4>
               <p>
                 {count(deck.cards.length, 'card')} · sides: {deck.settings.sides.join(', ')} · key: {deck.settings.key.join(', ')}
               </p>
@@ -89,13 +89,13 @@ export function ImportPanel() {
               </table>
             </article>
           ))}
-          <div className="import-actions">
-            <button type="button" onClick={() => void study()} disabled={busy}>
+          <div>
+            <button type="button" className="btn primary" onClick={() => void study()} disabled={busy}>
               Study on this device
             </button>
           </div>
           {studied?.kind === 'exists' && (
-            <div role="alert">
+            <div className="note error" role="alert">
               <p>Already on this device, and replaced only if you say so; each card keeps its progress by its key:</p>
               <ul aria-label="Replacing">
                 {studied.replacing.map((r) => (
@@ -105,18 +105,18 @@ export function ImportPanel() {
                   </li>
                 ))}
               </ul>
-              <button type="button" onClick={() => void study(studied.replacing)} disabled={busy}>
+              <button type="button" className="btn" onClick={() => void study(studied.replacing)} disabled={busy}>
                 Replace on this device
               </button>
             </div>
           )}
           {studied?.kind === 'refused' && (
             <>
-              <p role="alert">Nothing was kept on this device:</p>
-              <IssueList issues={studied.errors} label="Study errors" />
+              <p className="note error" role="alert">Nothing was kept on this device:</p>
+              <IssueList issues={studied.errors} label="Study errors" error />
             </>
           )}
-          {studied?.kind === 'failed' && <p role="alert">{studied.message}</p>}
+          {studied?.kind === 'failed' && <p className="note error" role="alert">{studied.message}</p>}
           {studied?.kind === 'studied' && (
             <>
               <p role="status">

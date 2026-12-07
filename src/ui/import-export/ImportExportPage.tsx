@@ -6,11 +6,11 @@ const Panels = lazy(() => import('./ImportExportPanels'));
 
 export function ImportExportPage() {
   return (
-    <div className="page import-export">
-      <h1>Import / Export</h1>
+    <section className="page">
+      <h2>Import / Export</h2>
       <Suspense fallback={<p role="status">Loading…</p>}>
         <Panels />
       </Suspense>
-    </div>
+    </section>
   );
 }
