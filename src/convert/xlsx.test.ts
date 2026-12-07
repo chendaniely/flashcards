@@ -117,6 +117,12 @@ describe('readXlsx', () => {
     ]);
   });
 
+  it('reads a formula as the value it last showed, and names it (spec M2)', async () => {
+    const read = await readXlsx(oneSheet(`<row r="1">${inline('A1', 'Term')}${inline('B1', 'Sum')}</row><row r="2">${inline('A2', 'two')}<c r="B2"><f>1+1</f><v>2</v></c></row>`), 'f.xlsx');
+    expect(read.ok && read.deck.cards.map((c) => c.values)).toEqual([{ Term: 'two', Sum: '2' }]);
+    expect(read.ok && read.warnings.map((w) => w.message)).toEqual(['The sheet "cards" holds formulas (B2), each read as the value it last showed, or as empty if it never ran.']);
+  });
+
   it('names the sheets it leaves out, and the formulas it reads as values (the Phase 3 start council, reliability 10)', async () => {
     const bytes = await workbook([
       { sheet: 'Chapter 1', data: [['Hanzi', 'English'], ['你好', 'hello'], [{ value: 'LOWER("HI")', type: 'Formula' }, 'hi']] },
@@ -308,6 +314,23 @@ describe('readXlsx on a huge or hostile workbook (the Phase 3 start council, rel
       ok: false,
       errors: [{ line: 0, message: 'bomb.xlsx unzips to more than 50 MB, more than a deck\'s workbook needs. Save the cards alone in a new workbook, or as CSV UTF-8, and import that.' }],
     });
+    expect(libraryCalls()).toBe(0);
+  });
+});
+
+describe('readXlsx on a part that declares less than it inflates (standards M11)', () => {
+  it('refuses a deflated part whose compressed size says its declared size is a lie, before inflating it', async () => {
+    const bytes = new Uint8Array(oneSheet(`<row r="1">${inline('A1', 'x'.repeat(2_000_000))}</row>`));
+    // The sheet's central directory entry says it is 100 bytes, as a bomb would.
+    const view = new DataView(bytes.buffer);
+    let entry = view.getUint32(bytes.length - 22 + 16, true);
+    for (let i = 0; i < 3; i += 1) {
+      const name = new TextDecoder().decode(bytes.subarray(entry + 46, entry + 46 + view.getUint16(entry + 28, true)));
+      if (name === 'xl/worksheets/sheet1.xml') view.setUint32(entry + 24, 100, true);
+      entry += 46 + view.getUint16(entry + 28, true) + view.getUint16(entry + 30, true) + view.getUint16(entry + 32, true);
+    }
+    const read = await readXlsx(bytes.buffer, 'liar.xlsx');
+    expect(read.ok || read.errors[0]?.message).toBe("liar.xlsx isn't an .xlsx workbook this app can read (a part is larger than the zip says).");
     expect(libraryCalls()).toBe(0);
   });
 });

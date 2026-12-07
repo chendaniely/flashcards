@@ -312,14 +312,21 @@ interface OpenedWorkbook {
  */
 function openWorkbook(bytes: ArrayBuffer, fileName: string): OpenedWorkbook | { ok: false; errors: Issue[] } {
   let declared = 0;
+  let lied = false;
   let parts: Unzipped;
   try {
     parts = unzipSync(new Uint8Array(bytes), {
       // fflate gives each part a buffer of the size the zip declares and never grows it, so the sum
-      // of declared sizes bounds the memory unzipping takes.
+      // of declared sizes bounds the memory unzipping takes. It keeps inflating past the buffer,
+      // though, so a part whose compressed size is more than deflate can make of its declared size
+      // (zlib's own bound, plus a little) is refused before it is inflated: that bounds the time.
       filter: (file) => {
         declared += file.originalSize;
         if (declared > MAX_XLSX_BYTES) throw new RangeError('the parts are too large');
+        if (file.compression === 8 && file.size > file.originalSize + (file.originalSize >> 12) + (file.originalSize >> 14) + 64) {
+          lied = true;
+          throw new RangeError('a part is larger than the zip says');
+        }
         return file.name.endsWith('.xml') || file.name.endsWith('.rels');
       },
     });
@@ -327,7 +334,7 @@ function openWorkbook(bytes: ArrayBuffer, fileName: string): OpenedWorkbook | { 
     if (declared > MAX_XLSX_BYTES) {
       return refuse(`${fileName} unzips to more than ${MAX_XLSX_BYTES / 1_000_000} MB, more than a deck's workbook needs. Save the cards alone in a new workbook, or as CSV UTF-8, and import that.`);
     }
-    return unreadable(fileName, error instanceof Error ? error.message : String(error));
+    return unreadable(fileName, lied ? 'a part is larger than the zip says' : error instanceof Error ? error.message : String(error));
   }
   const listed = listSheets(parts);
   if (!listed) return unreadable(fileName, 'its list of sheets is malformed');
