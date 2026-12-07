@@ -184,4 +184,12 @@ describe('isAnkiText', () => {
     expect(isAnkiText(CHECK_DECK)).toBe(false);
     expect(isAnkiText('English|Hanzi\nhello|你好\n')).toBe(false);
   });
+
+  it('reads a table deck with a blank line among its header lines, or an oddly spaced #columns line, as a table (S-I6)', () => {
+    const blank = '#separator:Pipe\n#deck:HSK 1\n\n#columns:English|Hanzi\n#key:Hanzi\nhello|你好\n';
+    expect(isAnkiText(blank)).toBe(false);
+    expect(isAnkiText('#separator:Pipe\n# Columns :English|Hanzi\nhello|你好\n')).toBe(false);
+    expect(isAnkiText('#separator:tab\n\n#html:true\nhello\tworld\n')).toBe(true);
+    expect(isAnkiText('\n\nhello\tworld\n')).toBe(false);
+  });
 });

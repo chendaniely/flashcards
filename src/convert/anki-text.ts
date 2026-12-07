@@ -73,11 +73,14 @@ function readHeader(lines: string[]): { header: Header; count: number } {
  * lines with no #columns line (Anki's own exports). */
 export function isAnkiText(text: string): boolean {
   const head: string[] = [];
+  // As the table format's reader scans its header: blank lines among the "#" lines are allowed, and a
+  // name is trimmed and case-folded (the Task 5a standards review, I6).
   for (const line of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    if (line.trim() === '') continue;
     if (!line.startsWith('#')) break;
-    head.push(line.toLowerCase());
+    head.push(line);
   }
-  return head.length > 0 && (head.some((l) => /^#html:\s*true/.test(l)) || !head.some((l) => l.startsWith('#columns:')));
+  return head.length > 0 && (head.some((l) => /^#\s*html\s*:\s*true/i.test(l)) || !head.some((l) => /^#\s*columns\s*:/i.test(l)));
 }
 
 /** Empties the rows Anki skips as comments (a row that starts with an unquoted "#"), keeping lines. */
