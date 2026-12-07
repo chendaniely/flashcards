@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 0: The supply-chain check in make add and in CI, open.
+**Now:** Task 0b: The phase's libraries, and DOMPurify 3.5.0, open.
 
 ***
 
@@ -132,6 +132,31 @@ step names. AGENTS.md's *Each task's loop* is the rule; this is how this plan ru
 
 **Tier:** 1 (the supply chain) · **Scenarios:** none: a guard on what `make add`, CI and Dependabot bring in, which no learner sees (the Phase 2 end council's security F5; the Phase 3 start council's security F4 and F8)
 
+> **Built differently** (fix round 1 and the cap's direct fix; commits db65817, 3c9ff36, 40b52a3,
+> aa8af60, b8a5643; the listings below stay as planned). The reviews and an automated security review
+> of the pushed commit found the check weaker than the listing:
+> - **One strict lockfile reader:** a lockfile must be version 2 or 3, with a `packages` table holding
+>   the root, or the check exits 1 (a version-1 shape passed). Every entry's name must be an npm name
+>   not starting with `-`, and its version semver, before npm is asked; npm is called as
+>   `npm view --json -- <spec> time` (a name like `--registry=…` sent the date lookup elsewhere).
+> - **Identity by name, version, address and hash:** a new nested copy of a version already there, or
+>   a changed `resolved` or `integrity`, is listed and judged. `resolved` must be the registry's own
+>   tarball for that name and version, and a hash that changed for a version already there is refused.
+>   This is the start council's F8 (c), taken now: CI feeds the check lockfiles that any pull request
+>   writes.
+> - **A failed `npm ci`** removes `node_modules`, in `make add` and in Phase 1's `node_modules` rule.
+>   The install trap is set before the kept copies go, and `restore` says "as they were" only when its
+>   copy succeeded.
+> - **CI** runs the base's copy of the checker (the head's only when the base has none, on this
+>   phase's own pull request), from `$RUNNER_TEMP`, so no `.npmrc` a pull request adds reaches npm.
+> - **Tests:** 18, from 6, including the repo's own lockfile passing every rule, Dependabot's npm
+>   cooldown held at `MIN_AGE_DAYS` or more, and the file run under Node.
+> - **The spec's sentence** says the cooldown holds back only the version Dependabot bumps, and that
+>   CI's check, the base's copy, holds the 14 days for everything a pull request brings in.
+>
+> Ruling: F8 (c) is taken now, not at the phase end, since CI runs the check on lockfiles any pull
+> request author writes; if wrong, it costs a few more lines in a Tier 1 file.
+
 > **Forward (Phase 3 start):** the start council's security F8 found two gaps in the recipe below as
 > first planned: a kill between npm's lockfile write and the check's end left both files changed and
 > unchecked, and two adds in one second left the second package uninstalled, since `node_modules`
@@ -167,9 +192,9 @@ npm makes every registry request (`npm install` and `npm view`); `build/supply-c
 - Produces, `make add PKGS="…" [DEV=1]`: npm changes `package.json` and `package-lock.json` only (`--package-lock-only`, `--before` the cutoff); the check runs on the two lockfiles; a refusal, or a stop before the check passes, puts both files back and installs nothing; a pass runs `npm ci`, and a stop during it removes `node_modules`.
 - Produces, CI's `supply` job: on a pull request that changes `package-lock.json`, the check over the base's lockfile and the head's.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
-- [ ] **Step 1: Write the failing test,** `build/supply-check.test.ts`:
+- [x] **Step 1: Write the failing test,** `build/supply-check.test.ts`:
 
 ```ts
 // @vitest-environment node
@@ -313,9 +338,9 @@ describe('the command', () => {
 });
 ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=build/supply-check.test.ts`. Expected: FAIL with `Error: Cannot find module './supply-check' imported from …/build/supply-check.test.ts`, and no tests run.
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=build/supply-check.test.ts`. Expected: FAIL with `Error: Cannot find module './supply-check' imported from …/build/supply-check.test.ts`, and no tests run.
 
-- [ ] **Step 3: Write the code,** `build/supply-check.ts`:
+- [x] **Step 3: Write the code,** `build/supply-check.ts`:
 
 ```ts
 // The supply-chain check `make add` runs on the lockfile it changes (the Phase 2 end council's
@@ -443,7 +468,7 @@ if (entry !== undefined && realpathSync(entry) === fileURLToPath(import.meta.url
 
 The entry test compares real paths, which works on every Node that strips types; `import.meta.main` would need Node 24.2, and on an older 24 the file would exit 0 having checked nothing. A malformed lockfile throws, and Node exits 1: a refusal.
 
-- [ ] **Step 4: Put it in `make add`.** In the `Makefile`, replace the `add` target and the two comment lines above it with this. Recipe lines start with a tab, and the target uses only GNU make 3.81 features:
+- [x] **Step 4: Put it in `make add`.** In the `Makefile`, replace the `add` target and the two comment lines above it with this. Recipe lines start with a tab, and the target uses only GNU make 3.81 features:
 
 ```make
 # Every new package goes in through here, pinned exactly and with no install script (council S8; the
@@ -472,7 +497,7 @@ add: ## Add npm packages, pinned exactly, with no install scripts, past the supp
 
   `[ -n "$$cutoff" ]` refuses when the script printed nothing, so a check that didn't run can't pass. A passed add runs `npm ci` itself rather than through the `node_modules` target, whose timestamp test would skip it when two adds land in one second. `make help` now lists `add` as "… past the supply-chain check". Check the trap once by hand, in a scratch clone: run `bash -c 'set -m; make add PKGS="left-pad@1.3.0" & pid=$!; sleep 1; kill -INT -- -$pid; wait $pid'`, then `git status --short` shows no change to `package.json` or `package-lock.json`.
 
-- [ ] **Step 5: Put it in CI, and make Dependabot wait as long.** In `.github/workflows/ci.yml`, add this job after the `shellcheck` job, its two `uses:` lines copied from the `tests` job (the same SHAs and version comments):
+- [x] **Step 5: Put it in CI, and make Dependabot wait as long.** In `.github/workflows/ci.yml`, add this job after the `shellcheck` job, its two `uses:` lines copied from the `tests` job (the same SHAs and version comments):
 
 ```yaml
   # The 14-day rule for every lockfile change, Dependabot's included (the phase 3 start council's
@@ -505,14 +530,14 @@ add: ## Add npm packages, pinned exactly, with no install scripts, past the supp
 
   The base's sha reaches the shell through `env`, never inside the script text. In `.github/dependabot.yml`, the npm entry's `cooldown:` becomes `default-days: 14`, and the file's comment sentence "The npm entry waits a week (cooldown), so nothing under a week old is proposed, and package.json pins exact versions." becomes "The npm entry waits two weeks (cooldown), as make add's supply check does, and CI's supply job checks every package its PRs bring in; package.json pins exact versions." The `github-actions` entry keeps its 7 days.
 
-- [ ] **Step 6: Update the docs.**
+- [x] **Step 6: Update the docs.**
   1. `README.md`, the commands table: the `make add` row's second cell becomes "add a package, pinned exactly, with no install scripts, after a check that lists every package it brings in and refuses one published less than 14 days ago, from another host or with no integrity hash; CI runs the same check on every pull request that changes the lockfile (`DEV=1` for a dev dependency)".
   2. The spec, *Deck repos, tokens and security (D3)*, the *Hostile decks* bullet: "Dependabot watches the libraries." becomes "Dependabot watches the libraries, proposing nothing under 14 days old. `make add` lists every package a new one brings in, and refuses the change if one was published less than 14 days before, comes from another host or has no integrity hash; CI runs the same check on every pull request that changes the lockfile (Phase 3's Task 0; the Phase 2 end council's security F5, the Phase 3 start council's F4)."
   3. `AGENTS.md`, *Stops*, the never-relaxed list: "a check loosened or removed in the hooks, `gitleaks.toml`, `leakcheck.py` or CI's leak or publish jobs" becomes "a check loosened or removed in the hooks, `gitleaks.toml`, `leakcheck.py`, `build/supply-check.ts` or `make add`, or CI's leak, supply or publish jobs, or Dependabot's cooldown shortened". It makes the list stricter, and loosens nothing.
 
-- [ ] **Step 7: Run the checks; they pass.** `make check`. Task 0b's adds are the recipe's first real run; its note gives what the scratch run listed.
+- [x] **Step 7: Run the checks; they pass.** `make check`. Task 0b's adds are the recipe's first real run; its note gives what the scratch run listed.
 
-- [ ] **Step 8: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
+- [x] **Step 8: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
 
 ```text
 build(repo): 🤖 make add and CI check every package a new one brings in
@@ -546,7 +571,7 @@ git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-- [ ] **Step 9: Review, look forward, close** (*Closing a task*). Tier 1, with the end council's F5 and its Decisions row, and the start council's F4 and F8. The security checklist:
+- [x] **Step 9: Review, look forward, close** (*Closing a task*). Tier 1, with the end council's F5 and its Decisions row, and the start council's F4 and F8. The security checklist:
   - **secrets:** the check reads only the two lockfiles and npm's public answer; it reads no `.npmrc` and prints no token; CI's job has the read-only token and no secret;
   - **permissions:** no install script runs: `npm install` is `--package-lock-only --ignore-scripts`, and `npm ci` runs under the Makefile's `npm_config_ignore_scripts=true`; the CI job installs nothing;
   - **network exposure:** the only requests are npm's to its registry; the file makes none, and nothing in `src/` changes;
@@ -5448,4 +5473,8 @@ Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it
 | Start council reliability 13 | Minor | `e2e/large-spreadsheet.spec.ts` | open: the test doesn't count the workers it relies on, and a regression shows as a 120 s timeout, not the violation |
 | Start council reliability 15 | Minor | `src/convert/import.ts` (`decodeUtf8`) | open: UTF-16 with no byte-order mark decodes as UTF-8 full of U+0000; refuse text holding U+0000 |
 | Start council security F1 (maths) | Minor | `src/convert/html.ts` | open, unverified: `$\href{javascript:…}{x}$` reaches Anki's MathJax as written; drop `\href`, `\url` and their kin from exported maths, or say so in the spec |
-| Start council security F8 (c, d, e) | Minor | `build/supply-check.ts` | open: a changed `resolved` or `integrity` on a name@version already there, and a dev-only package turning runtime, pass unlisted; install-script flags aren't printed; a link's line has no name |
+| Start council security F8 (d, e) | Minor | `build/supply-check.ts` | open: a dev-only package turning runtime passes unlisted; install-script flags aren't printed; a link's line has no name. (c) was taken in Task 0's fix round |
+| Task 0 review S-M8 | Minor | `Makefile` (`add`) | open: a Tier 1 guard's control flow is twelve lines of unlinted shell in a make recipe; a `scripts/add.sh` the target calls, added to CI's `shellcheck` job |
+| Task 0 re-review N3 | Minor | `Makefile` (`add`, `restore`) | open: when `restore` can't copy back, its message doesn't say the kept copies are still in the temporary folder it names |
+| Task 0 re-review O1 | Minor | `build/supply-check.ts`, `ci.yml` (`supply`) | open: `npm ci` prefers a root `npm-shrinkwrap.json` to `package-lock.json`, and neither `make add` nor the `supply` job looks at one; refuse one, or check it |
+| Task 0 review (cannot verify) | Minor; Dan's if it arises | `.github/dependabot.yml`, `ci.yml` (`supply`) | open: Dependabot's security updates ignore the cooldown (off on this repo today); if turned on, a fresh security fix would sit red in the `supply` job for up to 14 days, and the guard may not be loosened without Dan |

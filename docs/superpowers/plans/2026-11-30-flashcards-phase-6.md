@@ -184,6 +184,12 @@ is the way through an update until a stable key exists, and after a lost phone.
 >   matched nothing: the two new targets now join that list, and the sentence about them follows the
 >   paragraph.
 
+> **Forward (Phase 3, Task 0):** Step 3's `make add` now runs Phase 3's supply-chain check: npm takes
+> no version published in the last 14 days, an exact pin newer than that stops npm with `ETARGET`, and
+> the check lists every package the four pins bring in and refuses one under 14 days old, without a
+> publish date or an integrity hash, or not the npm registry's own tarball. Nothing is added on a
+> refusal. Pick pins at least 14 days old, and copy the check's list into the commit body.
+
 > **Forward (Phase 1 end):**
 > - Step 3 adds the four Capacitor pins through Phase 1's `make add` (pinned exactly, no install scripts; end council security F3).
 > - `vite.config.ts` is now written out whole, as Phases 1 to 5 leave it, with the mode's four values changed. That keeps what Phase 1 added since this plan was written: `registerType: 'prompt'` with `injectRegister: false` (start-up registers the worker), the `appIcons()` plugin, the cross-site image cache (100 entries, emptied on a quota error), and the unit tests' 20 s timeout (1febe6c). It also keeps Phase 4's `globIgnores`.
