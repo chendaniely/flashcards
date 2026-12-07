@@ -164,12 +164,13 @@ export function readAnkiText(text: string, fileName: string): ImportResult {
   const notetypesPerDeck = new Map<string, number>();
   for (const g of groups.values()) notetypesPerDeck.set(g.deck, (notetypesPerDeck.get(g.deck) ?? 0) + 1);
 
-  let ttsLang = header.tts;
-  const field = (cell: string): string => {
+  // `speech.lang` is the language of the deck being read: each deck keeps its own (the Task 5a
+  // standards review, I5).
+  const field = (cell: string, speech: { lang?: string }): string => {
     if (!header.html) return cell.replace(/\u00a0/g, ' ').trim();
     const tts = ttsFromAnki(cell);
     if (tts) {
-      ttsLang ??= tts.lang || undefined;
+      speech.lang ??= tts.lang || undefined;
       return `tts:${tts.text}`;
     }
     return htmlToMarkdown(cell);
@@ -187,7 +188,8 @@ export function readAnkiText(text: string, fileName: string): ImportResult {
     });
     const columns = fieldColumns.slice(0, used);
     const fields = columns.map((col, k) => labels?.[col]?.trim() || stock[k] || `Field ${k + 1}`);
-    const values = group.notes.map((n) => columns.map((col) => field(n.cells[col] ?? '')));
+    const speech: { lang?: string } = { lang: header.tts };
+    const values = group.notes.map((n) => columns.map((col) => field(n.cells[col] ?? '', speech)));
     const media = group.notes.reduce((sum, n) => sum + columns.reduce((m, col) => m + ((n.cells[col] ?? '').match(MEDIA_FILE)?.length ?? 0), 0), 0);
 
     const warnings: Issue[] = [];
@@ -208,7 +210,7 @@ export function readAnkiText(text: string, fileName: string): ImportResult {
       if (choice.warning) warnings.push(choice.warning);
     }
     if (groups.size === 1 && header.directions) headerLines.directions = header.directions;
-    if (ttsLang) headerLines.tts = ttsLang;
+    if (speech.lang) headerLines.tts = speech.lang;
 
     const tagsOf = (n: Note) => [...new Set([...header.globalTags, ...(at(n, header.tagsColumn) ?? '').split(/\s+/).filter(Boolean)])];
     if (group.notes.some((n) => tagsOf(n).length > 0)) {

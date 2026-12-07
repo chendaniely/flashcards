@@ -144,6 +144,26 @@ describe('readAnkiText global tags', () => {
   });
 });
 
+describe('readAnkiText speech languages', () => {
+  it("keeps each deck's own speech language, and gives a deck with no speech none (S-I5)", () => {
+    const text = [
+      '#separator:tab',
+      '#html:true',
+      '#deck column:1',
+      'Chinese\t[anki:tts lang=zh_CN]你好[/anki:tts]\thello',
+      'Japanese\t[anki:tts lang=ja_JP]こんにちは[/anki:tts]\thello',
+      'Chemistry\tester\ta compound',
+      '',
+    ].join('\n');
+    const read = readAnkiText(text, 'all.txt');
+    expect(read.ok && read.decks.map((d) => [d.deck.settings.deck, d.deck.settings.tts])).toEqual([
+      ['Chinese', 'zh-CN'],
+      ['Japanese', 'ja-JP'],
+      ['Chemistry', undefined],
+    ]);
+  });
+});
+
 describe('MEDIA_FILE', () => {
   it('counts media the same, in a pattern whose scans stop at the next tag or bracket (S-I4)', () => {
     const count = (cell: string) => cell.match(MEDIA_FILE)?.length ?? 0;
