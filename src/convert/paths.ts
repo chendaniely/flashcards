@@ -18,25 +18,31 @@ export function suggestedPath(deckName: string, format: DeckFormat = 'table'): s
 
 /** The paths with each repeat numbered, as a pasted deck's are: "verbs.txt", "verbs-2.txt", … (the Phase 3
  * start council's reliability 4). */
-export function distinctPaths(paths: string[]): string[] {
+export function distinctPaths(paths: string[], options: { extension?: string; ignoreCase?: boolean } = {}): string[] {
+  // `extension` is the one the numbering goes before, for names such as "ch3.anki.txt" whose extension
+  // isn't the last dot's; `ignoreCase` counts names differing only in case (or normalisation) as one,
+  // as macOS and Windows do (the Task 8 standards review, I1).
+  const key = (path: string) => (options.ignoreCase ? path.normalize('NFC').toLowerCase() : path);
+  const suffix = options.extension === undefined ? undefined : `.${options.extension}`;
   // Every path as given is reserved first, so a repeat never takes another deck's own path; a counter
   // per path then makes the numbering linear overall (the Task 5a standards review, I3).
-  const reserved = new Set(paths);
+  const reserved = new Set(paths.map(key));
   const taken = new Set<string>();
   const next = new Map<string, number>();
   return paths.map((path) => {
     let candidate = path;
-    if (taken.has(path)) {
+    if (taken.has(key(path))) {
       const dot = path.lastIndexOf('.');
-      const [stem, ext] = dot > 0 ? [path.slice(0, dot), path.slice(dot)] : [path, ''];
-      let n = next.get(path) ?? 2;
+      const [stem, ext] =
+        suffix !== undefined && path.endsWith(suffix) ? [path.slice(0, -suffix.length), suffix] : dot > 0 ? [path.slice(0, dot), path.slice(dot)] : [path, ''];
+      let n = next.get(key(path)) ?? 2;
       for (; ; n += 1) {
         candidate = `${stem}-${n}${ext}`;
-        if (!reserved.has(candidate) && !taken.has(candidate)) break;
+        if (!reserved.has(key(candidate)) && !taken.has(key(candidate))) break;
       }
-      next.set(path, n + 1);
+      next.set(key(path), n + 1);
     }
-    taken.add(candidate);
+    taken.add(key(candidate));
     return candidate;
   });
 }

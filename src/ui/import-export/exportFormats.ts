@@ -1,7 +1,7 @@
 // The formats Export offers, one entry each (spec, The editor, import and export › Export), and the
 // builders Import's "Download for your repo" reuses. Phase 4 appends the .apkg entry, with its card
 // type picker.
-import { BOM, convertDeck, fileBase, writeAnkiText, writeCsv, writeXlsx, type ConvertResult } from '../../convert';
+import { BOM, convertDeck, distinctPaths, fileBase, writeAnkiText, writeCsv, writeXlsx, type ConvertResult } from '../../convert';
 import { count, nameFromFile, readRows, type Deck, type Issue } from '../../format';
 import { FORMULA_START } from '../../progress';
 import type { LoadedDeck } from '../../store';
@@ -35,16 +35,11 @@ export const issuesOf = (error: unknown): Issue[] =>
 /**
  * A file name per deck: its own file's name, so a repo deck exported, edited and committed again
  * stays the deck its progress and review log belong to (the Phase 3 start council's goal fit 6);
- * "-2", "-3" added where decks share one.
+ * a repeat numbered "-2", "-3" by distinctPaths, which never takes another deck's name.
  */
 export function exportNames(decks: LoadedDeck[], extension: string): string[] {
-  const seen = new Map<string, number>();
-  return decks.map((d) => {
-    const base = nameFromFile(d.path.slice(d.path.lastIndexOf('/') + 1)) || fileBase(d.deck.settings.deck) || 'deck';
-    const n = (seen.get(base) ?? 0) + 1;
-    seen.set(base, n);
-    return n === 1 ? `${base}.${extension}` : `${base}-${n}.${extension}`;
-  });
+  const names = decks.map((d) => `${nameFromFile(d.path) || fileBase(d.deck.settings.deck) || 'deck'}.${extension}`);
+  return distinctPaths(names, { extension, ignoreCase: true });
 }
 
 /**

@@ -104,6 +104,13 @@ describe('exportNames', () => {
     ]);
   });
 
+  it("never gives one deck's file the name another deck's own file would take, nor one that differs only in case (the Task 8 standards review, I1)", () => {
+    const named = (...paths: string[]) => exportNames(paths.map((p) => loaded('Deck', sampleDeck(), p)), 'csv');
+    expect(named('a/verbs.txt', 'b/verbs.txt', 'verbs-2.txt')).toEqual(['verbs.csv', 'verbs-3.csv', 'verbs-2.csv']);
+    expect(named('a/Verbs.txt', 'b/verbs.txt')).toEqual(['Verbs.csv', 'verbs-2.csv']);
+    expect(exportNames([loaded('Deck', sampleDeck(), 'a/ch3.txt'), loaded('Deck', sampleDeck(), 'b/ch3.txt')], 'anki.txt')).toEqual(['ch3.anki.txt', 'ch3-2.anki.txt']);
+  });
+
   it('keeps a plain spreadsheet\'s deck name in a file named otherwise (the Phase 3 start council, reliability 8)', async () => {
     const plain = parseDeck('English,Hanzi\nhello,你好\n', 'Vocab List.csv');
     if (!plain.ok) throw new Error('the plain sheet reads');
