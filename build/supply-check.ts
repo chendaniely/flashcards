@@ -1,10 +1,13 @@
 // The supply-chain check `make add` runs on the lockfile it changes (the Phase 2 end council's
 // security F5). A package pinned exactly can still bring in others by caret range, each resolved to
 // the newest version when it is added, so a version published the day before could come in unseen.
-// This lists every name and version the lockfile gains, with its publish date, and refuses the change
-// when one was published less than MIN_AGE_DAYS ago, comes from a host other than the npm registry,
-// has no integrity hash, or has no publish date the registry gives (failing closed). It adds a guard
-// and removes none. npm makes the registry request (`npm view`); this file makes none.
+// This reads each lockfile strictly (version 2 or 3, with a "packages" table and its root entry) and
+// lists every entry the lockfile gains or changes, with its publish date: a new name, version or
+// nested copy, or a changed address or hash. It refuses the change when one isn't a valid npm name or
+// a semver version, isn't the npm registry's own tarball for that version, has no integrity hash or a
+// hash that changed for a version already there, was published less than MIN_AGE_DAYS ago, or has no
+// publish date the registry gives (failing closed). It adds a guard and removes none. npm makes the
+// registry request (`npm view`); this file makes none.
 //   node build/supply-check.ts <lockfile before> <lockfile after>   the list; exit 1 refuses
 //   node build/supply-check.ts --cutoff                             npm's --before date
 import { execFileSync } from 'node:child_process';

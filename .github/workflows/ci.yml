@@ -85,7 +85,9 @@ jobs:
   # The 14-day rule for every lockfile change, Dependabot's included (the phase 3 start council's
   # security F4): make add runs build/supply-check.ts before anything is installed, and a pull request
   # that changes package-lock.json any other way meets the same check here, against its base. The
-  # base's copy of the checker runs, so a pull request can't judge itself (fix round 1, A1).
+  # base's copy of the checker runs (fix round 1, A1), from outside the checkout, so no .npmrc a pull
+  # request adds can point npm's date lookups elsewhere (re-review N1). A pull request can still edit
+  # this workflow; the merge, by a person, is the last gate.
   supply:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
@@ -115,9 +117,9 @@ jobs:
               fi
             else
               echo "supply check: the base has no checker, so this pull request's own runs"
-              checker="build/supply-check.ts"
+              checker="$GITHUB_WORKSPACE/build/supply-check.ts"
             fi
-            node "$checker" "$RUNNER_TEMP/before.json" package-lock.json
+            cd "$RUNNER_TEMP" && node "$checker" "$RUNNER_TEMP/before.json" "$GITHUB_WORKSPACE/package-lock.json"
           fi
 
   # Runs the browser tests against a build, then builds the site for Pages; on main, that dist/
