@@ -216,3 +216,11 @@ describe('exportTarget reads a relative target as the URL parser will (the autom
     expect(exportTarget('media/a.png')).toBe('media/a.png');
   });
 });
+
+describe('an ordered list with a bad start (the Task 4 review, standards M8)', () => {
+  it('numbers from 1 when start is not a number, and from start when it is', () => {
+    expect(htmlToMarkdown('<ol start="x"><li>a</li><li>b</li></ol>')).toBe('1. a\n2. b');
+    expect(htmlToMarkdown('<ol start="-3"><li>a</li></ol>')).toBe('1. a');
+    expect(htmlToMarkdown('<ol start="3"><li>a</li><li>b</li></ol>')).toBe('3. a\n4. b');
+  });
+});

@@ -576,7 +576,8 @@ export function readAnkiText(text: string, fileName: string): ParseResult;
 export function writeAnkiText(deck: Deck): string;
 export function htmlToMarkdown(html: string): string;
 export function markdownToHtml(md: string): string;
-export function ttsToAnki(text: string, lang: string): string | null;  // and ttsFromAnki; null for a lang LANGUAGE_TAG refuses
+export function ttsToAnki(text: string, lang: string): string | null;  // null for a lang LANGUAGE_TAG refuses
+export function ttsFromAnki(field: string): { text: string; lang: string } | null;  // a whole-field speech tag, else null
 export const LANGUAGE_TAG: RegExp;                                     // a BCP 47 tag, as a deck's tts names one
 // Phase 4
 export interface ImportedDeck { deck: Deck; media: Map<string, Uint8Array>; suggestedPath: string }

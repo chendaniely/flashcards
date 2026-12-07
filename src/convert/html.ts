@@ -116,13 +116,18 @@ const escapeMarkdown = turndown.escape.bind(turndown);
 // A literal "<" or "$" in a field's text stays text: escaped, it can't open an HTML tag or a pair of
 // dollars into maths in the Markdown. (Maths, sound tags and bare addresses are handled where they are kept.)
 turndown.escape = (text: string) => escapeMarkdown(text).replace(/</g, '\\<').replace(/\$/g, '\\$');
+/** An <ol>'s first number: its start attribute if that is a whole number of at least 0, else 1. */
+function listStart(list: Element): number {
+  const start = Number.parseInt(list.getAttribute('start') ?? '', 10);
+  return Number.isFinite(start) && start >= 0 ? start : 1;
+}
 // List items as the app writes them, one space after the marker: "1. step", "- item".
 turndown.addRule('listItem', {
   filter: 'li',
   replacement(content, node) {
     const parent = node.parentNode as Element | null;
     const ordered = parent?.nodeName === 'OL';
-    const prefix = ordered ? `${Number(parent.getAttribute('start') ?? 1) + Array.prototype.indexOf.call(parent.children, node)}. ` : '- ';
+    const prefix = ordered ? `${listStart(parent) + Array.prototype.indexOf.call(parent.children, node)}. ` : '- ';
     const paragraph = /\n$/.test(content);
     const body = `${content.replace(/^\n+|\n+$/g, '')}${paragraph ? '\n' : ''}`.replace(/\n/g, `\n${' '.repeat(prefix.length)}`);
     return prefix + body + (node.nextSibling ? '\n' : '');
