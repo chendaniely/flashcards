@@ -44,7 +44,7 @@ const all = examples(doc);
 
 describe('S15: the examples in docs/deck-format.md', () => {
   it('states its version', () => {
-    expect(doc).toMatch(/^\*\*Version 2\*\* \(\d{4}-\d{2}-\d{2}\)/m);
+    expect(doc).toMatch(/^\*\*Version 3\*\* \(\d{4}-\d{2}-\d{2}\)/m);
   });
 
   it('has examples of both formats, plain spreadsheets, escapes, a flagged deck and refused ones', () => {

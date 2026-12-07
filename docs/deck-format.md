@@ -1,6 +1,6 @@
 # The deck format
 
-**Version 2** (2026-12-02). This page is the contract for deck files: what the flashcards app
+**Version 3** (2026-12-07). This page is the contract for deck files: what the flashcards app
 reads and writes, and what a script in R, Python or anything else should write. A later version
 only adds rules; a file that follows version 1 always reads the same way. Every example below
 that names a file is read by a test (`src/format/spec-examples.test.ts`), and the review log's
@@ -465,9 +465,10 @@ gives its readable lines, and the rest stay in the repo.
 ## CSV and TSV from the app
 
 The app writes a `.csv` or `.tsv` deck with a UTF-8 byte-order mark first, so Excel shows Hanzi
-correctly, and reads it with or without one. A deck whose name its file's name wouldn't give back
-is written with its header lines, so it keeps its name. To edit a deck in Excel, prefer `.xlsx`: a spreadsheet
-may read a CSV cell that starts with `=`, `+`, `-`, `@` or `"` (after any white space) as a
+correctly, and reads it with or without one. A file that isn't UTF-8 is refused: in Excel, save
+it as "CSV UTF-8 (Comma delimited)". A deck whose name its file's name wouldn't give back is
+written with its header lines, so it keeps its name. To edit a deck in Excel, prefer `.xlsx`: a
+spreadsheet may read a CSV cell that starts with `=`, `+`, `-`, `@` or `"` (after any white space) as a
 formula, a deck name, side name or tag included.
 
 ## Excel workbooks (`.xlsx`)
@@ -534,9 +535,22 @@ is empty: Anki skips such a note without a word. Directions don't become Anki ca
 file: pick a note type with a field for each side in Anki's import dialog, and set Tags to
 "Nothing" for a deck without tags.
 
+## Importing a file
+
+The Import / Export page reads a deck file (`.txt`, `.md`, `.csv`, `.tsv`), an Excel workbook
+(`.xlsx`) or Anki's plain text, and shows a preview first. So that a phone can hold what it
+reads, it refuses, before reading it: a file over 10 MB; a workbook whose parts would unzip to
+over 50 MB; a sheet that uses more than 50,000 rows or 64 columns (A to BL), a stray value far
+down or to the right included; a text file of more than 50,000 lines; and a deck of more than 64
+sides. A review log (`*.reviews.tsv`) is never read as a deck: it goes back in through its deck's
+Import in the Library, or a progress file through Settings. A deck kept from a file is named
+after the file (`ch3.xlsx` is kept as `ch3.txt`), so a deck exported, edited and imported again
+is the same deck, with its progress.
+
 ## Versions
 
 - **1** (2026-11-30): the table and block formats, the six settings (a key of one or more
   sides), the four drawn kinds of value, and backslash escapes in the block format.
 - **2** (2026-12-02): review logs, `<deck>.reviews.tsv`, beside each deck; a progress
   file of every deck's log, each after a #deck line.
+- **3** (2026-12-07): Excel workbooks and Anki plain text, read and written; what Import reads.

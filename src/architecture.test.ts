@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 const DOC = readFileSync('docs/architecture.md', 'utf8');
 const INTERFACES = DOC.slice(DOC.indexOf('## Module interfaces'));
 const LONGEST = 160;
-const BARRELS = ['src/format/index.ts', 'src/github/index.ts', 'src/store/index.ts', 'src/progress/index.ts', 'src/render/index.ts', 'src/study/index.ts'];
+const BARRELS = ['src/format/index.ts', 'src/github/index.ts', 'src/store/index.ts', 'src/progress/index.ts', 'src/render/index.ts', 'src/study/index.ts', 'src/convert/index.ts'];
 
 /** The names a barrel exports: `export { a, b as c, type D } from …` and `export type { E } from …`. */
 function exported(path: string): string[] {

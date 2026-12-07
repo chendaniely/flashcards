@@ -585,6 +585,13 @@ export function markdownToHtml(md: string): string;
 export function ttsToAnki(text: string, lang: string): string | null;  // null for a lang LANGUAGE_TAG refuses
 export function ttsFromAnki(field: string): { text: string; lang: string } | null;  // a whole-field speech tag, else null
 export const LANGUAGE_TAG: RegExp;                                     // a BCP 47 tag, as a deck's tts names one
+export const IMPORT_EXTENSIONS: string[];                    // ['.txt', '.md', '.csv', '.tsv', '.xlsx']; Phase 4 adds '.apkg'
+export function readImport(file: File): Promise<ImportResult>; // the one entry point; size, lines, sides and a log's name checked first
+export function decodeUtf8(bytes: ArrayBuffer, fileName: string): { ok: true; text: string } | { ok: false; errors: Issue[] };
+export const BOM: string;                                    // U+FEFF, the mark CSV and TSV start with
+export const SETTINGS_SHEET: string;                         // 'settings': the .xlsx's second sheet
+export const ANKI_ID_SIDE: string;                           // 'Anki ID': the side chooseAnkiKey adds when no field can be the key
+export function exportTarget(url: string): string | null;    // a target Anki may follow: https, or a media path (Task 4's rule); else null
 // Phase 4
 export function readApkg(bytes: Uint8Array): Promise<ImportedDeck[]>;
 export function writeApkg(decks: { deck: Deck; media: Map<string, Uint8Array> }[]): Promise<Uint8Array>;

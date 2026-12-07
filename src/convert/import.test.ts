@@ -1,0 +1,132 @@
+// @vitest-environment node
+import { describe, expect, it, vi } from 'vitest';
+import { parseDeck } from '../format';
+import { writeAnkiText } from './anki-text';
+import { BOM, writeCsv } from './csv';
+import { readImport } from './import';
+import { checkDeck, content, SAMPLE_NAME, SAMPLE_TABLE, sampleDeck } from './test-decks';
+import { writeXlsx } from './xlsx';
+
+const file = (body: BlobPart, name: string) => new File([body], name);
+const csv = () => {
+  const written = writeCsv(sampleDeck(), ',');
+  if (!written.ok) throw new Error('the sample writes');
+  return written.text;
+};
+
+describe('readImport', () => {
+  it.each([
+    ['a table .txt', () => file(SAMPLE_TABLE, 'vocab.txt'), 'vocab.txt'],
+    ['a .csv', () => file(csv(), 'vocab.csv'), 'vocab.txt'],
+    ['an .xlsx', async () => file((await writeXlsx(sampleDeck())).blob, `${SAMPLE_NAME}.xlsx`), 'hsk-1-first-words.txt'],
+  ])('reads %s as one deck, its path from the file\'s own name', async (_, make, path) => {
+    const read = await readImport(await make());
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    expect(read.decks).toHaveLength(1);
+    expect(read.decks[0]?.suggestedPath).toBe(path);
+    expect(read.decks[0]?.media.size).toBe(0);
+    if (read.decks[0]) expect(content(read.decks[0].deck)).toEqual(content(sampleDeck()));
+  });
+
+  it('reads a blocks .md and suggests a .md path', async () => {
+    const md = '---\ndeck: Named reactions\nsides: [Name, Steps]\nkey: Name\n---\nName: Fischer esterification\n\nSteps: Protonate.\n\n---\n';
+    const read = await readImport(file(md, 'reactions.md'));
+    expect(read.ok && read.decks[0]?.suggestedPath).toBe('reactions.md');
+  });
+
+  it("sends Anki's text to the Anki reader, by its headers", async () => {
+    const read = await readImport(file(writeAnkiText(checkDeck()).text, 'from-anki.txt'));
+    expect(read.ok && read.decks[0]?.deck.cards[0]?.values).toEqual({ Front: '你好', Back: 'hello **friend**' });
+  });
+
+  it('reads a headerless sheet as the same deck as the table reader does', async () => {
+    const text = 'English,Hanzi\nhello,你好\nthanks,谢谢\n';
+    const read = await readImport(file(text, 'Vocab.csv'));
+    const table = parseDeck(text, 'Vocab.csv');
+    expect(read.ok && table.ok).toBe(true);
+    if (read.ok && table.ok && read.decks[0]) expect(content(read.decks[0].deck)).toEqual(content(table.deck));
+  });
+
+  it('reads what Excel saves: a mark, semicolons, CRLF and blank rows', async () => {
+    const text = `${BOM}English;Hanzi;Pinyin\r\nhello;你好;nǐ hǎo\r\n;;\r\ntea;茶;"chá; a drink"\r\n;;\r\n`;
+    const read = await readImport(file(text, 'Excel.csv'));
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    expect(read.decks[0]?.deck.settings.sides).toEqual(['English', 'Hanzi', 'Pinyin']);
+    expect(read.decks[0]?.deck.cards.map((c) => c.values)).toEqual([
+      { English: 'hello', Hanzi: '你好', Pinyin: 'nǐ hǎo' },
+      { English: 'tea', Hanzi: '茶', Pinyin: 'chá; a drink' },
+    ]);
+  });
+
+  it("reads a deck CSV whose header lines Excel padded with commas", async () => {
+    const padded = csv()
+      .split('\n')
+      .map((line) => (line.startsWith('#') ? `${line},,,,\r` : line))
+      .join('\n');
+    const read = await readImport(file(padded, `${SAMPLE_NAME}.csv`));
+    expect(read.ok).toBe(true);
+    if (read.ok && read.decks[0]) expect(content(read.decks[0].deck)).toEqual(content(sampleDeck()));
+  });
+
+  it('flags a duplicate key by its file line, counting a quoted line break', async () => {
+    const read = await readImport(file('Hanzi,English\n你好,"hello\nthere"\n谢谢,thanks\n你好,hi\n', 'dup.csv'));
+    expect(read.ok && read.decks[0]?.warnings).toEqual([{ line: 5, card: 2, flag: true, message: 'Line 5: Card 3 repeats the key "你好" of card 1.' }]);
+  });
+
+  it('refuses text that is not UTF-8, saying how to save it', async () => {
+    const latin1 = new Uint8Array([0x45, 0x6e, 0x67, 0x6c, 0x69, 0x73, 0x68, 0x0a, 0x63, 0x61, 0x66, 0xe9, 0x0a]);
+    expect(await readImport(file(latin1, 'old.csv'))).toEqual({
+      ok: false,
+      errors: [{ line: 0, message: 'old.csv isn\'t UTF-8 text. In Excel, save it as "CSV UTF-8 (Comma delimited)"; in other programs, choose the UTF-8 encoding.' }],
+    });
+  });
+
+  it('refuses other files, listing what it reads', async () => {
+    expect(await readImport(file('x', 'photo.jpg'))).toEqual({
+      ok: false,
+      errors: [{ line: 0, message: "photo.jpg isn't a file this app imports: choose a .txt, .md, .csv, .tsv, .xlsx file." }],
+    });
+  });
+
+  it("refuses a review log, which is never a deck (docs/deck-format.md; the Phase 3 start council's goal fit 12)", async () => {
+    expect(await readImport(file('2026-12-01T09:30:00.000Z\t你好\treview\tHanzi>English\tgood\n', 'ch3.reviews.tsv'))).toEqual({
+      ok: false,
+      errors: [{ line: 0, message: "ch3.reviews.tsv is a review log, not a deck: import it with its deck's Import in the Library, or as part of a progress file in Settings." }],
+    });
+  });
+
+  it('refuses a file over 10 MB without reading it (the Phase 3 start council, reliability 1)', async () => {
+    const arrayBuffer = vi.fn(() => Promise.resolve(new ArrayBuffer(0)));
+    const big = { name: 'big.csv', size: 10_000_001, arrayBuffer } as unknown as File;
+    expect(await readImport(big)).toEqual({ ok: false, errors: [{ line: 0, message: 'big.csv is 10.0 MB; Import reads files up to 10 MB. Split it into smaller decks.' }] });
+    expect(arrayBuffer).not.toHaveBeenCalled();
+  });
+
+  it('reads 50,000 lines of text, and refuses one more before parsing it', async () => {
+    const lines = (n: number) => ['Term,Meaning', ...Array.from({ length: n - 1 }, (_, i) => `word ${i},meaning ${i}`)].join('\n');
+    const read = await readImport(file(lines(50_000), 'big.csv'));
+    expect(read.ok && read.decks[0]?.deck.cards.length).toBe(49_999);
+    expect(await readImport(file(lines(50_001), 'bigger.csv'))).toEqual({
+      ok: false,
+      errors: [{ line: 0, message: 'bigger.csv has 50001 lines; Import reads 50,000 at most. Split it into smaller decks.' }],
+    });
+  });
+
+  it('refuses a deck of more than 64 sides', async () => {
+    const sides = Array.from({ length: 65 }, (_, i) => `S${i + 1}`);
+    expect(await readImport(file(`${sides.join(',')}\n${sides.map((s) => s.toLowerCase()).join(',')}\n`, 'wide.csv'))).toEqual({
+      ok: false,
+      errors: [{ line: 0, message: 'wide has 65 sides; a deck from a file can have 64.' }],
+    });
+  });
+
+  it('turns an error a reader throws into a message', async () => {
+    const broken = { name: 'deck.txt', size: 10, arrayBuffer: () => Promise.reject(new Error('the disk went away')) } as unknown as File;
+    expect(await readImport(broken)).toEqual({
+      ok: false,
+      errors: [{ line: 0, message: "deck.txt couldn't be read: the disk went away" }],
+    });
+  });
+});

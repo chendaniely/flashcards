@@ -206,10 +206,11 @@ names as the header row, and the settings on a second sheet named `settings`, on
 name, then its value. One table reader reads them all, and takes what spreadsheet programs write: a
 `.csv` separated by `;`, `#` lines padded with trailing separators, and empty rows, which it skips
 (agent's ruling after the kickoff council, decided without Dan). Import reads at most a 10 MB file,
-a workbook whose parts unzip to 50 MB, a sheet using 50,000 rows and 64 columns, a text file of
-50,000 lines, and a deck of 64 sides, each checked before anything is parsed, so a phone holds what
-it reads (S71; agent's ruling at Phase 3's start, from its start council's reliability 1–3 and
-security F7, decided without Dan).
+a workbook whose parts unzip to 50 MB, a sheet using 50,000 rows and 64 columns, and a text file of
+50,000 lines, each checked before anything is parsed, so a phone holds what it reads, and a deck of
+64 sides (S71; agent's ruling at Phase 3's start, from its start council's reliability 1–3 and
+security F7, decided without Dan). It never reads a review log (`*.reviews.tsv`) as a deck (the
+start council's goal fit 12).
 A deck kept from a file is named after the file, and Export names a file after its deck's own, so
 a deck exported, edited in a spreadsheet and imported again keeps its progress (agent's ruling at
 Phase 3's start, goal fit 6 and 7). A workbook is read only through Import: in a deck repo it is
