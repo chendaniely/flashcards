@@ -98,8 +98,9 @@ const turndown = new TurndownService({
 });
 turndown.remove(['script', 'style']);
 const escapeMarkdown = turndown.escape.bind(turndown);
-// A literal "<" in a field must stay text: escaped, it can't open an HTML tag in the Markdown.
-turndown.escape = (text: string) => escapeMarkdown(text).replace(/</g, '\\<');
+// A literal "<" or "$" in a field's text stays text: escaped, it can't open an HTML tag or a pair of
+// dollars into maths in the Markdown. (Maths, sound tags and bare addresses are handled where they are kept.)
+turndown.escape = (text: string) => escapeMarkdown(text).replace(/</g, '\\<').replace(/\$/g, '\\$');
 // List items as the app writes them, one space after the marker: "1. step", "- item".
 turndown.addRule('listItem', {
   filter: 'li',

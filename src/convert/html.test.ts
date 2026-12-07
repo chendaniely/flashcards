@@ -140,3 +140,12 @@ describe('maths with inner spaces (the Task 4 review, standards I2)', () => {
     expect(markdownToHtml(htmlToMarkdown('\\( x^2 \\) and \\[ y \\]'))).toBe('\\(x^2\\) and \\[y\\]');
   });
 });
+
+describe('a literal $ pair is not maths (the Task 4 review, standards I3)', () => {
+  it('comes back to Anki as it was written, while real maths still becomes maths', () => {
+    for (const html of ['$x=$y;', 'cost: $a/$b', '$HOME/$PATH']) {
+      expect(markdownToHtml(htmlToMarkdown(html))).toBe(html);
+    }
+    expect(htmlToMarkdown('\\(x\\) and $5')).toBe('$x$ and $5');
+  });
+});
