@@ -5,6 +5,7 @@
 // council's reliability 4 to 6, security F6). Replace writes over exactly the decks it showed, as it
 // showed them, and the write checks so in its own transaction (Task 7a's review, S-I2).
 import type { ImportedDeck } from '../../convert';
+import { fileBase } from '../../convert/paths';
 import { count, nameFromFile, type Deck, type Issue } from '../../format';
 import { deckPathOf, isLocalName, localDeckId, MAX_LOCAL_NAME, repoName } from '../../github';
 import { detachedKeys, loadReviewLog } from '../../progress';
@@ -60,13 +61,21 @@ export function localDeck(imported: ImportedDeck, now: Date): LoadedDeck {
   };
 }
 
-/** A file name's stem: "hsk1/ch3.txt" → "ch3". */
-const stemOf = (path: string) => nameFromFile(path.slice(path.lastIndexOf('/') + 1));
+/**
+ * A file name's stem as Import names a file, folded by fileBase: "hsk1/HSK1.txt" → "hsk1";
+ * "Chapter 3.txt" and "chapter_3.txt" → "chapter-3"; a name in NFD → its NFC form.
+ */
+const stemOf = (path: string) => fileBase(nameFromFile(path.slice(path.lastIndexOf('/') + 1)));
+
+/** A deck's name, composed, so one a Mac wrote in NFD meets its import's (Task 7a's review, P-I2). */
+const nameOf = (deck: Deck) => deck.settings.deck.normalize('NFC');
 
 /**
  * The repo deck an imported file was exported from: one whose file has the import's stem and whose
  * deck has its name, as Export and "Download for your repo" keep both (the Phase 3 start council's
- * goal fit 6 and 7). Only one such deck counts; a deck with media of its own is kept apart.
+ * goal fit 6 and 7). Both stems are folded as Import folds a file name, so a repo file's capitals,
+ * spaces, underscores or NFD don't hide it (Task 7a's review, P-I2). Only one such deck counts; a
+ * deck with media of its own is kept apart.
  */
 async function exportedFrom(imported: ImportedDeck): Promise<LoadedDeck | undefined> {
   if (imported.media.size > 0) return undefined;
@@ -75,7 +84,7 @@ async function exportedFrom(imported: ImportedDeck): Promise<LoadedDeck | undefi
   for (const id of await listDeckIds()) {
     if (id.startsWith('local:') || stemOf(deckPathOf(id)) !== stem) continue;
     const loaded = await getDeck(id);
-    if (loaded?.repo && loaded.deck.settings.deck === imported.deck.settings.deck) found.push(loaded);
+    if (loaded?.repo && nameOf(loaded.deck) === nameOf(imported.deck)) found.push(loaded);
   }
   return found.length === 1 ? found[0] : undefined;
 }

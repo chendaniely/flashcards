@@ -155,6 +155,31 @@ describe('studyHere', () => {
     expect(await listDecks()).toEqual([{ ...repoDeck, deck: edited, sha: null, fetchedAt: NOW.toISOString() }]);
   });
 
+  it.each([
+    ['hsk1/HSK1.txt', 'HSK1', 'hsk1.txt', 'HSK1'],
+    ['chapter_3.txt', 'chapter_3', 'chapter-3.txt', 'chapter_3'],
+    ['notes/Chapter 3.txt', 'Chapter 3', 'chapter-3.txt', 'Chapter 3'],
+    // Committed from a Mac: the file and the deck named in NFD; Import names both in NFC.
+    ['Pínyìn.txt'.normalize('NFD'), 'Pínyìn'.normalize('NFD'), 'pínyìn.txt'.normalize('NFC'), 'Pínyìn'.normalize('NFC')],
+  ])("recognises the repo deck at %s by its stem as Import folds it, so a re-import replaces it rather than adding a copy (Task 7a's review, P-I2)", async (path, name, suggested, importedName) => {
+    const repoDeck: LoadedDeck = {
+      id: `learner/chinese@main:${path}`,
+      repo: { owner: 'learner', repo: 'chinese', branch: 'main' },
+      path,
+      url: `https://raw.githubusercontent.com/learner/chinese/main/${encodeURI(path)}`,
+      sha: 'abc123',
+      deck: { ...sampleDeck(), settings: { ...sampleDeck().settings, deck: name } },
+      flagged: [],
+      fetchedAt: '2026-11-30T00:00:00.000Z',
+    };
+    await putDeck(repoDeck);
+    const edited = { ...sampleDeck(), settings: { ...sampleDeck().settings, deck: importedName } };
+    const question = await studyHere([imported([], suggested, edited)], NOW);
+    expect(asked(question).map((r) => r.held)).toEqual([repoDeck]);
+    expect(await studyHere([imported([], suggested, edited)], NOW, asked(question))).toMatchObject({ kind: 'studied' });
+    expect((await listDecks()).map((d) => d.id)).toEqual([repoDeck.id]);
+  });
+
   it("refuses the import, keeping none of it, when a deck's path breaks localDeckId's rule (Phase 2 Q&A R27)", async () => {
     const long = imported([], `${'a'.repeat(1_000)}.txt`);
     expect(await studyHere([imported(), long], NOW)).toEqual({
