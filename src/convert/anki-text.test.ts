@@ -1,7 +1,14 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { isAnkiText, readAnkiText } from './anki-text';
+import * as html from './html';
 import { CHECK_DECK } from './test-decks';
+
+// Each call to the field converters is a cell made, so a test can count the work a refusal saves.
+vi.mock('./html', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./html')>();
+  return { ...actual, htmlToMarkdown: vi.fn(actual.htmlToMarkdown), ttsFromAnki: vi.fn(actual.ttsFromAnki) };
+});
 
 /** What Anki 2.1.55+ writes for "Notes in Plain Text" with every option ticked. */
 const ANKI_EXPORT = [
@@ -92,6 +99,28 @@ describe('readAnkiText', () => {
     const notes = Array.from({ length: 49_998 }, (_, i) => `word ${i}\tmeaning ${i}`);
     const read = readAnkiText(['#separator:tab', '#html:false', ...notes, ''].join('\n'), 'big.txt');
     expect(read.ok && read.decks[0]?.deck.cards.length).toBe(49_998);
+  });
+});
+
+describe('readAnkiText caps', () => {
+  it('refuses a #columns: line naming more than 64 fields before any cell is made (S-I1)', () => {
+    vi.mocked(html.htmlToMarkdown).mockClear();
+    vi.mocked(html.ttsFromAnki).mockClear();
+    const notes = Array.from({ length: 300 }, () => 'x');
+    const text = ['#separator:tab', '#html:true', `#columns:${'\t'.repeat(300)}y`, ...notes, ''].join('\n');
+    const read = readAnkiText(text, 'wide.txt');
+    expect(read.ok).toBe(false);
+    if (read.ok) return;
+    expect(read.errors[0]?.message).toBe('wide.txt has 301 fields; a deck from a file can have 64 sides. Delete the extra columns and import it again.');
+    expect(vi.mocked(html.htmlToMarkdown)).not.toHaveBeenCalled();
+    expect(vi.mocked(html.ttsFromAnki)).not.toHaveBeenCalled();
+  });
+
+  it('refuses a note wider than 64 fields, and counts a field column only (S-I1)', () => {
+    const wide = readAnkiText(`#separator:tab\n#html:false\n${'x\t'.repeat(65)}x\n`, 'wide.txt');
+    expect(wide.ok).toBe(false);
+    const roles = readAnkiText(`#separator:tab\n#html:false\n#guid column:1\n${'x\t'.repeat(63)}x\n`, 'ok.txt');
+    expect(roles.ok).toBe(true);
   });
 });
 

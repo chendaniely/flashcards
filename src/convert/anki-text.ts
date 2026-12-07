@@ -6,6 +6,7 @@
 import { checkRead, deckFromRows, formatDirection, nameFromFile, readRows, separatorFromHeader, type Issue } from '../format';
 import { chooseAnkiKey } from './anki-key';
 import { htmlToMarkdown, ttsFromAnki } from './html';
+import { MAX_IMPORT_COLUMNS } from './limits';
 import { distinctPaths, suggestedPath } from './paths';
 import type { ImportedDeck, ImportResult } from './types';
 
@@ -134,6 +135,10 @@ export function readAnkiText(text: string, fileName: string): ImportResult {
   let width = labels?.length ?? 0;
   for (const note of notes) width = Math.max(width, note.cells.length);
   const fieldColumns = Array.from({ length: width }, (_, i) => i).filter((i) => !roles.has(i));
+  // The side cap, before any deck is built: grouping, padding and key choice cost notes x fields.
+  if (fieldColumns.length > MAX_IMPORT_COLUMNS) {
+    return { ok: false, errors: [{ line: 0, message: `${fileName} has ${fieldColumns.length} fields; a deck from a file can have ${MAX_IMPORT_COLUMNS} sides. Delete the extra columns and import it again.` }] };
+  }
   const fallbackDeck = header.deck || nameFromFile(fileName);
 
   const groups = new Map<string, { deck: string; notetype: string; notes: Note[] }>();
