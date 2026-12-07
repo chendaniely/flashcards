@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 0b: The phase's libraries, and DOMPurify 3.5.0, open.
+**Now:** Task 0c: docs/architecture.md trimmed to what later plans consume, open.
 
 ***
 
@@ -586,6 +586,17 @@ git log -1 --format='%(trailers)'
 
 **Tier:** 1 (new runtime dependencies, and the sanitiser's library) · **Scenarios:** none of its own; S28 to S31 use these libraries, and S07 the sanitiser
 
+> **Built differently** (commit 221dbbc; the listing stays as planned):
+> - The test failed first on `fflate`, which it imports first: `Error: Cannot find package 'fflate'`,
+>   not `'read-excel-file'`.
+> - The commit body gives each add's list as one line of names and dates, not the check's lines as
+>   printed; the packages and dates are the brief's.
+> - Every add printed only `ok` lines, and Task 0's stricter check (it now judges changed entries too)
+>   listed nothing more.
+> - `graceful-fs` 4.2.12 moved from a dev-only entry to a runtime one in the lockfile: same version and
+>   hash, no install script, Node-only, never bundled. A dev-only package turning runtime is F8 (d), on
+>   the phase-end list.
+
 > **Forward (Phase 3 start):** new, from the start council's simplicity 2 and security F3. Tasks 1
 > and 4 each opened with a runtime `make add`, which made them Tier 1 by AGENTS.md's extended line,
 > and the DOMPurify upgrade was a note with no steps, review or close. Every package this phase adds
@@ -608,9 +619,9 @@ The audit's baseline, from the start council's security report (verified there):
 - Consumes: Task 0's `make add`.
 - Produces: `read-excel-file` 9.3.17 and `write-excel-file` 4.1.1 (no root export: code imports `read-excel-file/universal` and `write-excel-file/universal`, which take and return a `Blob` or an `ArrayBuffer`, the same way in the browser and in Node), `fflate` 0.8.3, `turndown` 7.2.5, `@types/turndown` 5.0.6 (dev), DOMPurify 3.5.0. In the browser, turndown parses HTML with `DOMParser`, into an inert document where nothing runs or loads; under Node it uses domino.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
-- [ ] **Step 1: Write the failing test,** `src/convert/libraries.test.ts`:
+- [x] **Step 1: Write the failing test,** `src/convert/libraries.test.ts`:
 
 ```ts
 // @vitest-environment node
@@ -643,9 +654,9 @@ describe("the phase's libraries", () => {
 });
 ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/convert/libraries.test.ts`. Expected: FAIL with `Error: Cannot find package 'read-excel-file' imported from …/src/convert/libraries.test.ts`, and no tests run.
+- [x] **Step 2: Run it; watch it fail.** `make test ARGS=src/convert/libraries.test.ts`. Expected: FAIL with `Error: Cannot find package 'read-excel-file' imported from …/src/convert/libraries.test.ts`, and no tests run.
 
-- [ ] **Step 3: Add the libraries,** each through Task 0's check, pinned exactly and with no install scripts. Copy each list the check prints into the commit body.
+- [x] **Step 3: Add the libraries,** each through Task 0's check, pinned exactly and with no install scripts. Copy each list the check prints into the commit body.
   1. `make add PKGS="read-excel-file@9.3.17 write-excel-file@4.1.1 fflate@0.8.3"`. Expected, 7 packages, each `ok`: `fflate` 0.8.3 (published 2026-05-16), `node-int64` 0.4.0 (2015-04-04), `read-excel-file` 9.3.17 (2026-11-13), `saxen` 11.2.0 (2026-09-21), `unzipper-esm` 0.13.3 (2026-07-27), `worker-f` 0.1.25 (2026-11-17) and `write-excel-file` 4.1.1 (2026-06-08). Then `npm ls fflate` must show a single `fflate@0.8.3`, deduped: Task 9's worker thresholds were read in it, so another version reruns Task 9's large-spreadsheet test before this task closes.
   2. `make add PKGS="turndown@7.2.5"`. Expected: `@mixmark-io/domino` 2.2.0 (2024-04-06) and `turndown` 7.2.5 (2026-11-04), each `ok`.
   3. `make add DEV=1 PKGS="@types/turndown@5.0.6"`. Expected: `@types/turndown` 5.0.6 (2025-10-26), `ok`.
@@ -654,9 +665,9 @@ describe("the phase's libraries", () => {
 
   A list that differs from these is drift, noted under *Built differently*. If the check refuses, or npm stops with `ETARGET` under the cutoff, nothing was added, and the task stops there: a package under 14 days old waits until it is old enough, or a ruling pins an older version, logged on the phase's Q&A page as decided without Dan; a package from another host or with no integrity hash is a stop for Dan.
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`: `libraries.test.ts` 3 passed, the sanitiser's tests (`src/render`) and its Chromium probes (`e2e/render.spec.ts`, `e2e/containment.spec.ts`, `e2e/csp.spec.ts`) among them.
+- [x] **Step 4: Run the checks; they pass.** `make check`: `libraries.test.ts` 3 passed, the sanitiser's tests (`src/render`) and its Chromium probes (`e2e/render.spec.ts`, `e2e/containment.spec.ts`, `e2e/csp.spec.ts`) among them.
 
-- [ ] **Step 5: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`, with the check's lists in place of the `<…>` line:
+- [x] **Step 5: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`, with the check's lists in place of the `<…>` line:
 
 ```text
 build(deps): 🤖 add the phase's libraries, and DOMPurify 3.5.0
@@ -683,7 +694,7 @@ git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-- [ ] **Step 6: Review, look forward, close** (*Closing a task*). Tier 1, with the start council's security report (*The supply chain*, its table) as the audit's baseline. The security checklist:
+- [x] **Step 6: Review, look forward, close** (*Closing a task*). Tier 1, with the start council's security report (*The supply chain*, its table) as the audit's baseline. The security checklist:
   - **secrets:** no package reads the environment at install (none has an install script) or at run time;
   - **permissions:** no install script (the lockfile's `hasInstallScript` is absent on every new entry); `npm ci` runs with scripts off;
   - **network exposure:** no new package makes a request; the shipped ones are in the lazy chunk only;
@@ -5436,11 +5447,12 @@ git log -1 --format='%(trailers)'
 
 Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it did>`, with the trailer `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-3.md Phase end`. That commit ticks the step's box and sets **Now** to the next step (`references/phase-end.md`). Step 10, Dan's closing commit, belongs to Phase 6 only.
 
-- [ ] **1. The final whole-branch review.** Run Matt Pocock's two-axis review (`mattpocock-skills:code-review`) from `git merge-base main HEAD`, then superpowers' one fix dispatch and one scoped re-review, with a ruling on whatever is left. Each fix is its own commit. Four things get a look across tasks:
+- [ ] **1. The final whole-branch review.** Run Matt Pocock's two-axis review (`mattpocock-skills:code-review`) from `git merge-base main HEAD`, then superpowers' one fix dispatch and one scoped re-review, with a ruling on whatever is left. Each fix is its own commit. Five things get a look across tasks:
   - every request is still made in `src/github`, and no Phase 3 file names a token;
   - `make anki-check` still passes, from its lock;
   - every import cap in `limits.ts` is checked before anything parses, and every cap's test counts work, not time;
-  - the main chunk holds no Phase 3 library (`make build`, then grep `dist/assets/index-*.js` for `turndown` and `invalid zip data`).
+  - the main chunk holds no Phase 3 library (`make build`, then grep `dist/assets/index-*.js` for `turndown` and `invalid zip data`);
+  - the real lazy Import / Export chunk passes Task 0b's audit: no `eval`, no `new Function` and no request call from the libraries, and any `innerHTML` only on turndown's inert document. Task 0b audited a scratch bundle of the libraries' entries, since nothing imported them yet; fflate's async API starts a `blob:` worker, which is Task 9's ruling.
 - [ ] **2. The rest of the ledger copied into the plan:** whatever `.superpowers/sdd/2026-11-30-flashcards-phase-3/progress.md` holds that no closing commit carries, under the task it belongs to.
 - [ ] **3. The phase-end council:** four read-only reviewers (goal fit and scenarios, reliability, security, simplicity) on the whole branch. Their report goes in `docs/superpowers/plans/2026-11-30-flashcards-phase-3-end-council.md`, committed first. Check each claim, then give each finding a severity and a decision. The security reviewer re-checks Task 9's ruling, the supply job and every task's tier.
 - [ ] **4. The phase-end list worked through:** each row is fixed at the tier of what it touches, or moved to the spec's Later with a reason. Write the missing docs:
