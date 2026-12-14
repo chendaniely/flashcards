@@ -9,8 +9,7 @@ import { isLocalName, localDeckId, repoName } from '../../github';
 import { getDeck, type LoadedDeck } from '../../store';
 import { downloadBlob } from '../download';
 import { href } from '../router';
-import { MAX_DECK_BYTES } from '../library/refresh';
-import { EXPORT_OPTIONS, issuesOf } from './exportFormats';
+import { EXPORT_OPTIONS, issuesOf, skippedInRepo } from './exportFormats';
 import { badName, exportedFrom, localDeck, numberedNote, studyHere, type RepoMatch, type Replacing, type StudyOutcome } from './importActions';
 import { IssueList } from './IssueList';
 
@@ -148,7 +147,7 @@ export function ImportPanel() {
       const names = files.map((f) => f.name);
       setDownloaded({
         names,
-        large: files.some((f) => f.blob.size > MAX_DECK_BYTES),
+        large: files.some(skippedInRepo),
         commit: [commitLine(names, matches), ...(await keptHere(result.decks, matches))].join(' '),
         notes: [...matchNotes, ...files.flatMap((f) => (f.warnings ?? []).map((w) => ({ line: 0, message: `${f.name}: ${w.message}` })))],
       });

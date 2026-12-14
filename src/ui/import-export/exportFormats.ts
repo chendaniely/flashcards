@@ -6,7 +6,7 @@ import { count, nameFromFile, readRows, type Deck, type Issue } from '../../form
 import { FORMULA_START } from '../../progress';
 import type { LoadedDeck } from '../../store';
 import { textBlob } from '../download';
-import { MAX_DECK_BYTES } from '../library/refresh';
+import { isDeckCandidate, MAX_DECK_BYTES } from '../library/refresh';
 
 export interface ExportFile {
   name: string;
@@ -79,8 +79,12 @@ function written(d: LoadedDeck, result: ConvertResult): string {
   return result.text;
 }
 
-/** The extensions a repo's refresh reads as decks, each only up to MAX_DECK_BYTES. */
-const LIBRARY_READS = new Set(['txt', 'md', 'csv', 'tsv']);
+/**
+ * A file a repo's refresh would skip for its size: one it reads as a deck (isDeckCandidate, so an
+ * Anki text file's ".anki.txt" too) over MAX_DECK_BYTES. The one rule Export's note and Import's
+ * download status both use (wave 4b's review, M3).
+ */
+export const skippedInRepo = (file: { name: string; blob: Blob }) => isDeckCandidate(file.name) && file.blob.size > MAX_DECK_BYTES;
 
 /**
  * One file per deck, named by exportNames, each with what its writer warned about; a deck file the
@@ -94,7 +98,7 @@ function perDeck(extension: string, make: (d: LoadedDeck, name: string) => Promi
       decks.map(async (d, i) => {
         const name = names[i] ?? '';
         const { blob, warnings: made } = await make(d, name);
-        const tooLarge = LIBRARY_READS.has(extension) && blob.size > MAX_DECK_BYTES;
+        const tooLarge = skippedInRepo({ name, blob });
         const warnings = tooLarge
           ? [
               ...made,

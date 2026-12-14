@@ -481,6 +481,7 @@ export class ExportError extends Error { issues: Issue[] }      // why an export
 export function issuesOf(error: unknown): Issue[];              // an ExportError's issues, else the error's own words
 export function exportNames(decks: LoadedDeck[], extension: string): string[];  // each deck's file stem, a repeat numbered, case ignored
 export function formulaWarnings(text: string, separator: ',' | '\t'): Issue[];  // cells a spreadsheet may read as formulas; never throws
+export function skippedInRepo(file: { name: string; blob: Blob }): boolean;  // a deck file a refresh skips for its size (isDeckCandidate, MAX_DECK_BYTES)
 // import-export/ImportPanel.tsx: Import's "Download for your repo" saves a deck file through Export's builders
 // study/: Practice at #/study?mode=practice, Review at #/study?mode=review; #/study opens the mode used last; ?deck=<id> opens Practice
 export function StudyPage(): JSX.Element;      // StudyPage.tsx

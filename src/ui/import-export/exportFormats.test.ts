@@ -5,7 +5,7 @@ import { readImport } from '../../convert';
 import { content, sampleDeck } from '../../convert/test-decks';
 import { parseDeck, type Deck } from '../../format';
 import type { LoadedDeck } from '../../store';
-import { EXPORT_OPTIONS, exportNames, formulaWarnings } from './exportFormats';
+import { EXPORT_OPTIONS, exportNames, formulaWarnings, skippedInRepo } from './exportFormats';
 
 const loaded = (name = 'HSK 1 · first words', deck: Deck = sampleDeck(), path = 'hsk-1-first-words.txt'): LoadedDeck => ({
   id: `local:${path}`,
@@ -47,11 +47,13 @@ describe("a deck file the Library won't read from a repo (the end council, relia
     expect(small?.warnings ?? []).not.toContainEqual(expect.objectContaining({ message: expect.stringMatching(/no device will read it/) }));
   });
 
-  it('says nothing of the kind for .xlsx or Anki text, which a repo never reads as a deck', async () => {
-    for (const id of ['xlsx', 'anki-text']) {
-      const [file] = await option(id).build([sized(2_100_000)]);
-      expect(file?.warnings ?? []).not.toContainEqual(expect.objectContaining({ message: expect.stringMatching(/no device will read it/) }));
-    }
+  it('says so for Anki text too, which a refresh reads as a .txt deck, and nothing of the kind for .xlsx, which it never reads as one (wave 4b review, M3)', async () => {
+    const [anki] = await option('anki-text').build([sized(2_100_000)]);
+    expect(anki?.name).toMatch(/\.anki\.txt$/);
+    expect(anki?.warnings ?? []).toContainEqual(expect.objectContaining({ message: expect.stringMatching(/no device will read it/) }));
+    const [workbook] = await option('xlsx').build([sized(2_100_000)]);
+    expect(workbook?.warnings ?? []).not.toContainEqual(expect.objectContaining({ message: expect.stringMatching(/no device will read it/) }));
+    expect([skippedInRepo({ name: 'a.anki.txt', blob: new Blob(['x'.repeat(2_000_001)]) }), skippedInRepo({ name: 'a.txt', blob: new Blob(['x'.repeat(2_000_000)]) })]).toEqual([true, false]);
   });
 });
 
