@@ -194,20 +194,44 @@ export function readAnkiText(text: string, fileName: string): ImportResult {
   }
   // A deck name and a tag are HTML in an HTML file, written escaped (the Task 5b standards review, I1).
   const plain = (s: string) => (header.html ? decodeEntities(s) : s);
-  const fallbackDeck = plain(header.deck ?? '') || nameFromFile(fileName);
+  // Names lose their line breaks as side names do, and the key can't be forged by one (S-M2). The
+  // header's names are made once, not once per note (the Task 5a re-review, N2).
+  const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
+  const fallbackDeck = oneLine(plain(header.deck ?? '') || nameFromFile(fileName));
+  const fallbackNotetype = oneLine(header.notetype ?? '');
 
-  const groups = new Map<string, { deck: string; notetype: string; notes: Note[] }>();
+  // By deck, then note type: one string each, never a key built per note; `groups` keeps them in the order met.
+  const byDeck = new Map<string, Map<string, { deck: string; notetype: string; notes: Note[] }>>();
+  const groups: { deck: string; notetype: string; notes: Note[] }[] = [];
   for (const note of notes) {
-    // Names lose their line breaks as side names do, and the key can't be forged by one (S-M2).
-    const deck = (plain(at(note, header.deckColumn) ?? '') || fallbackDeck).replace(/\s+/g, ' ').trim();
-    const notetype = (at(note, header.notetypeColumn) || header.notetype || '').replace(/\s+/g, ' ').trim();
-    const id = JSON.stringify([deck, notetype]);
-    const group = groups.get(id) ?? { deck, notetype, notes: [] };
+    const deckCell = plain(at(note, header.deckColumn) ?? '');
+    const notetypeCell = at(note, header.notetypeColumn);
+    const deck = deckCell ? oneLine(deckCell) : fallbackDeck;
+    const notetype = notetypeCell ? oneLine(notetypeCell) : fallbackNotetype;
+    const types = byDeck.get(deck) ?? new Map<string, { deck: string; notetype: string; notes: Note[] }>();
+    byDeck.set(deck, types);
+    let group = types.get(notetype);
+    if (!group) {
+      group = { deck, notetype, notes: [] };
+      types.set(notetype, group);
+      groups.push(group);
+    }
     group.notes.push(note);
-    groups.set(id, group);
   }
-  const notetypesPerDeck = new Map<string, number>();
-  for (const g of groups.values()) notetypesPerDeck.set(g.deck, (notetypesPerDeck.get(g.deck) ?? 0) + 1);
+  // The #columns: names are copied into every deck: refuse when the copies alone would be more than a
+  // file may hold, before any deck is made, as the tags line is (the Task 5a re-review, O2).
+  const labelsLength = (labels ?? []).reduce((sum, label) => sum + label.length, 0);
+  if (labelsLength * groups.length > MAX_IMPORT_BYTES) {
+    return {
+      ok: false,
+      errors: [
+        {
+          line: 0,
+          message: `${fileName}'s #columns: line names its fields in ${labelsLength.toLocaleString('en')} characters, copied into each of its ${groups.length.toLocaleString('en')} decks: more than a file may hold. Shorten the field names, or import fewer decks at a time, and import it again.`,
+        },
+      ],
+    };
+  }
 
   // `speech.lang` is the language of the deck being read: each deck keeps its own (the Task 5a
   // standards review, I5).
@@ -223,8 +247,8 @@ export function readAnkiText(text: string, fileName: string): ImportResult {
 
   const decks: ImportedDeck[] = [];
   const errors: Issue[] = [];
-  for (const group of groups.values()) {
-    const name = (notetypesPerDeck.get(group.deck) ?? 0) > 1 && group.notetype ? `${group.deck} · ${group.notetype}` : group.deck;
+  for (const group of groups) {
+    const name = (byDeck.get(group.deck)?.size ?? 0) > 1 && group.notetype ? `${group.deck} · ${group.notetype}` : group.deck;
     const stock = STOCK_FIELDS[group.notetype] ?? [];
     // Anki pads every note to the widest note type: keep the fields up to the last one used.
     let used = stock.length;
@@ -240,7 +264,7 @@ export function readAnkiText(text: string, fileName: string): ImportResult {
     const warnings: Issue[] = [];
     const headerLines: Record<string, string> = { deck: name };
     const sides = [...fields];
-    if (groups.size === 1 && header.key) {
+    if (groups.length === 1 && header.key) {
       headerLines.key = header.key;
     } else {
       const guids = header.guidColumn === undefined ? [] : group.notes.map((n) => at(n, header.guidColumn) ?? '');
@@ -254,7 +278,7 @@ export function readAnkiText(text: string, fileName: string): ImportResult {
       }
       if (choice.warning) warnings.push(choice.warning);
     }
-    if (groups.size === 1 && header.directions) headerLines.directions = header.directions;
+    if (groups.length === 1 && header.directions) headerLines.directions = header.directions;
     if (speech.lang) headerLines.tts = speech.lang;
 
     const tagsOf = (n: Note) => [...new Set([...header.globalTags, ...(at(n, header.tagsColumn) ?? '').split(/\s+/).filter(Boolean)].map(plain))];
@@ -273,7 +297,7 @@ export function readAnkiText(text: string, fileName: string): ImportResult {
       read.ok ? { ...read, lines: { ...read.lines, cards: read.lines.cards.map((i) => group.notes[i - 1]?.line ?? 0) } } : read,
     );
     if (!checked.ok) {
-      errors.push(...checked.errors.map((e) => (groups.size > 1 ? { ...e, message: `${name}: ${e.message}` } : e)));
+      errors.push(...checked.errors.map((e) => (groups.length > 1 ? { ...e, message: `${name}: ${e.message}` } : e)));
       continue;
     }
     warnings.push(...checked.warnings, ...checked.flagged);

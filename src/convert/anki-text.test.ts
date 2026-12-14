@@ -124,6 +124,44 @@ describe('readAnkiText caps', () => {
     expect(vi.mocked(html.ttsFromAnki)).not.toHaveBeenCalled();
   });
 
+  it('walks a long #deck: or #notetype: value once, not once per note (the Task 5a re-review, N2)', () => {
+    const deck = 'D'.repeat(1_000_000);
+    const notetype = 'N'.repeat(1_000_000);
+    const notes = Array.from({ length: 2_000 }, (_, i) => `word ${i}\tmeaning ${i}`);
+    const replace = vi.spyOn(String.prototype, 'replace');
+    const stringify = vi.spyOn(JSON, 'stringify');
+    try {
+      const read = readAnkiText(['#separator:tab', '#html:false', `#deck:${deck}`, `#notetype:${notetype}`, ...notes, ''].join('\n'), 'long.txt');
+      expect(read.ok && read.decks.map((d) => d.deck.cards.length)).toEqual([2_000]);
+      // Each walk of either value is one replace on a string that starts with it.
+      const walks = replace.mock.contexts.filter((s) => /^(D{100}|N{100})/.test(String(s))).length;
+      expect(walks).toBeLessThanOrEqual(10);
+      expect(stringify.mock.calls.length).toBeLessThanOrEqual(10);
+    } finally {
+      replace.mockRestore();
+      stringify.mockRestore();
+    }
+  });
+
+  it('refuses #columns: names that, copied into each of its decks, would pass what a file may hold, before any cell is made (the Task 5a re-review, O2)', () => {
+    vi.mocked(html.htmlToMarkdown).mockClear();
+    const labels = `#columns:Deck\t${'L'.repeat(100_000)}\t${'M'.repeat(100_000)}`;
+    const file = (decks: number) => ['#separator:tab', '#html:true', '#deck column:1', labels, ...Array.from({ length: decks }, (_, i) => `deck ${i}\tfront\tback`), ''].join('\n');
+    expect(readAnkiText(file(200), 'labels.txt')).toEqual({
+      ok: false,
+      errors: [
+        {
+          line: 0,
+          message:
+            "labels.txt's #columns: line names its fields in 200,004 characters, copied into each of its 200 decks: more than a file may hold. Shorten the field names, or import fewer decks at a time, and import it again.",
+        },
+      ],
+    });
+    expect(vi.mocked(html.htmlToMarkdown)).not.toHaveBeenCalled();
+    const fewer = readAnkiText(file(40), 'labels.txt');
+    expect(fewer.ok && fewer.decks).toHaveLength(40);
+  });
+
   it('refuses a note wider than 64 fields, and counts a field column only (S-I1)', () => {
     const wide = readAnkiText(`#separator:tab\n#html:false\n${'x\t'.repeat(65)}x\n`, 'wide.txt');
     expect(wide.ok).toBe(false);
