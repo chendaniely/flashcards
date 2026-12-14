@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Phase end, step 1: The final whole-branch review.
+**Now:** Phase end, step 2: The rest of the ledger copied into the plan.
 
 ***
 
@@ -5813,7 +5813,7 @@ git log -1 --format='%(trailers)'
 
 Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it did>`, with the trailer `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-3.md Phase end`. That commit ticks the step's box and sets **Now** to the next step (`references/phase-end.md`). Step 10, Dan's closing commit, belongs to Phase 6 only.
 
-- [ ] **1. The final whole-branch review.** Run Matt Pocock's two-axis review (`mattpocock-skills:code-review`) from `git merge-base main HEAD`, then superpowers' one fix dispatch and one scoped re-review, with a ruling on whatever is left. Each fix is its own commit. Five things get a look across tasks:
+- [x] **1. The final whole-branch review.** Run Matt Pocock's two-axis review (`mattpocock-skills:code-review`) from `git merge-base main HEAD`, then superpowers' one fix dispatch and one scoped re-review, with a ruling on whatever is left. Each fix is its own commit. Five things get a look across tasks:
   - every request is still made in `src/github`, and no Phase 3 file names a token;
   - `make anki-check` still passes, from its lock;
   - every import cap in `limits.ts` is checked before any card is built (the file and line caps before parsing), and every cap's test counts work, not time;
@@ -5879,9 +5879,9 @@ Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it
 | Task 5a re-review N2, O2 | Important | `src/convert/anki-text.ts` | open: a long `#deck:` or `#notetype:` value is normalised again for every note (1 MB value: 2.5 s at 4,000 notes; about 2.5 minutes for a 5 MB file inside both caps), and a long `#columns:` label is copied into every deck (about 85 s at the caps); normalise each once, group with a nested Map, and cap a side name's length as the labels are read |
 | Task 5a re-review N3 | Minor | `src/convert/anki-text.ts` | open: deck names that differ only in white space now merge into one deck (the cost of S-M2's folding); name the merge in a warning |
 | Task 5a review S-M6 | Minor | `src/convert/paths.ts` | open: `suggestedPath` has no length bound; a 300-character deck name passes the common 255-byte file-name limit |
-| Task 5a review S-M7, S-M8 | Minor | `src/convert/anki-text.ts` | open: `readAnkiText` is a long function (extract `deckOfGroup`); `rowsOf` gets the line back by parsing an English message |
+| Task 5a review S-M7, S-M8 | Minor | `src/convert/anki-text.ts` | open: `readAnkiText` is a long function (extract `deckOfGroup`); `rowsOf` gets the line back by parsing an English message; and `xlsx.ts`'s `asRow` renumbers rows by rewriting English messages the same way (final review S-M7) |
 | Task 5a review S-M9 | Minor | `src/convert/anki-text.test.ts` | open: the 50,000-line test can't fail on the spread bug it names (that overflowed past about 120,000); the same hazard's other spreads |
-| Task 5a review S-M10 | Minor | `src/convert/anki-text.ts` | open: the header comment describes a check (Task 5b's read-back) that isn't built yet; true once 5b lands, else fix the comment |
+| Task 5a review S-M10 | Minor | `src/convert/anki-text.ts` | done: the header's read-back check was built in 8738b5d (final review S-M14) |
 | Task 5a review S-M11 | Minor | `src/convert/anki-text.ts` | open: `#html:true` at the caps costs about a minute (Task 4's per-import budget row covers it) |
 | Task 5a re-review m1 to m8 | Minor | `src/convert/anki-text.ts` and its test | open: the role-column test can't fail on its bug; a comment row still updates the quote state; `MEDIA_FILE` counts a few odd names differently; refusals at line 0; an exported `/g` regex; a wide row's index array built before the side cap (details in the re-review) |
 | Task 5b review S-M2 | Minor; Dan's | `Makefile` (`anki-check`) | open, for Dan: Anki's locked packages run with the user's file access, since `env -i` closes only the environment channel; the hashes and the 14-day age carry the rest. A sandbox would close it; whether it's wanted is Dan's threat model |
@@ -5896,18 +5896,26 @@ Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it
 | Task 6 re-review, out of scope | Minor | `src/ui/library/refresh.ts` | open: a repo deck read by the Library meets only the 2 MB file cap, not Import's 50,000-line cap; the side cap now holds in the readers for both |
 | Task 6 re-review, out of scope | Minor | `src/format/table.ts` | open: the table reader's "or make the first row name them" advice fails when a file has header lines |
 | Task 6 review S-M1, S-M2 | Minor | `docs/deck-format.md` | open: the version promise and the routing rule (lines 5, 134) need one sentence that agrees; *Importing a file* says two things that aren't so (the review lists them) |
-| Task 6 review S-M3 to S-M6 | Minor | `src/convert/csv.ts`, `src/convert/import.ts`, `src/convert/import.test.ts`, `src/format/deck.ts` | open: a stale comment in csv.ts; "before" tests that count no work; uneven refusal messages; one list of formats kept in three places |
-| Phase 1 (seen in Task 6's fix round) | Minor | `src/format/table.test.ts:55` | open: a literal U+FEFF in a test string since Phase 1; write it as the six-character escape |
+| Task 6 review S-M3 to S-M6 | Minor | `src/convert/csv.ts`, `src/convert/import.ts`, `src/convert/import.test.ts`, `src/format/deck.ts` | open: a stale comment in csv.ts; "before" tests that count no work; uneven refusal messages; one list of formats kept in three places; Tasks 8 and 8a added more copies (`REPO_FORMATS`, `FORMAT_OF_EXTENSION`, a local `extensionOf` without the dot, `spreadsheetReason`'s regexes, `readAny`'s `/\.xlsx$/i`), and format ids are untyped strings (final review S-M6); Phase 4's `.apkg` touches them all |
+| Phase 1 (seen in Task 6's fix round) | Minor | `src/format/table.test.ts:55` | open: a literal U+FEFF in a test string since Phase 1; write it as the six-character escape; also a literal U+202E (right-to-left override) in `src/ui/library/LibraryPage.test.tsx:477` since Phase 2 (final review S-M15): write both as escapes |
 | Task 7a re-review M-A | Minor | `src/ui/import-export/importActions.ts` | open: a review logged in another tab between the question and Replace can detach progress the question never named; nothing is deleted (it stays as orphaned progress) |
 | Task 7a re-review, out of scope | Minor | `src/ui/library/LibraryPage.tsx` (about :84 then :464) | open: the Library's paste reads, then writes, with the same gap Replace had: a deck written by another tab between them is overwritten; give the paste `putImport`'s check |
 | Task 7a review S-M1, P-M4 | Minor | `src/ui/import-export/importActions.ts` | open: two decks in one import can land on one stored id, the outcome saying both were kept; not reachable through `readImport` or Task 7b (Phase 4's `.apkg` could) |
 | Task 7a review S-M2, S-M3 | Minor | `src/store/decks.ts` (`putImport`) | open: a media path from the file goes into a store key unchecked, and the media type its caller gives is trusted; both latent until Phase 4's media |
-| Task 7a review S-M5, P-M5 | Minor | `src/ui/import-export/importActions.ts` | open: two matching repo decks, and two more round trips, still make a silent second copy |
+| Task 7a review S-M5, P-M5; final review P-I3 | Important (raised by the final review) | `src/ui/import-export/importActions.ts` | open, Tier 1: a local deck exported and imported again makes a silent second copy that Review deals when it was kept as blocks (`.md` comes back as `.txt`) or under a typed paste name (folded); `importActions.ts` looks up only the exact local id and `exportedFrom` skips `local:` decks. Match local decks on the folded stem with the deck name, as repo decks are |
 | Task 7a review S-M7, S-M8 | Minor | `src/ui/import-export/importActions.ts` | open: replacing a local deck leaves its earlier media; smells (the review lists them) |
 | Task 7a review P-M6, P-M8 | Minor | `importActions.ts`, `LibraryPage.test.tsx` | open: the note's wording is wrong for a direction change; no test proves the Library's "1 card" |
 | Task 7b fix round | Minor | `e2e/import.spec.ts` | open: no browser test reaches a `refused` study (a picked file's name always passes `isLocalName`; the unit tests cover it) or a `failed` answer (it needs a store stub) |
 | Task 7b review S-M3 | Minor | `src/ui/import-export/ImportPanel.tsx` | open: focus isn't moved to an outcome after an action; the Library moves none either, so decide for both |
 | Task 8 review S-M1 | Minor | `src/ui/import-export/ExportPanel.tsx` | open: export runs synchronously on the main thread, so "Working…" never shows for the text formats; 12 MB of Anki text took 3.8 s with no yield |
-| Task 8 review S-M3, S-M5 | Minor | `src/ui/import-export/exportFormats.ts`, `ExportPanel.tsx` | open: the file's header comment describes a reuse that doesn't exist yet; the TSV option has no hint, and the CSV hint names only `=` |
+| Task 8 review S-M5 | Minor | `src/ui/import-export/ExportPanel.tsx` | open: the TSV option has no hint, and the CSV hint names only `=` (S-M3's header comment holds since 61f4bea: ImportPanel reuses `EXPORT_OPTIONS`) |
 | Task 8 review, Spec M1 | Minor | `src/ui/import-export/ExportPanel.tsx` | open: no component test of its alert, lists, deck order or disabled button; only the browser tests' happy paths touch it |
 | Task 9 review M4, M5 | Minor | `e2e/large-spreadsheet.spec.ts`, `src/ui/import-export/ExportPanel.tsx` | open: `cspViolations` can't see a violation raised inside a worker; Export hangs with no message when a worker can't start (fflate sets no error handler), so a time limit and a sentence |
+| Final review P-I4 | Minor | `src/github/repo.ts` (about :112), `src/ui/library/refresh.ts` | open: a repo's file that isn't UTF-8 is read with U+FFFD for what can't be decoded, and nothing is said; Import refuses it. `docs/deck-format.md` says so since the final fix wave; refuse it in the refresh too, with Import's sentence |
+| Final review P-M2 | Minor | `docs/architecture.md` (Module interfaces) | open: `studyHere`, `StudyOutcome` and `Replacing` have no line though Phase 4 consumes them; the `src/ui`, `src/store` and `src/format` headings still say Phases 1 and 2 |
+| Final review P-M7 | Minor | `docs/deck-format.md`, `src/format/spec-examples.test.ts` | open: the four new sections (CSV and TSV from the app, Excel workbooks, Anki plain text, Importing a file) carry no example; an Anki-text example as `writeAnkiText` writes it, parsed by the test, would pin R9's routing |
+| Final review P-M8 | Minor | `README.md` | open: the *Planned* list still has spaced repetition (Phase 2); step 4's README edit drops it and adds a built Phase 3 section naming the Import / Export page |
+| Final review S-M5 | Minor | `src/convert/index.ts` | open: ten barrel exports no module outside `src/convert` uses and no later plan names (`ANKI_ID_SIDE`, `isAnkiText`, `readAnkiText`, `ConvertOptions`, `decodeUtf8`, three caps, `SETTINGS_SHEET`, `readXlsx`); drop them, or step 5 names a consumer for each |
+| Final review S-M10 | Minor | `AGENTS.md` (*Docs and security*'s table) | open: no row for the supply check's rules (restated in six files) or the import caps (in `deck-format.md`, the spec's *Spreadsheets* and S71) |
+| Final review S-M8, S-M9 | Minor | `src/format/work.ts`, `src/convert/html.ts`; `src/ui/import-export/ImportPanel.tsx` | Later: two module-level work counters for tests beside `xlsx.ts`'s returned `steps` (one style); `ImportPanel` holds seven pieces of state and four jobs (split "Download for your repo" out when Phase 4 adds `.apkg`) |
+| Final review S-M13 | Minor | Task 6's close (4061506) | for step 3's council: Task 6 changed Phase 1's `parseKey`, which decides card keys, at Tier 2; the security reviewer's tier check and the retro weigh it |
