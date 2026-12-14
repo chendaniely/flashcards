@@ -78,7 +78,7 @@ export function ImportPanel() {
     setMatches([]);
     const read = await readImport(file);
     // A store that can't be read finds no repo deck: the download is then named as the import would be kept.
-    const found = read.ok ? await Promise.all(read.decks.map((d) => exportedFrom(d).catch(() => undefined))) : [];
+    const found = read.ok ? await exportedFrom(read.decks).catch(() => read.decks.map(() => undefined)) : [];
     // The format of the file the first deck replaces, so the choice starts at the one that keeps its progress.
     const own = FORMAT_OF_EXTENSION[extensionOf(found.find((m) => m)?.path ?? '')];
     if (own && REPO_FORMATS.some((o) => o.id === own)) setRepoFormat(own);

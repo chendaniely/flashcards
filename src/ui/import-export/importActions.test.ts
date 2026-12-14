@@ -1,12 +1,12 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { readImport, type ImportedDeck } from '../../convert';
+import { convertDeck, readImport, type ImportedDeck } from '../../convert';
 import { sampleDeck } from '../../convert/test-decks';
-import type { Deck } from '../../format';
+import { parseDeck, type Deck } from '../../format';
 import { loadReviewLog, unmatchedHistory } from '../../progress';
 import { addUnsaved, getDeck, getMedia, listDecks, localMediaKey, putDeck, resetDb, type LoadedDeck } from '../../store';
 import { EXPORT_OPTIONS } from './exportFormats';
-import { localDeck, studyHere, type Replacing, type StudyOutcome } from './importActions';
+import { exportedFrom, localDeck, studyHere, type Replacing, type StudyOutcome } from './importActions';
 
 const NOW = new Date('2026-12-01T09:30:00Z');
 const CHANGED = 'Nothing was kept on this device: its decks changed after this import looked at them. Try again to see what it would replace now.';
@@ -272,6 +272,129 @@ describe('studyHere', () => {
       const read = await readImport(new File([file.blob], file.name));
       if (!read.ok) throw new Error(JSON.stringify(read.errors));
       expect(asked(await studyHere(read.decks, NOW)).map((r) => r.held)).toEqual([stored]);
+    });
+  });
+
+  describe("a deck exported and imported again is the deck it came from, wherever its file name went (the final review's P-I3; the end council's goal fit 1, reliability 4)", () => {
+    const named = (name: string): Deck => ({ ...sampleDeck(), settings: { ...sampleDeck().settings, deck: name } });
+    const fromRepo = (path: string, deck: Deck): LoadedDeck => ({
+      id: `learner/chinese@main:${path}`,
+      repo: { owner: 'learner', repo: 'chinese', branch: 'main' },
+      path,
+      url: `https://raw.githubusercontent.com/learner/chinese/main/${path}`,
+      sha: 'abc123',
+      deck,
+      flagged: [],
+      fetchedAt: '2026-11-30T00:00:00.000Z',
+    });
+    /** The files Export makes of `decks` in the format with this id. */
+    const build = async (format: string, decks: LoadedDeck[]) => (await EXPORT_OPTIONS.find((o) => o.id === format)?.build(decks)) ?? [];
+    /** What Import reads from `blob` saved under `name`. */
+    const reimport = async (blob: Blob, name: string) => {
+      const read = await readImport(new File([blob], name));
+      if (!read.ok) throw new Error(JSON.stringify(read.errors));
+      return read.decks;
+    };
+    const blocks = convertDeck(named('Named reactions'), 'blocks');
+    if (!blocks.ok) throw new Error(JSON.stringify(blocks.errors));
+
+    it.each([
+      ['kept as blocks, comes back as .txt', 'named-reactions.md', blocks.deck, 'xlsx', 'named-reactions.txt'],
+      ['pasted under a typed name, comes back folded', 'My Verbs.txt', named('My Verbs'), 'xlsx', 'my-verbs.txt'],
+      ['pasted as words.csv, comes back as words.txt', 'words.csv', named('words'), 'csv', 'words.txt'],
+    ])('a deck on this device %s: Import asks to replace it, and Replace keeps it under its own id, progress and all', async (_, path, deck, format, kept) => {
+      const stored = localDeck(imported([], path, deck), NOW);
+      await putDeck(stored);
+      await reviewed(stored.id);
+      const [file] = await build(format, [stored]);
+      if (!file) throw new Error('the export made no file');
+      const back = await reimport(file.blob, file.name);
+      expect(back.map((d) => d.suggestedPath)).toEqual([kept]);
+      const question = await studyHere(back, NOW);
+      expect(asked(question)).toEqual([{ held: stored, name: deck.settings.deck, from: `this device, ${path}`, notes: [] }]);
+      expect(await studyHere(back, NOW, asked(question))).toMatchObject({ kind: 'studied' });
+      expect((await listDecks()).map((d) => d.id)).toEqual([stored.id]);
+      await expectProgressKept(stored.id, back[0]?.deck as Deck);
+    });
+
+    it('a numbered file name, from one export (lesson-01-2.xlsx) or a browser (lesson-01 (1).xlsx), is the repo deck with its deck name', async () => {
+      const one = fromRepo('hsk1/lesson-01.txt', named('HSK 1 · lesson 1'));
+      const two = fromRepo('hsk2/lesson-01.txt', named('HSK 2 · lesson 1'));
+      await putDeck(one);
+      await putDeck(two);
+      await reviewed(two.id);
+      const files = await build('xlsx', [one, two]);
+      expect(files.map((f) => f.name)).toEqual(['lesson-01.xlsx', 'lesson-01-2.xlsx']);
+      const [first, second] = files;
+      if (!first || !second) throw new Error('the export made too few files');
+      for (const [blob, name, from] of [
+        [first.blob, 'lesson-01.xlsx', one],
+        [second.blob, 'lesson-01-2.xlsx', two],
+        [first.blob, 'lesson-01 (1).xlsx', one],
+      ] as const) {
+        const back = await reimport(blob, name);
+        expect(asked(await studyHere(back, NOW)).map((r) => r.held)).toEqual([from]);
+        // "Download for your repo" names its file after the same deck.
+        expect(await exportedFrom(back)).toEqual([from]);
+      }
+      const back = await reimport(second.blob, 'lesson-01-2.xlsx');
+      expect(await studyHere(back, NOW, asked(await studyHere(back, NOW)))).toMatchObject({ kind: 'studied' });
+      expect((await listDecks()).map((d) => d.id)).toEqual([one.id, two.id]);
+      await expectProgressKept(two.id, back[0]?.deck as Deck);
+    });
+
+    it('one file name in two folders, each deck named by its #deck: line, is the deck it came from, exported alone or together', async () => {
+      const one = fromRepo('hsk1/chapter-1.txt', named('HSK 1 · chapter 1'));
+      const two = fromRepo('hsk2/chapter-1.txt', named('HSK 2 · chapter 1'));
+      await putDeck(one);
+      await putDeck(two);
+      const [alone] = await build('xlsx', [two]);
+      const together = await build('xlsx', [one, two]);
+      expect([alone, ...together].map((f) => f?.name)).toEqual(['chapter-1.xlsx', 'chapter-1.xlsx', 'chapter-1-2.xlsx']);
+      for (const [file, from] of [
+        [alone, two],
+        [together[0], one],
+        [together[1], two],
+      ] as const) {
+        if (!file) throw new Error('the export made too few files');
+        expect(asked(await studyHere(await reimport(file.blob, file.name), NOW)).map((r) => r.held)).toEqual([from]);
+      }
+    });
+
+    it('one file name in two folders with no #deck: line: both decks match, so none is chosen, and a sentence names them', async () => {
+      const text = '#columns:English|Hanzi\n#key:Hanzi\ntea|茶\n';
+      const [a, b] = [parseDeck(text, 'hsk1/chapter-1.txt'), parseDeck(text.replace('茶', '水'), 'hsk2/chapter-1.txt')];
+      if (!a.ok || !b.ok) throw new Error('the decks did not parse');
+      const one = fromRepo('hsk1/chapter-1.txt', a.deck);
+      const two = fromRepo('hsk2/chapter-1.txt', b.deck);
+      await putDeck(one);
+      await putDeck(two);
+      const [alone] = await build('xlsx', [one]);
+      if (!alone) throw new Error('the export made no file');
+      const back = await reimport(alone.blob, alone.name);
+      expect(await exportedFrom(back)).toEqual([undefined]);
+      expect(await studyHere(back, NOW)).toEqual({
+        kind: 'studied',
+        decks: [expect.objectContaining({ id: 'local:chapter-1.txt' })],
+        warnings: [
+          {
+            line: 0,
+            message:
+              'chapter-1 was kept as a new deck, replacing none: 2 decks on this device match it, chapter-1 (learner/chinese, hsk1/chapter-1.txt) and chapter-1 (learner/chinese, hsk2/chapter-1.txt), so none was chosen. To replace one, give each its own name (a #deck: line in its file), remove this new copy in the Library, then import the file again.',
+          },
+        ],
+      });
+      expect(await getDeck(one.id)).toEqual(one);
+      expect(await getDeck(two.id)).toEqual(two);
+    });
+
+    it('refuses an import two of whose decks would replace one deck here, keeping none', async () => {
+      const stored = localDeck(imported([], 'hsk-1.txt', named('Vocab')), NOW);
+      await putDeck(stored);
+      // The first is kept at its path; the second has its deck name.
+      const outcome = await studyHere([imported([], 'hsk-1.txt', named('HSK 1')), imported([], 'vocab.txt', named('Vocab'))], NOW);
+      expect(outcome).toEqual({ kind: 'refused', errors: [{ line: 0, message: 'Two decks would both replace Vocab (this device, hsk-1.txt); neither was kept.' }] });
+      expect(await listDecks()).toEqual([stored]);
     });
   });
 

@@ -269,10 +269,16 @@ which it also writes back.
 - **Import** opens a file from the device (a spreadsheet, an `.apkg`, a deck file): study it on
   this device only, or save it to a deck repo, which commits it (from Phase 7, which brings the
   token; until then it is studied on this device, or downloaded as a deck file, "Download for your
-  repo", to commit by hand). Replacing a deck already on the device, or the repo deck a file was
-  exported from, waits for the learner's Replace, keeps the deck's progress card by card on its key,
-  and says first what won't match; one import is kept whole or not at all (agent's ruling at Phase
-  3's start, from its start council's reliability 4–6 and goal fit 7, decided without Dan).
+  repo", to commit by hand). Replacing the deck a file was exported from, on the device or from a
+  repo, waits for the learner's Replace, keeps the deck's progress card by card on its key, and says
+  first what won't match; one import is kept whole or not at all (agent's ruling at Phase 3's start,
+  from its start council's reliability 4–6 and goal fit 7, decided without Dan). That deck is the one
+  at the path the import is kept under, else the one whose file has the import's folded stem and
+  whose deck has its name, else the one with its deck name, so a blocks deck back as `.txt`, a typed
+  paste name back folded, and a file numbered by Export or a browser each find theirs; when two or
+  more decks match, none is chosen, the import is kept new, and a sentence names them (Phase 3's
+  end, from its final review's P-I3 and its end council's goal fit 1 and reliability 4, decided
+  without Dan).
 - **Until Phase 7** (Dan, [phase 2 Q&A](../plans/2026-11-30-flashcards-phase-2-qa.md) item 3: build
   the app now, and the token work at the very end): the app has no sign-in and holds
   no token. It reads public repos only, as Phase 1 does; Dan makes his deck repos public, or waits

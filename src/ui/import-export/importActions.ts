@@ -1,16 +1,16 @@
 // What Import does with the decks a file held (S32): keeps them on this device, all or none.
-// Committing them to a deck repo is Phase 7's (Task 11). Nothing is replaced unasked: a deck already
-// here at the same path, or the repo deck this file was exported from, waits for Replace, which keeps
-// its progress, matched card by card on the key, and says what won't match (the Phase 3 start
-// council's reliability 4 to 6, security F6). Replace writes over exactly the decks it showed, as it
-// showed them, and the write checks so in its own transaction (Task 7a's review, S-I2).
+// Committing them to a deck repo is Phase 7's (Task 11). Nothing is replaced unasked: the deck this
+// file was exported from, on this device or from a repo, waits for Replace, which keeps its progress,
+// matched card by card on the key, and says what won't match (the Phase 3 start council's reliability
+// 4 to 6, security F6; the final review's P-I3). Replace writes over exactly the decks it showed, as
+// it showed them, and the write checks so in its own transaction (Task 7a's review, S-I2).
 import type { ImportedDeck } from '../../convert';
 import { fileBase } from '../../convert/paths';
 import { count, nameFromFile, type Deck, type Issue } from '../../format';
-import { deckPathOf, isLocalName, localDeckId, MAX_LOCAL_NAME, repoName } from '../../github';
+import { isLocalName, localDeckId, MAX_LOCAL_NAME, repoName } from '../../github';
 import { detachedKeys, loadReviewLog } from '../../progress';
 import { localDeckUrl } from '../../render/deckMedia';
-import { getDeck, listDeckIds, localMediaKey, putImport, sniffMediaType, type ImportedMedia, type LoadedDeck } from '../../store';
+import { listDecks, localMediaKey, putImport, sniffMediaType, type ImportedMedia, type LoadedDeck } from '../../store';
 import { reasonOf } from '../reason';
 
 /** A deck on this device that Replace would replace, and what happens to its progress. */
@@ -69,33 +69,60 @@ export function localDeck(imported: ImportedDeck, now: Date): LoadedDeck {
  */
 const stemOf = (path: string) => fileBase(nameFromFile(path.slice(path.lastIndexOf('/') + 1)));
 
-/** A deck's name, composed, so one a Mac wrote in NFD meets its import's (Task 7a's review, P-I2). */
-const nameOf = (deck: Deck) => deck.settings.deck.normalize('NFC');
+/** A deck's name, composed and trimmed, so one a Mac wrote in NFD meets its import's (Task 7a's review, P-I2). */
+const nameOf = (deck: Deck) => deck.settings.deck.normalize('NFC').trim();
 
-/**
- * The repo deck an imported file was exported from: one whose file has the import's stem and whose
- * deck has its name, as Export keeps both, and "Download for your repo" keeps the file's own name
- * and format when it finds this deck (the Phase 3 start council's goal fit 6 and 7; Task 8a's review, S-I1). Both stems are folded as Import folds a file name, so a repo file's capitals,
- * spaces, underscores or NFD don't hide it (Task 7a's review, P-I2). Only one such deck counts; a
- * deck with media of its own is kept apart.
- */
-export async function exportedFrom(imported: ImportedDeck): Promise<LoadedDeck | undefined> {
-  if (imported.media.size > 0) return undefined;
-  const stem = stemOf(imported.suggestedPath);
-  const found: LoadedDeck[] = [];
-  for (const id of await listDeckIds()) {
-    if (id.startsWith('local:') || stemOf(deckPathOf(id)) !== stem) continue;
-    const loaded = await getDeck(id);
-    if (loaded?.repo && nameOf(loaded.deck) === nameOf(imported.deck)) found.push(loaded);
-  }
-  return found.length === 1 ? found[0] : undefined;
+/** Where a stored deck is, as a sentence names it: the repo and path, or "this device" and its path. */
+const placeOf = (deck: LoadedDeck) => (deck.repo ? `${repoName(deck.repo)}, ${deck.path}` : `this device, ${deck.path}`);
+
+/** The stored deck an imported deck is the edit of, or, when two or more tie, those (none chosen). */
+interface Match {
+  deck?: LoadedDeck;
+  tied: LoadedDeck[];
 }
 
-/** How many cards' keys a note names before it counts the rest. */
+/**
+ * The deck among `stored` an imported file was exported from, when none is at its own path: the one
+ * whose file has the import's stem and whose deck has its name, as Export keeps both; else, when none
+ * has both, the one with its deck name, as a file a browser or Export numbered ("lesson-01 (1).xlsx",
+ * "lesson-01-2.xlsx") or a learner renamed still says it (the final review's P-I3; the end council's
+ * goal fit 1, reliability 4). Two or more at a step tie, and none is chosen. Both stems are folded as
+ * Import folds a file name, so capitals, spaces, underscores, NFD or another extension (a blocks deck's
+ * ".md" comes back ".txt") don't hide it (Task 7a's review, P-I2). A deck with media of its own is kept apart.
+ */
+function matchOf(imported: ImportedDeck, stored: readonly LoadedDeck[]): Match {
+  if (imported.media.size > 0) return { tied: [] };
+  const byName = stored.filter((d) => nameOf(d.deck) === nameOf(imported.deck));
+  const byStem = byName.filter((d) => stemOf(d.path) === stemOf(imported.suggestedPath));
+  const found = byStem.length > 0 ? byStem : byName;
+  return found.length === 1 ? { deck: found[0], tied: [] } : { tied: found };
+}
+
+/**
+ * The repo deck each imported deck was exported from (matchOf, among the repo decks only), which
+ * "Download for your repo" names its file after, keeping that file's own name and format (the Phase 3
+ * start council's goal fit 6 and 7; Task 8a's review, S-I1). The device's decks are read once.
+ */
+export async function exportedFrom(decks: readonly ImportedDeck[]): Promise<(LoadedDeck | undefined)[]> {
+  const repos = (await listDecks()).filter((d) => d.repo !== null);
+  return decks.map((imported) => matchOf(imported, repos).deck);
+}
+
+/** How many cards' keys, or decks, a sentence names before it counts the rest. */
 const NAMED = 10;
 
 /** Keys as a note names them: "你好", "谢谢" and 3 more. */
 const named = (keys: string[]) => `${keys.slice(0, NAMED).map((k) => `"${k}"`).join(', ')}${keys.length > NAMED ? ` and ${keys.length - NAMED} more` : ''}`;
+
+/** Why an imported deck was kept new: the decks here that tie for it, named so the learner can rename one. */
+function tiedNote(imported: ImportedDeck, tied: readonly LoadedDeck[]): Issue {
+  const places = tied.slice(0, NAMED).map((d) => `${d.deck.settings.deck} (${placeOf(d)})`);
+  const listed = tied.length > NAMED ? `${places.join(', ')} and ${tied.length - NAMED} more` : `${places.slice(0, -1).join(', ')} and ${places.at(-1) ?? ''}`;
+  return {
+    line: 0,
+    message: `${imported.deck.settings.deck} was kept as a new deck, replacing none: ${count(tied.length, 'deck')} on this device match it, ${listed}, so none was chosen. To replace one, give each its own name (a #deck: line in its file), remove this new copy in the Library, then import the file again.`,
+  };
+}
 
 /**
  * What Replace does to an old deck's progress: a changed key, and each card whose progress matched
@@ -126,13 +153,14 @@ const sameIds = (a: readonly LoadedDeck[], b: readonly LoadedDeck[]) => {
 
 /**
  * Keeps the decks, and their allowlisted media, on this device, in one write: all of them, or, if
- * the device refuses, none (`failed`, in the browser's words). A deck already here at the same path,
- * or the repo deck the file was exported from, is first asked about (`exists`); it is replaced only
+ * the device refuses, none (`failed`, in the browser's words). The deck the file was exported from,
+ * the one here at the same path, else matchOf's, is first asked about (`exists`); it is replaced only
  * when `replace` is that answer's list, under its own id, so its progress stays with it, and only
  * while every deck the import would write over is the one that list shows, as it showed it: any
- * other change keeps the whole import out (`failed`; Task 7a's review, S-I2). A replaced repo deck is
- * read from its repo again at the Library's next refresh. Any refusal, a read's before the write
- * included, is `failed`, never a rejection (Task 7a's review, S-M4).
+ * other change keeps the whole import out (`failed`; Task 7a's review, S-I2). Decks that tie are
+ * named in a warning, and the import is kept new; two imported decks bound for one deck are refused.
+ * A replaced repo deck is read from its repo again at the Library's next refresh. Any refusal, a
+ * read's before the write included, is `failed`, never a rejection (Task 7a's review, S-M4).
  */
 export async function studyHere(decks: ImportedDeck[], now: Date, replace?: readonly Replacing[]): Promise<StudyOutcome> {
   try {
@@ -152,18 +180,28 @@ async function keepImport(decks: ImportedDeck[], now: Date, replace: readonly Re
   const twice = paths.find((path, i) => paths.indexOf(path) !== i);
   if (twice !== undefined) return { kind: 'refused', errors: [{ line: 0, message: `Two decks would both be kept as ${twice}; neither was kept.` }] };
 
-  // Each imported deck, and the deck on this device it would replace, if any.
+  // Each imported deck, and the deck on this device it would replace, if any: the one at its path,
+  // else matchOf's, from one read of the device's decks.
+  const stored = await listDecks();
   const found: { imported: ImportedDeck; fresh: LoadedDeck; old: LoadedDeck | undefined }[] = [];
+  const warnings: Issue[] = [];
   for (const imported of decks) {
     const fresh = localDeck(imported, now);
-    found.push({ imported, fresh, old: (await getDeck(fresh.id)) ?? (await exportedFrom(imported)) });
+    const atPath = stored.find((d) => d.id === fresh.id);
+    const match = atPath ? { deck: atPath, tied: [] } : matchOf(imported, stored);
+    if (match.tied.length > 0) warnings.push(tiedNote(imported, match.tied));
+    found.push({ imported, fresh, old: match.deck });
   }
   const olds = found.flatMap(({ old }) => (old ? [old] : []));
+  // One deck replaced twice would keep only the second: refused, as two decks on one path are.
+  const twiceReplaced = olds.find((old, i) => olds.findIndex((d) => d.id === old.id) !== i);
+  if (twiceReplaced) return { kind: 'refused', errors: [{ line: 0, message: `Two decks would both replace ${twiceReplaced.deck.settings.deck} (${placeOf(twiceReplaced)}); neither was kept.` }] };
   if (replace === undefined && olds.length > 0) {
     const replacing: Replacing[] = [];
     for (const { imported, old } of found) {
       if (!old) continue;
-      replacing.push({ held: old, name: old.deck.settings.deck, from: old.repo ? `${repoName(old.repo)}, ${old.path}` : 'this device', notes: await progressNotes(old, imported.deck) });
+      const from = old.repo === null && old.path === imported.suggestedPath ? 'this device' : placeOf(old);
+      replacing.push({ held: old, name: old.deck.settings.deck, from, notes: await progressNotes(old, imported.deck) });
     }
     return { kind: 'exists', replacing };
   }
@@ -172,13 +210,13 @@ async function keepImport(decks: ImportedDeck[], now: Date, replace: readonly Re
   if (!sameIds(olds, shown)) return CHANGED;
 
   const held = new Map(shown.map((deck) => [deck.id, deck]));
-  const warnings: Issue[] = [];
   const media: ImportedMedia[] = [];
   const kept = found.map(({ imported, fresh, old }) => {
     const was = old && held.get(old.id);
-    // Under the old deck's id, so its progress stays; a repo deck keeps its place, its sha cleared,
-    // so the next refresh reads the repo's file again.
-    const deck = was?.repo ? { ...was, deck: imported.deck, flagged: fresh.flagged, sha: null, fetchedAt: fresh.fetchedAt } : fresh;
+    // Under the old deck's id, path and url, so its progress stays: a deck kept here as blocks
+    // ("named-reactions.md") stays that deck when its spreadsheet comes back as a table; a repo deck
+    // keeps its place, its sha cleared, so the next refresh reads the repo's file again.
+    const deck = was ? { ...was, deck: imported.deck, flagged: fresh.flagged, sha: null, fetchedAt: fresh.fetchedAt } : fresh;
     for (const [rel, bytes] of imported.media) {
       const type = sniffMediaType(bytes);
       // Keyed by the path from the deck's root, as a repo path would be: "media/x.mp3" beside
