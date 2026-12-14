@@ -3,10 +3,10 @@
 // #tags column:N". Anki's text import reads every leading "#" line as a header and ignores keys it
 // doesn't know, and skips any later row starting with "#" as a comment; `make anki-check` imports
 // this module's output with Anki's own code (scripts/anki_check.py) to prove it.
-import { cardKey, checkRead, classifyValue, clip, count as counted, deckFromRows, differences, formatDirection, nameFromFile, readRows, separatorFromHeader, type Deck, type Issue } from '../format';
+import { cardKey, checkRead, classifyValue, clip, count as counted, deckFromRows, differences, formatDirection, longName, nameFromFile, readRows, separatorFromHeader, type Deck, type Issue } from '../format';
 import { chooseAnkiKey } from './anki-key';
 import { decodeEntities, htmlToMarkdown, LANGUAGE_TAG, markdownToHtml, ttsFromAnki, ttsToAnki } from './html';
-import { MAX_IMPORT_BYTES, MAX_IMPORT_COLUMNS } from './limits';
+import { MAX_IMPORT_BYTES, MAX_IMPORT_COLUMNS, MAX_NAME_CHARS } from './limits';
 import { distinctPaths, suggestedPath } from './paths';
 import type { ImportedDeck, ImportResult } from './types';
 
@@ -201,6 +201,17 @@ export function readAnkiText(text: string, fileName: string): ImportResult {
   const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
   const fallbackDeck = oneLine(plain(header.deck ?? '') || nameFromFile(fileName));
   const fallbackNotetype = oneLine(header.notetype ?? '');
+  // Import's name cap, before any deck is made: every card keeps its side names, and every deck of a
+  // note type its deck's name (wave 4b's reviews, S-I2 and P-I2).
+  const longHeader = longName(
+    [
+      ...(labels ?? []).map((label, i) => ({ what: `Field ${i + 1}'s name`, name: label.trim() })),
+      { what: "The #deck: line's deck name", name: header.deck === undefined ? undefined : fallbackDeck },
+      { what: "The #notetype: line's note type", name: fallbackNotetype },
+    ],
+    MAX_NAME_CHARS,
+  );
+  if (longHeader) return { ok: false, errors: [longHeader] };
 
   // By deck, then note type: one string each, never a key built per note; `groups` keeps them in the order met.
   const byDeck = new Map<string, Map<string, { deck: string; notetype: string; notes: Note[] }>>();
@@ -210,6 +221,10 @@ export function readAnkiText(text: string, fileName: string): ImportResult {
     const notetypeCell = at(note, header.notetypeColumn);
     const deck = deckCell ? oneLine(deckCell) : fallbackDeck;
     const notetype = notetypeCell ? oneLine(notetypeCell) : fallbackNotetype;
+    if ((deckCell && deck.length > MAX_NAME_CHARS) || (notetypeCell && notetype.length > MAX_NAME_CHARS)) {
+      const long = longName([{ what: `Line ${note.line}'s deck name`, name: deckCell ? deck : undefined }, { what: `Line ${note.line}'s note type`, name: notetype }], MAX_NAME_CHARS);
+      if (long) return { ok: false, errors: [long] };
+    }
     const types = byDeck.get(deck) ?? new Map<string, { deck: string; notetype: string; notes: Note[] }>();
     byDeck.set(deck, types);
     let group = types.get(notetype);
@@ -220,16 +235,19 @@ export function readAnkiText(text: string, fileName: string): ImportResult {
     }
     group.notes.push(note);
   }
-  // The #columns: names are copied into every deck: refuse when the copies alone would be more than a
-  // file may hold, before any deck is made, as the tags line is (the Task 5a re-review, O2).
+  // The #columns: names are copied into every deck, and a deck's name into each of its note types'
+  // decks: refuse when the copies alone would be more than a file may hold, before any deck is made,
+  // as the tags line is (the Task 5a re-review, O2; wave 4b's standards review, I2).
   const labelsLength = (labels ?? []).reduce((sum, label) => sum + label.length, 0);
-  if (labelsLength * groups.length > MAX_IMPORT_BYTES) {
+  const nameLength = (g: { deck: string; notetype: string }) => g.deck.length + ((byDeck.get(g.deck)?.size ?? 0) > 1 && g.notetype ? 3 + g.notetype.length : 0);
+  const copies = groups.reduce((sum, g) => sum + labelsLength + nameLength(g), 0);
+  if (copies > MAX_IMPORT_BYTES) {
     return {
       ok: false,
       errors: [
         {
           line: 0,
-          message: `${fileName}'s #columns: line names its fields in ${labelsLength.toLocaleString('en')} characters, copied into each of its ${groups.length.toLocaleString('en')} decks: more than a file may hold. Shorten the field names, or import fewer decks at a time, and import it again.`,
+          message: `${fileName}'s field names (#columns:) and deck names, copied into each of its ${groups.length.toLocaleString('en')} decks, come to ${copies.toLocaleString('en')} characters: more than a file may hold. Shorten them, or import fewer decks at a time, and import it again.`,
         },
       ],
     };

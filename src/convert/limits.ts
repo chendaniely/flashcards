@@ -15,3 +15,9 @@ export const MAX_IMPORT_COLUMNS = 64;
  * share one string: what a text file of MAX_IMPORT_BYTES could hold (the end council's reliability 1).
  */
 export const MAX_IMPORT_CHARACTERS = 10_000_000;
+/**
+ * The most characters a deck's name or a side's name may have: every card keeps its side names, and
+ * an Anki file's deck name is copied into each of its decks (wave 4b's reviews, S-I2 and P-I2).
+ * The recipe decks' longest is 25.
+ */
+export const MAX_NAME_CHARS = 200;

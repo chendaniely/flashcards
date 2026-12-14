@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { strToU8, zipSync } from 'fflate';
+import writeXlsxFile from 'write-excel-file/universal';
 import { describe, expect, it, vi } from 'vitest';
 import { parseDeck, writeDeck } from '../format';
 import { readWork } from '../format/work';
@@ -274,6 +275,42 @@ describe('readImport', () => {
     it('reads a deck of 64 sides', async () => {
       const read = await readImport(file(csvOf(64, 3), 'wide.csv'));
       expect(read.ok && read.decks[0]?.deck.settings.sides).toEqual(names(64));
+    });
+  });
+
+  // Every card keeps its side names, and every deck its name: a 33 KB file with one 100,000-character
+  // side name over 2,000 rows made a 200 MB record (wave 4b's reviews, S-I2 and P-I2).
+  describe('the name cap, checked before any card is built', () => {
+    const LONG = 'S'.repeat(100_000);
+    const rows = (n: number, separator: string) => Array.from({ length: n }, (_, i) => `w${i}${separator}m${i}`);
+    const xlsxOf = async (sheets: { sheet: string; data: string[][] }[]) => file((await writeXlsxFile(sheets as Parameters<typeof writeXlsxFile>[0]).toBlob()) as Blob, 'long.xlsx');
+    const said = (what: string, length: number) => `${what} has ${length.toLocaleString('en')} characters; a name in a deck from a file can have 200. Shorten it, then import it again.`;
+
+    it.each([
+      ['a .csv side name', () => file(`${LONG},Meaning\n${rows(2_000, ',').join('\n')}\n`, 'long.csv'), "Side 1's name"],
+      ['a .txt #deck: name', () => file(`#deck:${LONG}\n#columns:Term|Meaning\n${rows(2_000, '|').join('\n')}\n`, 'long.txt'), "The deck's name"],
+      ['a .md side name', () => file(`---\nsides: [Term, ${LONG}]\n---\n${'Term: x\n---\n'.repeat(2_000)}`, 'long.md'), "Side 2's name"],
+      ['a .md deck name', () => file(`---\ndeck: ${LONG}\nsides: [Term, Meaning]\n---\n${'Term: x\n---\n'.repeat(2_000)}`, 'long.md'), "The deck's name"],
+      ['an .xlsx header', () => xlsxOf([{ sheet: 'cards', data: [[LONG, 'Meaning'], ...rows(2_000, '\t').map((r) => r.split('\t'))] }]), "Side 1's name"],
+      [
+        "an .xlsx settings sheet's deck",
+        () => xlsxOf([{ sheet: 'cards', data: [['Term', 'Meaning'], ...rows(2_000, '\t').map((r) => r.split('\t'))] }, { sheet: 'settings', data: [['deck', LONG]] }]),
+        "The deck's name",
+      ],
+      ['an Anki #columns: name', () => file(['#separator:tab', '#html:true', `#columns:${LONG}\tMeaning`, ...rows(2_000, '\t'), ''].join('\n'), 'long.txt'), "Field 1's name"],
+      ['an Anki #deck: name', () => file(['#separator:tab', '#html:false', `#deck:${LONG}`, ...rows(2_000, '\t'), ''].join('\n'), 'long.txt'), "The #deck: line's deck name"],
+      ['an Anki #notetype: name', () => file(['#separator:tab', '#html:false', `#notetype:${LONG}`, ...rows(2_000, '\t'), ''].join('\n'), 'long.txt'), "The #notetype: line's note type"],
+      ['an Anki deck column', () => file(['#separator:tab', '#html:false', '#deck column:1', `${LONG}\tw\tm`, ...rows(2_000, '\t').map((r) => `d\t${r}`), ''].join('\n'), 'long.txt'), "Line 4's deck name"],
+    ])('refuses %s of 100,000 characters, with no card built', async (_, make, what) => {
+      readWork.cards = 0;
+      expect(await readImport(await make())).toEqual({ ok: false, errors: [{ line: 0, message: said(what, 100_000) }] });
+      expect(readWork.cards).toBe(0);
+    });
+
+    it('reads names of 200 characters', async () => {
+      const name = 'N'.repeat(200);
+      const read = await readImport(file(`#deck:${name}\n#columns:${name}|Meaning\nw|m\n`, 'names.txt'));
+      expect(read.ok && [read.decks[0]?.deck.settings.deck, read.decks[0]?.deck.settings.sides]).toEqual([name, [name, 'Meaning']]);
     });
   });
 

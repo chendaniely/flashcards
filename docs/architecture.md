@@ -168,7 +168,7 @@ export type ReadResult =                                                 // read
 
 export function parseDeck(text: string, fileName: string, limits?: ReadLimits): ParseResult; // checkRead(readDeck(text, fileName, limits))
 export function readDeck(text: string, fileName: string, limits?: ReadLimits): ReadResult;   // either format, by extension, without the checks
-// types.ts: ReadLimits { maxSides?: number }, Import's caps: a reader given one refuses more sides before it builds any card
+// types.ts: ReadLimits { maxSides?: number; maxNameChars?: number }, Import's caps: a reader given one refuses past them before it builds any card
 // work.ts: readWork.cards, the cards the readers built, for tests that count work (never time)
 export function checkRead(read: ReadResult): ParseResult;               // validateDeck's issues on their lines ("Line N: …"); flags kept, the rest refuse
 export function formatOf(fileName: string): DeckFormat | null;          // the format an extension means; null when it can't hold a deck
@@ -186,6 +186,7 @@ export function validateDeck(deck: Deck): Issue[];                     // empty 
 export function studySides(deck: { settings }): string[];              // settings.sides without the tags side
 export function cardKey(deck: Deck, card: Card): string;               // the key sides' values joined with " · "
 export function clip(text: string): string;                            // a deck's text as an issue quotes it: 40 characters, never mid-character
+export function longName(names: { what: string; name?: string }[], max?: number): Issue | null;  // Import's name cap: the first name past max
 // One table reader: spreadsheets and Anki text build decks from cells through these.
 export function readRows(text: string, separator: string): { cells: string[][]; lines: number[] };
 export function deckFromRows(headerLines: Record<string, string>, rows: string[][], fileName: string, limits?: ReadLimits): ReadResult;
@@ -598,6 +599,7 @@ export function writeCsv(deck: Deck, separator: ',' | '\t', fileName?: string): 
 export function writeXlsx(deck: Deck): Promise<{ blob: Blob; warnings: Issue[] }>;  // sheet 1 cards, sheet 2 "settings"; read back first
 export function readXlsx(bytes: ArrayBuffer, fileName: string): Promise<ParseResult>; // caps first; the library reads only XML it writes (two sheets)
 // limits.ts: MAX_IMPORT_BYTES (10 MB), MAX_XLSX_BYTES (50 MB), MAX_IMPORT_ROWS (50,000), MAX_IMPORT_COLUMNS (64), MAX_IMPORT_CHARACTERS (10 M)
+// limits.ts: MAX_NAME_CHARS (200), the longest deck or side name a file Import reads may give
 export function convertDeck(deck: Deck, to: DeckFormat, options?: ConvertOptions): ConvertResult; // table <-> blocks; readsBack first
 export type ConvertResult = { ok: true; deck: Deck; text: string } | { ok: false; errors: Issue[] };
 export interface ConvertOptions { layout?: TableLayout; fileName?: string }  // fileName: a table gets header lines if the name wouldn't give the deck's

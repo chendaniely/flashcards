@@ -569,7 +569,7 @@ so. So that a phone can hold what it
 reads, it refuses a file over 10 MB before reading it, and, before it builds any card: a workbook
 whose parts would unzip to over 50 MB; a sheet that uses more than 50,000 rows or 64 columns (A to
 BL), a stray value far down or to the right included; a text file of more than 50,000 lines; a
-deck of more than 64 sides; and a workbook whose cells hold more than 10,000,000 characters of text in
+deck of more than 64 sides; a deck name or side name of more than 200 characters; and a workbook whose cells hold more than 10,000,000 characters of text in
 all, a value shown in many cells counted in each. A review log (`*.reviews.tsv`) is never read as a deck: it goes back in through its deck's
 Import in the Library, or a progress file through Settings. A deck kept from a file is named
 after the file (`ch3.xlsx` is kept as `ch3.txt`, and Export's `ch3.anki.txt` as `ch3.txt` too),

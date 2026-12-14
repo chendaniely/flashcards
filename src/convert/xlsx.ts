@@ -16,7 +16,7 @@ import { strToU8, unzipSync, zipSync, type Unzipped } from 'fflate';
 import { readSheet } from 'read-excel-file/universal';
 import writeXlsxFile from 'write-excel-file/universal';
 import { checkRead, count, deckFromRows, differences, formatDirection, isHeaderLine, separatorFromHeader, type Deck, type Issue, type ParseResult } from '../format';
-import { MAX_IMPORT_CHARACTERS, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS, MAX_XLSX_BYTES } from './limits';
+import { MAX_IMPORT_CHARACTERS, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS, MAX_NAME_CHARS, MAX_XLSX_BYTES } from './limits';
 
 export const SETTINGS_SHEET = 'settings';
 const SETTING_NAMES = ['deck', 'key', 'tts', 'directions', 'tags'] as const;
@@ -787,7 +787,7 @@ export async function readXlsx(bytes: ArrayBuffer, fileName: string): Promise<Pa
     }
   }
   // The side cap too, before any card is built: a #columns: cell may name more sides than the sheet has columns.
-  const read = deckFromRows(headerLines, cards, fileName, { maxSides: MAX_IMPORT_COLUMNS });
+  const read = deckFromRows(headerLines, cards, fileName, { maxSides: MAX_IMPORT_COLUMNS, maxNameChars: MAX_NAME_CHARS });
   // deckFromRows counts card i as row i of `cards` (1-based); rowNumbers[i - 1] is its row on the sheet.
   const checked = checkRead(read.ok ? { ...read, lines: { ...read.lines, cards: read.lines.cards.map((i) => rowNumbers[i - 1] ?? 0) } } : read);
   if (!checked.ok) return { ok: false, errors: checked.errors.map(asRow) };

@@ -140,9 +140,9 @@ describe('readAnkiText caps', () => {
     expect(vi.mocked(html.ttsFromAnki)).not.toHaveBeenCalled();
   });
 
-  it('walks a long #deck: or #notetype: value once, not once per note (the Task 5a re-review, N2)', () => {
-    const deck = 'D'.repeat(1_000_000);
-    const notetype = 'N'.repeat(1_000_000);
+  it('walks a #deck: or #notetype: value once, not once per note (the Task 5a re-review, N2; a longer one meets the name cap)', () => {
+    const deck = 'D'.repeat(200);
+    const notetype = 'N'.repeat(200);
     const notes = Array.from({ length: 2_000 }, (_, i) => `word ${i}\tmeaning ${i}`);
     const replace = vi.spyOn(String.prototype, 'replace');
     const stringify = vi.spyOn(JSON, 'stringify');
@@ -159,17 +159,20 @@ describe('readAnkiText caps', () => {
     }
   });
 
-  it('refuses #columns: names that, copied into each of its decks, would pass what a file may hold, before any cell is made (the Task 5a re-review, O2)', () => {
+  it('refuses field and deck names that, copied into each of its decks, would pass what a file may hold, before any cell is made (the Task 5a re-review, O2; wave 4b review, I2)', () => {
     vi.mocked(html.htmlToMarkdown).mockClear();
-    const labels = `#columns:Deck\t${'L'.repeat(100_000)}\t${'M'.repeat(100_000)}`;
-    const file = (decks: number) => ['#separator:tab', '#html:true', '#deck column:1', labels, ...Array.from({ length: decks }, (_, i) => `deck ${i}\tfront\tback`), ''].join('\n');
-    expect(readAnkiText(file(200), 'labels.txt')).toEqual({
+    // Names within the name cap: the labels alone, 404 characters in 17,000 decks, are 6,868,000; with
+    // each deck's own 200-character name they pass 10,000,000.
+    const labels = `#columns:Deck\t${'L'.repeat(200)}\t${'M'.repeat(200)}`;
+    const file = (decks: number) =>
+      ['#separator:tab', '#html:true', '#deck column:1', labels, ...Array.from({ length: decks }, (_, i) => `${'D'.repeat(194)}${String(i).padStart(6, '0')}\tfront\tback`), ''].join('\n');
+    expect(readAnkiText(file(17_000), 'labels.txt')).toEqual({
       ok: false,
       errors: [
         {
           line: 0,
           message:
-            "labels.txt's #columns: line names its fields in 200,004 characters, copied into each of its 200 decks: more than a file may hold. Shorten the field names, or import fewer decks at a time, and import it again.",
+            "labels.txt's field names (#columns:) and deck names, copied into each of its 17,000 decks, come to 10,268,000 characters: more than a file may hold. Shorten them, or import fewer decks at a time, and import it again.",
         },
       ],
     });

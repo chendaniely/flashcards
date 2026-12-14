@@ -10,6 +10,8 @@ import {
   parseDirections,
   parseKey,
   repeatedKeyWarning,
+  longName,
+  sideNames,
   tooManySides,
 } from './settings';
 import type { Card, Deck, Issue, ReadLimits, ReadResult, SettingName } from './types';
@@ -92,6 +94,9 @@ export function readBlocks(input: string, fileName: string, limits: ReadLimits =
   // Import's side cap, before any card is built: filling and checking cards costs cards × sides.
   const tooWide = tooManySides(asText(front.deck) || nameFromFile(fileName), sides.length, limits);
   if (tooWide) return { ok: false, errors: [tooWide] };
+  // Import's name cap too: every card keeps its side names.
+  const tooLong = longName([{ what: "The deck's name", name: asText(front.deck) }, ...sideNames(sides)], limits.maxNameChars);
+  if (tooLong) return { ok: false, errors: [tooLong] };
   settingLines.sides = lineOf('sides');
 
   const tags = asText(front.tags);

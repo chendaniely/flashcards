@@ -4,7 +4,7 @@
 // before any card is built (limits.ts; reliability 1 to 3, security F7).
 import { count, formatOf, nameFromFile, parseDeck, type DeckFormat, type Issue, type ParseResult } from '../format';
 import { isAnkiText, readAnkiText } from './anki-text';
-import { MAX_IMPORT_BYTES, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS } from './limits';
+import { MAX_IMPORT_BYTES, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS, MAX_NAME_CHARS } from './limits';
 import { fileBase } from './paths';
 import type { ImportResult } from './types';
 import { readXlsx } from './xlsx';
@@ -79,7 +79,7 @@ async function readAny(file: File): Promise<ImportResult> {
     return refuse(`${file.name} has ${count(lines, 'line')}; Import reads ${MAX_IMPORT_ROWS.toLocaleString('en')} at most. Split it into smaller decks.`);
   }
   if (format === 'table' && isAnkiText(decoded.text)) return ankiPaths(readAnkiText(decoded.text, file.name), file.name);
-  const read = parseDeck(decoded.text, file.name, { maxSides: MAX_IMPORT_COLUMNS });
+  const read = parseDeck(decoded.text, file.name, { maxSides: MAX_IMPORT_COLUMNS, maxNameChars: MAX_NAME_CHARS });
   // A deck file may say #html:true, as Anki's text does: only Anki's own header lines send a file to
   // the Anki reader (isAnkiText), so the preview names the choice (Task 6's ruling).
   const html = read.ok && read.deck.table?.html;

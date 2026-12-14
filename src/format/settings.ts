@@ -21,6 +21,21 @@ export function tooManySides(deckName: string, sides: number, limits: ReadLimits
   return { line: 0, message: `${deckName} has ${sides} sides; a deck from a file can have ${limits.maxSides}.` };
 }
 
+/**
+ * Import's name cap, as the readers apply it once they know the names, before any card is built: an
+ * issue for the first name longer than `max` characters ("Side 2's name has …"), else null. `what`
+ * says which name it is.
+ */
+export function longName(names: readonly { what: string; name: string | undefined }[], max: number | undefined): Issue | null {
+  if (max === undefined) return null;
+  const long = names.find(({ name }) => (name?.length ?? 0) > max);
+  if (!long) return null;
+  return { line: 0, message: `${long.what} has ${(long.name?.length ?? 0).toLocaleString('en')} characters; a name in a deck from a file can have ${max}. Shorten it, then import it again.` };
+}
+
+/** The side names as longName checks them: "Side 1's name", "Side 2's name", … */
+export const sideNames = (sides: readonly string[]) => sides.map((name, i) => ({ what: `Side ${i + 1}'s name`, name }));
+
 /** The sides that are studied: every side but the tags side. Takes a deck, or anything with its settings. */
 export function studySides(deck: { settings: Pick<DeckSettings, 'sides' | 'tags'> }): string[] {
   return deck.settings.sides.filter((side) => side !== deck.settings.tags);

@@ -88,4 +88,6 @@ export type ReadResult =
 export interface ReadLimits {
   /** The most sides a deck may have. */
   maxSides?: number;
+  /** The most characters the deck's name, when the file names it, and each side's name may have. */
+  maxNameChars?: number;
 }

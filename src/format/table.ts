@@ -13,6 +13,8 @@ import {
   separatorFromHeader,
   repeatedKeyWarning,
   separatorName,
+  longName,
+  sideNames,
   tooManySides,
 } from './settings';
 import type { Card, Deck, Issue, ReadLimits, ReadResult, SettingName, TableLayout } from './types';
@@ -178,6 +180,9 @@ function buildDeck(
   // Import's side cap, before any card is built: filling and checking cards costs cards × sides.
   const tooWide = tooManySides(header('deck') || nameFromFile(fileName), sides.length, limits);
   if (tooWide) return { ok: false, errors: [tooWide] };
+  // Import's name cap too: every card keeps its side names.
+  const tooLong = longName([{ what: "The deck's name", name: header('deck')?.trim() }, ...sideNames(sides)], limits.maxNameChars);
+  if (tooLong) return { ok: false, errors: [tooLong] };
   if (sides.every((side) => !side)) return { ok: false, errors: [{ line: sidesLine, message: `Line ${sidesLine} names no sides.` }] };
   // A first row naming one side is a text file (a LICENSE.txt), or a sentence above a pasted deck,
   // not a deck: refuse it rather than read every line as a one-sided card (goal F1).
