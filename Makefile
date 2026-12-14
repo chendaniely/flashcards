@@ -86,10 +86,12 @@ e2e: node_modules ## Build for the test server, then run the browser tests (Play
 
 # Anki's Python packages come only as scripts/anki_check.py.lock pins them, by hash, as built wheels
 # (--no-build: no source build runs, a missing wheel fails). `env -i` passes only PATH and HOME, so
-# no other exported variable reaches uv or Anki's code. It doesn't sandbox them: they run with the
-# user's file access, and the hashes and the 14-day age of the pins carry that (the Phase 3 start
-# council's security F5).
-anki-check: node_modules ## Check this app's Anki files with Anki's own code (the anki Python package, locked, run by uv in a clean environment); DIR=<folder> keeps them
+# the child's own environment holds no other exported variable; but a package can still read an
+# ancestor's, make's included, as any process of the same user can (`ps -E`, /proc/<pid>/environ).
+# It doesn't sandbox them: they run with the user's file access, and the hashes and the 14-day age of
+# the pins carry that (the Phase 3 start council's security F5; its end council's security 1).
+# Whether to sandbox them is Dan's call.
+anki-check: node_modules ## Check this app's Anki files with Anki's own code (the anki Python package, locked, run by uv with only PATH and HOME passed, not sandboxed); DIR=<folder> keeps them
 	@dir="$(DIR)"; [ -n "$$dir" ] || dir=$$(mktemp -d); \
 	ANKI_TEXT_OUT="$$dir" $(MAKE) --no-print-directory test ARGS=src/convert/anki-sample.test.ts && \
 	env -i PATH="$$PATH" HOME="$$HOME" uv run --quiet --locked --no-build --script scripts/anki_check.py import-text "$$dir/flashcards-check.txt" "$$dir/flashcards-hsk.txt" "$$dir/flashcards-hostile.txt" "$$dir/flashcards-plain.txt"

@@ -502,8 +502,10 @@ declare module 'sql.js/dist/sql-wasm-inline.js' {
 
 Run it through the Makefile: `make anki-check`. Its packages are pinned with hashes in
 anki_check.py.lock (`uv lock --script`), none newer than the exclude-newer date above, and it runs
-with no environment but PATH and HOME, so no exported secret reaches a package (the Phase 3 start
-council's security F5).
+with no environment but PATH and HOME (the Phase 3 start council's security F5). That keeps other
+exported variables out of its own environment only: a package can still read an ancestor's, as any
+process of the same user can (`ps -E`, /proc/<pid>/environ), and nothing sandboxes it (the end
+council's security 1; whether to is Dan's call).
 """
 ```
 
@@ -608,7 +610,7 @@ COMMANDS = {"import-text": import_text, "export": export}
 `Makefile`, Phase 3's `anki-check` recipe (its `import-text` line, which ends the recipe there, gains ` && \`) with two steps and a closing line appended; the comment above the target stays as Phase 3 left it:
 
 ```make
-anki-check: node_modules ## Check this app's Anki files with Anki's own code (the anki Python package, locked, run by uv in a clean environment); DIR=<folder> keeps them
+anki-check: node_modules ## Check this app's Anki files with Anki's own code (the anki Python package, locked, run by uv with only PATH and HOME passed, not sandboxed); DIR=<folder> keeps them
 	@dir="$(DIR)"; [ -n "$$dir" ] || dir=$$(mktemp -d); \
 	ANKI_TEXT_OUT="$$dir" $(MAKE) --no-print-directory test ARGS=src/convert/anki-sample.test.ts && \
 	env -i PATH="$$PATH" HOME="$$HOME" uv run --quiet --locked --no-build --script scripts/anki_check.py import-text "$$dir/flashcards-check.txt" "$$dir/flashcards-hsk.txt" "$$dir/flashcards-hostile.txt" "$$dir/flashcards-plain.txt" && \
@@ -3371,7 +3373,7 @@ COMMANDS = {"import-text": import_text, "export": export, "import": import_twice
 `Makefile`, the `anki-check` recipe with two steps before its closing line:
 
 ```make
-anki-check: node_modules ## Check this app's Anki files with Anki's own code (the anki Python package, locked, run by uv in a clean environment); DIR=<folder> keeps them
+anki-check: node_modules ## Check this app's Anki files with Anki's own code (the anki Python package, locked, run by uv with only PATH and HOME passed, not sandboxed); DIR=<folder> keeps them
 	@dir="$(DIR)"; [ -n "$$dir" ] || dir=$$(mktemp -d); \
 	ANKI_TEXT_OUT="$$dir" $(MAKE) --no-print-directory test ARGS=src/convert/anki-sample.test.ts && \
 	env -i PATH="$$PATH" HOME="$$HOME" uv run --quiet --locked --no-build --script scripts/anki_check.py import-text "$$dir/flashcards-check.txt" "$$dir/flashcards-hsk.txt" "$$dir/flashcards-hostile.txt" "$$dir/flashcards-plain.txt" && \

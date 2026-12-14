@@ -16,8 +16,10 @@
 
 Run it through the Makefile: `make anki-check`. Its packages are pinned with hashes in
 anki_check.py.lock (`uv lock --script`), none newer than the exclude-newer date above, and it runs
-with no environment but PATH and HOME, so no exported secret reaches a package (the Phase 3 start
-council's security F5).
+with no environment but PATH and HOME (the Phase 3 start council's security F5). That keeps other
+exported variables out of its own environment only: a package can still read an ancestor's, as any
+process of the same user can (`ps -E`, /proc/<pid>/environ), and nothing sandboxes it (the end
+council's security 1; whether to is Dan's call).
 """
 
 import csv

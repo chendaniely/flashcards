@@ -52,4 +52,6 @@ then. R6 and R7 change the spec in the tasks that build them.
   an `.xlsx` from Files or Drive, export two decks at once (the phase-end list's download row waits on
   this), and try a deck near the caps.
 - From Phase 3 (Task 5b), when convenient: whether `make anki-check` should run Anki's packages in a
-  sandbox, since they run with the user's file access (the phase-end list's row; your threat model).
+  sandbox, since they run with the user's file access, and `env -i` keeps exported variables out of
+  their own environment only: they can still read an ancestor's, make's included (`ps -E`; the end
+  council's security 1). The phase-end list's row; your threat model.
