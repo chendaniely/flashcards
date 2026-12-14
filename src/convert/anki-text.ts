@@ -301,6 +301,9 @@ function ankiField(value: string, tts: string | undefined): string {
   return tag ?? markdownToHtml(value);
 }
 
+/** A deck name or tags for Anki, which stores them as written and shows them escaped: only what could open a tag or an attribute. */
+const ankiName = (text: string): string => text.replace(/[<>"]/g, (c) => (c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&quot;'));
+
 /**
  * A deck as Anki plain text: tab-separated HTML fields, named columns, the deck and the tags, then
  * the app's #key, #tts and #directions, which Anki's import skips (`make anki-check` proves it), so
@@ -308,9 +311,6 @@ function ankiField(value: string, tts: string | undefined): string {
  * reliability 7): `warnings` names the first value that wouldn't come back the same, and a `tts`
  * setting that isn't a language tag, which is left out (security F1).
  */
-/** A deck name or tags for Anki, which stores them as written and shows them escaped: only what could open a tag or an attribute. */
-const ankiName = (text: string): string => text.replace(/[<>"]/g, (c) => (c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&quot;'));
-
 export function writeAnkiText(deck: Deck): { text: string; warnings: Issue[] } {
   const settings = { ...deck.settings };
   const warnings: Issue[] = [];

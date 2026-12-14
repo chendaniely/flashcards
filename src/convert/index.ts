@@ -1,5 +1,7 @@
 // src/convert: decks in and out of other formats (Phase 3: spreadsheets and Anki text; Phase 4:
-// .apkg). Pure: no DOM, no network. The barrel exports what other modules use.
+// .apkg). No network and no storage: it touches the DOM only through turndown's inert document and
+// DOMParser, and the .xlsx writer's zip may start fflate's workers (Task 9). The barrel exports what
+// other modules use.
 export { ANKI_ID_SIDE, chooseAnkiKey, type AnkiKeyChoice } from './anki-key';
 export { isAnkiText, readAnkiText, writeAnkiText } from './anki-text';
 export { convertDeck, type ConvertOptions, type ConvertResult } from './convert';
