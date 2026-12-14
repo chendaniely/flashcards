@@ -82,19 +82,29 @@ interface Match {
 }
 
 /**
+ * A folded stem without the number Export ("lesson-01-2") or a browser ("lesson-01 (1)", folded
+ * "lesson-01-1") gives a copy: one trailing "-N" removed. null when it ends in none.
+ */
+const unnumbered = (stem: string) => (/-\d+$/.test(stem) ? stem.replace(/-\d+$/, '') : null);
+
+/**
  * The deck among `stored` an imported file was exported from, when none is at its own path: the one
  * whose file has the import's stem and whose deck has its name, as Export keeps both; else, when none
- * has both, the one with its deck name, as a file a browser or Export numbered ("lesson-01 (1).xlsx",
- * "lesson-01-2.xlsx") or a learner renamed still says it (the final review's P-I3; the end council's
- * goal fit 1, reliability 4). Two or more at a step tie, and none is chosen. Both stems are folded as
- * Import folds a file name, so capitals, spaces, underscores, NFD or another extension (a blocks deck's
- * ".md" comes back ".txt") don't hide it (Task 7a's review, P-I2). A deck with media of its own is kept apart.
+ * has both, the one with its deck name whose stem is the import's without its copy's number
+ * ("lesson-01-2.xlsx", "lesson-01 (1).xlsx" find lesson-01's deck; the final review's P-I3, the end
+ * council's goal fit 1 and reliability 4; ruling R13). A deck name alone never matches: decks made from
+ * one template share it (the wave's review, S-I2, S-I3). Two or more at a step tie, and none is chosen.
+ * Both stems are folded as Import folds a file name, so capitals, spaces, underscores, NFD or another
+ * extension (a blocks deck's ".md" comes back ".txt") don't hide it (Task 7a's review, P-I2). A deck
+ * with media of its own is kept apart.
  */
 function matchOf(imported: ImportedDeck, stored: readonly LoadedDeck[]): Match {
   if (imported.media.size > 0) return { tied: [] };
+  const stem = stemOf(imported.suggestedPath);
+  const copyOf = unnumbered(stem);
   const byName = stored.filter((d) => nameOf(d.deck) === nameOf(imported.deck));
-  const byStem = byName.filter((d) => stemOf(d.path) === stemOf(imported.suggestedPath));
-  const found = byStem.length > 0 ? byStem : byName;
+  const byStem = byName.filter((d) => stemOf(d.path) === stem);
+  const found = byStem.length > 0 || copyOf === null ? byStem : byName.filter((d) => stemOf(d.path) === copyOf);
   return found.length === 1 ? { deck: found[0], tied: [] } : { tied: found };
 }
 

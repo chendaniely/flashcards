@@ -389,12 +389,35 @@ describe('studyHere', () => {
     });
 
     it('refuses an import two of whose decks would replace one deck here, keeping none', async () => {
-      const stored = localDeck(imported([], 'hsk-1.txt', named('Vocab')), NOW);
+      const stored = localDeck(imported([], 'lesson-01.txt', named('Vocab')), NOW);
       await putDeck(stored);
-      // The first is kept at its path; the second has its deck name.
-      const outcome = await studyHere([imported([], 'hsk-1.txt', named('HSK 1')), imported([], 'vocab.txt', named('Vocab'))], NOW);
-      expect(outcome).toEqual({ kind: 'refused', errors: [{ line: 0, message: 'Two decks would both replace Vocab (this device, hsk-1.txt); neither was kept.' }] });
+      // The first is kept at its path; the second is a numbered copy of its file, with its deck name.
+      const outcome = await studyHere([imported([], 'lesson-01.txt', named('HSK 1')), imported([], 'lesson-01-2.txt', named('Vocab'))], NOW);
+      expect(outcome).toEqual({ kind: 'refused', errors: [{ line: 0, message: 'Two decks would both replace Vocab (this device, lesson-01.txt); neither was kept.' }] });
       expect(await listDecks()).toEqual([stored]);
+    });
+
+    it("two decks made from one template, under their own file names, are each a new deck, and neither downloads as the other's file (the wave's review, S-I3, P-F1)", async () => {
+      // The Guide's recipe: a recipe deck exported as .xlsx, kept as a template; a recipe is never in the store.
+      const [template] = await build('xlsx', [localDeck(imported(), NOW)]);
+      if (!template) throw new Error('the export made no file');
+      const first = await reimport(template.blob, 'ch1.xlsx');
+      expect(await studyHere(first, NOW)).toMatchObject({ kind: 'studied', decks: [{ id: 'local:ch1.txt' }], warnings: [] });
+      const second = await reimport(template.blob, 'ch2.xlsx');
+      expect(await studyHere(second, NOW)).toMatchObject({ kind: 'studied', decks: [{ id: 'local:ch2.txt' }], warnings: [] });
+      // ch1, committed through "Download for your repo" and read by a refresh: ch2 still downloads as its own file.
+      await putDeck(fromRepo('chinese/ch1.txt', first[0]?.deck as Deck));
+      expect(await exportedFrom(second)).toEqual([undefined]);
+      expect((await listDecks()).map((d) => d.id)).toEqual(['learner/chinese@main:chinese/ch1.txt', 'local:ch1.txt', 'local:ch2.txt']);
+    });
+
+    it("a new deck that shares only its deck name with a repo deck is a new deck, and never downloads as that deck's file (the wave's review, S-I2)", async () => {
+      const spanish = fromRepo('spanish/verbs.txt', named('Verbs'));
+      await putDeck(spanish);
+      const french = [imported([], 'french-verbs.txt', named('Verbs'))];
+      expect(await exportedFrom(french)).toEqual([undefined]);
+      expect(await studyHere(french, NOW)).toMatchObject({ kind: 'studied', decks: [{ id: 'local:french-verbs.txt' }], warnings: [] });
+      expect(await getDeck(spanish.id)).toEqual(spanish);
     });
   });
 
