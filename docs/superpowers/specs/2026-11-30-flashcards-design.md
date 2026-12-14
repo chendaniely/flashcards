@@ -218,9 +218,10 @@ A deck kept from a file is named after the file, and Export names a file after i
 a deck exported, edited in a spreadsheet and imported again keeps its progress (agent's ruling at
 Phase 3's start, goal fit 6 and 7); an Anki text file of several decks, which one file name can't
 name, keeps each after its own Anki deck (agent's ruling R11 at Phase 3's end, decided without
-Dan). A workbook is read only through Import: in a deck repo it is
-listed as skipped, saying what to do, and decks in repos stay plain text (S70; Dan, phase 3 Q&A
-item 2).
+Dan). A workbook is read only through Import: in a deck repo it is listed as skipped, saying what
+to do, and decks in repos stay plain text (S70; Dan, phase 3 Q&A item 2); a `.xls`, `.xlsm`, `.ods`
+or `.numbers` file there is skipped the same way, saying to save it as `.xlsx` or CSV UTF-8 first
+(agent's call in Phase 3's Task 8a).
 
 ### The spec
 
@@ -237,7 +238,8 @@ which it also writes back.
   workbook (`.xlsx`) is listed as skipped, unread, saying to save it as CSV UTF-8, or to download its
   deck file from Import / Export and commit that: decks in repos stay plain text, and a refresh
   never parses a spreadsheet (S70; Dan, [phase 3 Q&A](../plans/2026-11-30-flashcards-phase-3-qa.md)
-  item 2). From
+  item 2). A `.xls`, `.xlsm`, `.ods` or `.numbers` file is listed as skipped the same way, saying to
+  save it as `.xlsx` or CSV UTF-8 first (agent's call in Phase 3's Task 8a). From
   Phase 1, "Paste a deck to study on this device" takes a deck's text, such as the photo prompt's
   answer, checks it as it would a file, and keeps it on the device (agent's ruling after the kickoff
   council, decided without Dan), each paste under its own name: the deck's, else `pasted-N`, so a
@@ -514,7 +516,8 @@ which it also writes back.
 and until Phase 7 both ways to keep progress, Settings' one progress file moved between devices and
 imported there, and a deck's Export committed by hand beside the deck under exactly its log's name,
 saying that writing to GitHub needs the token Phase 7 brings (Dan, phase 2 Q&A item 6); the
-four recipes each with "Study this", the photo-to-table prompt, a link to the spec), About (what it
+four recipes each with "Study this", "Make a deck in a spreadsheet" (agent's ruling R2 at Phase 3's
+start, decided without Dan), the photo-to-table prompt, a link to the spec), About (what it
 is; what leaves the device: the app's own requests go only to GitHub, media a deck names by a full
 URL loads from that address, and online voices are used only once allowed; what works offline; that
 progress in a public repo is public), Settings (new cards a day, target retention, autoplay, allow
@@ -604,7 +607,7 @@ site.
 | S31 | Anki's plain-text export imported; a deck exported as Anki text | the deck read correctly; Anki imports the export (the app's own headers kept or left out, per what Anki accepts) | Phase 3, Tasks 4, 5a, 5b, 8 | `src/convert/anki-text.test.ts`; `make anki-check` (Anki's own import); `src/ui/import-export/exportFormats.test.ts`, `e2e/export.spec.ts` | verified |
 | S32 | Importing a file | a preview; then study on this device only, or save to a repo, which commits it | Phase 3, Tasks 6, 7a, 7b (the preview and study on this device), 8a (until Phase 7, the deck file downloaded to commit by hand); Phase 7, Task 11 (save to a repo, which needs the token; Dan's phase 2 Q&A item 3) | `e2e/import.spec.ts`, `src/ui/import-export/importActions.test.ts`, `e2e/repo-download.spec.ts` | partly built (the preview and study on this device, Tasks 6, 7a, 7b; the deck file for a repo, Task 8a; save to a repo, Phase 7, planned) |
 | S70 | A deck repo holding `hsk1/ch3.xlsx`, refreshed in the Library | the workbook is listed as skipped, unread, saying to save it as CSV UTF-8, or to open it on the Import / Export page and download its deck file to commit; decks in repos stay plain text (Dan, phase 3 Q&A item 2) | Phase 3, Task 8a | `src/ui/library/refresh.test.ts` | built |
-| S71 | A hostile or huge file picked for Import: a zip bomb, one stray cell at XFD1 or A1048576, a file of 150,000 rows | refused with a sentence before anything is parsed; a file within the limits (10 MB; 50 MB unzipped; 50,000 rows or lines; 64 sides) is read (agent's ruling at Phase 3's start, decided without Dan) | Phase 3, Tasks 1, 5a, 6 | `src/convert/xlsx.test.ts`, `src/convert/anki-text.test.ts`, `src/convert/import.test.ts` | built |
+| S71 | A hostile or huge file picked for Import: a zip bomb, one stray cell at XFD1 or A1048576, a file of 150,000 rows | refused with a sentence before anything is parsed; a file within the limits (10 MB; 50 MB unzipped; 50,000 rows or lines; 64 sides) is read (agent's ruling at Phase 3's start, decided without Dan) | Phase 3, Tasks 1, 5a, 6 | `src/convert/xlsx.test.ts`, `src/convert/anki-text.test.ts`, `src/convert/import.test.ts` | partly built (the caps before parsing, Tasks 1, 5a, 6; the scan's last gaps, the phase-end list's Task 1 rows, planned) |
 | S33 | An `.apkg` in the older layout with two decks, two note types, media and tags | one deck file per deck and note type; fields → sides; card types → directions; HTML → Markdown; media in `media/`; tags kept | Phase 4, Tasks 2, 3, 5, 8 | `src/convert/apkg-read.test.ts` | planned |
 | S34 | The same content in the newer compressed layout | the same result | Phase 4, Tasks 1, 2, 3, 5, 8 | `src/convert/apkg-read.test.ts` | planned |
 | S35 | A deck exported to `.apkg`, then imported into Anki, then exported again and imported again | one note per card with every side; a card type per direction; media and tags present; the second import updates instead of duplicating | Phase 4, Tasks 6, 9, and the phase end | `src/convert/apkg-write.test.ts`; manual check in Anki | planned |
@@ -716,3 +719,10 @@ site.
   on the device, and keeps the decks unticked as left out, so a deck added later joins (phase 2 Q&A
   item 4); new cards stay dealt deck by deck (item 5); Phase 7 stays last, and until then the Guide
   explains both ways to keep progress (item 6).
+- 2026-12-06: a repo's `.xlsx` is listed as skipped, saying what to do, and decks in repos stay
+  plain text (phase 3 Q&A item 2; `6e98db5`).
+- 2026-12-06: the Phase 3 start council's rulings, decided without Dan (`6f29392`): Import's
+  "save to a repo" moves to Phase 7 and "Download for your repo" takes its place until then; what an
+  import may cost; a deck kept from a file named after it, and Replace keeping its progress; the
+  supply-chain check in CI. They, and the rulings made since, are on the phase 3 Q&A page's
+  *Decided without Dan*.
