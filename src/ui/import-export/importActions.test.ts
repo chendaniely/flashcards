@@ -6,7 +6,7 @@ import { parseDeck, type Deck } from '../../format';
 import { loadReviewLog, unmatchedHistory } from '../../progress';
 import { addUnsaved, getDeck, getMedia, listDecks, localMediaKey, putDeck, removeDeck, resetDb, type LoadedDeck } from '../../store';
 import { EXPORT_OPTIONS } from './exportFormats';
-import { exportedFrom, localDeck, studyHere, type Replacing, type StudyOutcome } from './importActions';
+import { exportedFrom, localDeck, numberedNote, studyHere, type Replacing, type StudyOutcome } from './importActions';
 
 const NOW = new Date('2026-12-01T09:30:00Z');
 const CHANGED = 'Nothing was kept on this device: its decks changed after this import looked at them. Try again to see what it would replace now.';
@@ -341,6 +341,20 @@ describe('studyHere', () => {
       expect(await studyHere(back, NOW, asked(await studyHere(back, NOW)))).toMatchObject({ kind: 'studied' });
       expect((await listDecks()).map((d) => d.id)).toEqual([one.id, two.id]);
       await expectProgressKept(two.id, back[0]?.deck as Deck);
+    });
+
+    it("says when a copy's number found the deck, on the question and in the download's note, and only then (wave 4a's re-review, N1)", async () => {
+      const one = fromRepo('hsk1/lesson-01.txt', named('HSK 1 · lesson 1'));
+      await putDeck(one);
+      const exact = [imported([], 'lesson-01.txt', named('HSK 1 · lesson 1'))];
+      expect(asked(await studyHere(exact, NOW))).toEqual([{ held: one, name: 'HSK 1 · lesson 1', from: 'learner/chinese, hsk1/lesson-01.txt', notes: [] }]);
+      expect(await exportedFrom(exact)).toEqual([{ deck: one }]);
+      // A browser's second copy of the recipe, or a different deck made from it under the same deck name.
+      const copy = [imported([], 'lesson-01-1.txt', named('HSK 1 · lesson 1'))];
+      const said = 'It was found as a numbered copy of lesson-01.txt, with the same deck name: if this file is a different deck, give it its own deck name in the file, then import it again.';
+      expect(asked(await studyHere(copy, NOW))).toEqual([{ held: one, name: 'HSK 1 · lesson 1', from: 'learner/chinese, hsk1/lesson-01.txt', notes: [], numbered: true }]);
+      expect(numberedNote(one)).toBe(said);
+      expect(await exportedFrom(copy)).toEqual([{ deck: one, copy: { line: 0, message: `HSK 1 · lesson 1: ${said}` } }]);
     });
 
     it('one file name in two folders, each deck named by its #deck: line, is the deck it came from, exported alone or together', async () => {

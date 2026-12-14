@@ -137,6 +137,29 @@ describe("Replace's note on where a deck comes from (the final review's S-M1)", 
   });
 });
 
+describe("a deck found through a copy's number (wave 4a's re-review, N1)", () => {
+  const said = 'It was found as a numbered copy of ch3.txt, with the same deck name: if this file is a different deck, give it its own deck name in the file, then import it again.';
+
+  it('says so on the question, and not for a file of its own name', async () => {
+    await repoDeck('hsk1/ch3.txt', 'Ch3');
+    const input = await picker();
+    await userEvent.upload(input, csvFile('ch3 (1).csv', 'Ch3'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Study on this device' }));
+    expect((await screen.findByRole('list', { name: 'Replacing' })).textContent).toContain(`.txt). ${said}`);
+    await userEvent.upload(input, csvFile('ch3.csv', 'Ch3'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Study on this device' }));
+    await waitFor(() => expect(screen.getByRole('list', { name: 'Replacing' }).textContent).not.toContain(said));
+  });
+
+  it("says so in the download's note", async () => {
+    await repoDeck('hsk1/ch3.txt', 'Ch3');
+    await userEvent.upload(await picker(), csvFile('ch3-2.csv', 'Ch3'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Download for your repo' }));
+    await waitFor(() => expect(importing().getByRole('status').textContent).toContain('Commit it as hsk1/ch3.txt in learner/chinese (branch main), in place of the one there.'));
+    expect((await screen.findByRole('list', { name: 'Download notes' })).textContent).toBe(`Ch3: ${said}`);
+  });
+});
+
 describe('Download for your repo', () => {
   const download = () => userEvent.click(screen.getByRole('button', { name: 'Download for your repo' }));
   const choose = async (file: File) => {

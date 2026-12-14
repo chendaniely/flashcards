@@ -22,6 +22,8 @@ export interface Replacing {
   from: string;
   /** What Replace changes about its progress: none when every card with progress keeps it. */
   notes: string[];
+  /** Found through a copy's number (R13's third step), so the question says so (numberedNote). */
+  numbered?: true;
 }
 
 export type StudyOutcome =
@@ -79,6 +81,8 @@ const placeOf = (deck: LoadedDeck) => (deck.repo ? `${repoName(deck.repo)}, ${de
 interface Match {
   deck?: LoadedDeck;
   tied: LoadedDeck[];
+  /** The deck was found through a copy's number, R13's third step. */
+  numbered?: true;
 }
 
 /**
@@ -105,9 +109,18 @@ function matchOf(imported: ImportedDeck, stored: readonly LoadedDeck[]): Match {
   const copyOf = unnumbered(stem);
   const byName = stored.filter((d) => nameOf(d.deck) === nameOf(imported.deck));
   const byStem = byName.filter((d) => stemOf(d.path) === stem);
-  const found = byStem.length > 0 || copyOf === null ? byStem : byName.filter((d) => stemOf(d.path) === copyOf);
-  return found.length === 1 ? { deck: found[0], tied: [] } : { tied: found };
+  if (byStem.length > 0 || copyOf === null) return byStem.length === 1 ? { deck: byStem[0], tied: [] } : { tied: byStem };
+  const byCopy = byName.filter((d) => stemOf(d.path) === copyOf);
+  return byCopy.length === 1 ? { deck: byCopy[0], tied: [], numbered: true } : { tied: byCopy };
 }
+
+/**
+ * What a match through a copy's number says, on the question and in the download's note: a different
+ * deck made from one template, kept under its deck name and saved under a numbered copy's file name, is
+ * found the same way (R13's third step; wave 4a's re-review, N1).
+ */
+export const numberedNote = (deck: LoadedDeck) =>
+  `It was found as a numbered copy of ${deck.path.slice(deck.path.lastIndexOf('/') + 1)}, with the same deck name: if this file is a different deck, give it its own deck name in the file, then import it again.`;
 
 /** How many cards' keys, or decks, a sentence names before it counts the rest. */
 const NAMED = 10;
@@ -140,6 +153,8 @@ function tiedNote(imported: ImportedDeck, tied: readonly LoadedDeck[]): Issue {
 export interface RepoMatch {
   deck?: LoadedDeck;
   tie?: Issue;
+  /** When a copy's number found the deck, the note that says so (numberedNote). */
+  copy?: Issue;
 }
 
 /**
@@ -151,7 +166,8 @@ export interface RepoMatch {
 export async function exportedFrom(decks: readonly ImportedDeck[]): Promise<RepoMatch[]> {
   const repos = (await listDecks()).filter((d) => d.repo !== null);
   return decks.map((imported) => {
-    const { deck, tied } = matchOf(imported, repos);
+    const { deck, tied, numbered } = matchOf(imported, repos);
+    if (deck && numbered) return { deck, copy: { line: 0, message: `${imported.deck.settings.deck}: ${numberedNote(deck)}` } };
     if (tied.length === 0) return { deck };
     const message = `${imported.deck.settings.deck} matches ${count(tied.length, 'deck')} from your repos, ${tiedList(tied)}, so it is named as a new deck: committed, it is one more. ${UNTIE}, then open this file here again and download it.`;
     return { tie: { line: 0, message } };
@@ -217,14 +233,14 @@ async function keepImport(decks: ImportedDeck[], now: Date, replace: readonly Re
   // Each imported deck, and the deck on this device it would replace, if any: the one at its path,
   // else matchOf's, from one read of the device's decks.
   const stored = await listDecks();
-  const found: { imported: ImportedDeck; fresh: LoadedDeck; old: LoadedDeck | undefined }[] = [];
+  const found: { imported: ImportedDeck; fresh: LoadedDeck; old: LoadedDeck | undefined; numbered?: true }[] = [];
   const warnings: Issue[] = [];
   for (const imported of decks) {
     const fresh = localDeck(imported, now);
     const atPath = stored.find((d) => d.id === fresh.id);
-    const match = atPath ? { deck: atPath, tied: [] } : matchOf(imported, stored);
+    const match: Match = atPath ? { deck: atPath, tied: [] } : matchOf(imported, stored);
     if (match.tied.length > 0) warnings.push(tiedNote(imported, match.tied));
-    found.push({ imported, fresh, old: match.deck });
+    found.push({ imported, fresh, old: match.deck, ...(match.numbered ? { numbered: true } : {}) });
   }
   const olds = found.flatMap(({ old }) => (old ? [old] : []));
   // One deck replaced twice would keep only the second: refused, as two decks on one path are.
@@ -232,10 +248,10 @@ async function keepImport(decks: ImportedDeck[], now: Date, replace: readonly Re
   if (twiceReplaced) return { kind: 'refused', errors: [{ line: 0, message: `Two decks would both replace ${twiceReplaced.deck.settings.deck} (${placeOf(twiceReplaced)}); neither was kept.` }] };
   if (replace === undefined && olds.length > 0) {
     const replacing: Replacing[] = [];
-    for (const { imported, old } of found) {
+    for (const { imported, old, numbered } of found) {
       if (!old) continue;
       const from = old.repo === null && old.path === imported.suggestedPath ? 'this device' : placeOf(old);
-      replacing.push({ held: old, name: old.deck.settings.deck, from, notes: await progressNotes(old, imported.deck) });
+      replacing.push({ held: old, name: old.deck.settings.deck, from, notes: await progressNotes(old, imported.deck), ...(numbered ? { numbered } : {}) });
     }
     return { kind: 'exists', replacing };
   }

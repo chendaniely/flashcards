@@ -278,7 +278,9 @@ which it also writes back.
   name; else the one with its deck name whose folded stem is the import's without a copy's number
   (`lesson-01-2`, `lesson-01 (1)`). So a blocks deck back as `.txt`, a typed paste name back folded,
   and a file numbered by Export or a browser each find theirs, while a deck name alone never matches,
-  so decks made from one template stay apart under their own file names. When two or more decks match at a step, none is chosen,
+  so decks made from one template stay apart under their own file names. A deck found at the third step
+  may be another deck made from the same template, so the question and the download's note say how it
+  was found, and that a different deck needs its own deck name. When two or more decks match at a step, none is chosen,
   the import is kept new, and a sentence names them and says what tells them apart (only the others'
   deck names can), as "Download for your repo" does. An import with media of its own matches only at
   its path, and two imported decks bound for one deck are refused (agent's ruling R13 at Phase 3's
