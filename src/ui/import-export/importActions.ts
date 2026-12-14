@@ -83,9 +83,10 @@ interface Match {
 
 /**
  * A folded stem without the number Export ("lesson-01-2") or a browser ("lesson-01 (1)", folded
- * "lesson-01-1") gives a copy: one trailing "-N" removed. null when it ends in none.
+ * "lesson-01-1") gives a copy: one trailing "-N" removed, N a copy's number (1 up, no leading zero, so
+ * "lesson-01" stays its own name). null when it ends in none.
  */
-const unnumbered = (stem: string) => (/-\d+$/.test(stem) ? stem.replace(/-\d+$/, '') : null);
+const unnumbered = (stem: string) => (/-[1-9]\d*$/.test(stem) ? stem.replace(/-[1-9]\d*$/, '') : null);
 
 /**
  * The deck among `stored` an imported file was exported from, when none is at its own path: the one

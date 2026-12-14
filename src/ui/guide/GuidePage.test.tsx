@@ -68,7 +68,8 @@ describe("the Guide's spreadsheet recipe (the Phase 3 start council's goal fit 9
       /Replace keeps its progress, card by card\. Replace has the Library read the deck from its repo again at its next refresh, so commit the edited file there first, or the repo's version comes back\./,
     );
     // The recipes aren't kept on the device, so an import never finds one to replace.
-    expect(recipe).toMatch(/A template made from a recipe imports as a new deck of your own, beside the recipe, never in its place\./);
+    expect(recipe).toMatch(/A template made from a recipe imports as a new deck of your own, beside the recipe, never in its place:/);
+    expect(recipe).toMatch(/give each deck made from it its own name in the settings sheet, so Import never takes one for a copy of another\./);
     // Dan's phone check of Files and Drive is still to come (the Q&A page's Waiting on Dan).
     expect(recipe).toMatch(/on a phone, try opening it from Files or Drive/);
     expect(recipe).not.toMatch(/on a phone from Files or Drive/);

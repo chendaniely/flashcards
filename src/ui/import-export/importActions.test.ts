@@ -427,6 +427,15 @@ describe('studyHere', () => {
       expect(await studyHere(french, NOW)).toMatchObject({ kind: 'studied', decks: [{ id: 'local:french-verbs.txt' }], warnings: [] });
       expect(await getDeck(spanish.id)).toEqual(spanish);
     });
+
+    it('a stem ending in a zero-led number is its own name, not a copy (the wave re-review, N2)', async () => {
+      const lesson = fromRepo('hsk/lesson.txt', named('Vocab'));
+      await putDeck(lesson);
+      const first = [imported([], 'lesson-01.txt', named('Vocab'))];
+      expect((await exportedFrom(first)).map((m) => m.deck)).toEqual([undefined]);
+      expect(await studyHere(first, NOW)).toMatchObject({ kind: 'studied', decks: [{ id: 'local:lesson-01.txt' }] });
+      expect(await getDeck(lesson.id)).toEqual(lesson);
+    });
   });
 
   it("refuses the import, keeping none of it, when a deck's path breaks localDeckId's rule (Phase 2 Q&A R27)", async () => {

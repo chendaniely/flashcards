@@ -157,7 +157,8 @@ export function GuidePage() {
         <code>Hanzi,Pinyin</code>, keeps 行 xíng and 行 háng two cards. Keep it as .xlsx. CSV UTF-8 keeps Hanzi, where a plain CSV
         may not, but Excel saves only the active sheet as CSV, so the settings sheet (the key, the speech, the deck's name) is
         lost; "Download for your repo" keeps them. In Numbers, use File › Export To › Excel. A template made from a recipe imports
-        as a new deck of your own, beside the recipe, never in its place.
+        as a new deck of your own, beside the recipe, never in its place: give each deck made from it its own name in the{' '}
+        <code>settings</code> sheet, so Import never takes one for a copy of another.
       </p>
       <p>
         Open the file on Import / Export, on the laptop; on a phone, try opening it from Files or Drive. "Study on this device"
