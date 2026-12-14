@@ -4,6 +4,9 @@
 // it only; requests go to it and api.github.com only; images and audio may load from any https
 // address (Q&A 5). Deck HTML carries no style attribute (the sanitiser drops them); KaTeX's and the
 // SMILES drawing's own style attributes are why style-src-attr allows inline. Changing this is Tier 1.
+// worker-src also allows blob:, because read-excel-file and write-excel-file zip through fflate, which
+// runs work on parts over 160 KB (zip) or 512 KB (unzip) in Workers started from blob: URLs the
+// site's own bundle makes. Such a worker inherits this policy: scripts and requests stay as limited.
 
 /** The site the app is published at: the path every source is scoped to in the built page. */
 export const PAGES_SITE = 'https://chendaniely.github.io/flashcards/';
@@ -23,7 +26,7 @@ export function contentSecurityPolicy(site: string): string {
     `media-src ${site} https: blob:`,
     `font-src ${site} data:`,
     `connect-src ${site} https://api.github.com`,
-    `worker-src ${site}`,
+    `worker-src ${site} blob:`,
     `manifest-src ${site}`,
     "frame-src 'none'",
     "object-src 'none'",

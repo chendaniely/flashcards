@@ -33,6 +33,11 @@ describe('the Content Security Policy', () => {
     expect(csp.get('font-src')).toEqual([SITE, 'data:']);
   });
 
+  it("lets workers start from the site's own blob: URLs, as the spreadsheet libraries' zip code does (Phase 3)", () => {
+    expect(csp.get('worker-src')).toContain('blob:');
+    expect(csp.get('script-src')).not.toContain('blob:');
+  });
+
   it('S22: allows no frames, plugins, base element or form posts, and no wildcard host', () => {
     expect(csp.get('frame-src')).toEqual(["'none'"]);
     expect(csp.get('object-src')).toEqual(["'none'"]);
