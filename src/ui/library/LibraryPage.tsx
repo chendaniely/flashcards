@@ -7,7 +7,7 @@ import { count, isHeaderLine, nameFromFile, parseDeck } from '../../format';
 import { APP_REPO, entryKey, forkOf, isLocalName, localDeckId, MAX_LOCAL_NAME, repoKey, repoName, safeBranch, safeSegments, sameRepo, type RepoRef } from '../../github';
 import { progressOf, refreshLogs } from '../../progress';
 import { localDeckUrl } from '../../render';
-import { clearRemoval, getDeck, isMine, listRepos, markRemoval, putDeck, removeDeck, saveRepos, setMine, type LoadedDeck } from '../../store';
+import { clearRemoval, getDeck, isMine, listRepos, markRemoval, putImport, removeDeck, saveRepos, setMine, type LoadedDeck } from '../../store';
 import { useAppData } from '../AppData';
 import { notify } from '../notices';
 import { href, navigate } from '../router';
@@ -168,7 +168,10 @@ function reportText(report: RefreshReport): string {
   return parts.join(' ');
 }
 
-/** "Paste a deck": a deck's text (from the Guide's photo prompt, say) studied on this device only. */
+/** What the paste says when a deck was kept at its name between finding the name free and writing. */
+const PASTE_CHANGED = 'Nothing was kept on this device: its decks changed after this paste looked at them. Study this deck again to keep it under a name no deck has.';
+
+/** "Paste a deck": a deck's text (from the Guide's photo prompt, say) studied on this device only; `onSaved` runs once it is kept. */
 function PasteDeck({ onSaved }: { onSaved(deck: LoadedDeck): Promise<void> }) {
   const [name, setName] = useState('');
   const [text, setText] = useState('');
@@ -207,7 +210,15 @@ function PasteDeck({ onSaved }: { onSaved(deck: LoadedDeck): Promise<void> }) {
     if (fileName !== first) result = parseDeck(deckText, fileName);
     if (!result.ok) return;
     const id = localDeckId(fileName);
-    await onSaved({ id, repo: null, path: fileName, url: localDeckUrl(id, fileName), sha: null, deck: result.deck, flagged: result.flagged, fetchedAt: new Date().toISOString() });
+    const loaded: LoadedDeck = { id, repo: null, path: fileName, url: localDeckUrl(id, fileName), sha: null, deck: result.deck, flagged: result.flagged, fetchedAt: new Date().toISOString() };
+    // Written only over nothing, checked in the write's own transaction: a deck another tab kept at
+    // this name after firstFree found it free stays, and nothing is written (putImport's check, as
+    // Replace has it; Task 7a's re-review).
+    if ((await putImport([loaded], [])) === 'changed') {
+      setErrors([PASTE_CHANGED]);
+      return;
+    }
+    await onSaved(loaded);
   };
   return (
     <form className="panel paste" aria-label="Paste a deck" onSubmit={(event) => void submit(event)}>
@@ -461,7 +472,6 @@ export function LibraryPage() {
 
       <PasteDeck
         onSaved={async (loaded) => {
-          await putDeck(loaded);
           await reloadDecks();
           navigate(`/study?deck=${encodeURIComponent(loaded.id)}`);
         }}
