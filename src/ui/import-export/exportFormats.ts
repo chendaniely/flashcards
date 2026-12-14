@@ -84,8 +84,8 @@ const LIBRARY_READS = new Set(['txt', 'md', 'csv', 'tsv']);
 
 /**
  * One file per deck, named by exportNames, each with what its writer warned about; a deck file the
- * Library would skip in a repo, for its size, says so: Import keeps decks up to 10 MB, the Library
- * reads repo files up to 2 MB (the end council's reliability 2).
+ * Library would skip in a repo, for its size, says so: Import reads files up to 10 MB, so a deck kept
+ * from one can pass the 2 MB the Library reads from a repo (the end council's reliability 2).
  */
 function perDeck(extension: string, make: (d: LoadedDeck, name: string) => Promise<{ blob: Blob; warnings: Issue[] }> | { blob: Blob; warnings: Issue[] }) {
   return async (decks: LoadedDeck[]): Promise<ExportFile[]> => {
