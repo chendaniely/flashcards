@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Phase end, step 2: The rest of the ledger copied into the plan.
+**Now:** Phase end, step 3: The phase-end council.
 
 ***
 
@@ -5807,6 +5807,31 @@ git log -1 --format='%(trailers)'
 > step to run, and S31 goes to `verified` at Task 5b's close, on `make anki-check`.
 
 ***
+> **Run notes** (from the ledger, phase end step 2): the run was subagent per task, fully vibed, on
+> the standing push OK for `phase-3`. Each task had a fresh implementer that stopped before the close,
+> two reviewers (one per axis; Tier 1 with the security checklist), and resumed implementers for fix
+> rounds; the controller wrote every close.
+> - **Contract rules added** (`.superpowers/sdd/2026-11-30-flashcards-phase-3/implementer-contract.md`):
+>   - **after Task 1:** a `\u` escape in a listing is written as six characters, and checked after
+>     each write. The file tools turned escapes into the characters themselves in six tasks; each
+>     implementer restored them, and every task's files were scanned clean before review;
+>   - **after Task 5b:** Python runs only through uv, and scratch files go only in the session's
+>     scratchpad. An implementer had run `python3` outside uv twice and written `/tmp/c.out`, which was
+>     left in place, since it is outside the repo;
+>   - **from Task 8 on:** the ban on heredocs and scripts piped into a program was restated in each
+>     dispatch. Implementers had used them in Tasks 5a, 7b and 8a, the last an empty one; each
+>     finished and left nothing running.
+> - **A refused push** (Task 1): the classifier refused the implementer's `git push`. The controller
+>   didn't push on its behalf, and asked Dan, who chose that the controller push it (Q&A item 3).
+> - **A restart:** the session resumed on 2026-12-13 to Dan's "try again". The resume checks found
+>   `phase-3` clean, in sync and green, with Task 8a's Standards review stopped by a network error,
+>   so it was run again.
+> - **Fixes made directly under the cap:** in Tasks 0, 1, 4, 5a, 5b and 6. Each is named in its close.
+>   Tasks 4 and 6 ran past one line, because the fix round itself had brought in the regression (a
+>   fenced block's backslashes; a key detaching progress).
+> - **Reviews the automated security review added:** in Tasks 0, 1, 3 and 4. Task 3's, CSV formula
+>   signs, was acknowledged under council S14; the others were fixed.
+
 ### Task 11: Phase end
 
 **Tier:** by step · **Scenarios:** S28–S32
@@ -5819,7 +5844,7 @@ Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it
   - every import cap in `limits.ts` is checked before any card is built (the file and line caps before parsing), and every cap's test counts work, not time;
   - the main chunk holds no Phase 3 library (`make build`, then grep `dist/assets/index-*.js` for `turndown` and `invalid zip data`);
   - the real lazy Import / Export chunk passes Task 0b's audit: no `eval`, no `new Function` and no request call from the libraries, and any `innerHTML` only on turndown's inert document. Task 0b audited a scratch bundle of the libraries' entries, since nothing imported them yet; fflate's async API starts a `blob:` worker, which is Task 9's ruling.
-- [ ] **2. The rest of the ledger copied into the plan:** whatever `.superpowers/sdd/2026-11-30-flashcards-phase-3/progress.md` holds that no closing commit carries, under the task it belongs to.
+- [x] **2. The rest of the ledger copied into the plan:** whatever `.superpowers/sdd/2026-11-30-flashcards-phase-3/progress.md` holds that no closing commit carries, under the task it belongs to.
 - [ ] **3. The phase-end council:** four read-only reviewers (goal fit and scenarios, reliability, security, simplicity) on the whole branch. Their report goes in `docs/superpowers/plans/2026-11-30-flashcards-phase-3-end-council.md`, committed first. Check each claim, then give each finding a severity and a decision. The security reviewer re-checks Task 9's ruling, the supply job and every task's tier.
 - [ ] **4. The phase-end list worked through:** each row is fixed at the tier of what it touches, or moved to the spec's Later with a reason. Write the missing docs:
   - the README's *Planned* list loses CSV, TSV, `.xlsx` and Anki plain text, which are now built;
