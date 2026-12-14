@@ -272,16 +272,18 @@ which it also writes back.
   repo", to commit by hand). Replacing the deck a file was exported from, on the device or from a
   repo, waits for the learner's Replace, keeps the deck's progress card by card on its key, and says
   first what won't match; one import is kept whole or not at all (agent's ruling at Phase 3's start,
-  from its start council's reliability 4–6 and goal fit 7, decided without Dan). That deck is the one
-  at the path the import is kept under, else the one whose file has the import's folded stem and
-  whose deck has its name, else the one with its deck name whose stem is the import's without a
-  copy's number (`lesson-01-2`, `lesson-01 (1)`), so a blocks deck back as `.txt`, a typed paste name
-  back folded, and a file numbered by Export or a browser each find theirs. A deck name alone never
-  matches, so decks made from one template stay apart; when two or
-  more decks match, none is chosen, the import is kept new, and a sentence names them and says what
-  tells them apart (only the others' deck names can), as "Download for your repo" does (Phase 3's
-  end, from its final review's P-I3 and its end council's goal fit 1 and reliability 4, decided
-  without Dan).
+  from its start council's reliability 4–6 and goal fit 7, decided without Dan). That deck is, in
+  order: the deck kept on this device under the path the import would be kept under; else the one
+  deck, on the device or from a repo, whose file has the import's folded stem and whose deck has its
+  name; else the one with its deck name whose folded stem is the import's without a copy's number
+  (`lesson-01-2`, `lesson-01 (1)`). So a blocks deck back as `.txt`, a typed paste name back folded,
+  and a file numbered by Export or a browser each find theirs, while a deck name alone never matches,
+  so decks made from one template stay apart. When two or more decks match at a step, none is chosen,
+  the import is kept new, and a sentence names them and says what tells them apart (only the others'
+  deck names can), as "Download for your repo" does. An import with media of its own matches only at
+  its path, and two imported decks bound for one deck are refused (agent's ruling R13 at Phase 3's
+  end, from its final review's P-I3, its end council's goal fit 1 and reliability 4, and the fix
+  wave's review, decided without Dan; [phase 3 Q&A](../plans/2026-11-30-flashcards-phase-3-qa.md)).
 - **Until Phase 7** (Dan, [phase 2 Q&A](../plans/2026-11-30-flashcards-phase-2-qa.md) item 3: build
   the app now, and the token work at the very end): the app has no sign-in and holds
   no token. It reads public repos only, as Phase 1 does; Dan makes his deck repos public, or waits
