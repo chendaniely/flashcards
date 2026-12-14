@@ -205,12 +205,14 @@ runs again at Phase 7's start, against Phase 6 as merged.
 
 ### Task 1: Dan's start checks: make verify-github
 
+> **Forward (Phase 3 end):** Step 1's `.PHONY` quote now holds Phase 3's `anki-check` (e8ef487); the
+> `check:` line, CI's tests job and the *Commands* line it replaces match the code as Phase 3 left them.
+
 > **Forward (Phase 2 end):** the `Makefile`'s `.PHONY` and `check:` lines, CI's tests job and
 > AGENTS.md's *Commands* lines match this listing's quotes at 45968cb; Phase 2 changed none of them
-> (its end changed AGENTS.md's Tier 1 line, which this task doesn't quote). Later phases will: the
-> Phase 3 plan adds `anki-check` to `.PHONY` and *Commands* and changes `add` (its supply check), and
-> the Phase 6 plan adds `build-android` and `apk`; so Phase 7's start quotes those lines as Phase 6
-> leaves them, adding only `test-scripts` and `verify-github`. Phase 2's `no-cache` (R29) changes
+> (its end changed AGENTS.md's Tier 1 line, which this task doesn't quote). The Phase 6 plan adds
+> `build-android` and `apk` to `.PHONY` and *Commands*; so Phase 7's start quotes those lines as
+> Phase 6 leaves them, adding only `test-scripts` and `verify-github`. Phase 2's `no-cache` (R29) changes
 > nothing here: the script talks to GitHub on its own, from Dan's shell.
 
 > **Forward (Phase 2 start):** new. Phase 2's Tasks 3, 4 and 5 each had a "Verify at Phase 2's
@@ -474,13 +476,13 @@ overwritten; a classic token not detected is only missing its warning. S17, S19 
   In the `Makefile`, replace
 
   ```make
-  .PHONY: help hooks check test test-utc test-dst lint leaks dev build e2e add
+  .PHONY: help hooks check test test-utc test-dst lint leaks dev build e2e anki-check add
   ```
 
   with
 
   ```make
-  .PHONY: help hooks check test test-utc test-dst test-scripts lint leaks dev build e2e add verify-github
+  .PHONY: help hooks check test test-utc test-dst test-scripts lint leaks dev build e2e anki-check add verify-github
   ```
 
   and add to its end (each recipe line starts with a tab):
@@ -4235,6 +4237,8 @@ the answer. What it costs if wrong: a learner who ticks someone else's public re
 
 ### Task 8: Saving progress: one read, merge, commit and retry helper
 
+> **Forward (Phase 3 end):** `commitMessage` counts its reviews with `src/format`'s `count`, Phase 3's one plural helper (its start council's simplicity 4); the words are unchanged.
+
 > **Forward (Phase 3, Task 0c):** the docs line now lists every page line: the page's `commitWithLogs` is a one-line placeholder with `unknown` types, `saveProgress`'s `'ask'` is already there, and the barrel's `LogAddition`, `CommitPlan`, `RetryOptions`, `SaveResult`, `saveAllProgress`, `commitMessage` had no lines (the progress barrel's test would fail). The long signatures are wrapped across lines; each line is within 160 characters.
 
 > **Forward (Phase 2 end):** rewritten against `src/progress/{mine,transfer,log}.ts` and
@@ -4338,7 +4342,7 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
   checkedAt, stale: LogStale }`, the currency fields from Task 9a's fix round and Phase 2's end),
   `putLog`, `confirmLog` (its rule), `addUnsaved`, `listUnsaved`, `setMine`, `DB_NAME`, `DB_VERSION`,
   `FlashcardsDB`; Phase 2's Task 6's log functions (`readLog`, `writeLog`, `mergeLogs`, `logPath`,
-  `parseLog`).
+  `parseLog`); Phase 3's `count(n, noun)` (`src/format`).
 - Produces:
   - **Added (Phase 2's end council, reliability 5):** in `src/store`,
     `putLogOver(deckId, seen: { sha: string | null; readAt: string | null } | undefined, events, sha, problems?, read?): Promise<boolean>`
@@ -5274,6 +5278,7 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
   `src/progress/save.ts`:
 
   ```ts
+  import { count } from '../format';
   import { isPublicRepo, repoPrefix, type RepoRef } from '../github';
   import { deleteUnsaved, getRepoChoice, listUnsavedRecords } from '../store';
   import { commitWithLogs, type LogAddition, type RetryOptions } from './commit';
@@ -5290,7 +5295,7 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 10 (listing-run.m
   /** "flashcards: 23 reviews of hsk1/chapter-3"; several decks in one commit: "… of hsk1/chapter-3, hsk1/chapter-4". */
   export function commitMessage(deckPaths: string | string[], reviews: number): string {
     const names = (typeof deckPaths === 'string' ? [deckPaths] : deckPaths).map((path) => path.replace(/\.[^./]+$/, ''));
-    return `flashcards: ${reviews} ${reviews === 1 ? 'review' : 'reviews'} of ${names.join(', ')}`;
+    return `flashcards: ${count(reviews, 'review')} of ${names.join(', ')}`;
   }
 
   // One save per repo at a time in this tab: a second waits for the first, then finds what is left.
@@ -5719,6 +5724,8 @@ Listing run: 2026-12-02, at Phase 2's start, as Phase 2's Task 11 (listing-run.m
 
 ### Task 10: Saving from Review: Save, auto save and the public-repo question; About
 
+> **Forward (Phase 3 end):** `SaveControls` counts the reviews not saved with `src/format`'s `count`, Phase 3's one plural helper; the words are unchanged. Every quoted replace in this task matches the files as Phase 3 left them.
+
 > **Forward (Phase 2 end):** checked against `DeckProgress.tsx`, `words.ts`, `ReviewSession.tsx`,
 > `SettingsPage.tsx`, `AboutPage.tsx`, `GuidePage.tsx`, `LibraryPage.tsx` and their tests at 45968cb
 > (the wave 4b spec review's M7; the end council's goal fit 3 and 4, Dan's Q&A items 4 and 6):
@@ -5869,7 +5876,7 @@ the new controls; run at Phase 7's start.
   region; "Card N · M left", "Review done"); Phase 2's Task 14's `DeckProgress` and Settings' Review
   part; Phase 2's Task 9's `logIsMine`, `DeckPlace`, and the Library's "This repo's progress is mine";
   Phase 2's Task 8's `setMine`, `listUnsaved`, `putDeck`; Phase 1's `Settings.autoSave` (default
-  true), `errorMessage`, `href`.
+  true), `errorMessage`, `href`; Phase 3's `count(n, noun)` (`src/format`).
 - Produces: `useSaving(decks: DeckPlace[], settings: Settings, progress: { graded: number; finished: boolean })`
   returning `{ saving, message, ask, waiting, saveNow(), choose(repo, choice) }`;
   `<SaveControls decks saving />`, a group named "Saving to GitHub": status "N reviews not saved
@@ -6234,6 +6241,7 @@ the new controls; run at Phase 7's start.
   // Signed out, with progress for a repo the learner said is theirs, a link to sign in and come back
   // to this page (Phase 2 start council, goal 3).
   import { useEffect, useState } from 'react';
+  import { count } from '../../format';
   import { repoName } from '../../github';
   import { logIsMine, type DeckPlace } from '../../progress';
   import { href } from '../router';
@@ -6261,7 +6269,7 @@ the new controls; run at Phase 7's start.
         </div>
       );
     }
-    const waiting = saving.waiting === 1 ? '1 review not saved yet' : `${saving.waiting} reviews not saved yet`;
+    const waiting = `${count(saving.waiting, 'review')} not saved yet`;
     return (
       <div role="group" aria-label="Saving to GitHub">
         <span role="status">{saving.saving ? 'Saving…' : saving.message ?? (saving.waiting > 0 ? waiting : '')}</span>
@@ -6552,6 +6560,8 @@ the new controls; run at Phase 7's start.
 
 ### Task 11: Committing decks: Import's "save to a repo" (Phase 3) and the editor's save (Phase 5)
 
+> **Forward (Phase 3 end):** checked against Phase 3 as built (e8ef487): the save names its files by "Download for your repo"'s rule (R13's match, the matched repo file's own name), keeps what it keeps on the device through `putImport`'s check, and the outline names Phase 3's code as built; the Phase 2 start note's Phase 3 part, now applied, is gone.
+
 > **Forward (Phase 3 start):** Phase 3's start council cut Import's save from its plan (it used this
 > phase's `commitFiles`, `ConflictError`, `canWrite` and `signedIn`, and didn't build). This task takes
 > its rules, not its code, and writes the listing against this phase's `commitWithLogs` (council Y9:
@@ -6564,12 +6574,38 @@ the new controls; run at Phase 7's start.
 >   overwrites nothing.
 > - **Never into this app's own repo** (`sameRepo(ref, APP_REPO)`), and only into a repo the token can
 >   write to (`canWrite`).
-> - **The formats** are Phase 3's `EXPORT_OPTIONS` builders for the deck files the Library reads
->   (Table, Blocks, CSV, TSV), as Import's "Download for your repo" uses them, not a second list; each
->   file is named as the download names it, so the save and the download give the same file.
-> - **What Phase 3 built that this extends:** `src/ui/import-export/ImportPanel.tsx` (its "Download for
->   your repo" select and button sit where "Save to a repo" goes), `importActions.ts` (`studyHere`,
->   `localDeck`), and `e2e/import.spec.ts` (four tests, none signed in). The commit message stays the
+> - **The formats and the names are the download's**, never a second list or rule, so the save and
+>   the download give the same file. The formats: `ImportPanel.tsx`'s `REPO_FORMATS`, Phase 3's
+>   `EXPORT_OPTIONS` filtered to `table`, `blocks`, `csv` and `tsv` (the deck files the Library
+>   reads); each option's `build(decks)` gives `ExportFile[]` (`{ name, blob, warnings? }`, named by
+>   `exportNames`: the deck's own file stem, a repeat numbered by `distinctPaths`), and a refusal
+>   throws `ExportError`, worded by `issuesOf`. The names: `exportedFrom(decks)` gives each imported
+>   deck's `RepoMatch` (R13 among the repo decks: its path; else its folded file stem and deck name;
+>   else a copy's number; `tie` matches none and says why, `copy` says it was found as a numbered
+>   copy). A matched deck is built with `path` set to the matched file's own name, as `download()`
+>   does, and goes in that file's folder, in its place (R21: the save stops at the file there and
+>   shows its sha; Replace commits only over that sha), only when saved to the match's repo and
+>   branch in the format of that file's extension; anything else is a new deck,
+>   as the download's `commitLine` and the format hint say. An unmatched deck is named as `localDeck`
+>   names it (its `suggestedPath`). Move that naming out of `download()` into one function both
+>   call. `badName` (a name `isLocalName` refuses) and `skippedInRepo` (a file over the Library's
+>   2 MB) say the same sentences for the save as for the download.
+> - **What it keeps on this device** after a commit (the committed decks under their repo ids, with
+>   the new shas, and their media) goes through Phase 3's `putImport(decks, media, replacing)` in one
+>   transaction, over a stored record only as the learner was shown it (`replacing`, as Replace passes
+>   `studyHere` its `held` decks; nothing for a deck new here); `'changed'` writes nothing and the
+>   save says so, as `studyHere`'s `failed` does. Never a bare `putDeck`. A copy "Study on this device"
+>   kept under `local:` stays a second deck once the repo's is read, as the download's `keptHere`
+>   sentence says; the save says the same.
+> - **What Phase 3 built that this extends:** `src/ui/import-export/ImportPanel.tsx` (its "Deck file"
+>   select and "Download for your repo" button sit where "Save to a repo" goes; `commitLine` and
+>   `keptHere` say what a commit replaces and what stays on the device), `importActions.ts`
+>   (`studyHere(decks, now, replace?)` answering `studied`, `exists` with its `replacing` list, each
+>   with `held`, `refused` or `failed`; `exportedFrom`; `localDeck`; `badName`), `exportFormats.ts`
+>   (`EXPORT_OPTIONS`, `ExportFile`, `ExportOption`, `ExportError`, `issuesOf`, `skippedInRepo`),
+>   `e2e/import.spec.ts` (seven tests) and `e2e/repo-download.spec.ts` (one), none signed in; and
+>   the Guide's *Make a deck in a spreadsheet*, which names "Download for your repo" as the way to
+>   every device: signed in, it names the save too. The commit message stays the
 >   spec's style: `flashcards: import chinese/hsk-1.txt (120 cards)`, or `flashcards: import 2 decks
 >   (240 cards)`, and `flashcards: import media for … (part N of M)` for a media chunk.
 
@@ -6596,13 +6632,11 @@ the new controls; run at Phase 7's start.
 
 > **Forward (Phase 2 start):** new, and **its listing is pending**. Dan moved every commit to GitHub
 > to this last phase (Phase 2 Q&A item 3), decks included: until Phase 7, Phase 3's Import studies a
-> file on this device, and Phase 5's editor saves a deck on the device and downloads the file. The
-> code this task extends doesn't exist yet: Phase 3's Import page and Phase 5's editor are built
-> after this plan was written, and their own plans still hold the commit steps as written before the
-> split. Their start councils move those steps here (Phase 3: Task 7's "Save to a repo", its
-> `importActions.test.ts` commit and conflict cases and the signed-in half of `e2e/import.spec.ts`;
-> Phase 5: Task 5's commit half, Task 6's and Task 8's sign-in gate, Task 9's conflict view (S40),
-> Task 10's committed new deck), each a Forward note in those plans says so. Phase 7's listing run
+> file on this device, and Phase 5's editor saves a deck on the device and downloads the file.
+> Phase 5's editor is built after this plan was written, and its plan still holds the commit steps
+> as written before the split; its start council moves them here (Task 5's commit half, Task 6's and
+> Task 8's sign-in gate, Task 9's conflict view (S40), Task 10's committed new deck), as Forward
+> notes there say. Phase 3's Import is built, its save's rules in the note above. Phase 7's listing run
 > writes this task's full listing against the code as Phase 6 leaves it; until then it is this
 > outline, and no build starts on it. If the moved steps are large, Phase 7's start splits it (11a
 > Import, 11b the editor).
@@ -6617,11 +6651,13 @@ R11; Phase 2 start council security 7 (paths checked before any commit)
 Listing run: none; the listing is written at Phase 7's start.
 
 **Files** (expected; Phase 7's start confirms them):
-- Modify: Phase 3's `src/ui/import-export/` save action and page (the "Save to a repo" choice),
-  Phase 5's `src/ui/editor/save.ts`, `open.ts`, `EditorPage.tsx` and the conflict view
+- Modify: Phase 3's `src/ui/import-export/importActions.ts` (the save action) and `ImportPanel.tsx`
+  (the "Save to a repo" choice, beside "Download for your repo"), `src/ui/guide/GuidePage.tsx` (*Make
+  a deck in a spreadsheet*), Phase 5's `src/ui/editor/save.ts`, `open.ts`, `EditorPage.tsx` and the
+  conflict view
 - Test: Phase 3's `src/ui/import-export/importActions.test.ts` (commit and conflict cases),
-  `e2e/import.spec.ts` (signed in); Phase 5's `src/ui/editor/save.test.ts` (signed in),
-  `e2e/editor.spec.ts` (S40, S42, S43 committed)
+  `ImportPanel.test.tsx` (the save's names match the download's), `e2e/import.spec.ts` (signed in);
+  Phase 5's `src/ui/editor/save.test.ts` (signed in), `e2e/editor.spec.ts` (S40, S42, S43 committed)
 
 **Interfaces:**
 - Consumes: Task 5's `commitFiles`, `FileChange`, `ConflictError` (with `path`), `StatusError.detail`;
@@ -6629,7 +6665,11 @@ Listing run: none; the listing is written at Phase 7's start.
   `canWrite`, `isPublicRepo`; Task 3's `signIn`, `signedIn`, `onAuthChange`; Task 6's `useSignedIn`
   and the sign-in page's `back`; Task 2's `FakeGitHub`, `fakeToken`, `signInAs`; Task 10's
   public-repo question, if the editor reuses it; Phase 2's Task 9's `logIsMine`, `refreshLogs`;
-  Phase 5's `renameEvents` and the editor's draft (uploads waiting, each row's key when opened).
+  Phase 3's `exportedFrom`, `RepoMatch`, `studyHere`, `Replacing`, `localDeck`, `badName`
+  (`importActions.ts`), `EXPORT_OPTIONS`, `ExportFile`, `ExportError`, `issuesOf`, `skippedInRepo`
+  (`exportFormats.ts`) and `putImport(decks, media, replacing?): Promise<'kept' | 'changed'>` with
+  `ImportedMedia` (`src/store`); Phase 5's `renameEvents` and the editor's draft (uploads waiting,
+  each row's key when opened).
 - Produces: Import's "Save to a repo" committing the imported decks and their media in chunks,
   never replacing a file the learner didn't see (Phase 3's design); the editor's Save as one commit
   through `commitWithLogs`, refused when the deck changed on GitHub since it was opened (S40, with

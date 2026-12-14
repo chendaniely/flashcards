@@ -4,66 +4,71 @@
 
 **Goal:** `.apkg` import in both of Anki's layouts and `.apkg` export with directions, media and tags, all computed in the browser.
 
-**Architecture:** Four layers in `src/convert/`, each with its own tests: the package (`apkg-package.ts`: zip, `meta`, zstd, the media map, size limits), the collection (`apkg-collection.ts`: Anki's SQLite through sql.js, both schema 11 and schema 18), the fields (`apkg-fields.ts`: Anki HTML ⇄ side values, card templates ⇄ directions, built on Phase 3's `src/convert/html.ts`), and the two entry points `readApkg` and `writeApkg`. Tests build their own packages with sql.js, fflate and a test-only WebAssembly zstd encoder; `make anki-check`, which Phase 3 starts, runs Anki's own code (the `anki` Python package) against both directions, at this phase's end and monthly in CI. The Import / Export page gains `.apkg` last, after the Content Security Policy allows WebAssembly; the Export page gets an Anki card type picker.
+**Architecture:** Four layers in `src/convert/`, each with its own tests: the package (`apkg-package.ts`: zip, `meta`, zstd, the media map, size limits), the collection (`apkg-collection.ts`: Anki's SQLite through sql.js, both schema 11 and schema 18), the fields (`apkg-fields.ts`: Anki HTML ⇄ side values, card templates ⇄ directions, built on Phase 3's `src/convert/html.ts`), and the two entry points `readApkg` and `writeApkg`. Tests build their own packages with sql.js, fflate and a test-only WebAssembly zstd encoder; `make anki-check`, which Phase 3 starts, runs Anki's own code (the `anki` Python package) against both directions, at this phase's end and monthly in CI. The Import / Export page gains `.apkg` last, after the Content Security Policy allows WebAssembly; the Export page gets an Anki card type picker. First of all, Task 0 caps the side names an import's cards keep, in every reader Import uses (Phase 3's carried Important); a package meets that cap and Phase 3's others too.
 
 **Tech Stack:** TypeScript, React, Vite, Vitest, Playwright (Phase 1); `sql.js` 1.16.0 (its inline build, not precached), `fflate` 0.8.3 (sync API), `fzstd` 0.1.1; test-only `@hpcc-js/wasm-zstd` 1.17.0 and `@types/sql.js` 1.4.11; the `anki` 26.9.4 Python package, run by `uv` in Phase 3's `scripts/anki_check.py`, for the checks against Anki.
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 1: Check Anki's package formats with Anki's own code, open.
+**Now:** Task 0: Import caps side names times cards, open.
 
 ***
 
-> **Forward (Phase 2 start):** Phase 2's Task 0 is now three tasks: 0a (`src/github/ref.ts`:
-> `entryKey`, `localDeckId`, `localMediaKey`, `mediaKey` and the rest), 0b (`LoadedDeck.flagged`
-> required, `src/format/values.ts`, the barrels) and 0c (deck HTML's classes); a "Phase 2's Task 0"
-> below means those, and the names are unchanged. Nothing in this plan needs a token, so Dan's move
-> of all token work to Phase 7 (phase 2 Q&A item 3) changes nothing here but Task 9's note.
-
-> **Forward (Phase 2 end):** checked at Phase 2's end, step 5, against what Phases 1–2 built
-> (`phase-2` at 45968cb) and against Phase 3's plan as that step rewrote it. Each task's own note
-> says what changed there.
-> - **Task 1:** its `make add` calls now run Phase 3's Task 0 supply-chain check, which lists every
->   package the lockfile gains and refuses one published less than 14 days ago.
-> - **Task 8:** Phase 3's "Study on this device" refuses, keeping nothing, a deck whose path
->   `isLocalName` won't take (Phase 2 Q&A R27), so an `.apkg` deck's folder path is held to it too.
->   "Save to a repo" is Phase 7's, so the task's intro and commit message no longer say this task
->   saves to a repo.
-> - **Task 9:** Phase 3's `ExportPanel` listing now takes the ticked decks from
->   `useAppData().decks`, so `ApkgCardTypes` gets them as `LoadedDeck`s, without `loadDecks`.
-> - **Task 10:** the forward look reaches Phase 7.
-> - **The Tier 1 line:** AGENTS.md's now also names the sanitiser's URL rule, `resolveUrl` (Phase 2
->   Q&A R22). This plan changes none of `src/github/`, the sanitising or `resolveUrl`, so Task 7 is
->   still its only Tier 1 task.
-> - **Checked, nothing to change:** no listing here names `unchecked.ts`, `isImportNote`,
->   `refreshLogs`, `putLog`, `confirmLog`, a cached log's `stale`, Review's choices or GitHub's
->   reads. Task 4's hostile-HTML test asserts only what must be absent, so deck HTML's new drops
->   (R26) can't break it. `renderMarkdown(md, deckUrl, holdMedia?)`, `getDeckMedia`,
->   `localMediaKey`, `localDeckUrl`, `putMedia`, `sniffMediaType`, `vite.config.ts`'s `workbox` block,
->   `src/csp.ts` and `ci.yml`'s pins are as this plan quotes them. Every deck an `.apkg` adds joins
->   Review on its own, as every deck now does (Dan's Phase 2 Q&A item 4); no listing here needs to
->   change for it.
-
-> **Forward (Phase 3 start):** Phase 3's start council rewrote what this plan consumes. Each task's
-> own note says what changed there:
-> - **Task 1:** `make anki-check` imports four files now (`flashcards-check.txt`, `flashcards-hsk.txt`,
->   `flashcards-hostile.txt` and `flashcards-plain.txt`, each into a note type with a field per side),
->   and runs `uv run --locked --no-build` with no environment but `PATH` and `HOME`, its packages from
->   `scripts/anki_check.py.lock`; Task 5b's review and fix round tightened it further (*Forward (Phase 3,
->   Task 5b)* at Tasks 1 and 6). `fflate` 0.8.3 is a direct
->   dependency already (Phase 3's Task 0b).
-> - **Task 4:** `ttsToAnki` returns `null` for a language that isn't a BCP 47 tag, and
->   `htmlToMarkdown` keeps a value as written (a `<br>` is a plain line break, list markers take one
->   space, a backslash stays only where it changes what shows).
-> - **Task 8:** `readImport` refuses a file over 10 MB before it reads it, and `studyHere` answers
->   four ways: `studied`, `exists` (with `replacing`), `refused` and `failed`.
->   Since Task 7a's close, `studyHere(decks, now, replace?)` takes on Replace the `replacing` list the
->   `exists` answer gave (each with `held`, the record as the question read it), not `true`, and
->   `putImport` writes only over what was shown: a deck changed since the question gives `failed`.
-> - **Task 9:** Phase 3's `ExportOption` has no `Settings`, and `build` takes the decks alone: Task 9
->   adds both back, with the `.apkg` option that uses them.
-> - **Phase end, step 9:** Dan's look in Anki desktop now covers the Anki-text export too (Phase 3's
->   Task 10, moved here, as the kickoff council's Y6 had it).
+> **Forward (Phase 3 end):** rewritten at Phase 3's end, step 5, against the code Phases 1–3 built
+> (`phase-3` at e8ef487). The notes this plan carried from Phase 1's end, Phase 2's start and end,
+> Phase 3's start and its Task 5b are applied in the listings, Consumes lines and steps, and gone;
+> their history is in the commits that wrote them. Each task this step changed opens with one line
+> saying what changed there.
+> - **New:** Task 0, Import's cap on side names times cards, Phase 3's carried Important (its
+>   phase-end row "Wave 4b re-review: names times cards").
+> - **Rulings this plan now asks for,** each logged on the Phase 4 Q&A page, decided without Dan:
+>   Task 0's cap (100 million characters); Task 4's sub- and superscripts (the Phase 3 end council's
+>   reliability 5: Unicode's forms where they exist, recommended and listed); Task 8's name for a
+>   package that makes one deck (its file's, as R11 has it, recommended and listed).
+> - **Rules newer than these listings, now in them:** Import's caps in the `.apkg` reader (64 sides, names of
+>   200 characters, names times cards, and a package file no larger than it may unpack to; Task 5);
+>   R11 and R13 for a package's decks, and the Import hint (Task 8); Export names a one-deck package
+>   after its deck's own file (R3) and reads it back first (council R6, Phase 3's start council's
+>   reliability 7), and `ExportOption` gets its `Settings` back (Task 9); AGENTS.md's Tier 1 line as
+>   it now reads, which makes Task 1 (new runtime dependencies) Tier 1.
+> - **Checked, nothing to change:** `scripts/anki_check.py`, its lock and `make anki-check` as Task 1
+>   quotes them; Phase 3's `html.ts` names and signatures Task 4 consumes (its tests ran green against
+>   them); `chooseAnkiKey`, `fileBase`, `suggestedPath`, `ImportedDeck`, `ImportResult`, `sniffMediaType`,
+>   `directionId`, `validateDeck`; `ci.yml`'s action pins; `vite.config.ts`'s `workbox` block; the
+>   Import page's accessible names. Phase 3's `writeAnkiText`, `writeXlsx` and `convertDeck` aren't
+>   called here.
+> - **For Phase 4's start council:**
+>   - an own `.xlsx` writer, dropping `write-excel-file` and the policy's `worker-src blob:` (the Phase
+>     3 end council's simplicity 3; Phase 3's row "End council simplicity 3": Later, at Phase 4's
+>     start). Only Dan's Excel and Numbers check can prove it.
+>   - Phase 3's phase-end rows on files this phase changes, by their *Source task* names (the text is
+>     in Phase 3's plan, *Phase-end list*):
+>     - `src/convert/html.ts`: Start council security F1 (maths); Task 4 review S-M1; Task 4 review
+>       S-M2 (rest), re-review; Task 4 review S-M3 (rest), re-review; Task 4 review S-M4; Task 4
+>       review S-M5; Task 4 review S-M6; Task 4 re-review, new; Task 4, the work bound; Task 4
+>       review, Spec. (End council reliability 5 is Task 4's ruling.)
+>     - `src/convert/anki-text.ts`: Task 5a re-review N3; Task 5a review S-M7, S-M8; Task 5a review
+>       S-M9; Task 5a review S-M11; Task 5a re-review m1 to m8; Task 5b review S-M4; Task 5b
+>       re-review N4; Task 5b re-review N6, N7; Task 6 re-review N2; End council goal fit 2, 3;
+>       reliability 6; End council simplicity 4.
+>     - `src/convert/import.ts`: Start council goal fit 12; Start council goal fit 15; Start council
+>       reliability 15; Task 6 review S-M3 to S-M6. (Wave 4b re-review: names times cards is Task 0.)
+>     - `src/convert/xlsx.ts`: Task 1 review S-M11, re-review N2; Task 1 review S-M3, S-M4, S-M5;
+>       Task 1 review S-M10, P-M4; Task 1 review P-M5; Wave 4b re-review N1, N2; End council
+>       simplicity 3.
+>     - the import panel (`ImportPanel.tsx`, `importActions.ts`, and `putImport`, which a package's
+>       media reach first): Task 7a review S-M1, P-M4; Task 7a review S-M2, S-M3; Task 7a review
+>       S-M7, S-M8; Task 7a review P-M6, P-M8; Task 7a re-review M-A; Task 7b fix round; Task 7b
+>       review S-M3; Final review S-M8, S-M9; Wave 4a re-review N3.
+>     - the export panel (`ExportPanel.tsx`, `exportFormats.ts`): Start council goal fit 11; Start
+>       council goal fit 14, reliability 9; Task 8 review S-M1; Task 8 review, Spec M1; Task 9 review
+>       M4, M5.
+>     - `src/convert/index.ts` and `paths.ts`: Final review S-M5 (this plan names no consumer for
+>       those ten exports: its code imports its own modules directly); Task 5a review S-M6.
+>   - not yet a row: a package has no cap on its notes (its 128 MB collection bounds them) or its
+>     decks (the Phase 3 end council's reliability 6 proposed `MAX_IMPORT_DECKS`); a repo's `.apkg`
+>     is passed over by the Library's refresh without a word, where a spreadsheet is named with what
+>     to do (S70; Phase 3's R12).
 
 ## Global Constraints
 
@@ -78,11 +83,12 @@ Every task's requirements include these. Quotes are the spec's words; "council" 
 - **Keys may name several sides** (council G1): `DeckSettings.key` is `string[]`, and `cardKey` joins their values with " · ". An Anki import's key comes from Phase 3's `chooseAnkiKey` (council G2), the rule Anki-text import shares.
 - **One media allowlist** (council S5): PNG, JPEG, GIF, WebP, SVG, MP3, M4A, Ogg, WAV, checked by content with Phase 1's `sniffMediaType`; `putMedia` refuses anything else. An `.apkg`'s other files (`.html`, `.js`) are left out, with a warning, before the preview.
 - **Untrusted packages are bounded** (council S16): a package that unpacks to more than 512 MB is refused, a collection over 128 MB is refused, and a media file over 128 MB is left out with a warning; zip entries are checked by declared size before inflating, zstd frames while decompressing.
+- **Import's caps hold for a package too** (Phase 3's rulings R1 and R14, and Task 0's): before any card is built, a note type of more than 64 fields, a deck, note type or field name of more than 200 characters, and side names that the package's cards would keep past 100 million characters in all are refused, each with a sentence; a package file larger than a package may unpack to (512 MB) is refused unread. The 10 MB file cap and the 50,000-line cap are for deck files and workbooks: a package meets council S16's limits instead.
 - **Known limits (D5):** "a deck from Anki duplicates once when sent back to the same collection; cloze kept as text". Anki's review history is not imported (S50 is on the Later list). Exporting again replaces edits made to those notes in Anki (council R24), which the Export page says.
-- **No raw deck HTML:** "Values are never inserted as raw HTML: Markdown is rendered, then cleaned (D3)." Anki HTML becomes Markdown before it is stored; Markdown sent to Anki goes through Phase 3's `markdownToHtml`, which escapes raw HTML and keeps only `https:` targets and media paths (relative, with no leading `/`, `..` segment, `?`, `#` or `_anki`, read percent-decoded; Phase 3's Task 4).
+- **No raw deck HTML:** "Values are never inserted as raw HTML: Markdown is rendered, then cleaned (D3)." Anki HTML becomes Markdown before it is stored; Markdown sent to Anki goes through Phase 3's `markdownToHtml`, which escapes raw HTML and keeps a link or image target only if `exportTarget` takes it: an `https:` address, or a media path (relative, read percent-decoded, with no leading `/`, `\`, `?` or `#`, no `\` anywhere, no `.` or `..` segment, not under `_anki`; Phase 3's ruling R8).
 - **One network module:** "`src/github/` is the only module that makes requests." `src/convert/` makes none; `sql.js` loads from a bundled chunk, never a CDN ("every library is bundled at a pinned version, with no runtime CDN"). The chunk is left out of the service worker's precache (council Y4), so the first `.apkg` on a device needs the network once, and the app says so.
 - **The token** lives in memory only: never in a fixture, a test, a log or an error message.
-- **Tier 1** covers the Content Security Policy (Task 7). AGENTS.md's line: "**Tier 1** covers any change to `src/github/`, the sanitising in `src/render/` and the URL rule it applies (`src/format/values.ts`'s `resolveUrl`), and the Content Security Policy." This plan touches no other part of it.
+- **Tier 1** covers Task 1 (its new runtime dependencies, `sql.js` and `fzstd`) and Task 7 (the Content Security Policy). AGENTS.md's line: "**Tier 1** covers any change to `src/github/`, the sanitising in `src/render/` and the URL rule it applies (`src/format/values.ts`'s `resolveUrl`), the Content Security Policy, any change that stores, merges or deletes a learner's data on the device, and any new runtime dependency." Task 8 sends a package's decks and media through Phase 3's `studyHere` and `putImport` without changing either, so it stays Tier 2; Phase 3's retro (its step 6) may retune any of these.
 - **Pinned versions** (published on or before 2026-11-16): `sql.js` 1.16.0, `fflate` 0.8.3, `fzstd` 0.1.1, `@types/sql.js` 1.4.11 (dev), `@hpcc-js/wasm-zstd` 1.17.0 (dev); Python `anki` 26.9.4 in the script's PEP 723 block (Phase 3's). Phase 1 pins `marked` 18.2.1, Vite 8.3.8, Vitest 5.1.0; Phase 3 pins `turndown` and its xlsx libraries, which resolve `fflate` to the same single 0.8.3 (council R20).
 - **fflate's sync API** (`unzipSync`, `zipSync`): an `.apkg` is read and written in one pass over bytes already in memory, so workers gain nothing; the sync `unzipSync` also takes the size filter above.
 - **Commands** go through `make`. `make test ARGS=<file>` runs one test file. Phase 4 adds no target: it extends Phase 3's `make anki-check`.
@@ -118,7 +124,7 @@ Facts the listings rely on, checked on 2026-11-30 against Anki's source (ankitec
 Agent's calls, each a design choice the spec and the council leave open; a reviewer may question any of them. Each is listed on the kickoff Q&A page's "Decided without Dan (planning)" (council G10).
 
 - **Which deck a note joins:** the deck of its card with the lowest `ord`; notes with no cards and note types no note uses are left out.
-- **Names and paths:** an Anki deck with one note type keeps its name (`Languages::Chinese`); with several, each deck file is named `<deck> · <note type>`. The path follows the levels: `languages/chinese.txt`, built with Phase 3's `fileBase` and `suggestedPath`; a taken path gets `-2`.
+- **Names and paths:** an Anki deck with one note type keeps its name (`Languages::Chinese`); with several, each deck file is named `<deck> · <note type>`. The path follows the levels: `languages/chinese.txt`, built with Phase 3's `fileBase` and `suggestedPath`; a taken path gets `-2`. A package that makes one deck is Task 8's ruling (its file's name, as Phase 3's R11 has it for Anki text, recommended).
 - **Tags:** a `Tags` side (`Tags 2` if a field already has that name), last, only when some note has tags.
 - **Format:** blocks (`.md`) when any value holds a line break, else a table (`.txt`, tab-separated).
 - **Media:** renamed to letters, digits, `.`, `_` and `-` (others become `_`), `-2` on a clash; only files a deck names go with it; a file named but missing, or not on the allowlist, is a warning.
@@ -130,33 +136,256 @@ Agent's calls, each a design choice the spec and the council leave open; a revie
 
 ***
 
+### Task 0: Import caps side names times cards
+
+**Tier:** 2 · **Scenarios:** S71
+
+> **Forward (Phase 3 end):** new. Phase 3's carried Important, its phase-end row "Wave 4b re-review: names times cards" (`.superpowers/sdd/2026-11-30-flashcards-phase-3/step4-wave-b-rereview.md`, Q3).
+
+Every card keeps its values under its side names, so a deck's record holds those names once per card. Within every cap Phase 3 set, a 6.6 MB CSV of 64 sides with 200-character names over 49,999 rows stores a 661 MB record: one write when it is studied here, and the whole of it read at every start. A lower name cap doesn't close it without refusing plausible names. This task adds one product check, the side names' length times the cards that keep them, to every reader Import uses, before any card is built, beside the side and name caps; Task 5 holds an `.apkg` to it too.
+
+**The ruling** (the Phase 4 Q&A page's next R, decided without Dan; it changes S71's expected outcome, as R14 did): Import refuses a file whose side names, counted once for each card that would keep them, come to more than 100,000,000 characters: 64 sides of about 31 characters over 50,000 cards, about the record an honest deck at the caps with the recipes' longest names (25 characters) makes. A table counts its rows, a block deck the lines of `---` after its front matter plus one, an Anki text file its `#columns:` names times its notes, and a package (Task 5) each note type's fields, with the two sides a deck can add, times its notes. If wrong, a real deck with long side names and many cards is refused with a sentence saying to shorten the names or split the deck: 64 names of 200 characters allow 7,812 cards.
+
+Listing run: at Phase 4's start. At Phase 3's end, step 5, these listings ran green in a scratch copy of `phase-3` (e8ef487): `import.test.ts` 54 passed, and the whole suite, `tsc --noEmit` and ESLint were clean.
+
+**Files:**
+- Modify: `src/convert/limits.ts`, `src/format/types.ts`, `src/format/settings.ts`, `src/format/index.ts`, `src/format/table.ts`, `src/format/blocks.ts`, `src/convert/import.ts`, `src/convert/xlsx.ts`, `src/convert/anki-text.ts`
+- Modify: `docs/deck-format.md` (*Importing a file*), the spec (*Spreadsheets*; S71), `docs/architecture.md` (`ReadLimits`, `tooManyNameCopies`, `limits.ts`)
+- Test: `src/convert/import.test.ts`
+
+**Interfaces:**
+- Consumes: Phase 3's `src/convert/limits.ts` (`MAX_IMPORT_COLUMNS`, `MAX_NAME_CHARS`), `ReadLimits { maxSides?: number; maxNameChars?: number }` (`src/format/types.ts`) and `longName` (`src/format/settings.ts`, in the barrel), each reader's place for them: `buildDeck` in `table.ts` (which `readTable` and `deckFromRows` share) and `readBlocks` in `blocks.ts`, each right after its `longName` check; `readAnkiText`'s labels budget (`copies > MAX_IMPORT_BYTES`); the limits `readXlsx` passes `deckFromRows` and `readAny` passes `parseDeck`. `readWork.cards` (`src/format/work.ts`) counts the cards the readers built; `import.test.ts` has `file(body, name)` and imports `strToU8`, `zipSync` and `readWork`.
+- Produces: `MAX_NAME_COPIES = 100_000_000` (`src/convert/limits.ts`); `ReadLimits.maxNameCopies?: number`; `tooManyNameCopies(what: string, decks: readonly { sides: readonly string[]; cards: number }[], max: number | undefined): Issue | null` in the `src/format` barrel (Task 5's `.apkg` reader uses it).
+
+- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+
+- [ ] **Step 1: Write the failing test.** In `src/convert/import.test.ts`, before `it('turns an error a reader throws into a message', …)`:
+
+```ts
+  // Every card keeps its values under its side names, so a record holds the names once per card: 64
+  // names of 200 characters over 49,999 rows, a 6.6 MB file, made a 661 MB record (wave 4b's re-review,
+  // Q3; Phase 4's Task 0 ruling). 64 names of 200 characters are 12,800 characters a card.
+  describe('side names times cards, checked before any card is built', () => {
+    const NAMES = Array.from({ length: 64 }, (_, i) => `${String(i).padStart(2, '0')}${'N'.repeat(198)}`);
+    const rows = (n: number) => Array.from({ length: n }, (_, i) => `x${i}`);
+    const csvOf = (cards: number) => `${[NAMES.join(','), ...rows(cards)].join('\n')}\n`;
+    const mdOf = (cards: number) => `---\nsides: [${NAMES.join(', ')}]\n---\n${`${NAMES[0] ?? ''}: x\n---\n`.repeat(cards)}`;
+    const ankiOf = (cards: number) => ['#separator:tab', '#html:true', `#columns:${NAMES.join('\t')}`, ...rows(cards), ''].join('\n');
+    // The app's table saved as a workbook: its header lines are the first sheet's first rows.
+    const xlsxOf = (cards: number) => {
+      const cell = (row: number, text: string) => `<row r="${row}"><c r="A${row}" t="inlineStr"><is><t>${text}</t></is></c></row>`;
+      const sheet = [cell(1, '#separator:Pipe'), cell(2, `#columns:${NAMES.join('|')}`), ...rows(cards).map((text, i) => cell(i + 3, text))].join('');
+      const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+      const rels = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+      return zipSync({
+        'xl/workbook.xml': strToU8(`<workbook xmlns="${main}" xmlns:r="${rels}"><sheets><sheet name="cards" sheetId="1" r:id="rId1"/></sheets></workbook>`),
+        'xl/_rels/workbook.xml.rels': strToU8(
+          `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rels}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
+        ),
+        'xl/worksheets/sheet1.xml': strToU8(`<worksheet xmlns="${main}"><sheetData>${sheet}</sheetData></worksheet>`),
+      });
+    };
+    const said = (what: string, copies: number) =>
+      `${what}'s side names, kept with every card, come to as many as ${copies.toLocaleString('en')} characters; Import reads 100,000,000 at most. Shorten the side names, or split the cards into smaller decks, then import it again.`;
+
+    it.each([
+      ['.csv', () => file(csvOf(7_813), 'names.csv'), 'names', 12_800 * 7_813],
+      ['.md', () => file(mdOf(7_813), 'names.md'), 'names', 12_800 * 7_814],
+      ['.xlsx', () => file(xlsxOf(7_813), 'names.xlsx'), 'names', 12_800 * 7_813],
+      ['an Anki text file', () => file(ankiOf(7_813), 'names.txt'), 'names.txt', 12_800 * 7_813],
+    ])('refuses %s whose 64 names of 200 characters 7,813 cards would keep, with no card built', async (_, make, what, copies) => {
+      readWork.cards = 0;
+      expect(await readImport(make())).toEqual({ ok: false, errors: [{ line: 0, message: said(what, copies) }] });
+      expect(readWork.cards).toBe(0);
+    });
+
+    it('reads one that 7,812 cards keep: 99,993,600 characters', async () => {
+      const read = await readImport(file(csvOf(7_812), 'names.csv'));
+      expect(read.ok && read.decks[0]?.deck.cards.length).toBe(7_812);
+    });
+  });
+```
+
+A block deck's cards are counted as its lines of `---` after the front matter, plus one for a last card with none, so the `.md` case's bound is 7,814.
+
+- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/convert/import.test.ts`. Expected: the four refusals FAIL, each `AssertionError: expected { ok: true, decks: [ …(1) ] } to deeply equal { ok: false, errors: [ …(1) ] }`; the read of 7,812 cards passes.
+
+- [ ] **Step 3: Write the code.** `src/convert/limits.ts`, after `MAX_NAME_CHARS`:
+
+```ts
+/**
+ * The most characters a file's side names may come to, counted once for each card that keeps them:
+ * every card stores its values under its side names, so 64 names of 200 characters over 49,999 rows
+ * (a 6.6 MB file) made a 661 MB record (wave 4b's re-review, Q3; Phase 4's Task 0 ruling). 64 sides
+ * of about 31 characters over 50,000 cards; the recipe decks' names (25 characters at most) stay
+ * well within it.
+ */
+export const MAX_NAME_COPIES = 100_000_000;
+```
+
+`src/format/types.ts`, in `ReadLimits`, after `maxNameChars`:
+
+```ts
+  /** The most characters the side names may come to, counted once for each card that keeps them. */
+  maxNameCopies?: number;
+```
+
+`src/format/settings.ts`, after `longName`:
+
+```ts
+/**
+ * Import's cap on side names times cards, as the readers apply it once they know the sides and how
+ * many cards there can be, before any card is built: every card keeps its values under its side
+ * names, so a deck's record holds them once per card (wave 4b's re-review, Q3; Phase 4's Task 0
+ * ruling). `decks` are what one file makes, each its sides and its cards at most; an issue when their
+ * names, counted once per card, come to more than `max` characters, else null. `what` names the file
+ * or the deck.
+ */
+export function tooManyNameCopies(what: string, decks: readonly { sides: readonly string[]; cards: number }[], max: number | undefined): Issue | null {
+  if (max === undefined) return null;
+  const copies = decks.reduce((sum, d) => sum + d.sides.reduce((length, side) => length + side.length, 0) * d.cards, 0);
+  if (copies <= max) return null;
+  return {
+    line: 0,
+    message: `${what}'s side names, kept with every card, come to as many as ${copies.toLocaleString('en')} characters; Import reads ${max.toLocaleString('en')} at most. Shorten the side names, or split the cards into smaller decks, then import it again.`,
+  };
+}
+```
+
+`src/format/index.ts`: the settings line becomes
+
+```ts
+export { formatDirection, longName, nameFromFile, separatorFromHeader, tooManyNameCopies } from './settings';
+```
+
+`src/format/table.ts`: `tooManyNameCopies` joins the import from `./settings` (after `sideNames`), and in `buildDeck`, after `if (tooLong) return { ok: false, errors: [tooLong] };`:
+
+```ts
+  // And the names times the cards that keep them: each row is a card at most.
+  const tooMany = tooManyNameCopies(header('deck') || nameFromFile(fileName), [{ sides, cards: cardRows.length }], limits.maxNameCopies);
+  if (tooMany) return { ok: false, errors: [tooMany] };
+```
+
+`src/format/blocks.ts`: `tooManyNameCopies` joins the import from `./settings` (after `sideNames`), and in `readBlocks`, after `if (tooLong) return { ok: false, errors: [tooLong] };`:
+
+```ts
+  // And the names times the cards that keep them: a card ends at a line of ---, or at the file's end.
+  const cardsAtMost = lines.slice(close + 1).filter((line) => CARD_END.test(line)).length + 1;
+  const tooMany = tooManyNameCopies(asText(front.deck) || nameFromFile(fileName), [{ sides, cards: cardsAtMost }], limits.maxNameCopies);
+  if (tooMany) return { ok: false, errors: [tooMany] };
+```
+
+`src/convert/import.ts`: `MAX_NAME_COPIES` joins the import from `./limits`, and `readAny`'s `parseDeck` call becomes
+
+```ts
+  const read = parseDeck(decoded.text, file.name, { maxSides: MAX_IMPORT_COLUMNS, maxNameChars: MAX_NAME_CHARS, maxNameCopies: MAX_NAME_COPIES });
+```
+
+`src/convert/xlsx.ts`: `MAX_NAME_COPIES` joins the import from `./limits`, and `readXlsx`'s `deckFromRows` call becomes
+
+```ts
+  const read = deckFromRows(headerLines, cards, fileName, { maxSides: MAX_IMPORT_COLUMNS, maxNameChars: MAX_NAME_CHARS, maxNameCopies: MAX_NAME_COPIES });
+```
+
+`src/convert/anki-text.ts`: `tooManyNameCopies` joins the import from `../format` (after `separatorFromHeader`) and `MAX_NAME_COPIES` the import from `./limits`; in `readAnkiText`, after the labels budget's `if (copies > MAX_IMPORT_BYTES) { … }` and before the comment on `speech.lang`:
+
+```ts
+  // And the field names times the notes that keep them, over the whole file: each note is a card of one
+  // of its decks (Phase 4's Task 0 ruling). Without #columns: the names are Anki's own or "Field N".
+  const tooMany = tooManyNameCopies(fileName, [{ sides: labels ?? [], cards: notes.length }], MAX_NAME_COPIES);
+  if (tooMany) return { ok: false, errors: [tooMany] };
+```
+
+`docs/deck-format.md`, *Importing a file*: "deck of more than 64 sides; a deck name or side name of more than 200 characters; and a workbook whose cells hold" becomes "deck of more than 64 sides; a deck name or side name of more than 200 characters; side names that the cards would keep past 100,000,000 characters in all (every card keeps each side's name, so 64 names of 200 characters allow 7,812 cards); and a workbook whose cells hold".
+
+The spec, *Spreadsheets*: "security F7, and R14 at its end, decided without Dan). The total of side names times cards isn't capped yet: carried to Phase 4's start." (it runs over a line break) becomes "security F7, and R14 at its end, decided without Dan), and side names that the cards would keep past 100 million characters in all (Phase 4's Task 0 ruling, decided without Dan)." S71's row: its expected outcome's list gains "; side names times cards, 100 million characters" after "10 million characters in a workbook's cells", and its "(agent's rulings R1 and R14, decided without Dan)" becomes "(agent's rulings R1, R14 and Phase 4's Task 0, decided without Dan)"; its phase cell becomes "Phase 3, Tasks 1, 5a, 6; Phase 4, Task 0".
+
+`docs/architecture.md`, *Module interfaces*: the `types.ts` line becomes
+
+```ts
+// types.ts: ReadLimits { maxSides?: number; maxNameChars?: number; maxNameCopies?: number }, Import's caps, checked before a reader builds any card
+```
+
+after the `longName` line, add
+
+```ts
+export function tooManyNameCopies(what: string, decks: { sides: string[]; cards: number }[], max?: number): Issue | null;  // side names × cards past max
+```
+
+and the second `limits.ts` line becomes
+
+```ts
+// limits.ts: MAX_NAME_CHARS (200), the longest deck or side name a file Import reads may give; MAX_NAME_COPIES (100 M), side names × cards
+```
+
+(`src/architecture.test.ts` fails until the barrel's new name is there; each line stays within its 160 characters.)
+
+- [ ] **Step 4: Run the checks; they pass.** `make test ARGS=src/convert/import.test.ts` (54 passed), `make test ARGS=src/architecture.test.ts`, then `make check`.
+
+- [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
+
+```text
+fix(import): 🤖 refuse side names the cards would keep past 100 million characters
+
+Every card keeps its values under its side names, so a deck's record
+holds them once per card: within every cap, a 6.6 MB CSV of 64 sides
+with 200-character names over 49,999 rows stored a 661 MB record (wave
+4b's re-review, Q3, carried from Phase 3). Each reader Import uses now
+refuses, before any card is built, a file whose side names times the
+cards that keep them pass 100,000,000 characters (MAX_NAME_COPIES):
+buildDeck by its rows, readBlocks by its card ends, readAnkiText by its
+#columns: names over its notes; readXlsx and readAny pass the cap.
+tooManyNameCopies says so in one sentence. deck-format.md, the spec's
+Spreadsheets and S71 name the cap; S71 is built.
+
+The new tests failed first with: expected { ok: true, decks: [ …(1) ] }
+to deeply equal { ok: false, errors: [ …(1) ] }.
+
+Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Task 0
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+```
+
+```bash
+git add src/convert/limits.ts src/format/types.ts src/format/settings.ts src/format/index.ts \
+  src/format/table.ts src/format/blocks.ts src/convert/import.ts src/convert/xlsx.ts \
+  src/convert/anki-text.ts src/convert/import.test.ts docs/deck-format.md docs/architecture.md \
+  docs/superpowers/specs/2026-11-30-flashcards-design.md
+git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
+git log -1 --format='%(trailers)'
+```
+
+Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Task 0`.
+
+- [ ] **Step 6: Review, look forward, close.**
+  - **Review (Tier 2):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task, S71, the spec's *Spreadsheets* and Phase 3's rulings R1 and R14; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding.
+  - **Forward:** Task 5's `checkCaps` consumes `tooManyNameCopies` and `MAX_NAME_COPIES`.
+  - **Docs:** Step 3's; grep the docs for "names times cards" and "carried to Phase 4" and fix what this made untrue.
+  - **Close:** the plan with this task's boxes ticked and **Now** set to `Task 1: Check Anki's package formats with Anki's own code, open.`; the ruling on the Phase 4 Q&A page as the next R, decided without Dan; the spec's S71 row `built`. Message:
+
+```text
+docs(plan): 🤖 close Task 0: Import caps side names times cards
+
+Drift: <how the build departed from the plan, and why; or "none">
+Rulings: <the cap: 100,000,000 characters of side names times cards, why, what it costs if wrong; any other>
+Phase-end: <findings deferred to the phase-end list, each with its severity and file; or "none">
+Forward: <later tasks or phases the forward review changed, and how; or "none">
+Tier: 2
+Rounds: <Matt's code-review, Standards and Spec in two subagents; any re-review>
+Findings: <Critical n, Important n, Minor n, and what became of each>
+
+Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Task 0
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+```
+
+  `git add docs/superpowers/plans/2026-11-30-flashcards-phase-4.md docs/superpowers/plans/2026-11-30-flashcards-phase-4-qa.md docs/superpowers/specs/2026-11-30-flashcards-design.md`, `git commit -F`, check the trailers; then the ledger line `Task 0: complete (commits <base7>..<close7>, review clean)`; then CI green on the closing commit.
+
+***
+
 ### Task 1: Check Anki's package formats with Anki's own code
 
-**Tier:** 2 · **Scenarios:** S33, S34 (the layouts' facts)
+**Tier:** 1 (new runtime dependencies: `sql.js` and `fzstd`) · **Scenarios:** S33, S34 (the layouts' facts)
 
-> **Forward (Phase 3, Task 5b):** Phase 3's Task 5b's review and fix round changed `make anki-check`
-> and `scripts/anki_check.py` after this task's listings were written. The recipe now has `--no-build`
-> and checks four files (`flashcards-check.txt`, `flashcards-hsk.txt`, `flashcards-hostile.txt`,
-> `flashcards-plain.txt`); the script's docstring names its new checks (Anki's note count against the
-> file's rows, a skipped note, a deck name or tag kept as raw HTML), and its imports include `csv` and
-> `io`. Step 3's docstring, imports and recipe below start from that text, so applying them keeps the
-> fixes; the Makefile's comment above the target and `anki-sample.test.ts` stay as Phase 3 built them.
-
-> **Forward (Phase 1 end):** Step 3 adds the five pins through Phase 1's `make add` (pinned exactly, no install scripts; `DEV=1` for the test-only two; end council security F3), not a bare `npm install`.
-
-> **Forward (Phase 2 end):** Step 3's two `make add` calls run Phase 3's Task 0 supply-chain check (`build/supply-check.ts`). It lists every entry the lockfile gains or changes, with its publish date, and refuses the change if one was published less than 14 days ago or has no publish date, isn't the npm registry's own tarball for its version, has no integrity hash or one that changed, or has a name or version npm wouldn't publish (Phase 3's Task 0 as built; *Forward (Phase 3, Task 0)*). npm resolves no version newer than 14 days (`--before`), so an exact pin newer than that stops npm with `ETARGET`. Either way, nothing is added. In a scratch run on 2026-12-04, after Phase 3's three adds, both calls passed:
-> - the first listed `fzstd` 0.1.1 (published 2024-03-15) and `sql.js` 1.16.0 (2026-11-10). `fflate` 0.8.3 was already in the lockfile from Phase 3, so it gained no entry;
-> - the second listed `@hpcc-js/wasm-zstd` 1.17.0 (2026-10-21), `@types/emscripten` 1.41.6 (2026-09-01) and `@types/sql.js` 1.4.11 (2026-03-27).
->
-> Copy both lists into Step 6's commit body. On a refusal the task stops, as Phase 3's Task 0b says: an age refusal waits, or a ruling pins an older version, logged as decided without Dan; another host or a missing integrity hash is a stop for Dan.
-
-> **Forward (Phase 3 start):** Phase 3's Task 5b rewrote `scripts/anki_check.py`'s `import-text` (a
-> note type with a field per column, a check that no field is empty), locked its packages
-> (`scripts/anki_check.py.lock`, `[tool.uv]` `exclude-newer`), and runs it with `env -i PATH HOME`
-> and `uv run --locked`; its files were `flashcards-check.txt` and `flashcards-hsk.txt` (four now:
-> see *Forward (Phase 3, Task 5b)* above). Step 3's docstring and recipe above are rewritten to match; `export` adds no Python package, so the lock
-> stands. Phase 3's Task 0b made `fflate` 0.8.3 a direct dependency, so Step 3's `make add` changes
-> no `fflate` entry.
+> **Forward (Phase 3 end):** Tier 1 by AGENTS.md's line as it now reads (any new runtime dependency), so Step 7 adds the security checklist; Step 3 carries what Phase 3's supply check lists and does on a refusal; the docstring, imports and recipe below are `scripts/anki_check.py` and `make anki-check` as Phase 3 built them, with `export` added.
 
 Listing run: at Phase 4's start (consumes code from Phases 1–3). While planning, on 2026-11-30, this task's listings ran green against real exports from `anki` 26.9.4 (see *Checked while planning*).
 
@@ -351,6 +580,8 @@ make add PKGS="sql.js@1.16.0 fflate@0.8.3 fzstd@0.1.1"
 make add DEV=1 PKGS="@types/sql.js@1.4.11 @hpcc-js/wasm-zstd@1.17.0"
 npm ls fflate
 ```
+
+Each `make add` runs Phase 3's supply-chain check (`build/supply-check.ts`): it lists every entry the lockfile gains or changes, with its publish date, and refuses the change, adding nothing, if one was published less than 14 days ago or has no publish date, isn't the npm registry's own tarball for its version, has no integrity hash or one that changed, or has a name or version npm wouldn't publish; npm itself resolves nothing newer than 14 days (`--before`), so a pin that new stops it with `ETARGET`. Expected, as a scratch run gave on 2026-12-04: the first lists `fzstd` 0.1.1 (published 2024-03-15) and `sql.js` 1.16.0 (2026-11-10), `fflate` 0.8.3 being in the lockfile already (Phase 3's Task 0b); the second lists `@hpcc-js/wasm-zstd` 1.17.0 (2026-10-21), `@types/emscripten` 1.41.6 (2026-09-01) and `@types/sql.js` 1.4.11 (2026-03-27). Copy both lists into Step 6's commit body. On a refusal the task stops, as Phase 3's Task 0b did: an age refusal waits, or a ruling pins an older version, logged as decided without Dan; another host or a missing integrity hash is a stop for Dan.
 
 Expected from `npm ls fflate`: one `fflate@0.8.3` at the top and `fflate@0.8.3 deduped` under Phase 3's `read-excel-file` and `write-excel-file`. A second version listed is drift: pin `fflate` to the version those libraries resolve instead, and re-run Phase 3's large-spreadsheet e2e test (its worker thresholds). `src/convert/protobuf.ts`:
 
@@ -646,6 +877,8 @@ unicase name columns, a zstd protobuf media map and zstd media files; meta
 2, collection.anki21 at schema 11 and a JSON media map for the older layout.
 npm ls fflate shows one copy. The spec's open item records the result.
 
+The supply check listed: <each make add's list, as it printed it>.
+
 The new test failed first with: Failed to resolve import "./protobuf" from
 "src/convert/protobuf.test.ts".
 
@@ -665,7 +898,7 @@ git log -1 --format='%(trailers)'
 Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Task 1`.
 
 - [ ] **Step 7: Review, look forward, close.**
-  - **Review (Tier 2):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task, S33, S34 and the spec; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding.
+  - **Review (Tier 1):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task, S33, S34 and the spec; plus the security checklist, one line each under `Rounds:`: secrets (none touched; `make anki-check` passes Anki's packages only `PATH` and `HOME`), permissions (no package runs an install script: `make add`'s `--ignore-scripts`), network exposure (sql.js loads from a bundled chunk, never a CDN; fzstd and the protobuf reader make no request), failing closed (the supply check's refusals; `SQL_JS_OFFLINE` when the chunk can't load; `ProtoError` on a cut-short or malformed message), injection (the protobuf reader bounds every length it reads), logging (none). At most one re-review.
   - **Forward:** Tasks 2 to 6 consume `readProto`, `openDatabase` and the facts `make anki-check` checked; if Step 4 found Anki writing something else, their listings are rewritten now and named under `Forward:`.
   - **Docs:** the spec's open item (Step 4).
   - **Close:** the plan with this task's boxes ticked and **Now** set to `Task 2: Read the package layer of an .apkg, open.` Message:
@@ -677,8 +910,8 @@ Drift: <how the build departed from the plan, and why; or "none">
 Rulings: <each ruling: what was decided, why, what it costs if wrong; or "none">
 Phase-end: <findings deferred to the phase-end list, each with its severity and file; or "none">
 Forward: <later tasks or phases the forward review changed, and how; or "none">
-Tier: 2
-Rounds: <Matt's code-review, Standards and Spec in two subagents; any re-review>
+Tier: 1
+Rounds: <Matt's code-review, Standards and Spec in two subagents; the security checklist's six lines; any re-review>
 Findings: <Critical n, Important n, Minor n, and what became of each>
 
 Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Task 1
@@ -1710,25 +1943,22 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S33, S36, S37
 
-> **Forward (Phase 3 start):** Phase 3's `src/convert/html.ts` was rewritten at its start (its Task
-> 4): `ttsToAnki(text, lang)` returns `string | null`, null for a language `LANGUAGE_TAG` refuses, so
-> `valueToField` falls back to the escaped text (rewritten below; the `.apkg` export doesn't yet warn,
-> as Anki text does: this task's review decides whether it should); `htmlToMarkdown` writes a `<br>`
-> as a plain line break, list items with one space after the marker, and keeps a backslash only
-> where the value would show differently without it. Where an expectation below quotes the old
-> output, it follows the new one (drift, not a change of meaning).
+> **Forward (Phase 3 end):** this task now makes the ruling on sub- and superscripts that the Phase 3 end council's reliability 5 left to it (below), in Phase 3's `html.ts` and `anki-text.ts`; its Consumes line quotes `html.ts` as built, and the review weighs a warning for an `.apkg` export's `tts` setting that isn't a language tag.
 
-> **Forward (Phase 1 end):** `classifyValue` comes from the `src/format` barrel: Phase 2's Task 0 moves `src/render/classify.ts` to `src/format/values.ts`. The hostile-HTML test still renders through Phase 1's `renderMarkdown`, whose per-side limits (20,000 characters, 50 levels, 500 formulas; ruling R1) the test's short value is well inside.
+Listing run: at Phase 4's start. At Phase 3's end, step 5, `apkg-fields.test.ts` as printed (before the ruling's case) ran green, 17 passed, against `html.ts` as Phase 3 built it with the ruling's edits below, and so did `html.test.ts` and `anki-text.test.ts` with theirs (70 passed), with `tsc --noEmit` and ESLint clean, in a scratch copy of `phase-3` (e8ef487).
 
-Listing run: at Phase 4's start (consumes code from Phases 1–3). While planning, its tests passed against Phase 3's own listing of `src/convert/html.ts`; the expected Markdown (`**thank** you`, `![](media/…)`, `$x^2$`) is what that listing gives. If Phase 3 is built differently, the expectations follow its output (drift, not a change of meaning).
+**The ruling: how a value holds Anki's sub- and superscripts** (the Phase 4 Q&A page's next R, decided without Dan; the Phase 3 end council's reliability 5, which left it to this task). Markdown has none, and Phase 3's `htmlToMarkdown` keeps only their text (`H<sub>2</sub>SO<sub>4</sub>` → `H2SO4`, `10<sup>-3</sup>` → `10-3`), with a warning naming the fields (wave 4b). Chemistry is one of Dan's two named uses, and Anki's editor has buttons for both. The council named two ways:
+- **Unicode's forms** (recommended, and listed below): a sub- or superscript whose every character has a form in Unicode's Superscripts and Subscripts block (digits, `+`, `-`, `=`, parentheses; `i` and `n` above, `a e o x h k l m n p s t` below) is written in it: `H₂SO₄`, `10⁻³`, `Fe³⁺`, `x²`, `vₘₐₓ`. Any other keeps its text, and the reader's warning names only those fields. Values stay plain text, so nothing about raw HTML changes; a value goes to Anki as those characters. If wrong, a learner sees `H₂O` where Anki showed a smaller `2` set lower, the same in meaning, and a deck file holds characters a keyboard doesn't type.
+- **`<sub>` and `<sup>` kept as HTML in the value:** the app's renderer already allows and cleans them, but a value would then hold HTML (this plan's *No raw deck HTML*, and Review Focus 4's test that an imported value holds none), and `markdownToHtml` would have to pass those two tags to Anki, past the escaping council S15 asked for. Not taken: it reaches the D3 rule, which is Dan's.
 
 **Files:**
 - Create: `src/convert/apkg-fields.ts`
-- Test: `src/convert/apkg-fields.test.ts`
+- Modify: `src/convert/html.ts` (the ruling: a turndown rule, `lostScripts`, `lostScriptsNote`), `src/convert/anki-text.ts` (its warning through them), `docs/deck-format.md` (*Anki plain text*)
+- Test: `src/convert/apkg-fields.test.ts`, `src/convert/html.test.ts`, `src/convert/anki-text.test.ts`
 
 **Interfaces:**
-- Consumes: Phase 1's `Direction` and `classifyValue(value: string): ValueKind` (the `src/format` barrel; Phase 2's Task 0 moved it there from `src/render/classify.ts`, and it imports nothing from the DOM), `renderMarkdown(md: string, deckUrl: string, holdMedia?): string` (`src/render/markdown.ts`, in the test only); Phase 3's `src/convert/html.ts`: `htmlToMarkdown(html: string): string`, `markdownToHtml(md: string): string` (turndown and marked; `\(…\)` ⇄ `$…$`; `[sound:x]` passed through; raw HTML escaped; only `https:` and relative link targets), `decodeEntities(text: string): string`, `escapeHtml(text: string): string`, `ttsToAnki(text: string, lang: string): string` and `ttsFromAnki(field: string): { text: string; lang: string } | null` (council Y11, G14: one tts tag writer and reader for Anki text and `.apkg`).
-- Produces, in `src/convert/apkg-fields.ts`: `stripHtml(html: string): string`, `rewriteMedia(html: string, rename: (name: string) => string | undefined): string`, `interface FieldValue { value: string; ttsLang: string | null; media: string[]; missing: string[] }`, `fieldToValue(html: string, mediaPaths: ReadonlyMap<string, string>): FieldValue`, `interface FieldContext { tts: string | undefined; mediaNames: ReadonlyMap<string, string> }`, `hanziGrid(text: string): string`, `valueToField(value: string, ctx: FieldContext): string`, `templateSides(qfmt: string, afmt: string, fields: readonly string[]): Direction | null`.
+- Consumes: Phase 1's `Direction`, `clip`, `count` and `classifyValue(value: string): ValueKind` (the `src/format` barrel; `classifyValue` imports nothing from the DOM), `renderMarkdown(md: string, deckUrl: string, holdMedia?): string` (`src/render/markdown.ts`, in the test only); Phase 3's `src/convert/html.ts`: `htmlToMarkdown(html: string): string` (turndown with its `listItem` and `bareLink` rules; a `<br>` a line break, a backslash kept only where it changes what shows), `markdownToHtml(md: string): string` (marked; `$…$` → `\(…\)`; `[sound:x]` passed through; raw HTML escaped; a link or image target only if `exportTarget` takes it, ruling R8), `decodeEntities(text: string): string`, `escapeHtml(text: string): string`, `ttsToAnki(text: string, lang: string): string | null` (null for a `lang` `LANGUAGE_TAG` refuses) and `ttsFromAnki(field: string): { text: string; lang: string } | null` (council Y11, G14: one tts tag writer and reader for Anki text and `.apkg`); Phase 3's `src/convert/anki-text.ts`, whose `readAnkiText` warns, for an HTML file, through `SCRIPT = /<su[bp][\s>]/i` and its own sentence ("… held subscripts or superscripts, kept as plain text: H<sub>2</sub>O reads as H2O."), tested in `anki-text.test.ts`'s "names the fields whose subscripts or superscripts read as plain text".
+- Produces, in `src/convert/apkg-fields.ts`: `stripHtml(html: string): string`, `rewriteMedia(html: string, rename: (name: string) => string | undefined): string`, `interface FieldValue { value: string; ttsLang: string | null; media: string[]; missing: string[] }`, `fieldToValue(html: string, mediaPaths: ReadonlyMap<string, string>): FieldValue`, `interface FieldContext { tts: string | undefined; mediaNames: ReadonlyMap<string, string> }`, `hanziGrid(text: string): string`, `valueToField(value: string, ctx: FieldContext): string`, `templateSides(qfmt: string, afmt: string, fields: readonly string[]): Direction | null`; in `src/convert/html.ts`: `lostScripts(html: string): boolean` and `lostScriptsNote(fields: readonly string[], lost: readonly number[]): Issue | null` (Task 5's reader uses both).
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
@@ -1797,6 +2027,10 @@ describe('fieldToValue', () => {
     expect(fieldToValue('\\(x^2\\) at x = 3', PATHS).value).toBe('$x^2$ at x = 3');
   });
 
+  it("writes sub- and superscripts in Unicode's forms where it has them (this task's ruling)", () => {
+    expect(fieldToValue('H<sub>2</sub>SO<sub>4</sub>, 10<sup>-3</sup> M', PATHS).value).toBe('H₂SO₄, 10⁻³ M');
+  });
+
   it('hostile HTML: the value holds no HTML and renders clean', () => {
     const r = fieldToValue(
       '<img src="pic one.png" onerror="alert(1)"><script>alert(2)</script><a href="javascript:alert(3)">x</a>',
@@ -1838,7 +2072,7 @@ describe('valueToField', () => {
 
   it('round-trips through fieldToValue for each kind of value', () => {
     const paths = new Map([['pic.png', 'media/pic.png'], ['xie.mp3', 'media/xie.mp3']]);
-    for (const value of ['tts:你好', 'smiles:CC(=O)O', '你好', '[sound:media/xie.mp3]', '![](media/pic.png)', 'plain words']) {
+    for (const value of ['tts:你好', 'smiles:CC(=O)O', '你好', '[sound:media/xie.mp3]', '![](media/pic.png)', 'plain words', 'H₂SO₄']) {
       expect(fieldToValue(valueToField(value, ctx('zh-CN')), paths).value).toBe(value);
     }
   });
@@ -1865,7 +2099,56 @@ describe('templateSides', () => {
 });
 ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/convert/apkg-fields.test.ts`. Expected: FAIL, `Failed to resolve import "./apkg-fields" from "src/convert/apkg-fields.test.ts". Does the file exist?`
+The ruling's tests. In `src/convert/html.test.ts`, `lostScripts` and `lostScriptsNote` join the import from `./html`, and at its end:
+
+```ts
+describe("sub- and superscripts (the Phase 3 end council's reliability 5; Phase 4's Task 4 ruling)", () => {
+  it("writes them in Unicode's forms when every character has one", () => {
+    expect(htmlToMarkdown('H<sub>2</sub>SO<sub>4</sub>')).toBe('H₂SO₄');
+    expect(htmlToMarkdown('10<sup>-3</sup> M, x<sup>2</sup> + y<sup>2</sup>, Fe<sup>3+</sup>, v<sub>max</sub>, e<sup>i</sup>')).toBe('10⁻³ M, x² + y², Fe³⁺, vₘₐₓ, eⁱ');
+    expect(htmlToMarkdown('a<SUB class="x"><b>2</b></SUB>')).toBe('a₂');
+  });
+
+  it('keeps only the text of one with a character Unicode has no form for, and lostScripts says so', () => {
+    expect(htmlToMarkdown('x<sup>y</sup> and C<sub>A</sub>')).toBe('xy and CA');
+    expect(lostScripts('x<sup>y</sup>')).toBe(true);
+    expect(lostScripts('C<sub>A</sub>')).toBe(true);
+    expect(lostScripts('H<sub>2</sub>O and x<SUP class="a">2</SUP>')).toBe(false);
+    expect(lostScripts('no scripts at all')).toBe(false);
+    // Markup inside one, or one never closed, is counted as lost: the warning may say more than was lost, never less.
+    expect(lostScripts('a<sub><b>2</b></sub>')).toBe(true);
+    expect(lostScripts('a<sub>2')).toBe(true);
+  });
+
+  it('names the fields that lost one, counting the values', () => {
+    expect(lostScriptsNote(['Formula', 'Notes'], [0, 0])).toBeNull();
+    expect(lostScriptsNote(['Formula', 'Name', 'Notes'], [2, 0, 1])).toEqual({
+      line: 0,
+      message: '3 values in Formula and Notes held subscripts or superscripts with no Unicode form, kept as plain text: x<sup>y</sup> reads as xy.',
+    });
+  });
+});
+```
+
+In `src/convert/anki-text.test.ts`, the test "names the fields whose subscripts or superscripts read as plain text (the end council, reliability 5)" becomes (its last two lines, on a file that isn't HTML, stay):
+
+```ts
+  it("reads subscripts and superscripts in Unicode's forms, and names the fields where it has none (the end council, reliability 5; Phase 4's Task 4 ruling)", () => {
+    const file = (html: boolean) =>
+      ['#separator:tab', `#html:${html}`, '#columns:Formula\tName\tNotes', 'H<sub>2</sub>SO<sub>4</sub>\tsulfuric acid\tstrong', 'Fe<sup>3+</sup>\tiron(III)\tx<SUP class="a">2</SUP>', 'NaCl\tsalt\tx<sup>y</sup>', ''].join('\n');
+    const read = readAnkiText(file(true), 'acids.txt');
+    expect(read.ok && read.decks[0]?.deck.cards.map((c) => [c.values.Formula, c.values.Notes])).toEqual([
+      ['H₂SO₄', 'strong'],
+      ['Fe³⁺', 'x²'],
+      ['NaCl', 'xy'],
+    ]);
+    expect(read.ok && read.decks[0]?.warnings).toContainEqual({
+      line: 0,
+      message: '1 value in Notes held subscripts or superscripts with no Unicode form, kept as plain text: x<sup>y</sup> reads as xy.',
+    });
+```
+
+- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/convert/apkg-fields.test.ts`. Expected: FAIL, `Failed to resolve import "./apkg-fields" from "src/convert/apkg-fields.test.ts". Does the file exist?` Then `make test ARGS="src/convert/html.test.ts src/convert/anki-text.test.ts"`. Expected: the new `html.test.ts` cases FAIL, the first with `expected 'H2SO4' to be 'H₂SO₄'`, the `lostScripts` ones on a function that isn't there; the Anki-text case FAILs, `expected [ [ 'H2SO4', 'strong' ], …(2) ] to deeply equal [ [ 'H₂SO₄', 'strong' ], …(2) ]`.
 
 - [ ] **Step 3: Write the code,** `src/convert/apkg-fields.ts`:
 
@@ -1998,7 +2281,92 @@ export function templateSides(qfmt: string, afmt: string, fields: readonly strin
 }
 ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make test ARGS=src/convert/apkg-fields.test.ts` (17 passed), then `make check`.
+The ruling's code. In `src/convert/html.ts`, after the turndown import:
+
+```ts
+import { clip, count, type Issue } from '../format';
+```
+
+and after the `bareLink` rule, before `unescape`'s doc comment (the two tables are `\u` escapes, six characters each):
+
+```ts
+/** Each character to its form in Unicode's Superscripts and Subscripts block (and ¹ ² ³): a minus sign or a hyphen to its minus. */
+const scriptForms = (from: string, to: string): ReadonlyMap<string, string> => new Map([...from].map((c, i) => [c, [...to][i] ?? '']));
+const SUPERSCRIPT = scriptForms('0123456789+-\u2212=()in', '\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079\u207a\u207b\u207b\u207c\u207d\u207e\u2071\u207f');
+const SUBSCRIPT = scriptForms(
+  '0123456789+-\u2212=()aeoxhklmnpst',
+  '\u2080\u2081\u2082\u2083\u2084\u2085\u2086\u2087\u2088\u2089\u208a\u208b\u208b\u208c\u208d\u208e\u2090\u2091\u2092\u2093\u2095\u2096\u2097\u2098\u2099\u209a\u209b\u209c',
+);
+
+/** A sub- or superscript's text in Unicode's forms, or null when a character (a space included) has none. */
+function scripted(text: string, forms: ReadonlyMap<string, string>): string | null {
+  let out = '';
+  for (const c of text.trim()) {
+    const form = forms.get(c);
+    if (form === undefined) return null;
+    out += form;
+  }
+  return out === '' ? null : out;
+}
+const formsOf = (tag: string) => (tag.toLowerCase() === 'sub' ? SUBSCRIPT : SUPERSCRIPT);
+
+// Markdown has no sub- or superscript: one whose every character has a Unicode form is written in those
+// forms, H<sub>2</sub>O → H₂O, x<sup>2</sup> → x²; any other keeps its text, and the readers say so
+// (lostScripts; the Phase 3 end council's reliability 5, Phase 4's Task 4 ruling).
+turndown.addRule('scripts', {
+  filter: ['sub', 'sup'],
+  replacement: (content, node) => scripted(node.textContent ?? '', formsOf(node.nodeName)) ?? content,
+});
+
+/** A whole <sub> or <sup> element with no tag inside: "<" ends the scan, so a hostile field costs time linear in its length. */
+const SCRIPT_ELEMENT = /<(su[bp])\b[^<>]*>([^<]*)<\/\1\s*>/gi;
+const SCRIPT_OPEN = /<su[bp][\s>]/gi;
+
+/** Whether htmlToMarkdown keeps only the text of some sub- or superscript in a field: one with a
+ * character Unicode has no form for, or with markup inside. */
+export function lostScripts(html: string): boolean {
+  const opened = html.match(SCRIPT_OPEN)?.length ?? 0;
+  if (opened === 0) return false;
+  let kept = 0;
+  for (const [, tag = '', text = ''] of html.matchAll(SCRIPT_ELEMENT)) {
+    if (scripted(decodeEntities(text), formsOf(tag)) === null) return true;
+    kept += 1;
+  }
+  return kept < opened;
+}
+
+/** What a reader says about the values that lost a sub- or superscript (lostScripts), `lost[k]` of them in `fields[k]`; null when none did. */
+export function lostScriptsNote(fields: readonly string[], lost: readonly number[]): Issue | null {
+  const values = lost.reduce((sum, n) => sum + n, 0);
+  if (values === 0) return null;
+  const named = fields.filter((_, k) => (lost[k] ?? 0) > 0).map(clip);
+  const list = named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${named.at(-1) ?? ''}` : (named[0] ?? '');
+  return { line: 0, message: `${count(values, 'value')} in ${list} held subscripts or superscripts with no Unicode form, kept as plain text: x<sup>y</sup> reads as xy.` };
+}
+```
+
+In `src/convert/anki-text.ts`, delete `SCRIPT` and its doc comment (after `MEDIA_FILE`); its imports become (Task 0's `tooManyNameCopies` kept; `clip` and `count as counted` go, unused now):
+
+```ts
+import { cardKey, checkRead, classifyValue, deckFromRows, differences, formatDirection, longName, nameFromFile, readRows, separatorFromHeader, tooManyNameCopies, type Deck, type Issue } from '../format';
+import { chooseAnkiKey } from './anki-key';
+import { decodeEntities, htmlToMarkdown, LANGUAGE_TAG, lostScripts, lostScriptsNote, markdownToHtml, ttsFromAnki, ttsToAnki } from './html';
+```
+
+and in `readAnkiText`, the block that opens "Markdown has no sub- or superscript, and htmlToMarkdown keeps only their text" (its comment and its `if (header.html) { … }`) becomes:
+
+```ts
+    // A sub- or superscript with no Unicode form keeps only its text: say which fields lost one (the end
+    // council's reliability 5; Phase 4's Task 4 ruling).
+    if (header.html) {
+      const note = lostScriptsNote(fields, columns.map((col) => group.notes.filter((n) => lostScripts(n.cells[col] ?? '')).length));
+      if (note) warnings.push(note);
+    }
+```
+
+`docs/deck-format.md`, *Anki plain text*: "Subscripts and superscripts (`<sub>`, `<sup>`) keep only their text, `H<sub>2</sub>O` reading as `H2O`, with a warning naming the fields." (it runs over a line break) becomes "Subscripts and superscripts (`<sub>`, `<sup>`) are written in Unicode's forms where every character has one (`H<sub>2</sub>O` reads as `H₂O`, `x<sup>2</sup>` as `x²`); one with a character that has none keeps only its text (`x<sup>y</sup>` reads as `xy`), with a warning naming the fields."
+
+- [ ] **Step 4: Run the checks; they pass.** `make test ARGS=src/convert/apkg-fields.test.ts` (18 passed), `make test ARGS="src/convert/html.test.ts src/convert/anki-text.test.ts"`, then `make check`, and `make anki-check` (the Anki-text export's values with sub- or superscripts now go to Anki in Unicode's forms).
 
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
@@ -2014,15 +2382,22 @@ valueToField goes back: tts: through ttsToAnki, smiles: as escaped text, 1 to
 HTML. templateSides reads a card type as a direction: the first field on the
 front is the prompt.
 
-The new test failed first with: Failed to resolve import "./apkg-fields"
-from "src/convert/apkg-fields.test.ts".
+The ruling on sub- and superscripts (the Phase 3 end council's reliability
+5): htmlToMarkdown writes one in Unicode's forms when every character has
+one (H<sub>2</sub>SO<sub>4</sub> → H₂SO₄, 10<sup>-3</sup> → 10⁻³), and keeps
+the text of any other; lostScripts finds those, and lostScriptsNote is the
+one warning Anki text, and Task 5's .apkg, give. deck-format.md says so.
+
+The new tests failed first with: Failed to resolve import "./apkg-fields"
+from "src/convert/apkg-fields.test.ts", and expected 'H2SO4' to be 'H₂SO₄'.
 
 Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Task 4
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
 ```bash
-git add src/convert/apkg-fields.ts src/convert/apkg-fields.test.ts
+git add src/convert/apkg-fields.ts src/convert/apkg-fields.test.ts src/convert/html.ts src/convert/html.test.ts \
+  src/convert/anki-text.ts src/convert/anki-text.test.ts docs/deck-format.md
 git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
@@ -2030,10 +2405,10 @@ git log -1 --format='%(trailers)'
 Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Task 4`.
 
 - [ ] **Step 6: Review, look forward, close.**
-  - **Review (Tier 2):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task, S33, S36, S37 and the spec (its D3 rule: values never inserted as raw HTML); fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding.
-  - **Forward:** Task 5 consumes `fieldToValue` and `templateSides`; Task 6 `valueToField` and `stripHtml`.
-  - **Docs:** none (an internal module).
-  - **Close:** the plan with this task's boxes ticked and **Now** set to `Task 5: readApkg: a deck per Anki deck and note type, open.` Message:
+  - **Review (Tier 2):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task, S33, S36, S37, the ruling above and the spec (its D3 rule: values never inserted as raw HTML); fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. The review also decides whether `valueToField` should warn, as Phase 3's Anki-text writer does (ruling R7), when a deck's `tts` isn't a language tag and its `tts:` values go to Anki as text.
+  - **Forward:** Task 5 consumes `fieldToValue`, `templateSides`, `lostScripts` and `lostScriptsNote`; Task 6 `valueToField` and `stripHtml`.
+  - **Docs:** `docs/deck-format.md` (Step 3); grep the docs for "H2O" and "subscripts" and fix what the ruling made untrue.
+  - **Close:** the plan with this task's boxes ticked and **Now** set to `Task 5: readApkg: a deck per Anki deck and note type, open.`; the ruling on the Phase 4 Q&A page as the next R, decided without Dan. Message:
 
 ```text
 docs(plan): 🤖 close Task 4: Convert Anki fields and card types
@@ -2050,23 +2425,19 @@ Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Task 4
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-  `git add docs/superpowers/plans/2026-11-30-flashcards-phase-4.md`, `git commit -F`, check the trailers; then the ledger line `Task 4: complete (commits <base7>..<close7>, review clean)`; then CI green on the closing commit.
+  `git add docs/superpowers/plans/2026-11-30-flashcards-phase-4.md docs/superpowers/plans/2026-11-30-flashcards-phase-4-qa.md`, `git commit -F`, check the trailers; then the ledger line `Task 4: complete (commits <base7>..<close7>, review clean)`; then CI green on the closing commit.
 
 ***
 
 ### Task 5: readApkg: a deck per Anki deck and note type
 
-**Tier:** 2 · **Scenarios:** S33, S34, S36
+**Tier:** 2 · **Scenarios:** S33, S34, S36, S71
 
-> **Forward (Phase 3 start):** Phase 3's `fileBase` now gives `""` for a name with no letter or digit
-> (its Task 5a: the Library's paste uses it, and its own fallback is `pasted-N`); `suggestedPath`
-> keeps the `deck` fallback. `deckPath` below adds `|| 'deck'` to each folder level, rewritten here,
-> and Task 9's `.apkg` file name does the same. Phase 3's `distinctPaths` numbers repeats as this
-> task's `used` set does; this task keeps its own, which also sees folders.
+> **Forward (Phase 3 end):** `readApkg` now holds a package to Import's caps before any card is built (`checkCaps`: 64 sides, names of 200 characters, Task 0's names times cards), `readApkgImport` refuses a file larger than a package may unpack to without reading it, and each deck warns, through Task 4's `lostScriptsNote`, about sub- and superscripts with no Unicode form; five tests pin them.
 
-> **Forward (Phase 1 end):** Phase 1's `Issue` also carries `setting?` and `flag?: true`, and `validateDeck` marks an empty or repeated key, and two directions with one start, `flag: true` (its Task 4 ruling). `readApkg` now keeps `validateDeck`'s issues whole in a deck's warnings, rather than their messages alone, so Phase 3's `localDeck` finds the flagged ones for `LoadedDeck.flagged`. No test's expectation changes: none of these decks has a `validateDeck` issue.
+Listing run: at Phase 4's start (consumes code from Phases 1–3). While planning, the added real-export test ran green on `anki` 26.9.4's exports. At Phase 3's end, step 5, `apkg-read.ts` as printed type-checked and passed ESLint in a scratch copy of `phase-3` (e8ef487) with Tasks 0 to 4's listings and stand-ins for `sql.js` and `fzstd`; its tests need `sql.js`, so they first run at Phase 4's start.
 
-Listing run: at Phase 4's start (consumes code from Phases 1–3). While planning, the added real-export test ran green on `anki` 26.9.4's exports.
+`deckPath` adds `|| 'deck'` to each folder level, since Phase 3's `fileBase` gives `""` for a name with no letter or digit; it numbers a taken path itself, as Phase 3's `distinctPaths` would, because it also sees folders. A deck's warnings keep `validateDeck`'s issues whole, `flag` included, so Phase 3's `localDeck` finds the flagged ones for `LoadedDeck.flagged`.
 
 **Files:**
 - Create: `src/convert/apkg-read.ts`
@@ -2076,8 +2447,8 @@ Listing run: at Phase 4's start (consumes code from Phases 1–3). While plannin
 - Test: `src/convert/apkg-read.test.ts`
 
 **Interfaces:**
-- Consumes: Phase 1's `validateDeck`, `Card`, `Deck` (`settings.key: string[]`), `DeckFormat`, `DeckSettings`, `Direction`, `Issue` (`{ line: number; message: string; card?: number; setting?: SettingName; flag?: true }`, `flag` on an issue that flags the deck rather than refusing it), `sniffMediaType(bytes: Uint8Array): MediaType | null` (`src/store`, council S5); Phase 2's `directionId(d: Direction): string` (`src/progress`: `prompt>first revealed`, council G9); Phase 3's `ImportedDeck` (`{ deck: Deck; media: Map<string, Uint8Array>; suggestedPath: string; warnings: Issue[] }`, media keyed by the path relative to the deck file) and `ImportResult` (`{ ok: true; decks: ImportedDeck[] } | { ok: false; errors: Issue[] }`) from `src/convert/types.ts`, `fileBase(name: string): string` and `suggestedPath(deckName: string, format?: DeckFormat): string` from `src/convert/paths.ts`, and `chooseAnkiKey(fields: string[], notes: Record<string, string>[], sortField: number, guids: readonly string[]): AnkiKeyChoice` with `AnkiKeyChoice { key: string[]; added?: { side: string; values: string[] }; warning?: Issue }` from `src/convert/anki-key.ts` (council G2: the sort field, then the first field every note fills differently, then a new `Anki ID` side it names but doesn't add); Task 2's `openPackage`, `ApkgError`; Task 3's `readCollection`; Task 4's `fieldToValue`, `templateSides`.
-- Produces, in `src/convert/apkg-read.ts`: `readApkg(bytes: Uint8Array): Promise<ImportedDeck[]>`, `readApkgImport(file: File): Promise<ImportResult>` (new; Task 8's `readImport` case), `safeMediaName(name: string): string`. The builder adds `buildApkg(c: FixtureCollection, media: FixtureMedia[], layout: FixtureLayout, options?: PackageOptions): Promise<Uint8Array>`, `pngBytes(text: string): Uint8Array`, `mp3Bytes(text: string): Uint8Array`, `SAMPLE`, `SAMPLE_MEDIA`, `UNUSED_NOTETYPES`.
+- Consumes: Phase 1's `validateDeck`, `Card`, `Deck` (`settings.key: string[]`), `DeckFormat`, `DeckSettings`, `Direction`, `Issue` (`{ line: number; message: string; card?: number; setting?: SettingName; flag?: true }`, `flag` on an issue that flags the deck rather than refusing it), `sniffMediaType(bytes: Uint8Array): MediaType | null` (`src/store`, council S5); Phase 2's `directionId(d: Direction): string` (`src/progress`: `prompt>first revealed`, council G9); Phase 3's `ImportedDeck` (`{ deck: Deck; media: Map<string, Uint8Array>; suggestedPath: string; warnings: Issue[] }`, media keyed by the path relative to the deck file) and `ImportResult` (`{ ok: true; decks: ImportedDeck[] } | { ok: false; errors: Issue[] }`) from `src/convert/types.ts`, `fileBase(name: string): string` and `suggestedPath(deckName: string, format?: DeckFormat): string` from `src/convert/paths.ts`, and `chooseAnkiKey(fields: string[], notes: Record<string, string>[], sortField: number, guids: readonly string[]): AnkiKeyChoice` with `AnkiKeyChoice { key: string[]; added?: { side: string; values: string[] }; warning?: Issue }` from `src/convert/anki-key.ts` (council G2: the sort field, then the first field every note fills differently, then a new `Anki ID` side it names but doesn't add) and `ANKI_ID_SIDE` (`'Anki ID'`) from `src/convert/anki-key.ts`; Phase 3's caps, `MAX_IMPORT_COLUMNS` (64) and `MAX_NAME_CHARS` (200) from `src/convert/limits.ts`, and `longName(names: readonly { what: string; name: string | undefined }[], max: number | undefined): Issue | null` and `clip` from the `src/format` barrel; Task 0's `MAX_NAME_COPIES` and `tooManyNameCopies`; Task 2's `openPackage`, `ApkgError`, `APKG_LIMITS`; Task 3's `readCollection`; Task 4's `fieldToValue`, `templateSides`, `lostScripts`, `lostScriptsNote`.
+- Produces, in `src/convert/apkg-read.ts`: `readApkg(bytes: Uint8Array): Promise<ImportedDeck[]>` (throws `ApkgError` for a package past Import's caps), `readApkgImport(file: File): Promise<ImportResult>` (new; Task 8's `readImport` case; a file over `APKG_LIMITS.totalBytes` refused unread), `safeMediaName(name: string): string`. The builder adds `buildApkg(c: FixtureCollection, media: FixtureMedia[], layout: FixtureLayout, options?: PackageOptions): Promise<Uint8Array>`, `pngBytes(text: string): Uint8Array`, `mp3Bytes(text: string): Uint8Array`, `SAMPLE`, `SAMPLE_MEDIA`, `UNUSED_NOTETYPES`.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
@@ -2161,7 +2532,8 @@ export const UNUSED_NOTETYPES: FixtureNotetype[] = [
 
 ```ts
 import { strToU8 } from 'fflate';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import * as apkgFields from './apkg-fields';
 import { readApkg, readApkgImport } from './apkg-read';
 import {
   buildApkg,
@@ -2174,6 +2546,12 @@ import {
   type FixtureMedia,
   type FixtureNotetype,
 } from './fixtures/apkg-builder';
+
+// Each field converted is a value made, so a test can count the work a refusal saves.
+vi.mock('./apkg-fields', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./apkg-fields')>();
+  return { ...actual, fieldToValue: vi.fn(actual.fieldToValue) };
+});
 
 const text = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
 const table = { separator: '\t', html: false, headerLines: true };
@@ -2334,9 +2712,65 @@ describe('readApkg, awkward input', () => {
     expect(deck?.deck.settings.tts).toBe('zh-CN');
     expect(deck?.deck.cards[0]?.values.Front).toBe('tts:你好');
   });
+
+  it("writes sub- and superscripts in Unicode's forms, and names the fields where it has none (Task 4's ruling)", async () => {
+    const [deck] = await readApkg(await buildApkg(single(FRONT_BACK, [{ fields: ['H<sub>2</sub>O', 'x<sup>y</sup>'] }]), [], 'legacy2'));
+    expect(deck?.deck.cards[0]?.values).toEqual({ Front: 'H₂O', Back: 'xy' });
+    expect(deck?.warnings).toEqual([
+      { line: 0, message: '1 value in Back held subscripts or superscripts with no Unicode form, kept as plain text: x<sup>y</sup> reads as xy.' },
+    ]);
+  });
+});
+
+describe("readApkg, Import's caps, checked before any field is converted (Phase 3's R1 and R14; Task 0)", () => {
+  const converted = () => vi.mocked(apkgFields.fieldToValue).mock.calls.length;
+
+  it('refuses a note type of more than 64 fields', async () => {
+    const wide: FixtureNotetype = { ...FRONT_BACK, fields: Array.from({ length: 65 }, (_, i) => `F${i + 1}`) };
+    const bytes = await buildApkg(single(wide, [{ fields: ['a', 'b'] }]), [], 'legacy2');
+    vi.mocked(apkgFields.fieldToValue).mockClear();
+    await expect(readApkg(bytes)).rejects.toThrow('The note type "Basic" has 65 fields; a deck from a file can have 64 sides.');
+    expect(converted()).toBe(0);
+  });
+
+  it('refuses a deck, note type or field name of more than 200 characters', async () => {
+    const long = 'L'.repeat(201);
+    const base = single(FRONT_BACK, [{ fields: ['a', 'b'] }]);
+    const packageOf = (c: FixtureCollection) => buildApkg(c, [], 'legacy2');
+    const deck = await packageOf({ ...base, decks: [{ id: 1, name: 'Default' }, { id: 2, name: long }] });
+    const notetype = await packageOf({ ...base, notetypes: [{ ...FRONT_BACK, name: long }] });
+    const field = await packageOf({ ...base, notetypes: [{ ...FRONT_BACK, fields: ['Front', long] }] });
+    vi.mocked(apkgFields.fieldToValue).mockClear();
+    await expect(readApkg(deck)).rejects.toThrow('An Anki deck name has 201 characters; a name in a deck from a file can have 200. Shorten it, then import it again.');
+    await expect(readApkg(notetype)).rejects.toThrow('A note type name has 201 characters');
+    await expect(readApkg(field)).rejects.toThrow('Field 2 of "Basic" has 201 characters');
+    expect(converted()).toBe(0);
+  });
+
+  it("refuses side names the package's cards would keep past 100,000,000 characters", async () => {
+    const names = Array.from({ length: 64 }, (_, i) => `${String(i).padStart(2, '0')}${'N'.repeat(198)}`);
+    const notetype: FixtureNotetype = { ...FRONT_BACK, fields: names, templates: [{ name: 'Card 1', qfmt: `{{${names[0] ?? ''}}}`, afmt: '{{FrontSide}}' }] };
+    // Each card keeps the 64 names, 12,800 characters, and Anki ID and Tags: 12,811; 7,806 cards pass the budget.
+    const bytes = await buildApkg(single(notetype, Array.from({ length: 7_806 }, (_, i) => ({ fields: [`x${i}`] }))), [], 'legacy2');
+    vi.mocked(apkgFields.fieldToValue).mockClear();
+    await expect(readApkg(bytes)).rejects.toThrow(
+      "This package's side names, kept with every card, come to as many as 100,002,666 characters; Import reads 100,000,000 at most. Shorten the side names, or split the cards into smaller decks, then import it again.",
+    );
+    expect(converted()).toBe(0);
+  });
 });
 
 describe('readApkgImport', () => {
+  it('refuses a file larger than a package may unpack to without reading it (S71; council S16)', async () => {
+    const arrayBuffer = vi.fn(() => Promise.resolve(new ArrayBuffer(0)));
+    const huge = { name: 'huge.apkg', size: 600 * 2 ** 20, arrayBuffer } as unknown as File;
+    expect(await readApkgImport(huge)).toEqual({
+      ok: false,
+      errors: [{ line: 0, message: 'huge.apkg is 600 MB; Import reads an Anki package of up to 512 MB. In Anki, export fewer decks at a time, and import each.' }],
+    });
+    expect(arrayBuffer).not.toHaveBeenCalled();
+  });
+
   it("gives the Import page the decks, or the file's problem as an error", async () => {
     const good = new File([(await buildApkg(SAMPLE, SAMPLE_MEDIA, 'latest')).slice()], 'sample.apkg');
     const result = await readApkgImport(good);
@@ -2371,19 +2805,33 @@ In `src/convert/apkg-real.test.ts`, add `import { readApkg } from './apkg-read';
 - [ ] **Step 3: Write the code,** `src/convert/apkg-read.ts`:
 
 ```ts
-import { validateDeck, type Card, type Deck, type DeckFormat, type DeckSettings, type Direction, type Issue } from '../format';
+import {
+  clip,
+  longName,
+  tooManyNameCopies,
+  validateDeck,
+  type Card,
+  type Deck,
+  type DeckFormat,
+  type DeckSettings,
+  type Direction,
+  type Issue,
+} from '../format';
 import { directionId } from '../progress';
 import { sniffMediaType } from '../store';
-import { chooseAnkiKey } from './anki-key';
+import { ANKI_ID_SIDE, chooseAnkiKey } from './anki-key';
 import { readCollection, type AnkiCollection, type AnkiNote, type AnkiNotetype } from './apkg-collection';
 import { fieldToValue, templateSides } from './apkg-fields';
-import { ApkgError, openPackage } from './apkg-package';
+import { APKG_LIMITS, ApkgError, openPackage } from './apkg-package';
+import { lostScripts, lostScriptsNote } from './html';
+import { MAX_IMPORT_COLUMNS, MAX_NAME_CHARS, MAX_NAME_COPIES } from './limits';
 import { fileBase, suggestedPath } from './paths';
 import type { ImportedDeck, ImportResult } from './types';
 
 // An .apkg as decks: one deck per Anki deck and note type, fields as sides, card types as
 // directions, HTML as Markdown, media under media/ beside the deck, tags in a Tags side. The key
-// comes from Phase 3's chooseAnkiKey, which Anki text import shares (council G2).
+// comes from Phase 3's chooseAnkiKey, which Anki text import shares (council G2). Import's caps
+// hold here as in every reader, checked before any card is built.
 
 export async function readApkg(bytes: Uint8Array): Promise<ImportedDeck[]> {
   const pkg = openPackage(bytes);
@@ -2391,6 +2839,7 @@ export async function readApkg(bytes: Uint8Array): Promise<ImportedDeck[]> {
   const files = new Map(pkg.media.map((m) => [m.name, m.bytes]));
   const paths = mediaPaths(pkg.media.map((m) => m.name));
   const groups = groupNotes(col);
+  checkCaps(groups);
   const perDeck = new Map<string, number>();
   for (const g of groups) perDeck.set(g.deckName, (perDeck.get(g.deckName) ?? 0) + 1);
   const usedPaths = new Set<string>();
@@ -2399,8 +2848,16 @@ export async function readApkg(bytes: Uint8Array): Promise<ImportedDeck[]> {
   return decks;
 }
 
-// The Import page's entry point (readImport's '.apkg' case).
+// The Import page's entry point (readImport's '.apkg' case). The package is read into memory whole,
+// so one larger than a package may unpack to is refused unread (S71; council S16).
 export async function readApkgImport(file: File): Promise<ImportResult> {
+  if (file.size > APKG_LIMITS.totalBytes) {
+    const mb = (bytes: number) => (bytes / 2 ** 20).toFixed(0);
+    return {
+      ok: false,
+      errors: [issue(`${file.name} is ${mb(file.size)} MB; Import reads an Anki package of up to ${mb(APKG_LIMITS.totalBytes)} MB. In Anki, export fewer decks at a time, and import each.`)],
+    };
+  }
   try {
     const decks = await readApkg(new Uint8Array(await file.arrayBuffer()));
     if (decks.length === 0) return { ok: false, errors: [issue(`${file.name} holds no notes.`)] };
@@ -2462,6 +2919,29 @@ function groupNotes(col: AnkiCollection): Group[] {
   return [...groups.values()];
 }
 
+// Import's caps (Phase 3's R1 and R14, Task 0's ruling), before any card is built: a deck's sides, the
+// names a deck takes, and the side names every card keeps, over the whole package. A deck can add two
+// sides to its note type's fields, the key's Anki ID and its Tags, so both are counted.
+function checkCaps(groups: readonly Group[]): void {
+  for (const { deckName, notetype } of groups) {
+    if (notetype.fields.length > MAX_IMPORT_COLUMNS) {
+      throw new ApkgError(`The note type "${clip(notetype.name)}" has ${notetype.fields.length} fields; a deck from a file can have ${MAX_IMPORT_COLUMNS} sides.`);
+    }
+    const long = longName(
+      [
+        { what: 'An Anki deck name', name: deckName },
+        { what: 'A note type name', name: notetype.name },
+        ...notetype.fields.map((name, i) => ({ what: `Field ${i + 1} of "${clip(notetype.name)}"`, name })),
+      ],
+      MAX_NAME_CHARS,
+    );
+    if (long) throw new ApkgError(long.message);
+  }
+  const decks = groups.map((g) => ({ sides: [...g.notetype.fields, ANKI_ID_SIDE, 'Tags'], cards: g.notes.length }));
+  const tooMany = tooManyNameCopies('This package', decks, MAX_NAME_COPIES);
+  if (tooMany) throw new ApkgError(tooMany.message);
+}
+
 function uniqueName(base: string, taken: readonly string[]): string {
   let name = base;
   for (let n = 2; taken.includes(name); n++) name = `${base} ${n}`;
@@ -2482,10 +2962,13 @@ function toDeck(
   const missing = new Set<string>();
   const refused = new Set<string>();
   let tts: string | undefined;
+  const lost = nt.fields.map(() => 0); // values per field whose sub- or superscripts kept only their text
   const cards: Card[] = g.notes.map((note) => {
     const values: Record<string, string> = {};
     for (const [i, side] of nt.fields.entries()) {
-      const field = fieldToValue(note.fields[i] ?? '', paths);
+      const html = note.fields[i] ?? '';
+      const field = fieldToValue(html, paths);
+      if (lostScripts(html)) lost[i] = (lost[i] ?? 0) + 1;
       values[side] = field.value;
       tts ??= field.ttsLang ?? undefined;
       for (const name of field.media) {
@@ -2529,6 +3012,8 @@ function toDeck(
     warnings.push(
       issue(`Left out the media file "${name}": it is not a picture or sound this app shows (PNG, JPEG, GIF, WebP, SVG, MP3, M4A, Ogg or WAV).`),
     );
+  const scripts = lostScriptsNote(nt.fields, lost); // Task 4's ruling
+  if (scripts) warnings.push(scripts);
 
   const tagsSide = cards.some((c) => c.tags.length > 0) ? uniqueName('Tags', sides) : undefined;
   const name = manyTypes ? `${g.deckName} · ${nt.name}` : g.deckName;
@@ -2580,7 +3065,7 @@ export function ankiGuid(deckName: string, key: string): string;        // stabl
 export function cardTypeName(d: Direction): string;                     // "Hanzi → English": one Anki card type per directionId
 ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make test ARGS=src/convert/apkg-read.test.ts` (12 passed); `make anki-check` (its `apkg-real` step now `Tests  3 passed (3)`); then `make check`.
+- [ ] **Step 4: Run the checks; they pass.** `make test ARGS=src/convert/apkg-read.test.ts` (17 passed); `make anki-check` (its `apkg-real` step now `Tests  3 passed (3)`); then `make check`.
 
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
@@ -2597,6 +3082,13 @@ from one field stay two directions when they show different fields first, and
 only a true repeat is dropped (council G9). Cloze note types keep their markup
 as text, with a note. Both layouts give the same decks, and so do Anki's own
 exports (make anki-check). readApkgImport is the Import page's entry.
+
+Import's caps hold for a package, before any field is converted: a note
+type of more than 64 fields, a name over 200 characters, and side names its
+cards would keep past 100 million characters (Phase 3's R1 and R14, Task
+0) are refused, and so is a file larger than a package may unpack to,
+unread. Sub- and superscripts with no Unicode form are named per deck, as
+Anki text's are (Task 4's ruling).
 
 The new test failed first with: Failed to resolve import "./apkg-read" from
 "src/convert/apkg-read.test.ts".
@@ -2615,7 +3107,7 @@ git log -1 --format='%(trailers)'
 Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Task 5`.
 
 - [ ] **Step 6: Review, look forward, close.**
-  - **Review (Tier 2):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task, S33, S34, S36, the spec's *The editor, import and export* and council G2, G9 and S5; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding.
+  - **Review (Tier 2):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task, S33, S34, S36, S71, the spec's *The editor, import and export* and *Spreadsheets* (Import's caps), council G2, G9, S5 and S16, and Phase 3's rulings R1 and R14; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding.
   - **Forward:** Task 6's round trip and Task 8's import consume `readApkg` and `readApkgImport`; Phase 5's editor opens these decks like any other.
   - **Docs:** `docs/architecture.md` (Step 3); grep the docs for `ImportedDeck` and `readApkg` and fix any line this made untrue.
   - **Close:** the plan with this task's boxes ticked and **Now** set to `Task 6: writeApkg and ankiGuid, checked by Anki's own import, open.`; the spec's S33, S34 and S36 rows `built`. Message:
@@ -2643,14 +3135,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S35, S37
 
-> **Forward (Phase 3, Task 5b):** Phase 3's Task 5b's review and fix round changed `make anki-check`
-> after this task's recipe was written, and Task 1 now starts from the built one. The recipe below
-> keeps `env -i` (with `PATH` and `HOME` only), `--locked` and `--no-build` on every `uv run`, and
-> imports the four files `flashcards-check.txt`, `flashcards-hsk.txt`, `flashcards-hostile.txt` and
-> `flashcards-plain.txt` (the old listing's `flashcards-keep.txt` and `flashcards-strip.txt` no longer
-> exist). The new `import` step runs the same way and adds no Python package, so the lock stands.
-
-> **Forward (Phase 1 end):** S37's test takes `classifyValue` from the `src/format` barrel (Phase 2's Task 0 moved it from `src/render/classify`). The workflow's action pins and `npm ci --ignore-scripts` still match Phase 1's `ci.yml`.
+> **Forward (Phase 3 end):** checked against the code, no listing changes: the recipe is `make anki-check` as Phase 3 built it (`env -i` with `PATH` and `HOME`, `--locked` and `--no-build` on every `uv run`, its four Anki-text files) with Task 1's steps and this task's two; `import` adds no Python package, so the lock stands; the workflow's action pins and `npm ci --ignore-scripts` match `ci.yml`'s. Its older notes are applied and gone.
 
 Listing run: at Phase 4's start (consumes code from Phases 1–3). While planning, `make anki-check`'s steps for this task ran green with `anki` 26.9.4: the first import added 4 notes, the second updated 4, 7 cards both times, media and tags kept, card types named `Hanzi → English`.
 
@@ -3495,14 +3980,16 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 1 · **Scenarios:** S33, S35 (their browser path: sql.js is WebAssembly)
 
-> **Forward (Phase 1 end):** Phase 1 pins `script-src` exactly in five places, and each would fail once `'wasm-unsafe-eval'` joins it: in `src/csp.test.ts`, the "runs scripts from the site only" test, the `'self'` case of "refuses a site that does not end in a slash …", and "builds the same policy for another site"; `e2e/csp.spec.ts`'s first test (`` `script-src ${SITE};` ``); and CI's check that the deployed build names the Pages site (`ci.yml`, the `build` job's `grep -F "script-src https://chendaniely.github.io/flashcards/;"`). Steps 1 and 3 now update each to the new exact text. The CI check stays as strict as it was (the whole `script-src` directive, the Pages site in it); it is not loosened, which would be a never-relaxed stop.
+> **Forward (Phase 3 end):** Phase 3's Task 9 added `worker-src ${site} blob:` and pinned every directive in `src/csp.test.ts`; this task leaves them as they are, and Step 3 now also corrects `src/csp.ts`'s header comment, which says `script-src` is unchanged. Its older note is applied: Steps 1 and 3 update the five places that pin `script-src` exactly.
+
+`script-src` is pinned exactly in five places, and each would fail once `'wasm-unsafe-eval'` joins it: three tests in `src/csp.test.ts`, `e2e/csp.spec.ts`'s first test and CI's check that the deployed build names the Pages site. Steps 1 and 3 update each to the new exact text. The CI check stays as strict as it was (the whole `script-src` directive, the Pages site in it); loosening it would be a never-relaxed stop.
 
 Listing run: at Phase 4's start (consumes code from Phases 1–3). The failure this fixes was seen while planning: a Vite 8.3.8 build loading sql.js's inline build under `script-src 'self'`, in Chromium, gave "CompileError: WebAssembly.instantiate(): Compiling or instantiating WebAssembly module violates the following Content Security policy directive because 'unsafe-eval' is not an allowed source of script in the following Content Security Policy directive: "script-src 'self'"", and loaded with `'wasm-unsafe-eval'` added.
 
 `'wasm-unsafe-eval'` lets the site's own scripts compile WebAssembly. It does not allow `eval` or `new Function`, and scripts still load only from the site: the policy's rule "allows scripts only from the site" stands.
 
 **Files:**
-- Modify: `src/csp.ts` (the `script-src` entry only)
+- Modify: `src/csp.ts` (the `script-src` entry, and its header comment)
 - Modify: `src/csp.test.ts` (its three `script-src` expectations)
 - Modify: `e2e/csp.spec.ts` (the policy test's `script-src` expectation)
 - Modify: `.github/workflows/ci.yml` (the `build` job's check that the deployed policy names the Pages site: its expected text only)
@@ -3510,7 +3997,7 @@ Listing run: at Phase 4's start (consumes code from Phases 1–3). The failure t
 - Modify: the spec (*Deck repos, tokens and security*, the policy's line)
 
 **Interfaces:**
-- Consumes: Phase 1's `contentSecurityPolicy(site: string): string` (`src/csp.ts`, built from a directive list and injected as a `<meta>` at build time only), `cspDirectives(policy: string)` and `SITE` (`'https://chendaniely.github.io/flashcards/'`) in `src/csp.test.ts`, whose `const csp = cspDirectives(contentSecurityPolicy(SITE))`. Three of its tests pin `script-src` exactly: `expect(csp.get('script-src')).toEqual([SITE])`, `expect(contentSecurityPolicy("'self'")).toContain("script-src 'self';")` and `…get('script-src')).toEqual(['http://localhost:4173/flashcards/'])`; and `expect(contentSecurityPolicy(SITE)).not.toContain("'unsafe-eval'")`. `e2e/csp.spec.ts` checks the built page's policy `toContain(`script-src ${SITE};`)`, with its own `SITE` the test server's. `ci.yml`'s `build` job runs `grep -F "script-src https://chendaniely.github.io/flashcards/;" dist/index.html`.
+- Consumes: Phase 1's `contentSecurityPolicy(site: string): string` (`src/csp.ts`, built from a directive list and injected as a `<meta>` at build time only), `cspDirectives(policy: string)` and `SITE` (`'https://chendaniely.github.io/flashcards/'`) in `src/csp.test.ts`, whose `const csp = cspDirectives(contentSecurityPolicy(SITE))`. Three of its tests pin `script-src` exactly: `expect(csp.get('script-src')).toEqual([SITE])`, `expect(contentSecurityPolicy("'self'")).toContain("script-src 'self';")` and `…get('script-src')).toEqual(['http://localhost:4173/flashcards/'])`; and `expect(contentSecurityPolicy(SITE)).not.toContain("'unsafe-eval'")`. `e2e/csp.spec.ts` checks the built page's policy `toContain(`script-src ${SITE};`)`, with its own `SITE` the test server's. `ci.yml`'s `build` job runs `grep -F "script-src https://chendaniely.github.io/flashcards/;" dist/index.html`. Phase 3's `worker-src ${site} blob:` (its Task 9) and its test "lets workers start from the site and from blob: URLs …", which also checks that `script-src` holds no `blob:`, and "has exactly these directives"; the header comment of `src/csp.ts`, whose `blob:` paragraph ends "what keeps it safe is that only script can start a worker, and script-src is unchanged."
 - Produces: `script-src` becomes `[SITE, "'wasm-unsafe-eval'"]`; every other directive as Phases 1 and 3 left it.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
@@ -3586,7 +4073,13 @@ test('the built page may compile WebAssembly', async ({ page }) => {
 
 - [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/csp.test.ts`. Expected: three tests FAIL on their `script-src` assertions, the first with `expected [ 'https://chendaniely.github.io/flashcards/' ] to deeply equal [ 'https://chendaniely.github.io/flashcards/', "'wasm-unsafe-eval'" ]`. `make e2e ARGS="e2e/wasm.spec.ts e2e/csp.spec.ts"`. Expected: the WebAssembly test FAILs, `Expected: "compiled"`, `Received: "CompileError: WebAssembly.compile(): … violates the following Content Security policy directive …"`, and csp.spec's policy test FAILs, `Expected substring: "script-src http://localhost:4173/flashcards/ 'wasm-unsafe-eval';"`.
 
-- [ ] **Step 3: Write the code.** In `src/csp.ts`'s directive list, the `script-src` entry, `` `script-src ${site}` ``, becomes `` `script-src ${site} 'wasm-unsafe-eval'` ``; nothing else changes. In `.github/workflows/ci.yml`, the `build` job's step "the deployed build's policy names the Pages site" keeps its name and checks the new directive whole:
+- [ ] **Step 3: Write the code.** In `src/csp.ts`'s directive list, the `script-src` entry, `` `script-src ${site}` ``, becomes `` `script-src ${site} 'wasm-unsafe-eval'` ``; no other directive changes. In its header comment, "what keeps it safe is that only script can start a worker, and script-src is unchanged." becomes "what keeps it safe is that only script can start a worker, and script-src allows no blob:." and, after the comment's last line ("A worker inherits this policy, …"), one more:
+
+```ts
+// script-src also allows 'wasm-unsafe-eval': the site's own scripts may compile WebAssembly (sql.js, for .apkg files), never eval or new Function.
+```
+
+In `.github/workflows/ci.yml`, the `build` job's step "the deployed build's policy names the Pages site" keeps its name and checks the new directive whole:
 
 ```yaml
       - name: the deployed build's policy names the Pages site
@@ -3658,43 +4151,27 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 **Tier:** 2 · **Scenarios:** S33, S34
 
-> **Forward (Phase 3 start):** Phase 3's `readImport` (its Task 6) refuses a file over 10 MB
-> (`MAX_IMPORT_BYTES`) before it reads it, and a review log by its name, then switches on the type in
-> `readAny`, a run of `if`s. Those limits are for deck files and workbooks: an `.apkg` meets this
-> plan's own (128 MB a file, 512 MB unpacked), so Step 3's edit, rewritten here, leaves it out of the
-> 10 MB check and puts its case first in `readAny`. Phase 3's `studyHere` (its Task 7a) keeps an import in one transaction (`putImport`),
-> media included, and answers `studied`, `exists` (each deck it would replace, `{ name, from, notes }`,
-> listed under "Replacing"), `refused` or `failed` (the browser's words); this task's e2e test
-> expects `studied`, so it stands. An `.apkg`'s decks can also go out through Import's "Download for
-> your repo" (Phase 3's Task 8a), as deck files without their media: the page's hint should say so,
-> and this task's review checks it does.
+> **Forward (Phase 3 end):** a ruling, the name a package that makes one deck is kept under (R11 for packages), with its listing; R13's matching shown by an e2e test; the Import hint names packages and says "Download for your repo" leaves their media behind; `import.test.ts`'s refusal of an unknown file names `.apkg`; `deck-format.md` and the spec say what Import reads from a package. Its older notes are applied and gone.
 
-> **Forward (Phase 1 end):** Phase 1's service worker precaches with `globPatterns: ['**/*.{js,css,html,svg,png,woff2}']`, so every JavaScript chunk, sql.js's inline build included, goes into the precache unless something leaves it out: `globIgnores` is what keeps sql.js out, and the e2e test fails without it once the `.apkg` case reaches sql.js. The inline build carries its WebAssembly inside the JavaScript; no `.wasm` file is emitted, and `globPatterns` names no `.wasm` either. The test now also checks that the worker lists no `.wasm` file. Consumes names the current `workbox` block (`registerType: 'prompt'`, the cross-site image cache), which this task leaves as it is.
+Listing run: at Phase 4's start (consumes code from Phases 1–3). At Phase 3's end, step 5, this task's `import.ts` and `index.ts` edits type-checked and passed ESLint in a scratch copy of `phase-3` (e8ef487) with Tasks 0 to 5's listings.
 
-> **Forward (Phase 2 end):**
-> - **A device deck's path takes `localDeckId`'s rule.** Phase 3's `studyHere`, as its plan now
->   reads, checks every deck's `suggestedPath` with `isLocalName` (`src/github`: a `safeSegments`
->   path of at most 1,000 characters, with no control character and no mark that turns the text's
->   direction; Phase 2 Q&A R27). If one fails, it keeps nothing and answers `{ kind: 'refused',
->   errors }`, which the page lists under "Study errors". Task 5's paths (`fileBase` per deck level,
->   then `suggestedPath`) hold only letters, digits, `-`, `/` and the extension's `.`, so only a deck nested deep enough,
->   or named long enough, to pass 1,000 characters is refused. The e2e test's four decks pass.
-> - **"Save to a repo" is Phase 7's** (Phase 2 Q&A item 3; Phase 3's plan moves it to Phase 7's
->   Task 11), so the paragraph below and Step 5's commit message speak of studying here only.
->   Phase 7's save commits an `.apkg` deck's media as it does any import's.
+This task adds `.apkg` to Phase 3's Import page through `readImport`, which the page previews whatever it returns; "Study on this device" keeps each `ImportedDeck`'s media beside its deck in one write (Phase 3's `studyHere` and `putImport`), through Phase 1's allowlist. A package's decks also go out through "Download for your repo" (Phase 3's Task 8a), as deck files without their media, which the Import hint now says. The 10 MB file cap is for deck files and workbooks; a package meets its own limits (Task 2's, and Task 5's check of its file's size). `studyHere` holds every deck's `suggestedPath` to `isLocalName` (a `safeSegments` path of at most 1,000 characters, with no control character or mark that turns the text's direction; Phase 2 Q&A R27) and keeps nothing, listing why under "Study errors", if one fails; Task 5's paths hold only letters, digits, `-`, `/` and the extension's `.`, so only a deck nested deep enough, or named long enough, to pass 1,000 characters is refused. sql.js, which the import path now reaches, stays out of the service worker's precache (council Y4): Phase 1's `globPatterns` takes every JavaScript chunk, so `globIgnores` is what keeps it out, and the inline build carries its WebAssembly inside the JavaScript, so no `.wasm` file is emitted. "Save to a repo" is Phase 7's (Phase 2 Q&A item 3); it will commit a package's media as it does any import's.
 
-Listing run: at Phase 4's start (consumes code from Phases 1–3).
+**The ruling: the name a package that makes one deck is kept under** (the Phase 4 Q&A page's next R, decided without Dan; Phase 3's R11 left it to this task). Phase 3 keeps a deck from a file under the file's name (Q&A R3), Anki text of one deck too (R11), so a deck exported and imported again is the deck it came from, found by R13 at its own path; only a file of several decks keeps each one's path from its Anki deck name. Task 9 names a one-deck package after its deck's own file, as Phase 3's Export names every file (R3).
+- **The file's name** (recommended, and listed below): `HSK 1.apkg` holding one deck is kept as `hsk-1.txt` (`.md` for blocks), its deck name still Anki's; a package of several decks keeps Task 5's paths, from the Anki deck names. So `ch3.txt`, exported as `ch3.apkg` and imported again, is `ch3.txt` again, and Import asks before Replace. If wrong, a learner who downloads `Spanish_Top_5000.apkg` gets `spanish-top-5000.txt` where they expected the deck's own name (the deck's name is unchanged), and a package renamed before it comes back makes a second copy, as a renamed CSV does.
+- **The deck's name** (Task 5's paths): a one-deck package from the app comes back at `languages/chinese.txt` rather than at its own file's place, a second copy, unless its file was named from its deck name to begin with.
 
-Phase 3's Import page needs no change: it previews whatever `readImport` returns, and its "Study on this device" stores each `ImportedDeck`'s media beside the deck, through Phase 1's allowlist (Phase 7's "Save to a repo" commits them the same way). This task also keeps sql.js, which the import path now reaches, out of the service worker's precache (council Y4).
+R13's matching then applies to a package's decks as Phase 3 built it: a deck with media of its own (most decks from Anki) matches only at its own path, so the same package chosen again finds its decks there, and Import asks before Replace (the e2e test below); a deck with no media also matches by its folded file stem and deck name.
 
 **Files:**
-- Modify: `src/convert/import.ts` (the `.apkg` case), `src/convert/index.ts` (the barrel)
+- Modify: `src/convert/import.ts` (the `.apkg` case, `ankiPaths` for packages, its header comment), `src/convert/index.ts` (the barrel), `src/ui/import-export/ImportPanel.tsx` (the hint)
 - Modify: `vite.config.ts` (`workbox.globIgnores`)
-- Test: `src/convert/import-apkg.test.ts`, `e2e/apkg.spec.ts`
+- Modify: `docs/deck-format.md` (*Importing a file*; *Versions*), the spec (*Spreadsheets*: a package's limits)
+- Test: `src/convert/import-apkg.test.ts`, `src/convert/import.test.ts` (its refusal names `.apkg`), `e2e/apkg.spec.ts`
 
 **Interfaces:**
-- Consumes: Phase 3's `IMPORT_EXTENSIONS: string[]` and `readImport(file: File): Promise<ImportResult>` (`src/convert/import.ts`: `readImport` refuses a review log by name and a file over `MAX_IMPORT_BYTES`, then calls `readAny`, a run of `if`s on the file's name, inside a try/catch), the barrel `src/convert/index.ts`, and its Import page: the file input labelled "Choose a file", an `article` named `Preview of <deck>` per deck with a `<p>` reading `<n> cards · sides: <sides> · key: <key>`, a `list` named "Import warnings", a table of the first cards, the "Study on this device" button and its status text `On this device now: <names>.`; Phase 1's `vite.config.ts` (`VitePWA({ registerType: 'prompt', injectRegister: false, manifest, workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], navigateFallback: '/flashcards/index.html', cleanupOutdatedCaches: true, clientsClaim: true, runtimeCaching: [the cross-site image cache, 100 entries, emptied on a quota error] } })`, no `globIgnores` yet) and e2e conventions (`page.goto('#/…')`, `test.use({ serviceWorkers: 'block' })`, `baseURL` `http://localhost:4173/flashcards/`); Task 5's `readApkgImport`; the builder's `buildApkg`, `SAMPLE`, `SAMPLE_MEDIA`.
-- Produces: `.apkg` in `IMPORT_EXTENSIONS`; `readApkg` and `readApkgImport` in the barrel; `globIgnores: ['**/sql-wasm-inline-*.js']`.
+- Consumes: Phase 3's `IMPORT_EXTENSIONS: string[]` and `readImport(file: File): Promise<ImportResult>` (`src/convert/import.ts`: `readImport` refuses a review log by name and a file over `MAX_IMPORT_BYTES`, then calls `readAny`, a run of `if`s on the file's name, inside a try/catch that words any other error as "<file> couldn't be read: <why>", and refuses a deck of more than 64 sides after it; `ankiPaths(read, fileName)`, R11's rule, names a one-deck Anki-text import after its file without `.anki`, always `.txt`), the barrel `src/convert/index.ts`, `import.test.ts`'s refusal "photo.jpg isn't a file this app imports: choose a .txt, .md, .csv, .tsv, .xlsx file.", and its Import page (`ImportPanel.tsx`): the file input labelled "Choose a file", whose `accept` and hint (`<p className="note" id="import-hint">`: "<the extensions>: a deck file, a spreadsheet, or Anki's plain-text export.") come from `IMPORT_EXTENSIONS`, an `article` named `Preview of <deck>` per deck with a `<p>` reading `<n> cards · sides: <sides> · key: <key>`, a `list` named "Import warnings", a table of the first cards, the "Study on this device" button and its status text `On this device now: <names>.`, and, for a deck already here, an alert "Already on this device, and replaced only if you say so; …" over a list named "Replacing"; Phase 3's `studyHere` (R13: the deck at the import's path, else, for one with no media, the one with its folded stem and deck name); Phase 1's `vite.config.ts` (`VitePWA({ registerType: 'prompt', injectRegister: false, manifest, workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], navigateFallback: '/flashcards/index.html', cleanupOutdatedCaches: true, clientsClaim: true, runtimeCaching: [the cross-site image cache, 100 entries, emptied on a quota error] } })`, no `globIgnores` yet) and e2e conventions (`page.goto('#/…')`, `test.use({ serviceWorkers: 'block' })`, `baseURL` `http://localhost:4173/flashcards/`); Task 5's `readApkgImport`; the builder's `buildApkg`, `SAMPLE`, `SAMPLE_MEDIA` and `FixtureCollection`.
+- Produces: `.apkg` in `IMPORT_EXTENSIONS`; `ankiPaths` naming a one-deck package after its file; `readApkg` and `readApkgImport` in the barrel (Task 9's export reads its package back with `readApkg`); `globIgnores: ['**/sql-wasm-inline-*.js']`.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
@@ -3702,7 +4179,7 @@ Phase 3's Import page needs no change: it previews whatever `readImport` returns
 
 ```ts
 import { describe, expect, it } from 'vitest';
-import { buildApkg, SAMPLE, SAMPLE_MEDIA } from './fixtures/apkg-builder';
+import { buildApkg, SAMPLE, SAMPLE_MEDIA, type FixtureCollection } from './fixtures/apkg-builder';
 import { IMPORT_EXTENSIONS, readImport } from './import';
 
 describe("readImport's .apkg case", () => {
@@ -3724,8 +4201,18 @@ describe("readImport's .apkg case", () => {
       errors: [{ line: 0, message: 'broken.apkg: This file is not an Anki package: it is not a zip archive.' }],
     });
   });
+
+  it("keeps a package that makes one deck under its file's name, as one Anki text file is (this task's ruling; R11)", async () => {
+    const one: FixtureCollection = { ...SAMPLE, notes: SAMPLE.notes.filter((n) => n.notetypeId === 1002) };
+    const result = await readImport(new File([(await buildApkg(one, SAMPLE_MEDIA, 'legacy2')).slice()], 'My Chinese.apkg'));
+    expect(result.ok && result.decks.map((d) => [d.deck.settings.deck, d.suggestedPath, [...d.media.keys()]])).toEqual([
+      ['Languages::Chinese', 'my-chinese.txt', ['media/ni_hao.mp3']],
+    ]);
+  });
 });
 ```
+
+In `src/convert/import.test.ts`, the refusal of `photo.jpg` names the new extension: its message becomes `"photo.jpg isn't a file this app imports: choose a .txt, .md, .csv, .tsv, .xlsx, .apkg file."`.
 
 `e2e/apkg.spec.ts`:
 
@@ -3757,6 +4244,16 @@ test('an .apkg is previewed deck by deck, then studied on this device (S33, S34)
   await expect(page.getByText(/^On this device now: Languages::Chinese · Chinese, /)).toBeVisible();
 });
 
+test('the same package chosen again finds its decks at their paths, and asks before Replace (R13)', async ({ page }) => {
+  await importSample(page);
+  await page.getByRole('button', { name: 'Study on this device' }).click();
+  await expect(page.getByText(/^On this device now: /)).toBeVisible();
+  await importSample(page);
+  await page.getByRole('button', { name: 'Study on this device' }).click();
+  await expect(page.getByRole('alert')).toContainText('Already on this device');
+  await expect(page.getByRole('list', { name: 'Replacing' }).getByRole('listitem')).toHaveCount(4);
+});
+
 test('the service worker leaves sql.js out of its precache (council Y4)', async ({ request }) => {
   const worker = await (await request.get('sw.js')).text();
   expect(worker).toContain('index.html');
@@ -3765,9 +4262,9 @@ test('the service worker leaves sql.js out of its precache (council Y4)', async 
 });
 ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/convert/import-apkg.test.ts`. Expected: FAIL, `expected [ '.txt', '.md', '.csv', '.tsv', '.xlsx' ] to include '.apkg'`. `make e2e ARGS=e2e/apkg.spec.ts`. Expected: the first test FAILs, since `readImport` answers that `.apkg` isn't a file it imports and `expect(page.getByRole('article')).toHaveCount(4)` times out with `Received: 0`; the precache test passes, because no app code reaches sql.js yet. It guards Step 3's `globIgnores`: once the `.apkg` case imports sql.js, removing that entry makes it fail.
+- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/convert/import-apkg.test.ts`. Expected: FAIL, `expected [ '.txt', '.md', '.csv', '.tsv', '.xlsx' ] to include '.apkg'`, and the one-deck case FAILs on `readImport`'s refusal of the extension. `make test ARGS=src/convert/import.test.ts`: the `photo.jpg` case FAILs, its message still listing five extensions. `make e2e ARGS=e2e/apkg.spec.ts`. Expected: the first two tests FAIL, since `readImport` answers that `.apkg` isn't a file it imports and `expect(page.getByRole('article')).toHaveCount(4)` times out with `Received: 0`, as does the second's wait for `On this device now:`; the precache test passes, because no app code reaches sql.js yet. It guards Step 3's `globIgnores`: once the `.apkg` case imports sql.js, removing that entry makes it fail.
 
-- [ ] **Step 3: Write the code.** In `src/convert/import.ts`, import the reader:
+- [ ] **Step 3: Write the code.** In `src/convert/import.ts`, import the reader, after the `./anki-text` import:
 
 ```ts
 import { readApkgImport } from './apkg-read';
@@ -3779,22 +4276,51 @@ add `'.apkg'` at the end of `IMPORT_EXTENSIONS`:
 export const IMPORT_EXTENSIONS: string[] = ['.txt', '.md', '.csv', '.tsv', '.xlsx', '.apkg'];
 ```
 
-and, as `readAny`'s first line, before its `.xlsx` line (Phase 3's `readAny` is a run of `if`s, not a switch):
+`ankiPaths`, R11's rule, names a one-deck package after its file too (this task's ruling), in its own format's extension:
 
 ```ts
-  if (/\.apkg$/i.test(file.name)) return readApkgImport(file);
+/**
+ * Anki text's decks, and an Anki package's, kept as every other format's are: a file of one deck is
+ * named after the file, without Export's ".anki" ("chapter-3.anki.txt" → "chapter-3.txt"; "HSK 1.apkg"
+ * → "hsk-1.txt"), so a deck exported to Anki and imported again is the deck it came from (Q&A R3;
+ * ruling R11, and Phase 4's Task 8 ruling for packages). A file of several decks keeps each one's path
+ * from its own Anki deck name, as one file name names none of them. A deck's name is what the file
+ * says either way.
+ */
+function ankiPaths(read: ImportResult, fileName: string): ImportResult {
+  const stem = fileBase(nameFromFile(fileName).replace(/\.anki$/i, ''));
+  if (!read.ok || read.decks.length !== 1 || stem === '') return read;
+  return { ok: true, decks: read.decks.map((d) => ({ ...d, suggestedPath: `${stem}.${d.deck.format === 'blocks' ? 'md' : 'txt'}` })) };
+}
 ```
 
-and in `readImport`, the size check, which is for deck files and workbooks, leaves an `.apkg` to its own limits (Task 2's, 128 MB a file):
+as `readAny`'s first line, before its `.xlsx` line (Phase 3's `readAny` is a run of `if`s, not a switch):
 
 ```ts
+  if (/\.apkg$/i.test(file.name)) return ankiPaths(await readApkgImport(file), file.name);
+```
+
+and in `readImport`, the size check, which is for deck files and workbooks, leaves an `.apkg` to its own limits:
+
+```ts
+  // An Anki package meets its own limits instead (council S16: readApkgImport, and openPackage's).
   if (!/\.apkg$/i.test(file.name) && file.size > MAX_IMPORT_BYTES) {
 ```
 
-In `src/convert/index.ts`, add:
+The header comment's "Phase 4 adds '.apkg' to IMPORT_EXTENSIONS and a case to readAny." becomes "An Anki package (Phase 4) is readAny's first case, and meets its own limits."
+
+In `src/convert/index.ts`, after the `./anki-text` line, add:
 
 ```ts
 export { readApkg, readApkgImport } from './apkg-read';
+```
+
+In `src/ui/import-export/ImportPanel.tsx`, the hint under "Choose a file" names packages, and what "Download for your repo" leaves out of one:
+
+```tsx
+      <p className="note" id="import-hint">
+        {IMPORT_EXTENSIONS.join(', ')}: a deck file, a spreadsheet, Anki's plain-text export, or an Anki package. A package's pictures and sounds are kept by "Study on this device"; "Download for your repo" saves its cards alone.
+      </p>
 ```
 
 In `vite.config.ts`, inside `VitePWA({ workbox: { … } })`, add:
@@ -3805,7 +4331,29 @@ In `vite.config.ts`, inside `VitePWA({ workbox: { … } })`, add:
       globIgnores: ['**/sql-wasm-inline-*.js'],
 ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make test ARGS=src/convert/import-apkg.test.ts` (2 passed), `make e2e ARGS=e2e/apkg.spec.ts` (2 passed), then `make check`.
+`docs/deck-format.md`, *Importing a file*: its first sentence's "(`.xlsx`) or Anki's plain text, and shows a preview first" becomes "(`.xlsx`), Anki's plain text or an Anki package (`.apkg`), and shows a preview first", and after the section's last sentence ("… as under *Anki plain text*."), a paragraph:
+
+```markdown
+An Anki package (`.apkg`, in either of Anki's layouts) becomes a deck for each Anki deck and note
+type in it, each with its pictures and sounds in a `media/` folder beside it. It meets its own
+limits, not the 10 MB file cap: a package that unpacks to at most 512 MB (its file no larger), a
+collection of at most 128 MB, and media files of at most 128 MB each (a larger one is left out, with
+a warning); and, before any card is built, the caps above on sides, names, and side names times
+cards. A package that makes one deck is kept under the file's name, as one Anki text file is; one of
+several keeps each deck's path from its Anki deck name.
+```
+
+and *Versions* gains:
+
+```markdown
+- **4** (<this task's date>): Anki packages (`.apkg`) imported; side names that an import's cards
+  would keep past 100,000,000 characters refused (Phase 4's Task 0); Anki's sub- and superscripts
+  read in Unicode's forms where they have them (Phase 4's Task 4).
+```
+
+The spec, *Spreadsheets*: "Import reads at most a 10 MB file," becomes "Import reads at most a 10 MB file (an `.apkg` meets council S16's limits instead, and the caps on sides and names that follow),".
+
+- [ ] **Step 4: Run the checks; they pass.** `make test ARGS=src/convert/import-apkg.test.ts` (3 passed), `make test ARGS=src/convert/import.test.ts`, `make e2e ARGS=e2e/apkg.spec.ts` (3 passed), then `make check`.
 
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
@@ -3815,10 +4363,15 @@ feat(import): 🤖 import .apkg packages on the Import page
 readImport reads .apkg files through readApkgImport, so the Import page
 previews each Anki deck and note type as its own deck, warnings included,
 and studies them on this device with their media beside them, as it does
-any import. sql.js's chunk stays out of the service
-worker's precache (council Y4). An e2e test imports a newer-layout package
-built in the test, checks the four previews, studies them here, and checks
-the service worker's precache list.
+any import. A package that makes one deck is kept under the file's name,
+as one Anki text file is (the ruling; R11), so one exported and imported
+again is found at its own path (R13) and Import asks before Replace. The
+hint names packages and says "Download for your repo" saves their cards
+alone. sql.js's chunk stays out of the service worker's precache (council
+Y4). An e2e test imports a newer-layout package built in the test, checks
+the four previews, studies them here, chooses it again to be asked, and
+checks the service worker's precache list. deck-format.md and the spec say
+what Import reads from a package; deck-format.md is at version 4.
 
 The new tests failed first with: expected [ '.txt', '.md', '.csv', '.tsv',
 '.xlsx' ] to include '.apkg', and the e2e's four previews never appearing
@@ -3829,7 +4382,9 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
 ```bash
-git add src/convert/import.ts src/convert/index.ts src/convert/import-apkg.test.ts e2e/apkg.spec.ts vite.config.ts
+git add src/convert/import.ts src/convert/index.ts src/convert/import-apkg.test.ts src/convert/import.test.ts \
+  src/ui/import-export/ImportPanel.tsx e2e/apkg.spec.ts vite.config.ts docs/deck-format.md \
+  docs/superpowers/specs/2026-11-30-flashcards-design.md
 git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
@@ -3837,10 +4392,10 @@ git log -1 --format='%(trailers)'
 Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Task 8`.
 
 - [ ] **Step 6: Review, look forward, close.**
-  - **Review (Tier 2):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task, S33, S34, the spec's *Import* line ("A preview comes first") and council Y4; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding.
-  - **Forward:** Task 9 extends `e2e/apkg.spec.ts`; Phase 5's editor opens imported decks like any other; Phase 6's offline check must not expect `.apkg` import offline before a first online use.
-  - **Docs:** the Guide's or About's list of import formats gains `.apkg`, and About says the first Anki package on a device needs the network once; grep the docs for `IMPORT_EXTENSIONS` and lists of import formats.
-  - **Close:** the plan with this task's boxes ticked and **Now** set to `Task 9: .apkg on the Export page, with a card type picker, open.` Message:
+  - **Review (Tier 2):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task, S33, S34, the ruling above, the spec's *Import* line ("A preview comes first"), Phase 3's rulings R3, R11 and R13, and council Y4; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding.
+  - **Forward:** Task 9 extends `e2e/apkg.spec.ts` and reads its package back with `readApkg`; Phase 5's editor opens imported decks like any other; Phase 6's offline check must not expect `.apkg` import offline before a first online use; Phase 7's Import save names a one-deck package's deck as Study does.
+  - **Docs:** Step 3's; the Guide's or About's list of import formats gains `.apkg`, and About says the first Anki package on a device needs the network once; grep the docs for `IMPORT_EXTENSIONS` and lists of import formats.
+  - **Close:** the plan with this task's boxes ticked and **Now** set to `Task 9: .apkg on the Export page, with a card type picker, open.`; the ruling on the Phase 4 Q&A page as the next R, decided without Dan. Message:
 
 ```text
 docs(plan): 🤖 close Task 8: .apkg on the Import page
@@ -3857,76 +4412,30 @@ Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Task 8
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-  `git add docs/superpowers/plans/2026-11-30-flashcards-phase-4.md` (and any doc the review fixed), `git commit -F`, check the trailers; then the ledger line `Task 8: complete (commits <base7>..<close7>, review clean)`; then CI green on the closing commit.
+  `git add docs/superpowers/plans/2026-11-30-flashcards-phase-4.md docs/superpowers/plans/2026-11-30-flashcards-phase-4-qa.md` (and any doc the review fixed), `git commit -F`, check the trailers; then the ledger line `Task 8: complete (commits <base7>..<close7>, review clean)`; then CI green on the closing commit.
 
 ***
 
 ### Task 9: .apkg on the Export page, with a card type picker
 
-> **Forward (Phase 3 start):** Phase 3's start council (simplicity 8) took `Settings` out of
-> `ExportOption`, since no Phase 3 option had one; this task, whose `.apkg` option is its first user,
-> puts it back, in two more files' edits, before Step 1's tests run:
-> - `src/ui/import-export/exportFormats.ts`: add `import type { JSX } from 'react';`, this interface
->   after `ExportFile`,
->
->   ```ts
->   export interface ExportSettingsProps {
->     decks: LoadedDeck[];
->     value: unknown;
->     onChange: (value: unknown) => void;
->   }
->   ```
->
->   and, in `ExportOption`, before `build`, `Settings?: (props: ExportSettingsProps) => JSX.Element;`
->   (doc comment: "Option-specific choices, drawn under the hint: the .apkg card type picker (council
->   G4)."), with `build(decks: LoadedDeck[], settings?: unknown): Promise<ExportFile[]>;`.
-> - `src/ui/import-export/ExportPanel.tsx`: `const [settings, setSettings] = useState<unknown>(undefined);`
->   after `busy`'s; `setSettings(undefined);` at the end of `toggle`, and in the select's `onChange`
->   after `setFormatId(e.target.value)`; `option.build(picked, settings)` in `run`; and after the
->   hint, `{option?.Settings && <option.Settings decks={picked} value={settings} onChange={setSettings} />}`.
->
-> The panel otherwise is as the Phase 2 end note below describes. Phase 3's options' `build`
-> functions take the decks alone, which a `build(decks, settings?)` type accepts. Phase 3's
-> `issuesOf` shows a thrown error's issues, and each file's `warnings` show under "Export notes".
-
-> **Forward (Phase 2 start):** Phase 2's Task 8a no longer keeps per-deck summaries (Phase 2 start
-> council, simplicity 3; spec S67): `useAppData().decks` stays Phase 1's `LoadedDeck[]`, with every
-> card, and there is no `DeckSummary`, `listDeckSummaries` or `useAppData().loadDecks`. So the
-> Forward (Phase 1 end) note's last line no longer holds: Phase 3's `ExportPanel` hands `Settings`
-> the ticked decks straight from `useAppData().decks`, not through `loadDecks`; `ApkgCardTypes`
-> still gets `LoadedDeck`s.
-
 **Tier:** 2 · **Scenarios:** S35, S37
 
-> **Forward (Phase 1 end):**
-> - The test decks are local decks as Phase 1 keeps them: their `url` is `localDeckUrl(id, path)` (`https://local.invalid/<id>/<path>`), the only root `getDeckMedia` finds a local deck's media under, so `collectMedia` can find the stored picture; and they set `flagged`, which Phase 2's Task 0 makes required.
-> - The stored picture's key is Phase 2's `localMediaKey(deckId, path)`: `mediaKey` now takes a repo only.
-> - `mediaRefs` comes from the `src/format` barrel (Phase 2's Task 0 moved it from `src/render/classify`).
-> - Phase 3's `ExportPanel` passes `Settings` the ticked decks loaded whole (`useAppData().loadDecks`, Phase 2's Task 8a), so `ApkgCardTypes` still gets `LoadedDeck`s.
+> **Forward (Phase 3 end):** `ExportOption`'s `Settings` and `build`'s `settings` come back as Step 3's listed code, with `ExportPanel.tsx`'s edits, not as a note; a one-deck package is named after its deck's own file (Phase 3's R3), so the e2e's download is `chinese-chinese.apkg`; the export reads its package back first and names what wouldn't come back the same (council R6; Phase 3's start council's reliability 7), so `exportFormats.test.ts`'s recipes' round trip, which now meets the `.apkg` option, holds it to that, and its list of options gains it. Its older notes are applied and gone.
 
-> **Forward (Phase 2 end):** Phase 3's plan now lists `ExportPanel` as the Phase 2 start note above
-> describes: the ticked decks are `useAppData().decks` filtered by id, in the list's order, each
-> labelled `<deck.settings.deck> (<repoName(repo)> | this device)`. `Settings` gets those decks,
-> and its value resets when the format or the ticked decks change. Export hands the same decks to
-> `build` and saves each file with `downloadBlob` (`src/ui/download.ts`, which revokes the URL
-> after 40 s). So the Phase 1 end note's last bullet is void, and this task's Consumes line and
-> listings hold as written. `apkgExportFiles` builds its `Blob` from bytes, not text, so it has no
-> use for `download.ts`'s new `textBlob`.
+Listing run: at Phase 4's start (consumes code from Phases 1–3). At Phase 3's end, step 5, `apkgExport.ts` and `ApkgCardTypes.tsx` as printed, with Step 3's `exportFormats.ts` and `ExportPanel.tsx` edits, type-checked and passed ESLint in a scratch copy of `phase-3` (e8ef487) with Tasks 0 to 8's listings.
 
-Listing run: at Phase 4's start (consumes code from Phases 1–3).
-
-The council's ruling on G4: "Anki export gets a direction picker, preselected from the deck's `directions` and used for export only, so Review's schedule is untouched. The preview lists the card types it will make." The picker is the option's `Settings` component, which Phase 3's Export panel shows under the hint while `.apkg` is chosen.
+The council's ruling on G4: "Anki export gets a direction picker, preselected from the deck's `directions` and used for export only, so Review's schedule is untouched. The preview lists the card types it will make." The picker is the option's `Settings` component, which the Export panel shows under the hint while `.apkg` is chosen. Phase 3's start council (simplicity 8) took `Settings` out of `ExportOption`, since no Phase 3 option had one; this task, whose `.apkg` option is its first user, puts it back. The panel ticks decks from `useAppData().decks`, whole, in the list's order, and hands them to the option's `build`; Phase 3's options' `build(decks)` still fit a `build(decks, settings?)` type. The test decks are local decks as Phase 1 keeps them: their `url` is `localDeckUrl(id, path)`, the only root `getDeckMedia` finds a local deck's media under, and the stored picture's key is `localMediaKey(deckId, path)`.
 
 **Files:**
 - Create: `src/ui/import-export/ApkgCardTypes.tsx`, `src/ui/import-export/apkgExport.ts`
-- Modify: `src/ui/import-export/exportFormats.ts` (the `.apkg` option), `src/convert/index.ts` (the barrel)
+- Modify: `src/ui/import-export/exportFormats.ts` (`ExportSettingsProps`; `Settings` and `build`'s `settings` in `ExportOption`; the `.apkg` option), `src/ui/import-export/ExportPanel.tsx` (the option's `Settings` and its value), `src/convert/index.ts` (the barrel)
 - Modify: `e2e/apkg.spec.ts` (the export test)
 - Modify: the spec (*Open items*: Anki and changed note types)
-- Test: `src/ui/import-export/ApkgCardTypes.test.tsx`, `src/ui/import-export/apkgExport.test.ts`
+- Test: `src/ui/import-export/ApkgCardTypes.test.tsx`, `src/ui/import-export/apkgExport.test.ts`, `src/ui/import-export/exportFormats.test.ts` (the options' list; the recipes' round trip)
 
 **Interfaces:**
-- Consumes: Phase 1's `LoadedDeck` (with `flagged: Issue[]`, required since Phase 2's Task 0), `putMedia` (`src/store`; `resetDb` from `src/store/db.ts` in the test; fake-indexeddb in the test setup), Phase 2's Task 0 `localMediaKey(deckId: string, path: string): string` (`src/store`), `localDeckUrl(deckId: string, path: string): string` and `getDeckMedia(deck: LoadedDeck, ref: string): Promise<Blob | undefined>` (`src/render/deckMedia.ts`: the stored file a value's relative ref names, resolved against `deck.url`, which for a local deck must be its `localDeckUrl`; or undefined, since media is fetched on first show), `mediaRefs(value: string): string[]` (the `src/format` barrel, moved there from `src/render/classify.ts` by Phase 2's Task 0), `studySides`, `Direction`, `Issue`; React and Testing Library as Phase 1 pins them; Phase 3's `ExportFile { name: string; blob: Blob; warnings?: Issue[] }`, `ExportOption { id: string; label: string; hint?: string; Settings?: (props: { decks: LoadedDeck[]; value: unknown; onChange: (value: unknown) => void }) => JSX.Element; build(decks: LoadedDeck[], settings?: unknown): Promise<ExportFile[]> }` and `EXPORT_OPTIONS` (`src/ui/import-export/exportFormats.ts`), `fileBase`, and its Export panel: a checkbox per deck labelled `<deck> (<owner/repo or this device>)`, the select labelled "Format" whose option values are the option ids, `<p id="export-hint">`, the option's `Settings` below it (its value reset when the format or the ticked decks change), the "Export" button, any thrown `Error`'s message shown, each file's warnings listed under "Export notes", and `downloadBlob` saving each file under its name; Task 6's `writeApkg`, `ankiGuid`, `cardTypeName`, `ApkgExport` and `HSK`; Task 5's `pngBytes`.
-- Produces, in `src/ui/import-export/ApkgCardTypes.tsx`: `type CardTypeChoice = Record<string, Direction[]>`, `chosenCardTypes(decks: LoadedDeck[], value: unknown): CardTypeChoice`, `cardTypesSummary(types: Direction[]): string`, `ApkgCardTypes(props: { decks: LoadedDeck[]; value: unknown; onChange: (value: unknown) => void })`; in `src/ui/import-export/apkgExport.ts`: `APKG_HINT: string`, `collectMedia(loaded: LoadedDeck): Promise<{ media: Map<string, Uint8Array>; missing: string[] }>`, `apkgExportFiles(decks: LoadedDeck[], settings?: unknown): Promise<ExportFile[]>`; the option `{ id: 'apkg', label: 'Anki package (.apkg)', hint: APKG_HINT, Settings: ApkgCardTypes, build: apkgExportFiles }`, last in `EXPORT_OPTIONS`; `ankiGuid`, `cardTypeName`, `writeApkg` and `ApkgExport` in the barrel.
+- Consumes: Phase 1's `LoadedDeck` (with `flagged: Issue[]`), `putMedia`, `localMediaKey(deckId: string, path: string): string` (`src/store`; `resetDb` from `src/store/db.ts` in the test; fake-indexeddb in every test's setup), `localDeckUrl(deckId: string, path: string): string` and `getDeckMedia(deck: LoadedDeck, ref: string): Promise<Blob | undefined>` (`src/render/deckMedia.ts`: the stored file a value's relative ref names, resolved against `deck.url`, which for a local deck must be its `localDeckUrl`; or undefined, since media is fetched on first show), and from the `src/format` barrel `mediaRefs(value: string): string[]`, `nameFromFile`, `differences(deck: Deck, back: Deck): Issue[]` (the first setting, value or card count a deck read back holds differently: "The deck's <setting> setting doesn't read back the same.", or a card's "… reads back with …"), `studySides`, `Direction`, `Issue`; React and Testing Library as Phase 1 pins them; Phase 3's `src/ui/import-export/exportFormats.ts`: `ExportFile { name: string; blob: Blob; warnings?: Issue[] }`, `ExportOption { id: string; label: string; hint?: string; build(decks: LoadedDeck[]): Promise<ExportFile[]> }` (no `Settings`), `EXPORT_OPTIONS` (table, blocks, csv, tsv, xlsx and anki-text; its imports end with `../library/refresh`'s) and `exportNames`' rule for a file's stem (`nameFromFile(d.path) || fileBase(d.deck.settings.deck) || 'deck'`, ruling R3); `exportFormats.test.ts`'s test "offers table, blocks, CSV, TSV, .xlsx and Anki text, in that order" and its round trip of the four recipe decks through every option, which holds every option but `anki-text` to coming back the same; `fileBase`; and its Export panel (`ExportPanel.tsx`): a checkbox per deck labelled `<deck> (<owner/repo or this device>)` whose `toggle` updates `chosen`, the select labelled "Format" whose option values are the option ids (`onChange={(e) => setFormatId(e.target.value)}`), `<p className="note" id="export-hint">` holding the option's hint, the "Export" button, whose `run` calls `option.build(picked)`, any thrown error's issues shown (`issuesOf`), each file's warnings listed under "Export notes", and `downloadBlob` saving each file under its name; Task 6's `writeApkg`, `ankiGuid`, `cardTypeName`, `ApkgExport` and `HSK`; Task 5's `pngBytes`; Task 8's `readApkg` in the barrel.
+- Produces, in `src/ui/import-export/exportFormats.ts`: `interface ExportSettingsProps { decks: LoadedDeck[]; value: unknown; onChange: (value: unknown) => void }`, and in `ExportOption` `Settings?: (props: ExportSettingsProps) => JSX.Element` and `build(decks: LoadedDeck[], settings?: unknown): Promise<ExportFile[]>`; in `ExportPanel.tsx`, the chosen option's `Settings` under its hint, its value reset when the format or the ticked decks change and passed to `build`. In `src/ui/import-export/ApkgCardTypes.tsx`: `type CardTypeChoice = Record<string, Direction[]>`, `chosenCardTypes(decks: LoadedDeck[], value: unknown): CardTypeChoice`, `cardTypesSummary(types: Direction[]): string`, `ApkgCardTypes(props: { decks: LoadedDeck[]; value: unknown; onChange: (value: unknown) => void })`; in `src/ui/import-export/apkgExport.ts`: `APKG_HINT: string`, `collectMedia(loaded: LoadedDeck): Promise<{ media: Map<string, Uint8Array>; missing: string[] }>`, `apkgExportFiles(decks: LoadedDeck[], settings?: unknown): Promise<ExportFile[]>` (one package, named after one deck's own file, else `flashcards.apkg`; read back first, what wouldn't come back the same among its warnings); the option `{ id: 'apkg', label: 'Anki package (.apkg)', hint: APKG_HINT, Settings: ApkgCardTypes, build: apkgExportFiles }`, last in `EXPORT_OPTIONS`; `ankiGuid`, `cardTypeName`, `writeApkg` and `ApkgExport` in the barrel.
 
 - [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
@@ -4079,7 +4588,28 @@ describe('the .apkg export option', () => {
     const other = { ...LOADED, id: 'local:other.txt', deck: { ...HSK, settings: { ...HSK.settings, deck: 'Other' } } };
     expect((await apkgExportFiles([LOADED, other]))[0]?.name).toBe('flashcards.apkg');
   });
+
+  it("reads the package back first and names what won't come back the same (council R6)", async () => {
+    const twoSides = { ...LOADED, deck: { ...HSK, settings: { ...HSK.settings, key: ['Hanzi', 'Pinyin'] } } };
+    const [file] = await apkgExportFiles([twoSides]);
+    expect(file?.warnings).toContainEqual({ line: 0, setting: 'key', message: "HSK 1: The deck's key setting doesn't read back the same." });
+  });
 });
+```
+
+In `src/ui/import-export/exportFormats.test.ts`, the list of options gains the package:
+
+```ts
+  it('offers table, blocks, CSV, TSV, .xlsx, Anki text and Anki packages, in that order', () => {
+    expect(EXPORT_OPTIONS.map((o) => o.id)).toEqual(['table', 'blocks', 'csv', 'tsv', 'xlsx', 'anki-text', 'apkg']);
+  });
+```
+
+and the recipes' round trip, which runs every option, holds a package as it holds Anki text, by its notes: its last check, `if (id !== 'anki-text') expect(same, …).toBe(true);`, becomes
+
+```ts
+        // Anki text and a package go through Anki's HTML: either comes back the same, or its notes say what won't.
+        if (id !== 'anki-text' && id !== 'apkg') expect(same, `${recipe.path} as ${id}`).toBe(true);
 ```
 
 In `e2e/apkg.spec.ts`, add three imports, so its head reads:
@@ -4112,7 +4642,7 @@ test('a deck from an .apkg exports as an .apkg with the card types chosen, its m
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'Export' }).click(),
   ]);
-  expect(download.suggestedFilename()).toBe('languages-chinese-chinese.apkg');
+  expect(download.suggestedFilename()).toBe('chinese-chinese.apkg'); // its deck's own file, languages/chinese-chinese.txt (R3)
   const files = unzipSync(new Uint8Array(await readFile(await download.path())));
   expect(JSON.parse(new TextDecoder().decode(files.media))).toEqual({ 0: 'ni_hao.mp3' });
   expect([...(files['0'] ?? [])]).toEqual([...(SAMPLE_MEDIA[0]?.bytes ?? [])]);
@@ -4135,7 +4665,7 @@ test('a deck from an .apkg exports as an .apkg with the card types chosen, its m
 });
 ```
 
-- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/ui/import-export/ApkgCardTypes.test.tsx`. Expected: FAIL, `Failed to resolve import "./ApkgCardTypes" from "src/ui/import-export/ApkgCardTypes.test.tsx". Does the file exist?`
+- [ ] **Step 2: Run it; watch it fail.** `make test ARGS=src/ui/import-export/ApkgCardTypes.test.tsx`. Expected: FAIL, `Failed to resolve import "./ApkgCardTypes" from "src/ui/import-export/ApkgCardTypes.test.tsx". Does the file exist?` `make test ARGS=src/ui/import-export/exportFormats.test.ts`: the options' list FAILs, its received list ending at `'anki-text'`.
 
 - [ ] **Step 3: Write the code.** In `src/convert/index.ts`, add:
 
@@ -4244,8 +4774,8 @@ export function ApkgCardTypes({
 `src/ui/import-export/apkgExport.ts`:
 
 ```ts
-import { fileBase, writeApkg } from '../../convert';
-import { mediaRefs, type Issue } from '../../format';
+import { fileBase, readApkg, writeApkg } from '../../convert';
+import { differences, mediaRefs, nameFromFile, type Issue } from '../../format';
 import { getDeckMedia } from '../../render/deckMedia';
 import type { LoadedDeck } from '../../store';
 import { chosenCardTypes } from './ApkgCardTypes';
@@ -4283,13 +4813,14 @@ export async function apkgExportFiles(decks: LoadedDeck[], settings?: unknown): 
   const chosen = chosenCardTypes(decks, settings);
   const empty = decks.filter((d) => (chosen[d.id] ?? []).length === 0).map((d) => d.deck.settings.deck);
   if (empty.length > 0) throw new Error(`Choose at least one card type for ${empty.join(', ')}.`);
-  const parts = await Promise.all(decks.map(async (loaded) => ({ loaded, ...(await collectMedia(loaded)) })));
-  const bytes = await writeApkg(
-    parts.map(({ loaded, media }) => ({
+  const parts = await Promise.all(
+    decks.map(async (loaded) => ({
+      loaded,
       deck: { ...loaded.deck, settings: { ...loaded.deck.settings, directions: chosen[loaded.id] ?? [] } },
-      media,
+      ...(await collectMedia(loaded)),
     })),
   );
+  const bytes = await writeApkg(parts.map(({ deck, media }) => ({ deck, media })));
   const only = decks.length === 1 ? decks[0] : undefined;
   const warnings: Issue[] = parts.flatMap(({ loaded, missing }) =>
     missing.map((ref) => ({
@@ -4297,9 +4828,19 @@ export async function apkgExportFiles(decks: LoadedDeck[], settings?: unknown): 
       message: `${ref}, named in ${loaded.deck.settings.deck}, isn't stored on this device yet (it is fetched when a card first shows it), so the package leaves it out.`,
     })),
   );
+  // Read back first, as every writer is (council R6; the Phase 3 start council's reliability 7): the
+  // package imported here again, each deck by its name, and what wouldn't come back the same named.
+  const back = await readApkg(bytes);
+  for (const { deck } of parts) {
+    const again = back.find((d) => d.deck.settings.deck === deck.settings.deck);
+    const differ = again ? differences(deck, again.deck) : deck.cards.length > 0 ? [{ line: 0, message: "The deck doesn't read back from the package." }] : [];
+    warnings.push(...differ.map((issue) => ({ ...issue, message: `${deck.settings.deck}: ${issue.message}` })));
+  }
+  // One deck's package is named after its deck's own file, as every export is (Phase 3's R3: exportNames'
+  // rule, written out here because exportFormats.ts imports this module).
   return [
     {
-      name: only === undefined ? 'flashcards.apkg' : `${fileBase(only.deck.settings.deck) || 'deck'}.apkg`,
+      name: only === undefined ? 'flashcards.apkg' : `${nameFromFile(only.path) || fileBase(only.deck.settings.deck) || 'deck'}.apkg`,
       blob: new Blob([bytes.slice()], { type: 'application/octet-stream' }),
       warnings,
     },
@@ -4307,17 +4848,76 @@ export async function apkgExportFiles(decks: LoadedDeck[], settings?: unknown): 
 }
 ```
 
-In `src/ui/import-export/exportFormats.ts`, import them:
+In `src/ui/import-export/exportFormats.ts`, first among its imports:
+
+```ts
+import type { JSX } from 'react';
+```
+
+after its last import (`../library/refresh`'s):
 
 ```ts
 import { ApkgCardTypes } from './ApkgCardTypes';
 import { APKG_HINT, apkgExportFiles } from './apkgExport';
 ```
 
-and add the option at the end of `EXPORT_OPTIONS`, after `anki-text`:
+`ExportOption` gets its `Settings` back, and `build` its `settings` (Phase 3's options' `build(decks)` still fit):
+
+```ts
+export interface ExportSettingsProps {
+  decks: LoadedDeck[];
+  value: unknown;
+  onChange: (value: unknown) => void;
+}
+
+export interface ExportOption {
+  id: string;
+  label: string;
+  hint?: string;
+  /** Option-specific choices, drawn under the hint: the .apkg card type picker (council G4). */
+  Settings?: (props: ExportSettingsProps) => JSX.Element;
+  build(decks: LoadedDeck[], settings?: unknown): Promise<ExportFile[]>;
+}
+```
+
+and the option goes at the end of `EXPORT_OPTIONS`, after `anki-text`:
 
 ```ts
   { id: 'apkg', label: 'Anki package (.apkg)', hint: APKG_HINT, Settings: ApkgCardTypes, build: apkgExportFiles },
+```
+
+In `src/ui/import-export/ExportPanel.tsx`, the option's choices are kept beside `busy`, reset when the ticked decks or the format change, passed to `build`, and drawn under the hint:
+
+```tsx
+  const [busy, setBusy] = useState(false);
+  // The chosen option's own choices (its Settings), reset when the format or the ticked decks change.
+  const [settings, setSettings] = useState<unknown>(undefined);
+```
+
+```tsx
+  function toggle(id: string) {
+    setChosen((ids) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]));
+    setSettings(undefined);
+  }
+```
+
+`run`'s `const files = await option.build(picked);` becomes `const files = await option.build(picked, settings);`, the select's `onChange` becomes
+
+```tsx
+        <select
+          value={formatId}
+          onChange={(e) => {
+            setFormatId(e.target.value);
+            setSettings(undefined);
+          }}
+          aria-describedby="export-hint"
+        >
+```
+
+and after the hint's `</p>`:
+
+```tsx
+      {option?.Settings && <option.Settings decks={picked} value={settings} onChange={setSettings} />}
 ```
 
 (`apkgExport.ts` imports `ExportFile` from `exportFormats.ts` as a type only and throws plain `Error`s, so the two modules don't load each other at run time.) The spec, *Open items and risks*, after the line on decks that came from Anki, add:
@@ -4329,7 +4929,7 @@ and add the option at the end of `EXPORT_OPTIONS`, after `anki-text`:
   notes in Anki (council R24). The Export page's hint says both.
 ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make test ARGS=src/ui/import-export/ApkgCardTypes.test.tsx` (2 passed), `make test ARGS=src/ui/import-export/apkgExport.test.ts` (5 passed), `make e2e ARGS=e2e/apkg.spec.ts` (3 passed), then `make check`.
+- [ ] **Step 4: Run the checks; they pass.** `make test ARGS=src/ui/import-export/ApkgCardTypes.test.tsx` (2 passed), `make test ARGS=src/ui/import-export/apkgExport.test.ts` (6 passed), `make test ARGS=src/ui/import-export/exportFormats.test.ts` (the recipes' round trip now meets the package too: a recipe that won't come back the same must say so in its notes), `make e2e ARGS=e2e/apkg.spec.ts` (4 passed), then `make check`.
 
 - [ ] **Step 5: Commit.** Write the message to `"$(git rev-parse --git-dir)/COMMIT_MSG"`:
 
@@ -4343,8 +4943,12 @@ the card types Anki will get. The decks go into one package through
 writeApkg, with each relative media file their values name taken from this
 device; a file not stored yet is left out and named under the Export button.
 The hint says when to tick Anki's "Merge note types" and that an export
-replaces edits made in Anki (council R24). An e2e test imports an .apkg,
-studies it here, drops a card type, exports it and reads the download.
+replaces edits made in Anki (council R24). ExportOption gets back the
+Settings and build's settings Phase 3 took out, for the picker. One deck's
+package is named after its deck's own file, as every export is (R3), and
+the package is read back first, its notes naming what wouldn't come back
+the same (council R6). An e2e test imports an .apkg, studies it here, drops
+a card type, exports it and reads the download.
 
 The new test failed first with: Failed to resolve import "./ApkgCardTypes"
 from "src/ui/import-export/ApkgCardTypes.test.tsx".
@@ -4356,7 +4960,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```bash
 git add src/ui/import-export/ApkgCardTypes.tsx src/ui/import-export/ApkgCardTypes.test.tsx \
   src/ui/import-export/apkgExport.ts src/ui/import-export/apkgExport.test.ts \
-  src/ui/import-export/exportFormats.ts src/convert/index.ts e2e/apkg.spec.ts \
+  src/ui/import-export/exportFormats.ts src/ui/import-export/exportFormats.test.ts \
+  src/ui/import-export/ExportPanel.tsx src/convert/index.ts e2e/apkg.spec.ts \
   docs/superpowers/specs/2026-11-30-flashcards-design.md
 git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
@@ -4365,9 +4970,9 @@ git log -1 --format='%(trailers)'
 Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Task 9`.
 
 - [ ] **Step 6: Review, look forward, close.**
-  - **Review (Tier 2):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task, S35, S37, the spec's *Export* line and council G4 and R24; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding.
-  - **Forward:** the phase end runs `make anki-check` and offers Dan the check by eye; Phase 5's editor will change decks Anki later re-imports (the open item above is why its hint matters).
-  - **Docs:** the spec's open item (Step 3); the Guide's or About's list of export formats gains `.apkg`; architecture.md gets one line for `src/ui/import-export/ApkgCardTypes.tsx` (council Y7).
+  - **Review (Tier 2):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task, S35, S37, the spec's *Export* line and its rule that every path that writes a deck checks it reads back, council G4, R6 and R24, and Phase 3's ruling R3; fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding.
+  - **Forward:** the phase end runs `make anki-check` and offers Dan the check by eye (the package he exports is named after its deck's file); Phase 5's editor will change decks Anki later re-imports (the open item above is why its hint matters); Phase 7's listings that name `ExportOption` or `EXPORT_OPTIONS` take its `Settings` and the seventh option.
+  - **Docs:** the spec's open item (Step 3); the Guide's or About's list of export formats gains `.apkg`; `docs/architecture.md`'s `ExportOption` line gains `Settings?` and `build`'s `settings?`, its `EXPORT_OPTIONS` comment names `apkg`, and one line for `src/ui/import-export/ApkgCardTypes.tsx` (council Y7), each within the 160 characters `src/architecture.test.ts` allows.
   - **Close:** the plan with this task's boxes ticked and **Now** set to `Phase end, step 1: The final whole-branch review.`; the spec's S35 row `built`. Message:
 
 ```text
@@ -4391,13 +4996,15 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ### Task 10: Phase end
 
-**Tier:** each step at the tier of what it touches (the final review covers Task 7's Tier 1 work) · **Scenarios:** S33, S34, S35, S36, S37
+**Tier:** each step at the tier of what it touches (the final review covers Tasks 1 and 7's Tier 1 work) · **Scenarios:** S33, S34, S35, S36, S37, S71
+
+> **Forward (Phase 3 end):** step 1's checklist covers Import's caps and Task 1's dependencies; step 5 names Phase 7's naming of a one-deck package; step 9's package is `sub.apkg`, named after its deck's file (Task 9).
 
 Listing run: at Phase 4's start (consumes code from Phases 1–3).
 
 Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it did>`, whose body says what it did and whose trailer paragraph is `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Phase end` then `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`; it ticks the step's box and sets **Now** to `Phase end, step K+1: <title>.` Fix commits inside a step use *Commits*' build-or-fix format with the same trailer.
 
-- [ ] **1. The final whole-branch review.** First `make anki-check` on the branch's head (council R15: the real-Anki check at Phase 4's end), its output in this step's commit body; S35 `verified` in the spec when it passes. Then superpowers' final review, run as Matt Pocock's two-axis `code-review` from `git merge-base main HEAD`, with the security checklist over `src/csp.ts`, the import path (hostile packages: zip contents, sizes, file names, media types, HTML), `scripts/anki_check.py` and the `anki-check` workflow; then one fix dispatch and one scoped re-review (`re-review-prompt.md`), each fix its own commit; a ruling on whatever is left.
+- [ ] **1. The final whole-branch review.** First `make anki-check` on the branch's head (council R15: the real-Anki check at Phase 4's end), its output in this step's commit body; S35 `verified` in the spec when it passes. Then superpowers' final review, run as Matt Pocock's two-axis `code-review` from `git merge-base main HEAD`, with the security checklist over `src/csp.ts`, the import path (hostile packages: zip contents, sizes, file names, media types, HTML; Import's caps, each checked before any card is built, with a test that counts work, as Phase 3's end checked them), Task 1's new runtime dependencies, `scripts/anki_check.py` and the `anki-check` workflow; then one fix dispatch and one scoped re-review (`re-review-prompt.md`), each fix its own commit; a ruling on whatever is left.
 
 - [ ] **2. The rest of the ledger copied into the plan:** whatever `.superpowers/sdd/2026-11-30-flashcards-phase-4/progress.md` holds that no closing commit carries, under its task.
 
@@ -4405,7 +5012,7 @@ Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it
 
 - [ ] **4. The phase-end list worked through:** each row fixed in its own commit at the tier of what it touches, or moved to the spec's Later with a reason. Docs: README's *Planned* (Anki `.apkg` import and export built), `docs/architecture.md` (the overview's `src/convert` node solid for its `.apkg` part, its label naming sql.js, fflate and fzstd; the Phase 4 interface block true to the code), the Guide's or About's format lists if they name import and export formats.
 
-- [ ] **5. The forward look** over Phases 5 to 7: their plans rewritten to fit what was built. Phase 5 (the editor) consumes Phase 3's import path, which `.apkg` decks now use; Phase 6 (Android) runs sql.js in Capacitor's WebView under the same `<meta>` policy (`'wasm-unsafe-eval'` included) and must not expect an `.apkg` import offline before a first online use (sql.js isn't precached); Phase 7's Task 11 saves imports to a repo, an `.apkg` deck's media included. (Forward, Phase 2 end: Phase 7 joined the list, since it now holds Import's save.)
+- [ ] **5. The forward look** over Phases 5 to 7: their plans rewritten to fit what was built. Phase 5 (the editor) consumes Phase 3's import path, which `.apkg` decks now use; Phase 6 (Android) runs sql.js in Capacitor's WebView under the same `<meta>` policy (`'wasm-unsafe-eval'` included) and must not expect an `.apkg` import offline before a first online use (sql.js isn't precached); Phase 7's Task 11 saves imports to a repo, an `.apkg` deck's media included, and names a one-deck package's deck as Study does (Task 8's ruling).
 
 - [ ] **6. The retro,** `docs/superpowers/plans/2026-11-30-flashcards-phase-4-retro.md`: departures (each Built differently note and ruling), items carried forward, metrics per tier from the closing commits (`git log --format='%h %s%n%b' --grep='close Task' "$(git merge-base main HEAD)..HEAD"` and the reopen and escaped-bug greps), and starting over; then the retuning rules, their changes written into Phase 5's plan and the retro.
 
@@ -4421,8 +5028,8 @@ git log --format= --numstat origin/main..HEAD |
   then the scans and `gh pr create --base main --head phase-4` exactly as phase-end.md gives them. An unscannable file is a stop: the merge waits for Dan, vibed or not. With none and CI green, the merge with *Commits*' subject `chore(repo): 🤖 merge Phase 4: Anki packages (#N)`, scanned first, by phase-end.md's merge command (`--merge --match-head-commit`, never `--admin`, `--delete-branch`, squash or rebase).
 
 - [ ] **9. After the merge:** the live URL, `https://chendaniely.github.io/flashcards/`, serves the new build: its Import / Export page offers "Anki package (.apkg)" and imports an `.apkg` (the check deck from `make anki-check DIR=<folder>`) in the deployed page, under its real policy. The status line's `merged` entry comes with Phase 5's start. Then Dan is offered the check by eye in Anki desktop (council Y6). It holds nothing up, and its result, whenever it comes, is recorded under this step and in the spec's S35 row, with any problem added to Phase 5's list:
-  - **[Dan, on the Mac]** `make anki-check DIR=<a new folder outside the repo>`; on the live site, Import / Export: choose `latest.apkg` from that folder, press "Study on this device"; in Export, tick `Check::Sub (this device)`, choose "Anki package (.apkg)", keep both card types, press Export (`check-sub.apkg`).
-  - **[Dan, in Anki]** File → Switch Profile → Add, `flashcards check`; File → Import → `check-sub.apkg`. Expected: 1 note added; note type `flashcards: Check::Sub` with fields Front and Back; cards `Front → Back` and `Back → Front`; tags `greeting` and `hsk1`; the red square shows and the tone plays.
+  - **[Dan, on the Mac]** `make anki-check DIR=<a new folder outside the repo>`; on the live site, Import / Export: choose `latest.apkg` from that folder, press "Study on this device"; in Export, tick `Check::Sub (this device)`, choose "Anki package (.apkg)", keep both card types, press Export (`sub.apkg`, named after its deck's file, `check/sub.txt`).
+  - **[Dan, in Anki]** File → Switch Profile → Add, `flashcards check`; File → Import → `sub.apkg`. Expected: 1 note added; note type `flashcards: Check::Sub` with fields Front and Back; cards `Front → Back` and `Back → Front`; tags `greeting` and `hsk1`; the red square shows and the tone plays.
   - **[Dan]** In Anki, change the note's Back to `changed in Anki`; export `Check::Sub` again from the site and import that file. Expected: 1 note updated, none added; still 1 note and 2 cards; Back reads `你好` and the sound again, as the Export page's hint warned.
   - **[Dan, in Anki]** Phase 3's Anki-text export, by eye (its Task 10, moved here; the kickoff council's Y6): in the same profile, File → Import → `flashcards-hsk.txt` from the same folder, into a note type with fields English, Hanzi, Pinyin and Example (Anki's import dialog can add one). Expected: 3 notes in the deck "HSK 1 · first words", every field filled, `hsk1` and `greeting` among the tags, and no field holding `#key:`, `#tts:` or `#directions:`. Then delete the profile `flashcards check`.
 

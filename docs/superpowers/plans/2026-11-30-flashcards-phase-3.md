@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Phase end, step 5: The forward look.
+**Now:** Phase end, step 6: The retro.
 
 ***
 
@@ -5855,7 +5855,7 @@ Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it
   - the README's *Planned* list loses CSV, TSV, `.xlsx` and Anki plain text, which are now built;
   - the About page mentions Import / Export, if it lists the pages;
   - in `docs/architecture.md`, the `src/convert` and `src/ui` nodes are drawn solid for what Phase 3 built, and `src/convert`'s label reads "CSV, TSV, xlsx, Anki text (Phase 3); .apkg (Phase 4)".
-- [ ] **5. The forward look** over Phases 4–7: rewrite their plans to fit what was built.
+- [x] **5. The forward look** over Phases 4–7: rewrite their plans to fit what was built.
   - Phase 4 consumes:
     - from `src/convert`: `ImportedDeck`, `ImportResult`, `readImport` (its caps, and the `.apkg` case its Task 8 adds), `IMPORT_EXTENSIONS`, `htmlToMarkdown`, `markdownToHtml`, `ttsToAnki` (`string | null`), `ttsFromAnki`, `exportTarget`, `chooseAnkiKey`, `fileBase`, `suggestedPath`, `distinctPaths` and the barrel;
     - from the page: `EXPORT_OPTIONS`, `ExportFile`, `ExportOption` (to which its Task 9 adds `Settings`), `ExportError`, `issuesOf`, `studyHere` (with its `refused`, `exists` and `failed` outcomes) and its accessible names;
