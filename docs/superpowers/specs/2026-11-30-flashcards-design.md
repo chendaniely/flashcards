@@ -278,7 +278,8 @@ which it also writes back.
   copy's number (`lesson-01-2`, `lesson-01 (1)`), so a blocks deck back as `.txt`, a typed paste name
   back folded, and a file numbered by Export or a browser each find theirs. A deck name alone never
   matches, so decks made from one template stay apart; when two or
-  more decks match, none is chosen, the import is kept new, and a sentence names them (Phase 3's
+  more decks match, none is chosen, the import is kept new, and a sentence names them and says what
+  tells them apart (only the others' deck names can), as "Download for your repo" does (Phase 3's
   end, from its final review's P-I3 and its end council's goal fit 1 and reliability 4, decided
   without Dan).
 - **Until Phase 7** (Dan, [phase 2 Q&A](../plans/2026-11-30-flashcards-phase-2-qa.md) item 3: build

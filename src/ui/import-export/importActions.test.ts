@@ -4,7 +4,7 @@ import { convertDeck, readImport, type ImportedDeck } from '../../convert';
 import { sampleDeck } from '../../convert/test-decks';
 import { parseDeck, type Deck } from '../../format';
 import { loadReviewLog, unmatchedHistory } from '../../progress';
-import { addUnsaved, getDeck, getMedia, listDecks, localMediaKey, putDeck, resetDb, type LoadedDeck } from '../../store';
+import { addUnsaved, getDeck, getMedia, listDecks, localMediaKey, putDeck, removeDeck, resetDb, type LoadedDeck } from '../../store';
 import { EXPORT_OPTIONS } from './exportFormats';
 import { exportedFrom, localDeck, studyHere, type Replacing, type StudyOutcome } from './importActions';
 
@@ -335,7 +335,7 @@ describe('studyHere', () => {
         const back = await reimport(blob, name);
         expect(asked(await studyHere(back, NOW)).map((r) => r.held)).toEqual([from]);
         // "Download for your repo" names its file after the same deck.
-        expect(await exportedFrom(back)).toEqual([from]);
+        expect((await exportedFrom(back)).map((m) => m.deck)).toEqual([from]);
       }
       const back = await reimport(second.blob, 'lesson-01-2.xlsx');
       expect(await studyHere(back, NOW, asked(await studyHere(back, NOW)))).toMatchObject({ kind: 'studied' });
@@ -361,7 +361,7 @@ describe('studyHere', () => {
       }
     });
 
-    it('one file name in two folders with no #deck: line: both decks match, so none is chosen, and a sentence names them', async () => {
+    it('one file name in two folders with no #deck: line: both decks match, so none is chosen, and a sentence names them and says what tells them apart', async () => {
       const text = '#columns:English|Hanzi\n#key:Hanzi\ntea|茶\n';
       const [a, b] = [parseDeck(text, 'hsk1/chapter-1.txt'), parseDeck(text.replace('茶', '水'), 'hsk2/chapter-1.txt')];
       if (!a.ok || !b.ok) throw new Error('the decks did not parse');
@@ -372,7 +372,7 @@ describe('studyHere', () => {
       const [alone] = await build('xlsx', [one]);
       if (!alone) throw new Error('the export made no file');
       const back = await reimport(alone.blob, alone.name);
-      expect(await exportedFrom(back)).toEqual([undefined]);
+      expect((await exportedFrom(back)).map((m) => m.deck)).toEqual([undefined]);
       expect(await studyHere(back, NOW)).toEqual({
         kind: 'studied',
         decks: [expect.objectContaining({ id: 'local:chapter-1.txt' })],
@@ -380,12 +380,20 @@ describe('studyHere', () => {
           {
             line: 0,
             message:
-              'chapter-1 was kept as a new deck, replacing none: 2 decks on this device match it, chapter-1 (learner/chinese, hsk1/chapter-1.txt) and chapter-1 (learner/chinese, hsk2/chapter-1.txt), so none was chosen. To replace one, give each its own name (a #deck: line in its file), remove this new copy in the Library, then import the file again.',
+              'chapter-1 was kept as a new deck, replacing none: 2 decks on this device match it, chapter-1 (learner/chinese, hsk1/chapter-1.txt) and chapter-1 (learner/chinese, hsk2/chapter-1.txt), so none was chosen. To replace the one this file came from, give each of the others its own deck name (a #deck: line in its file, then Refresh its repo), remove this new copy in the Library, then import the file again.',
           },
         ],
       });
       expect(await getDeck(one.id)).toEqual(one);
       expect(await getDeck(two.id)).toEqual(two);
+      // The advice followed (the wave's review, S-I1): the other deck's file gains its own #deck: line, a
+      // refresh reads it, and the new copy is removed. The same file then finds its deck, on both paths.
+      const renamed = parseDeck(`#deck:HSK 2 · chapter 1\n${text.replace('茶', '水')}`, 'hsk2/chapter-1.txt');
+      if (!renamed.ok) throw new Error('the renamed deck did not parse');
+      await putDeck({ ...two, deck: renamed.deck });
+      await removeDeck('local:chapter-1.txt');
+      expect(asked(await studyHere(back, NOW)).map((r) => r.held)).toEqual([one]);
+      expect((await exportedFrom(back)).map((m) => m.deck)).toEqual([one]);
     });
 
     it('refuses an import two of whose decks would replace one deck here, keeping none', async () => {
@@ -407,7 +415,7 @@ describe('studyHere', () => {
       expect(await studyHere(second, NOW)).toMatchObject({ kind: 'studied', decks: [{ id: 'local:ch2.txt' }], warnings: [] });
       // ch1, committed through "Download for your repo" and read by a refresh: ch2 still downloads as its own file.
       await putDeck(fromRepo('chinese/ch1.txt', first[0]?.deck as Deck));
-      expect(await exportedFrom(second)).toEqual([undefined]);
+      expect((await exportedFrom(second)).map((m) => m.deck)).toEqual([undefined]);
       expect((await listDecks()).map((d) => d.id)).toEqual(['learner/chinese@main:chinese/ch1.txt', 'local:ch1.txt', 'local:ch2.txt']);
     });
 
@@ -415,7 +423,7 @@ describe('studyHere', () => {
       const spanish = fromRepo('spanish/verbs.txt', named('Verbs'));
       await putDeck(spanish);
       const french = [imported([], 'french-verbs.txt', named('Verbs'))];
-      expect(await exportedFrom(french)).toEqual([undefined]);
+      expect((await exportedFrom(french)).map((m) => m.deck)).toEqual([undefined]);
       expect(await studyHere(french, NOW)).toMatchObject({ kind: 'studied', decks: [{ id: 'local:french-verbs.txt' }], warnings: [] });
       expect(await getDeck(spanish.id)).toEqual(spanish);
     });

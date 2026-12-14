@@ -171,6 +171,24 @@ describe('Download for your repo', () => {
     expect(status().textContent).toMatch(/it is not hsk1\/Chapter 3\.txt in learner\/chinese \(branch main\), so committed it is a new deck, its progress not carried/);
   });
 
+  it("on a tie, names the decks that match and what tells them apart; followed, the same file downloads as the one it came from (the wave's review, S-I1, P-F5)", async () => {
+    await repoDeck('hsk1/chapter-1.txt', 'chapter-1');
+    await repoDeck('hsk2/chapter-1.txt', 'chapter-1');
+    await choose(csvFile('chapter-1.csv', 'chapter-1'));
+    await download();
+    await waitFor(() => expect(status().textContent).toContain('Downloaded chapter-1.txt. Commit it to your deck repo.'));
+    expect((await screen.findByRole('list', { name: 'Download notes' })).textContent).toBe(
+      'chapter-1 matches 2 decks from your repos, chapter-1 (learner/chinese, hsk1/chapter-1.txt) and chapter-1 (learner/chinese, hsk2/chapter-1.txt), so it is named as a new deck: committed, it is one more. To replace the one this file came from, give each of the others its own deck name (a #deck: line in its file, then Refresh its repo), then open this file here again and download it.',
+    );
+    // The advice followed: hsk2's file gains its own #deck: line, and a refresh reads it.
+    await repoDeck('hsk2/chapter-1.txt', 'HSK 2 · chapter 1');
+    await userEvent.upload(screen.getByLabelText('Choose a file'), csvFile('chapter-1.csv', 'chapter-1'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Download for your repo' }).hasAttribute('disabled')).toBe(false));
+    await download();
+    await waitFor(() => expect(status().textContent).toContain('Commit it as hsk1/chapter-1.txt in learner/chinese (branch main), in place of the one there.'));
+    expect(screen.queryByRole('list', { name: 'Download notes' })).toBeNull();
+  });
+
   it('with no repo deck to replace, names the exact file to commit, and says a browser may add (1)', async () => {
     await choose(csvFile('tiny.csv', 'Tiny'));
     expect(document.getElementById(screen.getByLabelText('Deck file').getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/Choose the format of the file it replaces/);

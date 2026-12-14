@@ -10,7 +10,7 @@ import type { LoadedDeck } from '../../store';
 import { downloadBlob } from '../download';
 import { href } from '../router';
 import { EXPORT_OPTIONS, issuesOf } from './exportFormats';
-import { badName, exportedFrom, localDeck, studyHere, type Replacing, type StudyOutcome } from './importActions';
+import { badName, exportedFrom, localDeck, studyHere, type RepoMatch, type Replacing, type StudyOutcome } from './importActions';
 import { IssueList } from './IssueList';
 
 const PREVIEW_CARDS = 5;
@@ -63,6 +63,8 @@ export function ImportPanel() {
   const [downloaded, setDownloaded] = useState<{ names: string[]; commit: string; notes: Issue[] } | { errors: Issue[] } | null>(null);
   // The repo deck each imported deck is the edit of, if any (importActions' exportedFrom): what a download is named after.
   const [matches, setMatches] = useState<(LoadedDeck | undefined)[]>([]);
+  // For each deck that ties between repo decks, the sentence a download notes (the wave's review, P-F5).
+  const [ties, setTies] = useState<Issue[]>([]);
 
   async function choose(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
@@ -76,13 +78,16 @@ export function ImportPanel() {
     setStudied(null);
     setDownloaded(null);
     setMatches([]);
+    setTies([]);
     const read = await readImport(file);
     // A store that can't be read finds no repo deck: the download is then named as the import would be kept.
-    const found = read.ok ? await exportedFrom(read.decks).catch(() => read.decks.map(() => undefined)) : [];
+    const found: RepoMatch[] = read.ok ? await exportedFrom(read.decks).catch(() => read.decks.map(() => ({}))) : [];
+    const decks = found.map((m) => m.deck);
     // The format of the file the first deck replaces, so the choice starts at the one that keeps its progress.
-    const own = FORMAT_OF_EXTENSION[extensionOf(found.find((m) => m)?.path ?? '')];
+    const own = FORMAT_OF_EXTENSION[extensionOf(decks.find((m) => m)?.path ?? '')];
     if (own && REPO_FORMATS.some((o) => o.id === own)) setRepoFormat(own);
-    setMatches(found);
+    setMatches(decks);
+    setTies(found.flatMap((m) => (m.tie ? [m.tie] : [])));
     setResult(read);
     setBusy(false);
   }
@@ -111,7 +116,7 @@ export function ImportPanel() {
       setDownloaded({
         names,
         commit: commitLine(names, matches),
-        notes: files.flatMap((f) => (f.warnings ?? []).map((w) => ({ line: 0, message: `${f.name}: ${w.message}` }))),
+        notes: [...ties, ...files.flatMap((f) => (f.warnings ?? []).map((w) => ({ line: 0, message: `${f.name}: ${w.message}` })))],
       });
     } catch (error) {
       setDownloaded({ errors: issuesOf(error) });

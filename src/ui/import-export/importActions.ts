@@ -108,30 +108,53 @@ function matchOf(imported: ImportedDeck, stored: readonly LoadedDeck[]): Match {
   return found.length === 1 ? { deck: found[0], tied: [] } : { tied: found };
 }
 
-/**
- * The repo deck each imported deck was exported from (matchOf, among the repo decks only), which
- * "Download for your repo" names its file after, keeping that file's own name and format (the Phase 3
- * start council's goal fit 6 and 7; Task 8a's review, S-I1). The device's decks are read once.
- */
-export async function exportedFrom(decks: readonly ImportedDeck[]): Promise<(LoadedDeck | undefined)[]> {
-  const repos = (await listDecks()).filter((d) => d.repo !== null);
-  return decks.map((imported) => matchOf(imported, repos).deck);
-}
-
 /** How many cards' keys, or decks, a sentence names before it counts the rest. */
 const NAMED = 10;
 
 /** Keys as a note names them: "你好", "谢谢" and 3 more. */
 const named = (keys: string[]) => `${keys.slice(0, NAMED).map((k) => `"${k}"`).join(', ')}${keys.length > NAMED ? ` and ${keys.length - NAMED} more` : ''}`;
 
-/** Why an imported deck was kept new: the decks here that tie for it, named so the learner can rename one. */
-function tiedNote(imported: ImportedDeck, tied: readonly LoadedDeck[]): Issue {
+/** Decks that tie, as a sentence lists them: "A (place) and B (place)", or "…, J (place) and 3 more". */
+function tiedList(tied: readonly LoadedDeck[]): string {
   const places = tied.slice(0, NAMED).map((d) => `${d.deck.settings.deck} (${placeOf(d)})`);
-  const listed = tied.length > NAMED ? `${places.join(', ')} and ${tied.length - NAMED} more` : `${places.slice(0, -1).join(', ')} and ${places.at(-1) ?? ''}`;
+  return tied.length > NAMED ? `${places.join(', ')} and ${tied.length - NAMED} more` : `${places.slice(0, -1).join(', ')} and ${places.at(-1) ?? ''}`;
+}
+
+/**
+ * What breaks a tie. The tied decks share their folded stem and their deck name (matchOf), so no new
+ * file name tells them apart, and renaming them all leaves the file's name matching none: only the
+ * others' deck names can change (the wave's review, S-I1).
+ */
+const UNTIE = 'To replace the one this file came from, give each of the others its own deck name (a #deck: line in its file, then Refresh its repo)';
+
+/** Why an imported deck was kept new: the decks here that tie for it, and what breaks the tie. */
+function tiedNote(imported: ImportedDeck, tied: readonly LoadedDeck[]): Issue {
   return {
     line: 0,
-    message: `${imported.deck.settings.deck} was kept as a new deck, replacing none: ${count(tied.length, 'deck')} on this device match it, ${listed}, so none was chosen. To replace one, give each its own name (a #deck: line in its file), remove this new copy in the Library, then import the file again.`,
+    message: `${imported.deck.settings.deck} was kept as a new deck, replacing none: ${count(tied.length, 'deck')} on this device match it, ${tiedList(tied)}, so none was chosen. ${UNTIE}, remove this new copy in the Library, then import the file again.`,
   };
+}
+
+/** The repo deck an imported deck's download is named after, or, on a tie, the sentence that says so. */
+export interface RepoMatch {
+  deck?: LoadedDeck;
+  tie?: Issue;
+}
+
+/**
+ * The repo deck each imported deck was exported from (matchOf, among the repo decks only), which
+ * "Download for your repo" names its file after, keeping that file's own name and format (the Phase 3
+ * start council's goal fit 6 and 7; Task 8a's review, S-I1). On a tie it names none, and says why, as
+ * Study does (the wave's review, P-F5). The device's decks are read once.
+ */
+export async function exportedFrom(decks: readonly ImportedDeck[]): Promise<RepoMatch[]> {
+  const repos = (await listDecks()).filter((d) => d.repo !== null);
+  return decks.map((imported) => {
+    const { deck, tied } = matchOf(imported, repos);
+    if (tied.length === 0) return { deck };
+    const message = `${imported.deck.settings.deck} matches ${count(tied.length, 'deck')} from your repos, ${tiedList(tied)}, so it is named as a new deck: committed, it is one more. ${UNTIE}, then open this file here again and download it.`;
+    return { tie: { line: 0, message } };
+  });
 }
 
 /**
