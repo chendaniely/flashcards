@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 8a: From the laptop to the phone, open.
+**Now:** Task 9: Large spreadsheets under the Content Security Policy, open.
 
 ***
 
@@ -5250,6 +5250,22 @@ git log -1 --format='%(trailers)'
 
 **Tier:** 2 · **Scenarios:** S32 (the deck file for a repo), S70 (a repo's .xlsx), S11 (a repo's non-deck files listed as skipped)
 
+> **Built differently** (commit 61f4bea; fix round 1, 83c91f6 and 0676a49; the listings below stay as
+> planned):
+> - **The download keeps the repo file's own name and format:** `Chapter 3.txt` and `ch3.csv`, the
+>   select defaulting to that format, so committed in its place it is the same deck, its progress
+>   attached. Another format says it won't replace the repo's file.
+> - **The status** names the exact file to commit, and the repo and branch. It also warns that a
+>   browser may add " (1)" to a second download.
+> - **A refused name** is checked before the build, with Study's sentence naming the deck. The
+>   listing's `RangeError` catch isn't there.
+> - **The CSV advice** keeps S70's words and adds that Excel saves only the cards sheet, so the
+>   settings are lost, and the deck file from Import keeps them.
+> - **Other workbooks:** `.xls`, `.xlsm`, `.ods` and `.numbers` in a repo are listed as skipped with a
+>   reason. Workbooks are listed even when a large repo stops at its 10 MB prompt.
+> - **The `.xlsx` sentence** in `docs/deck-format.md` closes *Excel workbooks* rather than sitting under
+>   `# Decks`, a heading inside a tested example.
+
 > **Forward (Task 7b's close):** Step 3's `ImportPanel.tsx` is rebuilt from the file Task 7b's fix round left (a `panel`,
 > `note` and `btn` classes, `<h4>` previews, the input cleared after each pick, `short()` by code point, Replace's button
 > outside the alert, keys with their index), adding only the download. Its news joins Import's one status region as a
@@ -5286,9 +5302,9 @@ Listing run: at Phase 3's start, after Task 8: `refresh.test.ts`'s new test fail
 - Consumes: Task 8's `EXPORT_OPTIONS` and `issuesOf`; Task 7a's `localDeck`; Phase 2's `downloadBlob`; the Library's `refreshRepo` (`report.skipped`, each `{ path, reason }`), `inFolder(ref, path)`.
 - Produces: the import panel's "Deck file" select and "Download for your repo" button, the line `Downloaded <names>. Commit it to your deck repo, …` in Import's one status region (a `div`, a `p.note` per piece of news), the alert "Nothing was downloaded:", and the lists "Download notes" and "Download errors"; `WORKBOOK_SKIPPED` (`src/ui/library/refresh.ts`), a refresh's reason for a repo's `.xlsx`; the Guide's heading "Make a deck in a spreadsheet".
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
-- [ ] **Step 1: Write the failing tests.** `e2e/repo-download.spec.ts`:
+- [x] **Step 1: Write the failing tests.** `e2e/repo-download.spec.ts`:
 
 ```ts
 // From the laptop to every device (the Phase 3 start council's goal fit 2): a workbook edited in a
@@ -5355,9 +5371,9 @@ describe("the Guide's spreadsheet recipe (the Phase 3 start council's goal fit 9
 });
 ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/ui/library/refresh.test.ts`: the new test FAILs with `AssertionError: expected [] to deeply equal [ { path: 'hsk1/ch3.xlsx', …(1) } ]`. `make test ARGS=src/ui/guide/GuidePage.test.tsx`: FAIL with `TestingLibraryElementError: Unable to find an accessible element with the role "heading" and name "Make a deck in a spreadsheet"`. `make e2e ARGS=e2e/repo-download.spec.ts`: FAIL, timing out on `getByLabel('Deck file')`.
+- [x] **Step 2: Run them; watch them fail.** `make test ARGS=src/ui/library/refresh.test.ts`: the new test FAILs with `AssertionError: expected [] to deeply equal [ { path: 'hsk1/ch3.xlsx', …(1) } ]`. `make test ARGS=src/ui/guide/GuidePage.test.tsx`: FAIL with `TestingLibraryElementError: Unable to find an accessible element with the role "heading" and name "Make a deck in a spreadsheet"`. `make e2e ARGS=e2e/repo-download.spec.ts`: FAIL, timing out on `getByLabel('Deck file')`.
 
-- [ ] **Step 3: Write the code.** `src/ui/import-export/ImportPanel.tsx`, now with the download:
+- [x] **Step 3: Write the code.** `src/ui/import-export/ImportPanel.tsx`, now with the download:
 
 ```tsx
 // Import (S32): choose a file, see what it holds, then study it on this device, or download it as a
@@ -5594,7 +5610,7 @@ In `src/ui/guide/GuidePage.tsx`, just before `<h3>From a photo to a deck</h3>`:
       </p>
 ```
 
-- [ ] **Step 4: Update the docs.**
+- [x] **Step 4: Update the docs.**
   1. The spec's *Deck repos, tokens and security (D3)* has said, since the phase start, that the Library lists a repo's `.xlsx` as skipped with what to do (S70), and that Import's file can be downloaded as a deck file to commit by hand: make sure both say what was built.
   2. `README.md`, if its feature list names Import: it gains "Download for your repo".
   3. `docs/deck-format.md`, under `# Decks`, after its first paragraph: "An Excel workbook (`.xlsx`) in a repo isn't read as a deck: the app lists it as skipped and says what to do. Save it as CSV UTF-8, or open it on the Import / Export page and download its deck file to commit."
@@ -5611,9 +5627,9 @@ In `src/ui/guide/GuidePage.tsx`, just before `<h3>From a photo to a deck</h3>`:
      // import-export/ImportPanel.tsx: Import's "Download for your repo" saves a deck file through Export's builders
      ```
 
-- [ ] **Step 5: Run the checks; they pass.** `make check`.
+- [x] **Step 5: Run the checks; they pass.** `make check`.
 
-- [ ] **Step 6: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
+- [x] **Step 6: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
 
 ```text
 feat(ui): 🤖 a file in Import goes to the repo; a repo's .xlsx says what to do
@@ -5640,7 +5656,7 @@ git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-- [ ] **Step 7: Review, look forward, close** (*Closing a task*). Tier 2: no learner data is stored (a download, a skipped-file entry, a page of text); scenario rows S32, S11; Dan's phase 3 Q&A item 2; the start council's goal fit 2, 3 and 9. Forward: Task 9 (nothing it uses changed), Phase 4's plan (its `.apkg` imports can be downloaded as deck files too, without their media: its Task 8 says so), and Phase 7's Task 11 (its save sits beside "Download for your repo"). Spec: set S70 `built`; S32's proof gains `e2e/repo-download.spec.ts`; S11's gains `src/ui/library/refresh.test.ts` ("lists a repo's Excel workbook as skipped …"). Add Dan's phone and laptop checks to the phase's Q&A page, *Waiting on Dan*: export a deck as `.xlsx`, edit and save it in Excel and in Numbers, import it, and Download for your repo; on the phone, import an `.xlsx` from Files or Drive, and export two decks at once (the phase-end list's download row waits on it). **Now:** `Task 9: Large spreadsheets under the Content Security Policy, open.`
+- [x] **Step 7: Review, look forward, close** (*Closing a task*). Tier 2: no learner data is stored (a download, a skipped-file entry, a page of text); scenario rows S32, S11; Dan's phase 3 Q&A item 2; the start council's goal fit 2, 3 and 9. Forward: Task 9 (nothing it uses changed), Phase 4's plan (its `.apkg` imports can be downloaded as deck files too, without their media: its Task 8 says so), and Phase 7's Task 11 (its save sits beside "Download for your repo"). Spec: set S70 `built`; S32's proof gains `e2e/repo-download.spec.ts`; S11's gains `src/ui/library/refresh.test.ts` ("lists a repo's Excel workbook as skipped …"). Add Dan's phone and laptop checks to the phase's Q&A page, *Waiting on Dan*: export a deck as `.xlsx`, edit and save it in Excel and in Numbers, import it, and Download for your repo; on the phone, import an `.xlsx` from Files or Drive, and export two decks at once (the phase-end list's download row waits on it). **Now:** `Task 9: Large spreadsheets under the Content Security Policy, open.`
 
 ***
 ### Task 9: Large spreadsheets under the Content Security Policy

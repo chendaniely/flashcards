@@ -38,3 +38,8 @@ then. R6 and R7 change the spec in the tasks that build them.
   commit, Import, opening an export in Excel), the by-ear check of 一行字, and the required status
   checks on `main`'s ruleset.
 - Six Dependabot PRs (#2–#7), which this run may not merge.
+- From Phase 3 (Task 8a), on the laptop: export a deck as `.xlsx`, edit and save it in Excel and in
+  Numbers, import it, and use "Download for your repo"; on the phone: import an `.xlsx` from Files or
+  Drive, and export two decks at once (the phase-end list's download row waits on this).
+- From Phase 3 (Task 5b), when convenient: whether `make anki-check` should run Anki's packages in a
+  sandbox, since they run with the user's file access (the phase-end list's row; your threat model).
