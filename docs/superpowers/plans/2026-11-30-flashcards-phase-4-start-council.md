@@ -846,3 +846,44 @@ Phase 3's retro says to review as code. Cut what isn't program: about 450 lines 
   Tier 1: Task 8's e2e already imports a package in the built page under the real policy.
 - **Kept, too small to pay for the churn:** the monthly workflow's YAML test; the `legacy1`/`legacy2`
   split; `@types/sql.js`.
+
+
+## Decisions
+
+Each claim was checked before any decision (25 Critical and Important claims and three automated
+findings on the listings, run in scratch copies): 24 hold, 1 holds in part (automated 1's undercount is
+real but tiny; its prototype half holds). One finding is worse than stated: a 5 KB package naming one
+4 KB zstd frame 40 times forces 5.4 GB of decoding. Reliability 2 holds on `main` too: `htmlToMarkdown`'s
+`[sound:` pass (`src/convert/html.ts:201`, and the `\[…\]`, `\(…\)` passes at 199–200) is quadratic, and
+a 280 KB Anki-text file within every Phase 3 cap takes 16 s through `readImport` (escaped from Phase 3's
+Task 4, Tier 2, found by this council). The Critical went to Dan (Phase 4 Q&A, item 2: "Map, and
+record"). The rest are decided without Dan, fully vibed; new and changed caps are rulings on the Phase 4
+Q&A page.
+
+| Problem (findings) | Severity | Decision |
+|---|---|---|
+| D1 Card templates (security 1, automated 3) | Critical | Dan, item 2: Task 6 maps each side to a field name by Anki's own rule and uses only mapped names in `flds`, `qfmt`, `afmt`, `req`; the note type's CSS holds a JSON record (`*/` escaped) of the real side names, the key and the source deck; Export refuses with a sentence when two sides map to one name or one to nothing; tests and `make anki-check` render every card and fail on a template error or `onerror`. |
+| D2 Round trips through Anki (goal 1, reliability 10) | Important | Fix in the plan, from Dan's item 2: Task 5 reads the record and keys by its key when every named side is a field and the joined values are non-empty and unique, else `chooseAnkiKey`; Task 8 matches a package's deck to the deck the record names (exact id) before R13's name matching. S37's sample keys on `Hanzi,Pinyin` with a second 行. |
+| D3 Regexes over fields (reliability 1, 2; security 4; automated 2) | Important | Fix: a new Task 0a (Tier 1, `html.ts`) makes `htmlToMarkdown`'s three pre-passes linear on `main`'s code first, with tests that count work; Task 4's `MEDIA_TAG`, `stripHtml` and `SOUND_TAG` become linear scans, with tests on hostile fields. |
+| D4 Decompression work (reliability 3, security 2, automated 1) | Important | Fix in Task 2: one budget for every byte decoded, kept, left out, or decoded again for a repeated name; inflate streamed and stopped past the declared size; zstd frames checked against the budget before decoding; the repeated-name bomb in the tests. |
+| D5 Names indexing plain objects (security 7, automated 1) | Minor | Fix in Task 2: a `Map` or `Object.hasOwn` for every lookup by a name from the package. |
+| D6 The collection's shape (reliability 4, security 3) | Important | Fix in Task 3: refuse a collection whose tables are views, or that holds triggers or generated columns, from `sqlite_master` before any read. |
+| D7 Caps before the heavy work (reliability 5, 6, 7, 9's media order) | Important | Fix in Tasks 3 and 5: count, cap, then read; new caps (rulings): notes per package, entries in the media map, warnings kept (the rest counted, no spread), and media bytes handed to decks counted per copy against the unpack budget; media decompressed only after the caps, and only files a deck names. |
+| D8 Clash numbering (reliability 8, simplicity 1) | Important | Fix in Tasks 5 and 6: `distinctPaths` or a `Map`, with a test that counts work. |
+| D9 A phone's memory (reliability 9) | Important | Fix the copies (Task 3: `PRAGMA writable_schema = RESET` for schema 18; Task 5: the file's buffer released before `readCollection`); ruling: the package cap is 256 MB until Dan's phone check shows 512 MB holds (it fails closed, with a sentence). |
+| D10 The Library's refresh applies no Import cap (simplicity 2; worse than Phase 3's Minor row) | Important | Fix in Task 0 (Tier 1: it changes what the Library stores): one limits object in `limits.ts` that Import, the refresh and the paste all pass, with Task 0's names-times-cards cap in it. |
+| D11 S35's check asserts too little (goal 2) | Important | Fix in Task 6: `make anki-check` asserts sides, card types and tags against the package, and that a card's Anki progress survives the second import. |
+| D12 A package's media left out of "Download for your repo" (goal 3) | Important | Fix in Task 8 (ruling): a package with media downloads one `.zip` of its deck files and their `media/` folders (`fflate`, already a dependency); one deck with no media stays one file. Phase 3's iOS download row may close with it. |
+| D13 Tier bookkeeping (security 5, 6; simplicity 3) | Important | Fix: Tasks 0, 0a, 1, 4, 5, 6, 7 and 8 are Tier 1 (5 reads the record that decides a card's key; 8 skips the 10 MB file cap and first stores a package's media); their close lines carry Tier 1 and the six checklist lines, and Task 10's final review lists them. Pre-written commit bodies go: each close points at `docs/agents/close-task.txt` and is written from `git diff --cached` (the retro). |
+| D14 The listing run (R1–R4, C1) | Important (R3), else Minor | Fix: Task 7's CI grep looks for `&#39;wasm-unsafe-eval&#39;;` (Vite's entity); Vitest's wording in Tasks 0, 7, 8; Task 8's counts before the code; Task 8's indentation. |
+| Security Minors (2–6 of its Minor list) | Minor | Fix in the plan now where the lens says so; its "with Phase 7's save" row to the phase-end list; its "Dan (or Later)" row to Later. |
+| Reliability 11–14 | Minor | Fix in the plan: `loadSqlJs` forgets a failed start; `readCollection`'s errors kept inside its try; `writeApkg` in one transaction; a cap on media name length (with `MAX_NAME_CHARS`). |
+| Simplicity 4 (the Docs table's deck-format row and spec edits) | Minor | Later, for Dan's eye: trimming where the spec restates a rule changes a process rule he approved; the import-cap row's contradiction is fixed by naming `deck-format.md` as the rule's one full statement. |
+| Simplicity 5 (invisible characters) | Minor | Fix in Task 0a: escape the literal invisible characters at `src/github/ref.ts:54` and `ref.test.ts:80, 85, 87`, then one test that fails on any literal invisible or bidi character in `src/`, `e2e/`, `build/`. |
+| Simplicity 6, 8 | Minor | Fix in the plan where Tasks 5 and 9 touch them (one side-cap rule from the limits object; unused barrel exports dropped). |
+| Simplicity 7 (`@hpcc-js/wasm-zstd`) | Minor | Cut: a 19-line zstd frame writer in the tests replaces the test dependency. |
+| Goal 4, 5, 6, 9, 12 | Minor | Fix in the plan: the Library names a repo's `.apkg` as skipped, with what to do (as R12); a warning when Anki's templates set speech; the cloze warning says the answers show on the front; missing media summarised in one note; S71's row names the package caps. |
+| Goal 7 | Minor | Task 4's ruling weighs a maths fallback (`$x^{y}$`) where Unicode has no form. |
+| Goal 8 | Minor | Later: chemistry LaTeX tags and `\ce{}` (needs mhchem; a new dependency). |
+| Goal 10 | Minor | The phase end's checks add a real shared deck and Dan's phone (waiting on Dan). |
+| Goal 11 | Minor | Later: the own `.xlsx` writer, after Dan's Excel and Numbers check. |
