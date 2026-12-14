@@ -591,7 +591,7 @@ export function saveProgress(deck: DeckPlace): Promise<'saved' | 'nothing' | 'lo
 // Phase 3
 export function writeCsv(deck: Deck, separator: ',' | '\t', fileName?: string): ConvertResult;  // text starts with U+FEFF (BOM)
 export function writeXlsx(deck: Deck): Promise<{ blob: Blob; warnings: Issue[] }>;  // sheet 1 cards, sheet 2 "settings"; read back first
-export function readXlsx(bytes: ArrayBuffer, fileName: string): Promise<ParseResult>; // checks the unzip and used-range caps first; parses two sheets only
+export function readXlsx(bytes: ArrayBuffer, fileName: string): Promise<ParseResult>; // caps first; the library reads only XML it writes (two sheets)
 // limits.ts: MAX_IMPORT_BYTES (10 MB), MAX_XLSX_BYTES (50 MB), MAX_IMPORT_ROWS (50,000), MAX_IMPORT_COLUMNS (64)
 export function convertDeck(deck: Deck, to: DeckFormat, options?: ConvertOptions): ConvertResult; // table <-> blocks; readsBack first
 export type ConvertResult = { ok: true; deck: Deck; text: string } | { ok: false; errors: Issue[] };

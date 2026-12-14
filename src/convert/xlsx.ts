@@ -7,9 +7,12 @@
 // Before read-excel-file parses anything, openWorkbook bounds what a file can cost (the Phase 3
 // start council's reliability 1–3, security F7): parts that unzip to over MAX_XLSX_BYTES are refused
 // unread; only the workbook's XML is unzipped (the library's own unzip takes every part); and a
-// cards sheet or settings sheet that uses more than MAX_IMPORT_ROWS rows or MAX_IMPORT_COLUMNS columns is refused, since the
-// library pads every row out to the last column in use.
-import { unzipSync, zipSync, type Unzipped } from 'fflate';
+// cards sheet or settings sheet that uses more than MAX_IMPORT_ROWS rows or MAX_IMPORT_COLUMNS
+// columns is refused, since the library pads every row out to the last column in use. The library
+// then reads only XML the app wrote: the two sheets written again from the scan's own tokens, with
+// the shared strings, the styles and a workbook naming just those sheets, so no shape the scan and
+// the library would read apart reaches it (the ruling at Task 1's head; the Task 1 re-review).
+import { strToU8, unzipSync, zipSync, type Unzipped } from 'fflate';
 import { readSheet } from 'read-excel-file/universal';
 import writeXlsxFile from 'write-excel-file/universal';
 import { checkRead, count, deckFromRows, differences, formatDirection, isHeaderLine, separatorFromHeader, type Deck, type Issue, type ParseResult } from '../format';
@@ -50,7 +53,7 @@ export function cellText(value: unknown): string {
   return String(value);
 }
 
-/** What one sheet's XML says, read before the library parses it: how far it reaches, and which cells hold a formula or an error. */
+/** What one sheet's XML says, read before the library parses it: how far it reaches, which cells hold a formula or an error, and the sheet written again from what was read. */
 interface SheetScan {
   name: string;
   /** The rows it spans: its last row reference (any row or cell, empty ones too), or its count of rows if more. */
@@ -59,6 +62,8 @@ interface SheetScan {
   lastColumn: number;
   formulas: string[];
   errors: string[];
+  /** The sheet as the library is handed it: each row and cell read, by its number or address, with its type, style and value, and nothing else. */
+  xml: string;
 }
 type Scanned = { ok: true } & SheetScan;
 /** A scan that refused the markup, and the tokenizer's steps either way: tests count them. */
@@ -72,18 +77,45 @@ interface Tag {
   /** Its attributes by name without a prefix (xmlns attributes left out), values still encoded. */
   attributes: Map<string, string>;
 }
-const XML_ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-/** Text with its XML character references decoded, as read-excel-file's parser decodes an attribute. */
-const decodeReferences = (text: string) =>
-  text.replace(/&(?:#(\d{1,7})|#x([0-9a-fA-F]{1,6})|(amp|lt|gt|quot|apos));/g, (_, dec?: string, hex?: string, named?: string) => {
-    if (named) return XML_ENTITIES[named] ?? '';
-    const code = dec !== undefined ? Number(dec) : parseInt(hex ?? '0', 16);
-    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
-  });
-/** A sheet's name as read-excel-file reads it: character references decoded, then `_xHHHH_` escapes. Only names are unescaped. */
-export const decodeName = (text: string) => decodeReferences(text).replace(/_x([0-9A-Fa-f]{4})_/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+const XML_ENTITIES = new Map<string, string>(
+  Object.entries({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }).flatMap(([name, char]): [string, string][] => [
+    [name, char],
+    [name.toUpperCase(), char],
+  ]),
+);
+/**
+ * Text or an attribute's value with its references decoded as read-excel-file's parser (saxen) decodes
+ * them, so a workbook reads as the library would read it: `&#N;` and `&#xN;` (either case) each as one
+ * UTF-16 unit, the five named ones in lower or upper case, any other `&name;` kept as written, and a
+ * value of three characters or fewer kept whole.
+ */
+const decodeXml = (text: string) =>
+  text.length > 3 && text.includes('&')
+    ? text.replace(/&#(\d+);|&#x([0-9a-f]+);|&(\w+);/gi, (whole: string, dec: string | undefined, hex: string | undefined, name: string | undefined) =>
+        name !== undefined ? (XML_ENTITIES.get(name) ?? whole) : String.fromCharCode(dec !== undefined ? Number(dec) : parseInt(hex ?? '', 16)),
+      )
+    : text;
+/** A sheet's name as read-excel-file reads it: references decoded, then `_xHHHH_` escapes. Only names are unescaped here. */
+export const decodeName = (text: string) => decodeXml(text).replace(/_x([0-9A-Fa-f]{4})_/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
 /** A relationship's Id or Target, or a sheet's r:id, which the library reads without `_xHHHH_` escapes: one that holds one is refused. */
 const ESCAPED = /_x[0-9A-Fa-f]{4}_/;
+
+/**
+ * Text as the app writes it for the library, read back as exactly this text: "<" escaped, "&" where a
+ * reference would start, and a lone surrogate as its reference (UTF-8 can't hold one). Each escape
+ * stands for a reference at least as long in the file, so the text grows only where a value of three
+ * characters or fewer kept a "&" unread.
+ */
+const escapeText = (text: string) =>
+  text.replace(/<|&(?=#\d+;|#x[0-9a-f]+;|\w+;)|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/gi, (c) =>
+    c === '<' ? '&lt;' : c === '&' ? '&amp;' : `&#${c.charCodeAt(0)};`,
+  );
+/** An attribute's value, quoted: in double quotes, or in single ones when it holds a double quote and no single one. */
+function quoted(value: string): string {
+  const text = escapeText(value);
+  if (!text.includes('"')) return `"${text}"`;
+  return text.includes("'") ? `"${text.replace(/"/g, '&quot;')}"` : `'${text}'`;
+}
 
 const isSpace = (code: number) => code === 32 || code === 9 || code === 10 || code === 13;
 const localName = (name: string) => name.slice(name.lastIndexOf(':') + 1);
@@ -92,9 +124,10 @@ const localName = (name: string) => name.slice(name.lastIndexOf(':') + 1);
  * Reads XML tags one at a time, in one pass: every character is looked at once, whatever the input,
  * and `work.steps` counts them. A tag that opens inside a tag, runs off the end, or repeats an
  * attribute, and a DOCTYPE, end the read as 'malformed', never as a search. `visit` returns false to
- * stop it ('stopped').
+ * stop it ('stopped'). `text` is given each run of text between two tags, comments and the like, by
+ * its start and end.
  */
-function readTags(xml: string, work: { steps: number }, visit: (tag: Tag) => boolean): 'done' | 'malformed' | 'stopped' {
+function readTags(xml: string, work: { steps: number }, visit: (tag: Tag) => boolean, text?: (start: number, end: number) => void): 'done' | 'malformed' | 'stopped' {
   const end = xml.length;
   let i = 0;
   while (i < end) {
@@ -104,6 +137,7 @@ function readTags(xml: string, work: { steps: number }, visit: (tag: Tag) => boo
       return 'done';
     }
     work.steps += lt - i + 1;
+    if (lt > i) text?.(i, lt);
     i = lt + 1;
     const first = xml.charCodeAt(i);
     if (first === 33 || first === 63) {
@@ -178,114 +212,335 @@ function readTags(xml: string, work: { steps: number }, visit: (tag: Tag) => boo
   return 'done';
 }
 
+/** An attribute's value, decoded; undefined when the tag has none. */
+const attributeOf = (tag: Tag, name: string) => {
+  const value = tag.attributes.get(name);
+  return value === undefined ? undefined : decodeXml(value);
+};
+
+const MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const ROW_NUMBER = /^[1-9][0-9]{0,6}$/;
 const CELL_ADDRESS = /^([A-Z]{1,3})([1-9][0-9]{0,6})$/;
+
+/** A cell as read-excel-file reads it: its type and style, the text of its last <v>, and its <is> text, a run's <t>s joined and a phonetic run's left out. */
+interface Cell {
+  row: number;
+  column: number;
+  t: string | undefined;
+  s: string | undefined;
+  v: string | undefined;
+  inline: string | undefined;
+  /** It holds a <v>, an <is> or an <f>. */
+  value: boolean;
+  formula: boolean;
+  /** The elements open inside it now, as the library tracks them. */
+  open: { v: boolean; is: boolean; t: boolean; r: boolean; rPh: boolean };
+}
+
+/** A cell written for the library: its address, type, style (as the number the library reads it as) and values, and nothing else. */
+function cellXml(cell: Cell): string {
+  let xml = `<c r="${columnLetter(cell.column)}${cell.row}"`;
+  if (cell.t) xml += ` t=${quoted(cell.t)}`;
+  if (cell.s) xml += ` s="${Number(cell.s)}"`;
+  xml += '>';
+  if (cell.v !== undefined) xml += `<v>${escapeText(cell.v)}</v>`;
+  if (cell.inline !== undefined) xml += `<is><t>${escapeText(cell.inline)}</t></is>`;
+  return `${xml}</c>`;
+}
 
 /**
  * What the sheet's XML says about its reach, read the way read-excel-file reads it: tags with or
  * without a prefix, either quote, every row and cell reference counted (empty rows too, since the
- * library makes an array for each), a row or cell without one taking the next position. A reference
- * that isn't plainly a row number or a cell address (A1 to ZZZ…) refuses the sheet: where two readers
- * might read it differently, the cap fails closed.
+ * library makes an array for each). A reference that isn't plainly a row number or a cell address (A1
+ * to ZZZ…) refuses the sheet: where two readers might read it differently, the cap fails closed. The
+ * sheet is then written again from these tokens alone, each row under its number and each cell under
+ * its address: a row with none takes its first cell's row, else the one after the last row's, and a
+ * cell with none the next column, as the library places them; so the library reads only what the scan
+ * read (the ruling at Task 1's head).
  */
 export function scanSheet(name: string, xml: string): ScanResult {
   const work = { steps: 0 };
-  const scan: Scanned & { steps: number } = { ok: true, name, rows: 0, lastColumn: -1, formulas: [], errors: [], steps: 0 };
-  let rowNumber = 0;
+  const scan: SheetScan = { name, rows: 0, lastColumn: -1, formulas: [], errors: [], xml: '' };
+  const written: string[] = [];
   let rowsSeen = 0;
-  let column = -1;
-  let inRow = false;
-  let inCell: { row: number; column: number; error: boolean; value: boolean; formula: boolean } | null = null;
+  let lastRow = 0;
+  const now: { row: { number: number | undefined; column: number; cells: string[] } | null; cell: Cell | null } = { row: null, cell: null };
   let problem = '';
   const reach = (row: number) => {
     scan.rows = Math.max(scan.rows, row, rowsSeen);
   };
-  const outcome = readTags(xml, work, (tag) => {
-    if (tag.name === 'row') {
-      if (tag.closing) {
-        if (!inRow || inCell) problem = 'its rows are out of place';
-        inRow = false;
-      } else {
-        if (inRow) problem = 'its rows are out of place';
-        const r = tag.attributes.get('r');
-        if (r !== undefined && !ROW_NUMBER.test(r)) problem = 'a row number it cannot check';
-        rowsSeen += 1;
-        rowNumber = r === undefined ? rowNumber + 1 : Number(r);
-        column = -1;
-        inRow = !tag.selfClosing;
-        reach(rowNumber);
-      }
-    } else if (tag.name === 'c') {
-      if (tag.closing) {
-        if (!inCell) problem = 'its cells are out of place';
-        else if (inCell.value) {
-          scan.lastColumn = Math.max(scan.lastColumn, inCell.column);
-          const address = `${columnLetter(inCell.column)}${inCell.row}`;
-          if (inCell.error) scan.errors.push(address);
-          else if (inCell.formula) scan.formulas.push(address);
-        }
-        inCell = null;
-      } else {
-        if (!inRow || inCell) problem = 'its cells are out of place';
-        const r = tag.attributes.get('r');
-        const address = r === undefined ? null : CELL_ADDRESS.exec(r);
-        if (r !== undefined && !address) problem = 'a cell address it cannot check';
-        if (address) {
-          column = columnIndex(address[1] ?? 'A');
-          rowNumber = Number(address[2]);
-        } else column += 1;
-        reach(rowNumber);
-        inCell = tag.selfClosing ? null : { row: rowNumber, column, error: tag.attributes.get('t') === 'e', value: false, formula: false };
-      }
-    } else if (inCell && !tag.closing && (tag.name === 'v' || tag.name === 'is' || tag.name === 'f')) {
-      inCell.value = true;
-      if (tag.name === 'f') inCell.formula = true;
+  const closeRow = () => {
+    const row = now.row;
+    if (!row) return;
+    const number = row.number ?? lastRow + 1;
+    reach(number);
+    written.push(`<row r="${number}">${row.cells.join('')}</row>`);
+    lastRow = number;
+    now.row = null;
+  };
+  const closeCell = () => {
+    const cell = now.cell;
+    if (!cell) return;
+    now.row?.cells.push(cellXml(cell));
+    if (cell.value) {
+      scan.lastColumn = Math.max(scan.lastColumn, cell.column);
+      const address = `${columnLetter(cell.column)}${cell.row}`;
+      if (cell.t === 'e') scan.errors.push(address);
+      else if (cell.formula) scan.formulas.push(address);
     }
-    return problem === '';
-  });
-  if (outcome === 'done' && (inRow || inCell)) problem = 'it ends inside a row or a cell';
+    now.cell = null;
+  };
+  const outcome = readTags(
+    xml,
+    work,
+    (tag) => {
+      const cell = now.cell;
+      if (tag.name === 'row') {
+        if (tag.closing) {
+          if (!now.row || cell) problem = 'its rows are out of place';
+          closeRow();
+        } else {
+          if (now.row) problem = 'its rows are out of place';
+          const r = tag.attributes.get('r');
+          if (r !== undefined && !ROW_NUMBER.test(r)) problem = 'a row number it cannot check';
+          rowsSeen += 1;
+          now.row = { number: r === undefined ? undefined : Number(r), column: -1, cells: [] };
+          reach(now.row.number ?? 0);
+          if (tag.selfClosing) closeRow();
+        }
+      } else if (tag.name === 'c') {
+        if (tag.closing) {
+          if (!cell) problem = 'its cells are out of place';
+          closeCell();
+        } else {
+          const row = now.row;
+          if (!row || cell) problem = 'its cells are out of place';
+          if (!row || problem !== '') return false;
+          const r = tag.attributes.get('r');
+          const address = r === undefined ? null : CELL_ADDRESS.exec(r);
+          if (r !== undefined && !address) problem = 'a cell address it cannot check';
+          const at = address ? Number(address[2]) : (row.number ?? lastRow + 1);
+          row.number ??= at;
+          row.column = address ? columnIndex(address[1] ?? 'A') : row.column + 1;
+          reach(at);
+          now.cell = {
+            row: at,
+            column: row.column,
+            t: attributeOf(tag, 't'),
+            s: attributeOf(tag, 's'),
+            v: undefined,
+            inline: undefined,
+            value: false,
+            formula: false,
+            open: { v: false, is: false, t: false, r: false, rPh: false },
+          };
+          if (tag.selfClosing) closeCell();
+        }
+      } else if (cell) {
+        // The elements inside a cell, as the library tracks them: each opened, then closed.
+        const opened = !tag.closing && !tag.selfClosing;
+        if (tag.name === 'v') {
+          if (!tag.closing) cell.value = true;
+          cell.open.v = opened;
+          if (!opened) cell.v ??= '';
+        } else if (tag.name === 'is') {
+          if (!tag.closing) {
+            cell.value = true;
+            cell.inline = '';
+          }
+          cell.open.is = opened;
+        } else if (tag.name === 't' || tag.name === 'r' || tag.name === 'rPh') {
+          cell.open[tag.name] = opened;
+        } else if (tag.name === 'f' && !tag.closing) {
+          cell.value = true;
+          cell.formula = true;
+        }
+      }
+      return problem === '';
+    },
+    (start, end) => {
+      const cell = now.cell;
+      if (!cell) return;
+      if (cell.open.v) cell.v = decodeXml(xml.slice(start, end));
+      else if (cell.open.is && !cell.open.rPh && cell.open.t) {
+        const text = decodeXml(xml.slice(start, end));
+        cell.inline = cell.open.r ? (cell.inline ?? '') + text : text;
+      }
+    },
+  );
+  if (outcome === 'done' && (now.row || now.cell)) problem = 'it ends inside a row or a cell';
   if (outcome === 'malformed') problem = 'its markup is malformed';
   if (problem !== '') return { ok: false, reason: problem, steps: work.steps };
-  return { ...scan, steps: work.steps };
+  return { ok: true, ...scan, xml: `<worksheet xmlns="${MAIN}"><sheetData>${written.join('')}</sheetData></worksheet>`, steps: work.steps };
+}
+
+/**
+ * The shared strings as read-excel-file reads them, `_xHHHH_` escapes left for the library to decode:
+ * each <si>'s <t>, or its runs' <t>s joined, a phonetic run's left out. null when the markup is malformed.
+ */
+function scanStrings(xml: string, work: { steps: number }): string[] | null {
+  const strings: string[] = [];
+  let current: string | undefined;
+  const open = { t: false, r: false, rPh: false };
+  const outcome = readTags(
+    xml,
+    work,
+    (tag) => {
+      if (tag.name === 'si') {
+        if (!tag.closing) {
+          current = '';
+          Object.assign(open, { t: false, r: false, rPh: false });
+        }
+        if ((tag.closing || tag.selfClosing) && current !== undefined) {
+          strings.push(current);
+          current = undefined;
+        }
+      } else if (current !== undefined && (tag.name === 't' || tag.name === 'r' || tag.name === 'rPh')) {
+        open[tag.name] = !tag.closing && !tag.selfClosing;
+      }
+      return true;
+    },
+    (start, end) => {
+      if (current === undefined || open.rPh || !open.t) return;
+      const text = decodeXml(xml.slice(start, end));
+      current = open.r ? current + text : text;
+    },
+  );
+  return outcome === 'malformed' ? null : strings;
+}
+
+/** A number format as read-excel-file keeps it: its id, and from id 100 its template. */
+interface NumberFormat {
+  id: number;
+  template?: string | undefined;
+}
+
+/**
+ * Each cell style's number format, by its place among <cellXfs>, as read-excel-file reads styles: the
+ * style's own numFmtId, looked up among the <numFmt>s read so far, else the base style's (<cellStyleXfs>,
+ * by a non-zero xfId), which has no template. null when the markup is malformed.
+ */
+function scanStyles(xml: string, work: { steps: number }): (NumberFormat | undefined)[] | null {
+  const formats = new Map<number, NumberFormat>();
+  const bases: (NumberFormat | undefined)[] = [];
+  const styles: (NumberFormat | undefined)[] = [];
+  const within = { bases: false, styles: false };
+  const outcome = readTags(xml, work, (tag) => {
+    if (tag.name === 'cellStyleXfs') within.bases = !tag.closing && !tag.selfClosing;
+    else if (tag.name === 'cellXfs') within.styles = !tag.closing && !tag.selfClosing;
+    else if (tag.closing) return true;
+    else if (tag.name === 'numFmt') {
+      const id = Number(attributeOf(tag, 'numFmtId'));
+      formats.set(id, id >= 100 ? { id, template: attributeOf(tag, 'formatCode') } : { id });
+    } else if (tag.name === 'xf' && (within.bases || within.styles)) {
+      const own = attributeOf(tag, 'numFmtId');
+      const id = Number(own);
+      if (within.bases) bases.push(own ? { id } : undefined);
+      else {
+        const base = Number(attributeOf(tag, 'xfId'));
+        styles.push(own ? (formats.get(id) ?? { id }) : base ? bases[base] : undefined);
+      }
+    }
+    return true;
+  });
+  return outcome === 'malformed' ? null : styles;
+}
+
+/**
+ * The styles written for the library: each cell style in its place, a number format with a template
+ * under an id of the app's own (from 164, one per id the file used), one without as its id, below 100
+ * (the library's own date formats), or none. Each style is a date exactly when the file's was.
+ */
+function stylesXml(styles: (NumberFormat | undefined)[]): string {
+  const ids = new Map<number, number>();
+  const numFmts: string[] = [];
+  const xfs = styles.map((format) => {
+    if (format?.template) {
+      let id = ids.get(format.id);
+      if (id === undefined) {
+        id = 164 + ids.size;
+        ids.set(format.id, id);
+        numFmts.push(`<numFmt numFmtId="${id}" formatCode=${quoted(format.template)}/>`);
+      }
+      return `<xf numFmtId="${id}"/>`;
+    }
+    return format && format.id < 100 ? `<xf numFmtId="${format.id}"/>` : '<xf/>';
+  });
+  return `<styleSheet xmlns="${MAIN}"><numFmts>${numFmts.join('')}</numFmts><cellXfs>${xfs.join('')}</cellXfs></styleSheet>`;
 }
 
 const refuse = (message: string): { ok: false; errors: Issue[] } => ({ ok: false, errors: [{ line: 0, message }] });
 const unreadable = (fileName: string, why: string) => refuse(`${fileName} isn't an .xlsx workbook this app can read (${why}).`);
 
 const RELATIONSHIP_BASES = ['http://schemas.openxmlformats.org/officeDocument/2006/relationships/', 'http://purl.oclc.org/ooxml/officeDocument/relationships/'];
+/** A relationship's Target as a part's path in the zip, as read-excel-file resolves it. */
+const partOf = (target: string) => (target.startsWith('/') ? target.slice(1) : `xl/${target}`);
 
-/**
- * The workbook's sheets in order, as read-excel-file lists them (a `<sheet>` with a name), each with
- * the part its relationship names; null when workbook.xml or its relationships are malformed.
- */
-function listSheets(parts: Unzipped): { name: string; path: string | undefined }[] | null {
+interface Listing {
+  /** The workbook's sheets in order, as read-excel-file lists them (a `<sheet>` with a name), each with the part its relationship names. */
+  sheets: { name: string; path: string | undefined }[];
+  /** The shared strings' part and the styles' part: the last relationship to each, else where they usually are. */
+  strings: string;
+  styles: string;
+  /** Dates count from 1904: the first <workbookPr> says date1904="1". */
+  epoch1904: boolean;
+}
+
+/** What workbook.xml and its relationships say; null when either is malformed. */
+function listSheets(parts: Unzipped): Listing | null {
   const text = (path: string) => new TextDecoder().decode(parts[path] ?? new Uint8Array(0));
   const work = { steps: 0 };
   const targets = new Map<string, string>();
+  const listing: Listing = { sheets: [], strings: 'xl/sharedStrings.xml', styles: 'xl/styles.xml', epoch1904: false };
   let ambiguous = false;
   const relationships = readTags(text('xl/_rels/workbook.xml.rels'), work, (tag) => {
-    const type = tag.attributes.get('Type') ?? '';
-    const target = tag.attributes.get('Target');
-    const id = tag.attributes.get('Id');
-    if (tag.name === 'Relationship' && !tag.closing && id !== undefined && target !== undefined && RELATIONSHIP_BASES.some((base) => type === `${base}worksheet`)) {
-      // Fail closed where the scan and the library might resolve a part differently: an escape
-      // in an Id or Target, or two Ids that are one once decoded.
-      const path = decodeReferences(target);
-      const key = decodeReferences(id);
-      if (ESCAPED.test(id) || ESCAPED.test(target) || targets.has(key)) ambiguous = true;
-      targets.set(key, path.startsWith('/') ? path.slice(1) : `xl/${path}`);
+    const type = attributeOf(tag, 'Type') ?? '';
+    const target = attributeOf(tag, 'Target');
+    const id = attributeOf(tag, 'Id');
+    if (tag.name !== 'Relationship' || tag.closing || target === undefined) return true;
+    const is = (kind: string) => RELATIONSHIP_BASES.some((base) => type === `${base}${kind}`);
+    if (is('sharedStrings')) listing.strings = partOf(target);
+    else if (is('styles')) listing.styles = partOf(target);
+    else if (is('worksheet') && id !== undefined) {
+      // Fail closed where a reader could take one part for another: an escape in an Id or Target, or two Ids that are one.
+      if (ESCAPED.test(id) || ESCAPED.test(target) || targets.has(id)) ambiguous = true;
+      targets.set(id, partOf(target));
     }
     return true;
   });
-  const sheets: { name: string; path: string | undefined }[] = [];
+  let workbookPr = false;
   const workbook = readTags(text('xl/workbook.xml'), work, (tag) => {
     const name = tag.attributes.get('name');
-    const relationId = tag.attributes.get('id') ?? '';
+    const relationId = attributeOf(tag, 'id') ?? '';
     if (ESCAPED.test(relationId)) ambiguous = true;
-    if (tag.name === 'sheet' && !tag.closing && name) sheets.push({ name: decodeName(name), path: targets.get(decodeReferences(relationId)) });
+    if (tag.name === 'workbookPr' && !tag.closing && !workbookPr) {
+      workbookPr = true;
+      listing.epoch1904 = attributeOf(tag, 'date1904') === '1';
+    }
+    if (tag.name === 'sheet' && !tag.closing && name) listing.sheets.push({ name: decodeName(name), path: targets.get(relationId) });
     return true;
   });
-  return relationships === 'malformed' || workbook === 'malformed' || ambiguous ? null : sheets;
+  return relationships === 'malformed' || workbook === 'malformed' || ambiguous ? null : listing;
+}
+
+/**
+ * The workbook read-excel-file is handed, all of it written by the app (the ruling at Task 1's head):
+ * a workbook.xml and relationships naming the scanned sheets alone, at fixed paths, the cards sheet
+ * first; each sheet as the scan wrote it; the shared strings and the styles as the app read them; and
+ * no other part. So the library resolves no sheet or part the scan didn't read.
+ */
+function writtenWorkbook(sheets: SheetScan[], strings: string[], styles: (NumberFormat | undefined)[], epoch1904: boolean): Uint8Array {
+  const relationships = RELATIONSHIP_BASES[0] ?? '';
+  const parts: Record<string, string> = {
+    'xl/workbook.xml': `<workbook xmlns="${MAIN}" xmlns:r="${relationships.slice(0, -1)}">${epoch1904 ? '<workbookPr date1904="1"/>' : ''}<sheets>${sheets.map((_, i) => `<sheet name="${i === 0 ? 'cards' : SETTINGS_SHEET}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels': `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${relationships}worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="strings" Type="${relationships}sharedStrings" Target="sharedStrings.xml"/><Relationship Id="styles" Type="${relationships}styles" Target="styles.xml"/></Relationships>`,
+    'xl/sharedStrings.xml': `<sst xmlns="${MAIN}">${strings.map((s) => `<si><t>${escapeText(s)}</t></si>`).join('')}</sst>`,
+    'xl/styles.xml': stylesXml(styles),
+  };
+  sheets.forEach((sheet, i) => {
+    parts[`xl/worksheets/sheet${i + 1}.xml`] = sheet.xml;
+  });
+  return zipSync(Object.fromEntries(Object.entries(parts).map(([path, xml]) => [path, strToU8(xml)])), { level: 0 });
 }
 
 /** The sheet holding the deck's settings: named "settings", in any case. */
@@ -293,7 +548,7 @@ const isSettingsSheet = (name: string) => name.trim().toLowerCase() === SETTINGS
 
 interface OpenedWorkbook {
   ok: true;
-  /** The workbook's XML, without the parts of sheets the deck doesn't use. */
+  /** The workbook the app wrote for the library: the cards sheet, then the settings sheet if there is one. */
   workbook: ArrayBuffer;
   /** Every sheet's name, in order. */
   names: string[];
@@ -306,9 +561,9 @@ interface OpenedWorkbook {
 
 /**
  * The workbook's XML parts, unzipped within MAX_XLSX_BYTES, then only the cards sheet and the
- * settings sheet scanned against the caps and kept (the library parses every sheet it is given, and
- * pads each to its used range), zipped again without compression for read-excel-file; or why the
- * file is refused, before anything is parsed.
+ * settings sheet scanned against the caps (the library pads each sheet it reads to its used range),
+ * and written again, with the shared strings and styles, as the only workbook read-excel-file sees;
+ * or why the file is refused, before anything is parsed.
  */
 function openWorkbook(bytes: ArrayBuffer, fileName: string): OpenedWorkbook | { ok: false; errors: Issue[] } {
   let declared = 0;
@@ -339,12 +594,12 @@ function openWorkbook(bytes: ArrayBuffer, fileName: string): OpenedWorkbook | { 
   }
   const listed = listSheets(parts);
   if (!listed) return unreadable(fileName, 'its list of sheets is malformed');
-  const settings = listed.findIndex((sheet) => isSettingsSheet(sheet.name));
-  const cards = listed.findIndex((sheet) => !isSettingsSheet(sheet.name));
+  const settings = listed.sheets.findIndex((sheet) => isSettingsSheet(sheet.name));
+  const cards = listed.sheets.findIndex((sheet) => !isSettingsSheet(sheet.name));
   if (cards < 0) return refuse(`${fileName} has no sheet of cards; the first sheet holds them.`);
-  let scan: SheetScan | undefined;
+  const scans: SheetScan[] = [];
   for (const place of [cards, settings]) {
-    const sheet = listed[place];
+    const sheet = listed.sheets[place];
     if (!sheet) continue;
     const xml = sheet.path === undefined ? undefined : parts[sheet.path];
     if (!xml) return unreadable(fileName, `the sheet "${sheet.name}" has no part in the file`);
@@ -355,18 +610,24 @@ function openWorkbook(bytes: ArrayBuffer, fileName: string): OpenedWorkbook | { 
         `The sheet "${sheet.name}" uses ${count(scanned.rows, 'row')} and ${count(scanned.lastColumn + 1, 'column')}; a deck's sheet can use ${MAX_IMPORT_ROWS.toLocaleString('en')} rows and ${MAX_IMPORT_COLUMNS} columns (A to ${columnLetter(MAX_IMPORT_COLUMNS - 1)}). Delete what lies past them, such as a stray value far down or to the right, and import it again.`,
       );
     }
-    if (place === cards) scan = scanned;
+    scans.push(scanned);
   }
-  // The sheets left out are only named: their parts aren't handed to the library at all.
-  for (const [place, sheet] of listed.entries()) if (place !== cards && place !== settings && sheet.path !== undefined) delete parts[sheet.path];
-  const workbook = zipSync(parts, { level: 0 });
+  const text = (path: string) => new TextDecoder().decode(parts[path] ?? new Uint8Array(0));
+  const work = { steps: 0 };
+  const strings = scanStrings(text(listed.strings), work);
+  if (!strings) return unreadable(fileName, "its shared strings can't be checked: their markup is malformed");
+  const styles = scanStyles(text(listed.styles), work);
+  if (!styles) return unreadable(fileName, "its styles can't be checked: their markup is malformed");
+  const [scan] = scans;
+  if (!scan) return unreadable(fileName, 'its sheet of cards was not read');
+  const workbook = writtenWorkbook(scans, strings, styles, listed.epoch1904);
   return {
     ok: true,
     workbook: workbook.buffer.slice(workbook.byteOffset, workbook.byteOffset + workbook.byteLength) as ArrayBuffer,
-    names: listed.map((sheet) => sheet.name),
+    names: listed.sheets.map((sheet) => sheet.name),
     cards,
     settings: settings < 0 ? undefined : settings,
-    scan: scan as SheetScan,
+    scan,
   };
 }
 
@@ -461,9 +722,9 @@ export async function readXlsx(bytes: ArrayBuffer, fileName: string): Promise<Pa
   let cardsData: unknown[][];
   let settingsData: unknown[][] | undefined;
   try {
-    // Positions are 1-based, among the sheets as the scan listed them: the library lists them alike.
-    cardsData = await readSheet(opened.workbook, opened.cards + 1, { trim: false });
-    settingsData = opened.settings === undefined ? undefined : await readSheet(opened.workbook, opened.settings + 1, { trim: false });
+    // The workbook the app wrote holds the cards sheet first and the settings sheet, if any, second.
+    cardsData = await readSheet(opened.workbook, 1, { trim: false });
+    settingsData = opened.settings === undefined ? undefined : await readSheet(opened.workbook, 2, { trim: false });
   } catch (error) {
     return unreadable(fileName, error instanceof Error ? error.message : String(error));
   }

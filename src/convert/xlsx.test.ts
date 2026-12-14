@@ -7,13 +7,34 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { content, SAMPLE_NAME, sampleDeck } from './test-decks';
 import { columnLetter, readXlsx, scanSheet, writeXlsx } from './xlsx';
 
-// The library, spied on: a refusal "before anything is parsed" is proved by its never being called.
+// The library, spied on: a refusal "before anything is parsed" is proved by its never being called. Its
+// work is counted as the array pushes it makes while it runs: it pads a sheet out to its used range one
+// push at a time, so a sheet past the caps costs about 50,000 pushes, and one within them a few (the
+// Task 1 re-review counted them so).
+const library = vi.hoisted(() => ({ pushes: 0 }));
 vi.mock('read-excel-file/universal', async (importOriginal) => {
   const actual = await importOriginal<typeof import('read-excel-file/universal')>();
-  return { ...actual, default: vi.fn(actual.default), readSheet: vi.fn(actual.readSheet) };
+  const counted =
+    <A extends unknown[], R>(read: (...args: A) => Promise<R>) =>
+    async (...args: A): Promise<R> => {
+      const push = Array.prototype.push;
+      Array.prototype.push = function (this: unknown[], ...items: unknown[]) {
+        library.pushes += 1;
+        return push.apply(this, items);
+      };
+      try {
+        return await read(...args);
+      } finally {
+        Array.prototype.push = push;
+      }
+    };
+  return { ...actual, default: vi.fn(counted(actual.default)), readSheet: vi.fn(counted(actual.readSheet)) };
 });
 const libraryCalls = () => vi.mocked(readXlsxFile).mock.calls.length + vi.mocked(readSheet).mock.calls.length;
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  library.pushes = 0;
+});
 
 const workbook = async (sheets: { sheet: string; data: unknown[][] }[]) =>
   (await writeXlsxFile(sheets as Parameters<typeof writeXlsxFile>[0]).toBlob()).arrayBuffer();
@@ -298,6 +319,89 @@ describe('readXlsx on a huge or hostile workbook (the Phase 3 start council, rel
     const sheet = `<row r="1">${inline('A1', 'Term')}</row><row r="2">${inline('A2', 'ester')}</row><row r="3"><c r="A3" t="e"><v>#DIV/0!</v></c></row>`;
     const read = await readXlsx(oneSheet(sheet, RELATIONSHIP, 'Caf&#233;'), 'cafe.xlsx');
     expect(read.ok && read.warnings.map((w) => w.message)).toEqual(['The sheet "Café" holds errors (A3), each read as empty.']);
+  });
+
+  // The library is handed only XML the app wrote: a workbook.xml and relationships naming the two
+  // scanned sheets, each written again from the scan's own tokens, so no shape two parsers read apart
+  // reaches it (the Task 1 re-review, S-I1, A1 and N1; the ruling at Task 1's head). Each shape below
+  // once made the library pad past the caps: about 50,000 pushes, where a read within them makes a few.
+  const FEW = 2_000;
+  it.each([
+    ['a form feed after a tag name', `${HEADER}<row\fr="60000"/>`],
+    ['a vertical tab after a tag name', `${HEADER}<row\vr="60000"/>`],
+    ['a form feed in a cell tag and its end tag', `${HEADER}<row r="3"><c\fr="XFD3"><v>1</v></c\f></row>`],
+    ['a comment opened as <!-->', `${HEADER}<!--><row r="60000"/><!-- -->`],
+    ['a processing instruction opened as <?>', `${HEADER}<?><row r="60000"/><??>`],
+    ['a row number under xmlns:a:r', `${HEADER}<row xmlns:a:r="60000"/>`],
+    ['a cell address under xmlns:a:r', `${HEADER}<row r="3"><c xmlns:a:r="XFD3"><v>1</v></c></row>`],
+    ['a quote in an attribute name', `${HEADER}<row a'b="x"/><!--'><row r="60000"/></row>-->`],
+  ])('reads or refuses, padding nothing past the caps, %s', async (_name, sheetData) => {
+    const read = await readXlsx(oneSheet(sheetData), 'shape.xlsx');
+    expect(read.ok ? read.deck.cards.length : read.errors[0]?.message).toSatisfy((outcome) => typeof outcome === 'number' || UNREADABLE.test(String(outcome)) || CAP.test(String(outcome)));
+    expect(library.pushes).toBeLessThan(FEW);
+  });
+
+  /** A workbook whose relationships may name a part the scan never reads: evil.xml uses 60,000 rows. */
+  const withEvil = (relationships: string, parts: Record<string, string> = {}, sheets = `<sheet name="cards" sheetId="1" r:id="rId1"/>`) =>
+    zipped({
+      'xl/workbook.xml': `<workbook xmlns="${MAIN}" xmlns:r="${RELS}"><sheets>${sheets}</sheets></workbook>`,
+      'xl/_rels/workbook.xml.rels': `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relationships}</Relationships>`,
+      'xl/worksheets/sheet1.xml': `<worksheet xmlns="${MAIN}"><sheetData>${HEADER}</sheetData></worksheet>`,
+      'xl/worksheets/evil.xml': `<worksheet xmlns="${MAIN}"><sheetData><row r="60000"/></sheetData></worksheet>`,
+      ...parts,
+    });
+  it.each([
+    ['a second rId1 whose Type holds a character reference', withEvil(`${RELATIONSHIP}<Relationship Id="rId1" Type="${RELS}/workshee&#116;" Target="worksheets/evil.xml"/>`)],
+    ['a second Id written rId&#X31;', withEvil(`${RELATIONSHIP}<Relationship Id="rId&#X31;" Type="${RELS}/worksheet" Target="worksheets/evil.xml"/>`)],
+    ['a second Id written rId&#65585;', withEvil(`${RELATIONSHIP}<Relationship Id="rId&#65585;" Type="${RELS}/worksheet" Target="worksheets/evil.xml"/>`)],
+    [
+      'a Target written sheet&#X31;.xml beside a part of that literal name',
+      withEvil(`<Relationship Id="rId1" Type="${RELS}/worksheet" Target="worksheets/sheet&#X31;.xml"/>`, {
+        'xl/worksheets/sheet&#X31;.xml': `<worksheet xmlns="${MAIN}"><sheetData>${HEADER}</sheetData></worksheet>`,
+        'xl/worksheets/sheet1.xml': `<worksheet xmlns="${MAIN}"><sheetData><row r="60000"/></sheetData></worksheet>`,
+      }),
+    ],
+    [
+      'a sheet named only under xmlns:a:name, listed before the cards',
+      withEvil(`${RELATIONSHIP}<Relationship Id="rId2" Type="${RELS}/worksheet" Target="worksheets/evil.xml"/>`, {}, `<sheet xmlns:a:name="Evil" sheetId="2" r:id="rId2"/><sheet name="cards" sheetId="1" r:id="rId1"/>`),
+    ],
+  ])('never hands the library a part the scan did not read: %s', async (_name, bytes) => {
+    const read = await readXlsx(bytes, 'parts.xlsx');
+    expect(read.ok ? read.deck.cards.length : read.errors[0]?.message).toSatisfy((outcome) => outcome === 1 || UNREADABLE.test(String(outcome)) || CAP.test(String(outcome)));
+    expect(library.pushes).toBeLessThan(FEW);
+  });
+
+  it('hands the library a workbook the app wrote: its two sheets as the scan read them, and nothing else', async () => {
+    const bytes = zipped({
+      'xl/workbook.xml': `<workbook xmlns="${MAIN}" xmlns:r="${RELS}"><workbookPr date1904="1"/><sheets><sheet name="cards" sheetId="1" r:id="rId1"/><sheet name="Notes" sheetId="2" r:id="rId2"/><sheet name="settings" sheetId="3" r:id="rId3"/></sheets></workbook>`,
+      'xl/_rels/workbook.xml.rels': `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${[1, 2, 3].map((n) => `<Relationship Id="rId${n}" Type="${RELS}/worksheet" Target="worksheets/sheet${n}.xml"/>`).join('')}<Relationship Id="rId4" Type="${RELS}/sharedStrings" Target="strings.xml"/><Relationship Id="rId5" Type="${RELS}/styles" Target="look.xml"/><Relationship Id="rId6" Type="${RELS}/theme" Target="theme/theme1.xml"/></Relationships>`,
+      'xl/strings.xml': `<sst xmlns="${MAIN}"><si><t>Term</t></si><si><r><t>Mea</t></r><r><t>ning</t></r><rPh><t>x</t></rPh></si><si><t>a &amp; b &lt; c</t></si></sst>`,
+      'xl/look.xml': `<styleSheet xmlns="${MAIN}"><numFmts><numFmt numFmtId="170" formatCode="yyyy&quot;年&quot;m&quot;月&quot;d&quot;日&quot;"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="170"/></cellXfs></styleSheet>`,
+      'xl/theme/theme1.xml': '<theme/>',
+      'xl/worksheets/sheet1.xml': `<worksheet xmlns="${MAIN}"><dimension ref="A1:B9"/><sheetData><!-- a note --><row r="1" spans="1:2"><c r="A1" t="s" foo="bar"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2" s="1"><v>1</v></c></row></sheetData><mergeCells count="1"><mergeCell ref="A1:B1"/></mergeCells></worksheet>`,
+      'xl/worksheets/sheet2.xml': `<worksheet xmlns="${MAIN}"><sheetData><row r="50000"><c r="BL50000"><v>1</v></c></row></sheetData></worksheet>`,
+      'xl/worksheets/sheet3.xml': `<worksheet xmlns="${MAIN}"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>deck</t></is></c><c r="B1" t="inlineStr"><is><t xml:space="preserve"> Words </t></is></c></row></sheetData></worksheet>`,
+    });
+    const read = await readXlsx(bytes, 'written.xlsx');
+    expect(read.ok && [read.deck.settings.deck, read.deck.cards.map((c) => c.values)]).toEqual(['Words', [{ Term: 'a & b < c', Meaning: '1904-01-02' }]]);
+    const handed = vi.mocked(readSheet).mock.calls.map(([input]) => unzipSync(new Uint8Array(input as ArrayBuffer)));
+    expect(handed).toHaveLength(2);
+    const [parts] = handed;
+    const decode = (path: string) => new TextDecoder().decode(parts?.[path]);
+    expect(Object.keys(parts ?? {}).sort()).toEqual(['xl/_rels/workbook.xml.rels', 'xl/sharedStrings.xml', 'xl/styles.xml', 'xl/workbook.xml', 'xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml']);
+    expect(decode('xl/worksheets/sheet1.xml')).toBe(`<worksheet xmlns="${MAIN}"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2" s="1"><v>1</v></c></row></sheetData></worksheet>`);
+    expect(decode('xl/worksheets/sheet2.xml')).toBe(`<worksheet xmlns="${MAIN}"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>deck</t></is></c><c r="B1" t="inlineStr"><is><t> Words </t></is></c></row></sheetData></worksheet>`);
+    expect(decode('xl/sharedStrings.xml')).toBe(`<sst xmlns="${MAIN}"><si><t>Term</t></si><si><t>Meaning</t></si><si><t>a & b &lt; c</t></si></sst>`);
+    expect(decode('xl/styles.xml')).toBe(`<styleSheet xmlns="${MAIN}"><numFmts><numFmt numFmtId="164" formatCode='yyyy"年"m"月"d"日"'/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="164"/></cellXfs></styleSheet>`);
+    expect(decode('xl/workbook.xml')).toContain('<workbookPr date1904="1"/>');
+    expect(library.pushes).toBeLessThan(FEW);
+  });
+
+  it('writes a row or cell with no number or address where the library would put it', async () => {
+    const read = await readXlsx(oneSheet(`<row>${inline('A1', 'Term')}${inline('B1', 'Meaning')}</row><row><c t="inlineStr"><is><t>ester</t></is></c><c t="inlineStr"><is><t>RCOOR</t></is></c></row>`), 'plain.xlsx');
+    expect(read.ok && read.deck.cards.map((c) => c.values)).toEqual([{ Term: 'ester', Meaning: 'RCOOR' }]);
+    const sheet = new TextDecoder().decode(unzipSync(new Uint8Array(vi.mocked(readSheet).mock.calls[0]?.[0] as ArrayBuffer))['xl/worksheets/sheet1.xml']);
+    expect(sheet).toContain('<row r="2"><c r="A2" t="inlineStr"><is><t>ester</t></is></c><c r="B2" t="inlineStr"><is><t>RCOOR</t></is></c></row>');
   });
 
   it('refuses, unzipping nothing, a workbook whose parts would unzip to over 50 MB', async () => {
