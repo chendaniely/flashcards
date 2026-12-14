@@ -1,5 +1,32 @@
 # Changelog
 
+## 2026-12-14: Phase 3, spreadsheets and Anki text
+
+- **The Import / Export page** reads a deck file, an Excel workbook (`.xlsx`), a CSV or TSV, or
+  Anki's plain-text export, and shows a preview first. "Study on this device" keeps it on the device,
+  whole or not at all.
+- **Re-importing an edited deck replaces it** rather than making a second copy: a deck you exported,
+  edited in a spreadsheet and imported again finds the deck it came from (on the device or in a repo).
+  It asks before Replace, keeps the deck's progress card by card on its key, and names any card whose
+  progress won't match. If two decks match equally, it chooses neither and says how to tell them apart.
+- **"Download for your repo"** turns an imported file into a deck file to commit by hand, named as the
+  repo file it came from, so committed in its place it is the same deck. It says when a file is too
+  big for the Library to read from a repo, and what stays on this device.
+- **Export** writes any deck as table, blocks, CSV, TSV, `.xlsx` or Anki text. CSV and TSV carry the
+  UTF-8 mark Excel needs for Hanzi. Values a spreadsheet would read as a formula are kept as written,
+  with a warning. Anki text is checked with Anki's own import code (`make anki-check`).
+- **Anki** fields come in as Markdown, maths and sound tags kept, and a speech tag is written only for
+  a real language code. Sub- and superscripts that can't be kept yet are named.
+- **A repo's `.xlsx`** (and other spreadsheet types) is listed as skipped, saying what to do: open it
+  on the Import / Export page and download its deck file, or save it as CSV UTF-8, which keeps only the
+  cards.
+- **Hostile or huge files** are refused with a sentence before any card is built: a file over 10 MB, a
+  workbook that would unzip past 50 MB, more than 50,000 rows or 64 sides, a name over 200 characters,
+  and other limits. A spreadsheet library now reads only what the app has checked.
+- **New packages** come in only through a supply-chain check that refuses anything published less
+  than 14 days ago; CI runs it on every pull request that changes the lockfile.
+- Saving to GitHub still comes last, in Phase 7; `.apkg` packages come next, in Phase 4.
+
 ## 2026-12-04: Phase 2, spaced repetition
 
 - **Review** schedules cards with FSRS, on the Study page beside Practice. It deals every deck on

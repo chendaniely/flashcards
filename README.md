@@ -11,10 +11,10 @@ for long sides.
 Everything runs in your browser: there is no server and no account. The app installs on Android
 and iOS and studies offline.
 
-**Status:** the study app and spaced repetition (Phases 1 and 2) are live at
-<https://chendaniely.github.io/flashcards/>: Review, progress kept on the device, exported and
-imported, with no token. Spreadsheets and Anki come next; sign-in, private repos and saving to
-GitHub come last, in Phase 7.
+**Status:** the study app, spaced repetition, and spreadsheets and Anki text (Phases 1 to 3) are
+live at <https://chendaniely.github.io/flashcards/>: Review, progress kept on the device, and the
+Import / Export page for `.xlsx`, CSV, TSV and Anki text, with no token. Anki packages (`.apkg`) come
+next; sign-in, private repos and saving to GitHub come last, in Phase 7.
 
 ## Phase 1: the study app
 
