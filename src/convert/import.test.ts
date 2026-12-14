@@ -42,6 +42,26 @@ describe('readImport', () => {
     expect(read.ok && read.decks[0]?.deck.cards[0]?.values).toEqual({ Front: '你好', Back: 'hello **friend**' });
   });
 
+  describe("an Anki text file's paths (ruling R11)", () => {
+    const hsk = () => ({ ...sampleDeck(), settings: { ...sampleDeck().settings, deck: 'HSK 1' } });
+
+    it.each([
+      ["this app's export", () => writeAnkiText(hsk()).text, 'chapter-3.anki.txt', 'HSK 1', 'chapter-3.txt'],
+      ["Anki's own export", () => '#separator:tab\n#html:true\n#deck column:1\nChem\tester\t<b>R</b>COOR\n', 'From Anki.txt', 'Chem', 'from-anki.txt'],
+    ])("keeps a file of one deck (%s) named after the file, without Export's .anki, its deck named as the file says", async (_, text, name, deck, path) => {
+      const read = await readImport(file(text(), name));
+      expect(read.ok && read.decks.map((d) => [d.deck.settings.deck, d.suggestedPath])).toEqual([[deck, path]]);
+    });
+
+    it('keeps each deck of a file of several decks named after its own Anki deck, as one file name names none of them', async () => {
+      const read = await readImport(file('#separator:tab\n#html:false\n#deck column:1\nVerbs\t走\twalk\nNouns\t书\tbook\n', 'All Decks.txt'));
+      expect(read.ok && read.decks.map((d) => [d.deck.settings.deck, d.suggestedPath])).toEqual([
+        ['Verbs', 'verbs.txt'],
+        ['Nouns', 'nouns.txt'],
+      ]);
+    });
+  });
+
   describe("a deck file that says #html:true, or Anki's text (Task 5a's forward note)", () => {
     // docs/deck-format.md lets a table deck say #html:true: its values are Markdown either way.
     const CHEM = '#separator:Pipe\n#html:true\n#deck:Chem\n#columns:Term|Meaning\n#key:Term\nester|**R**COOR\n';

@@ -55,6 +55,19 @@ function single(read: ParseResult, fileName: string, format: DeckFormat, notes: 
   };
 }
 
+/**
+ * Anki text's decks, kept as every other format's are: a file of one deck is named after the file,
+ * without Export's ".anki" ("chapter-3.anki.txt" → "chapter-3.txt"), so a deck exported as Anki text
+ * and imported again is the deck it came from (Q&A R3; ruling R11). A file of several decks keeps
+ * each one's path from its own Anki deck name, as one file name names none of them. A deck's name is
+ * what the file says either way.
+ */
+function ankiPaths(read: ImportResult, fileName: string): ImportResult {
+  const stem = fileBase(nameFromFile(fileName).replace(/\.anki$/i, ''));
+  if (!read.ok || read.decks.length !== 1 || stem === '') return read;
+  return { ok: true, decks: read.decks.map((d) => ({ ...d, suggestedPath: `${stem}.txt` })) };
+}
+
 async function readAny(file: File): Promise<ImportResult> {
   if (/\.xlsx$/i.test(file.name)) return single(await readXlsx(await file.arrayBuffer(), file.name), file.name, 'table');
   const format = formatOf(file.name);
@@ -65,7 +78,7 @@ async function readAny(file: File): Promise<ImportResult> {
   if (lines > MAX_IMPORT_ROWS) {
     return refuse(`${file.name} has ${count(lines, 'line')}; Import reads ${MAX_IMPORT_ROWS.toLocaleString('en')} at most. Split it into smaller decks.`);
   }
-  if (format === 'table' && isAnkiText(decoded.text)) return readAnkiText(decoded.text, file.name);
+  if (format === 'table' && isAnkiText(decoded.text)) return ankiPaths(readAnkiText(decoded.text, file.name), file.name);
   const read = parseDeck(decoded.text, file.name, { maxSides: MAX_IMPORT_COLUMNS });
   // A deck file may say #html:true, as Anki's text does: only Anki's own header lines send a file to
   // the Anki reader (isAnkiText), so the preview names the choice (Task 6's ruling).

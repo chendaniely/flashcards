@@ -1,10 +1,11 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ImportedDeck } from '../../convert';
+import { readImport, type ImportedDeck } from '../../convert';
 import { sampleDeck } from '../../convert/test-decks';
 import type { Deck } from '../../format';
 import { loadReviewLog, unmatchedHistory } from '../../progress';
 import { addUnsaved, getDeck, getMedia, listDecks, localMediaKey, putDeck, resetDb, type LoadedDeck } from '../../store';
+import { EXPORT_OPTIONS } from './exportFormats';
 import { localDeck, studyHere, type Replacing, type StudyOutcome } from './importActions';
 
 const NOW = new Date('2026-12-01T09:30:00Z');
@@ -245,6 +246,33 @@ describe('studyHere', () => {
     expect(asked(question).map((r) => r.held)).toEqual([repoDeck]);
     expect(await studyHere([imported([], suggested, edited)], NOW, asked(question))).toMatchObject({ kind: 'studied' });
     expect((await listDecks()).map((d) => d.id)).toEqual([repoDeck.id]);
+  });
+
+  describe('a deck exported as Anki text and imported again (ruling R11)', () => {
+    const hsk = { ...sampleDeck(), settings: { ...sampleDeck().settings, deck: 'HSK 1' } };
+    const repoDeck: LoadedDeck = {
+      id: 'learner/chinese@main:notes/chapter-3.txt',
+      repo: { owner: 'learner', repo: 'chinese', branch: 'main' },
+      path: 'notes/chapter-3.txt',
+      url: 'https://raw.githubusercontent.com/learner/chinese/main/notes/chapter-3.txt',
+      sha: 'abc123',
+      deck: hsk,
+      flagged: [],
+      fetchedAt: '2026-11-30T00:00:00.000Z',
+    };
+
+    it.each([
+      ['on this device', () => localDeck(imported([], 'chapter-3.txt', hsk), NOW)],
+      ['from a repo', () => repoDeck],
+    ])('is the deck it came from, %s, so Import asks to replace it rather than adding a copy', async (_, make) => {
+      const stored = make();
+      await putDeck(stored);
+      const [file] = (await EXPORT_OPTIONS.find((o) => o.id === 'anki-text')?.build([stored])) ?? [];
+      if (!file) throw new Error('the Anki text export made no file');
+      const read = await readImport(new File([file.blob], file.name));
+      if (!read.ok) throw new Error(JSON.stringify(read.errors));
+      expect(asked(await studyHere(read.decks, NOW)).map((r) => r.held)).toEqual([stored]);
+    });
   });
 
   it("refuses the import, keeping none of it, when a deck's path breaks localDeckId's rule (Phase 2 Q&A R27)", async () => {

@@ -44,6 +44,15 @@ describe('EXPORT_OPTIONS', () => {
     if (read.ok && read.decks[0]) expect(content(read.decks[0].deck)).toEqual(content(loaded().deck));
   });
 
+  // A blocks file comes back as a .md path, so a table deck exported as blocks isn't here (the final
+  // review's P-I3, Phase 3 end step 4).
+  it.each(['table', 'csv', 'tsv', 'xlsx', 'anki-text'])("exports %s as a file that imports at its deck's own path, whatever the deck is named (ruling R11)", async (id) => {
+    const [file] = await option(id).build([loaded('HSK 1', sampleDeck(), 'chapter-3.txt')]);
+    if (!file) throw new Error(`${id} made no file`);
+    const read = await readImport(new File([file.blob], file.name));
+    expect(read.ok && read.decks.map((d) => [d.deck.settings.deck, d.suggestedPath])).toEqual([['HSK 1', 'chapter-3.txt']]);
+  });
+
   it("puts the four recipe decks through every format and back: each comes back the same, or the file's notes say what won't (the Phase 3 start council's goal fit 10)", async () => {
     for (const recipe of RECIPES) {
       for (const { id, build } of EXPORT_OPTIONS) {
