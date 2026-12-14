@@ -722,7 +722,8 @@ site.
 - 2026-12-06: a repo's `.xlsx` is listed as skipped, saying what to do, and decks in repos stay
   plain text (phase 3 Q&A item 2; `6e98db5`).
 - 2026-12-06: the Phase 3 start council's rulings, decided without Dan (`6f29392`): Import's
-  "save to a repo" moves to Phase 7 and "Download for your repo" takes its place until then; what an
+  "save to a repo" stays Phase 7's (Dan's phase 2 Q&A item 3), with "Download for your repo" until
+  then; what an
   import may cost; a deck kept from a file named after it, and Replace keeping its progress; the
   supply-chain check in CI. They, and the rulings made since, are on the phase 3 Q&A page's
   *Decided without Dan*.

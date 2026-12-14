@@ -578,4 +578,5 @@ kept named after its own Anki deck (`#deck:` or `#deck column:`), as under *Anki
 - **2** (2026-12-02): review logs, `<deck>.reviews.tsv`, beside each deck; a progress
   file of every deck's log, each after a #deck line.
 - **3** (2026-12-07): Excel workbooks and Anki plain text, read and written; what Import reads; a
-  key naming one side more than twice counts it once (named twice, it still reads as written).
+  key naming any side more than twice counts each side once (one naming no side more than twice
+  reads as written).
