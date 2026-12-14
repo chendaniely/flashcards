@@ -2,13 +2,14 @@
 // deck file to commit to a deck repo, the way to every device until Phase 7 commits for you (the Phase
 // 3 start council's goal fit 2). Values are shown as plain text here; the study screen renders them.
 import { useState, type ChangeEvent } from 'react';
-import { IMPORT_EXTENSIONS, readImport, type ImportResult } from '../../convert';
+import { IMPORT_EXTENSIONS, readImport, type ImportedDeck, type ImportResult } from '../../convert';
 import { count, type Issue } from '../../format';
 import { useAppData } from '../AppData';
-import { isLocalName, repoName } from '../../github';
-import type { LoadedDeck } from '../../store';
+import { isLocalName, localDeckId, repoName } from '../../github';
+import { getDeck, type LoadedDeck } from '../../store';
 import { downloadBlob } from '../download';
 import { href } from '../router';
+import { MAX_DECK_BYTES } from '../library/refresh';
 import { EXPORT_OPTIONS, issuesOf } from './exportFormats';
 import { badName, exportedFrom, localDeck, numberedNote, studyHere, type RepoMatch, type Replacing, type StudyOutcome } from './importActions';
 import { IssueList } from './IssueList';
@@ -55,6 +56,35 @@ function commitLine(files: string[], matches: (LoadedDeck | undefined)[]): strin
   return `${where} Use exactly ${one ? 'that name' : 'those names'}: a browser that downloaded ${one ? 'it' : 'one'} before may save it as ${files.map(secondCopy).join(', ')}; rename ${one ? 'it' : 'that one'} before committing.`;
 }
 
+/**
+ * What this device keeps beside a download, as the status says it (the end council's reliability 3 and
+ * goal fit 8): a copy kept by "Study on this device" stays a second deck once the download is committed
+ * and refreshed, its progress its own; a repo deck replaced here holds the file's cards only until the
+ * next refresh reads the repo's file over it. Read when the download is made, so a Replace after the
+ * file was chosen counts. A store that can't be read says nothing.
+ */
+async function keptHere(decks: readonly ImportedDeck[], matches: readonly (LoadedDeck | undefined)[]): Promise<string[]> {
+  try {
+    const lines: string[] = [];
+    for (const [i, d] of decks.entries()) {
+      const copy = isLocalName(d.suggestedPath) ? await getDeck(localDeckId(d.suggestedPath)) : undefined;
+      if (copy) {
+        lines.push(
+          `This device also keeps ${copy.deck.settings.deck} as ${copy.path}, apart from the repo: once the repo's deck is in the Library, export this copy's progress there, commit it beside the deck, and remove the copy in the Library, or Review deals both.`,
+        );
+      }
+      const match = matches[i];
+      const held = match ? await getDeck(match.id) : undefined;
+      if (held?.repo && held.sha === null) {
+        lines.push(`This device's ${held.deck.settings.deck} holds this file's cards only until the Library's next refresh, which reads the repo's file over it: commit this one first.`);
+      }
+    }
+    return lines;
+  } catch {
+    return [];
+  }
+}
+
 export function ImportPanel() {
   const { reloadDecks } = useAppData();
   const [fileName, setFileName] = useState('');
@@ -62,7 +92,7 @@ export function ImportPanel() {
   const [busy, setBusy] = useState(false);
   const [studied, setStudied] = useState<StudyOutcome | null>(null);
   const [repoFormat, setRepoFormat] = useState(REPO_FORMATS[0]?.id ?? 'table');
-  const [downloaded, setDownloaded] = useState<{ names: string[]; commit: string; notes: Issue[] } | { errors: Issue[] } | null>(null);
+  const [downloaded, setDownloaded] = useState<{ names: string[]; commit: string; notes: Issue[]; large: boolean } | { errors: Issue[] } | null>(null);
   // The repo deck each imported deck is the edit of, if any (importActions' exportedFrom): what a download is named after.
   const [matches, setMatches] = useState<(LoadedDeck | undefined)[]>([]);
   // For each deck that ties between repo decks, or was found through a copy's number, the sentence a download
@@ -118,7 +148,8 @@ export function ImportPanel() {
       const names = files.map((f) => f.name);
       setDownloaded({
         names,
-        commit: commitLine(names, matches),
+        large: files.some((f) => f.blob.size > MAX_DECK_BYTES),
+        commit: [commitLine(names, matches), ...(await keptHere(result.decks, matches))].join(' '),
         notes: [...matchNotes, ...files.flatMap((f) => (f.warnings ?? []).map((w) => ({ line: 0, message: `${f.name}: ${w.message}` })))],
       });
     } catch (error) {
@@ -163,8 +194,8 @@ export function ImportPanel() {
         )}
         {!busy && downloaded && 'names' in downloaded && (
           <p className="note">
-            Downloaded {downloaded.names.join(', ')}. {downloaded.commit} Then refresh the repo in the <a href={href('/library')}>Library</a>:
-            every device that has the repo studies it.
+            Downloaded {downloaded.names.join(', ')}. {downloaded.commit} Then refresh the repo in the <a href={href('/library')}>Library</a>
+            {downloaded.large ? ', which skips a deck file over 2 MB: see the notes below.' : ': every device that has the repo studies it.'}
           </p>
         )}
       </div>

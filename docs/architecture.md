@@ -468,7 +468,7 @@ export function SettingsPage(): JSX.Element;   // #/settings: each change saved 
 export function AboutPage(): JSX.Element;      // #/about: what leaves the device and what stays
 export function GuidePage(): JSX.Element;      // #/guide: how decks work, Review, both ways to keep progress until Phase 7, the recipes
 export function ImportExportPage(): JSX.Element;  // #/import-export: its panels load when it opens, precached; importActions.ts keeps imports on the device
-// import-export/exportFormats.ts: the export formats, which Phase 4 extends; Task 8a's download reuses them
+// import-export/exportFormats.ts: the export formats, which Phase 4 extends; Task 8a's download reuses them; a deck file past MAX_DECK_BYTES says so
 export const EXPORT_OPTIONS: ExportOption[];                    // table, blocks, csv, tsv, xlsx, anki-text: build(decks) makes one file per deck
 export interface ExportOption { id: string; label: string; hint?: string; build(decks: LoadedDeck[]): Promise<ExportFile[]> }
 export interface ExportFile { name: string; blob: Blob; warnings?: Issue[] }  // warnings: the file's notes, shown after the download

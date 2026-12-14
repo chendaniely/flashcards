@@ -25,6 +25,10 @@ Pinyin, …), any number of them. The file's extension picks the format:
 Both formats hold the same settings and the same cards, and the app converts one to the other
 without losing anything.
 
+The Library reads a deck file from a repo up to 2 MB; a larger one is listed as skipped. Import
+keeps decks up to 10 MB on the device, so a deck that large has to be split into smaller decks
+before its file goes in a repo, and "Download for your repo" says so.
+
 ## Settings
 
 | Setting | Meaning | Default |

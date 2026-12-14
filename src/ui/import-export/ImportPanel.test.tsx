@@ -212,6 +212,37 @@ describe('Download for your repo', () => {
     expect(screen.queryByRole('list', { name: 'Download notes' })).toBeNull();
   });
 
+  it("past 2 MB, says no device will read the file from a repo, and doesn't promise that every device will (the end council, reliability 2)", async () => {
+    await choose(new File([`#separator:Comma\n#deck:Big\n#key:Hanzi\n#columns:English,Hanzi\n${'x'.repeat(2_100_000)},茶\n`], 'big.csv', { type: 'text/csv' }));
+    await download();
+    await waitFor(() => expect(status().textContent).toContain('Downloaded big.txt.'));
+    expect(status().textContent).toMatch(/Then refresh the repo in the Library, which skips a deck file over 2 MB: see the notes below\.$/);
+    expect((await screen.findByRole('list', { name: 'Download notes' })).textContent).toContain('big.txt: It is 2.1 MB, and no device will read it from a repo');
+  });
+
+  it("names a copy kept by Study on this device, and how to remove it (the end council, reliability 3)", async () => {
+    await choose(csvFile('tiny.csv', 'Tiny'));
+    await userEvent.click(screen.getByRole('button', { name: 'Study on this device' }));
+    await waitFor(() => expect(status().textContent).toContain('On this device now: Tiny.'));
+    await download();
+    await waitFor(() => expect(status().textContent).toContain('Downloaded tiny.txt.'));
+    expect(status().textContent).toContain(
+      "This device also keeps Tiny as tiny.txt, apart from the repo: once the repo's deck is in the Library, export this copy's progress there, commit it beside the deck, and remove the copy in the Library, or Review deals both.",
+    );
+  });
+
+  it('says the repo\'s file wins at the next refresh over a repo deck replaced on this device (the end council, goal fit 8)', async () => {
+    await repoDeck('hsk1/ch3.txt', 'Ch3');
+    await choose(csvFile('ch3.csv', 'Ch3'));
+    await userEvent.click(screen.getByRole('button', { name: 'Study on this device' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Replace on this device' }));
+    await waitFor(() => expect(status().textContent).toContain('On this device now: Ch3.'));
+    await download();
+    await waitFor(() => expect(status().textContent).toContain('Downloaded ch3.txt.'));
+    expect(status().textContent).toContain("This device's Ch3 holds this file's cards only until the Library's next refresh, which reads the repo's file over it: commit this one first.");
+    expect(status().textContent).not.toContain('This device also keeps');
+  });
+
   it('with no repo deck to replace, names the exact file to commit, and says a browser may add (1)', async () => {
     await choose(csvFile('tiny.csv', 'Tiny'));
     expect(document.getElementById(screen.getByLabelText('Deck file').getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/Choose the format of the file it replaces/);

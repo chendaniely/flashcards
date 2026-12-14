@@ -30,6 +30,31 @@ const RECIPES = ['chinese/hsk1-first-words.txt', 'chemistry/named-reactions.md',
   return { ...loaded(read.deck.settings.deck, read.deck, path), repo: { owner: 'chendaniely', repo: 'flashcards', branch: 'main' } };
 });
 
+describe("a deck file the Library won't read from a repo (the end council, reliability 2)", () => {
+  /** The sample deck with its first card's example this long. */
+  const sized = (length: number) => {
+    const deck = structuredClone(sampleDeck());
+    const first = deck.cards[0];
+    if (first) first.values.Example = 'x'.repeat(length);
+    return loaded(undefined, deck);
+  };
+  it.each(['table', 'blocks', 'csv', 'tsv'])('a %s file past 2 MB says no device will read it from a repo, and one within says nothing', async (id) => {
+    const [big] = await option(id).build([sized(2_100_000)]);
+    expect(big?.warnings?.map((w) => w.message)).toContain(
+      "It is 2.1 MB, and no device will read it from a repo: the Library reads a deck file of up to 2 MB. Split it into smaller decks before committing it.",
+    );
+    const [small] = await option(id).build([sized(1_000_000)]);
+    expect(small?.warnings ?? []).not.toContainEqual(expect.objectContaining({ message: expect.stringMatching(/no device will read it/) }));
+  });
+
+  it('says nothing of the kind for .xlsx or Anki text, which a repo never reads as a deck', async () => {
+    for (const id of ['xlsx', 'anki-text']) {
+      const [file] = await option(id).build([sized(2_100_000)]);
+      expect(file?.warnings ?? []).not.toContainEqual(expect.objectContaining({ message: expect.stringMatching(/no device will read it/) }));
+    }
+  });
+});
+
 describe('EXPORT_OPTIONS', () => {
   it('offers table, blocks, CSV, TSV, .xlsx and Anki text, in that order', () => {
     expect(EXPORT_OPTIONS.map((o) => o.id)).toEqual(['table', 'blocks', 'csv', 'tsv', 'xlsx', 'anki-text']);

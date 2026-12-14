@@ -6,6 +6,7 @@ import { count, nameFromFile, readRows, type Deck, type Issue } from '../../form
 import { FORMULA_START } from '../../progress';
 import type { LoadedDeck } from '../../store';
 import { textBlob } from '../download';
+import { MAX_DECK_BYTES } from '../library/refresh';
 
 export interface ExportFile {
   name: string;
@@ -78,14 +79,31 @@ function written(d: LoadedDeck, result: ConvertResult): string {
   return result.text;
 }
 
-/** One file per deck, named by exportNames, each with what its writer warned about. */
+/** The extensions a repo's refresh reads as decks, each only up to MAX_DECK_BYTES. */
+const LIBRARY_READS = new Set(['txt', 'md', 'csv', 'tsv']);
+
+/**
+ * One file per deck, named by exportNames, each with what its writer warned about; a deck file the
+ * Library would skip in a repo, for its size, says so: Import keeps decks up to 10 MB, the Library
+ * reads repo files up to 2 MB (the end council's reliability 2).
+ */
 function perDeck(extension: string, make: (d: LoadedDeck, name: string) => Promise<{ blob: Blob; warnings: Issue[] }> | { blob: Blob; warnings: Issue[] }) {
   return async (decks: LoadedDeck[]): Promise<ExportFile[]> => {
     const names = exportNames(decks, extension);
     return Promise.all(
       decks.map(async (d, i) => {
         const name = names[i] ?? '';
-        const { blob, warnings } = await make(d, name);
+        const { blob, warnings: made } = await make(d, name);
+        const tooLarge = LIBRARY_READS.has(extension) && blob.size > MAX_DECK_BYTES;
+        const warnings = tooLarge
+          ? [
+              ...made,
+              {
+                line: 0,
+                message: `It is ${(blob.size / 1_000_000).toFixed(1)} MB, and no device will read it from a repo: the Library reads a deck file of up to ${MAX_DECK_BYTES / 1_000_000} MB. Split it into smaller decks before committing it.`,
+              },
+            ]
+          : made;
         return { name, blob, ...(warnings.length > 0 ? { warnings } : {}) };
       }),
     );
