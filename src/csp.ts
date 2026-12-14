@@ -1,12 +1,14 @@
 // The Content Security Policy, set in a <meta> tag because GitHub Pages can't send headers (D3, D6).
 // GitHub Pages serves every site of an account from one origin, so the policy names the app's own
-// path rather than 'self' (council S1): scripts, styles, fonts, workers and the manifest come from
-// it only; requests go to it and api.github.com only; images and audio may load from any https
+// path rather than 'self' (council S1): scripts, styles, fonts and the manifest come from it only
+// (workers too, plus blob:, below); requests go to it and api.github.com only; images and audio may load from any https
 // address (Q&A 5). Deck HTML carries no style attribute (the sanitiser drops them); KaTeX's and the
 // SMILES drawing's own style attributes are why style-src-attr allows inline. Changing this is Tier 1.
-// worker-src also allows blob:, because read-excel-file and write-excel-file zip through fflate, which
-// runs work on parts over 160 KB (zip) or 512 KB (unzip) in Workers started from blob: URLs the
-// site's own bundle makes. Such a worker inherits this policy: scripts and requests stay as limited.
+// worker-src also allows blob:, because write-excel-file zips through fflate's async zip, which
+// deflates parts of 160 KB or more in Workers started from blob: URLs. Import starts none: readXlsx
+// unzips synchronously and hands the library stored parts. blob: allows any blob: URL the page can
+// resolve; what keeps it safe is that only script can start a worker, and script-src is unchanged.
+// A worker inherits this policy, so its scripts and requests stay as limited.
 
 /** The site the app is published at: the path every source is scoped to in the built page. */
 export const PAGES_SITE = 'https://chendaniely.github.io/flashcards/';
