@@ -508,7 +508,7 @@ warning. The app writes each value it writes as a text cell in the text format, 
 a value that starts with `=` as typed; a cell left empty, or a row added below, takes the spreadsheet's
 own format. What Import reads at most is under *Importing a file*.
 
-An Excel workbook (`.xlsx`) in a repo isn't read as a deck: the app lists it as skipped and says what to do. Save it as CSV UTF-8, or open it on the Import / Export page and download its deck file to commit. Excel saves only the active sheet as CSV, so the `settings` sheet (the key, `tts`, the deck's name) is lost that way; the deck file from Import keeps them. A `.xls`, `.xlsm`, `.ods` or `.numbers` file is listed as skipped the same way, saying to save it as `.xlsx` or CSV UTF-8 first.
+An Excel workbook (`.xlsx`) in a repo isn't read as a deck: the app lists it as skipped and says what to do. Open it on the Import / Export page and download its deck file to commit, which keeps its settings; or save it as CSV UTF-8, though Excel saves only the active sheet as CSV, so the `settings` sheet (the key, `tts`, the deck's name) is lost that way. A `.xls`, `.xlsm`, `.ods` or `.numbers` file is listed as skipped the same way, saying to save it as `.xlsx` or CSV UTF-8 first.
 
 ## Anki plain text
 

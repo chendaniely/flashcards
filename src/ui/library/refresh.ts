@@ -54,10 +54,11 @@ export function isDeckCandidate(path: string): boolean {
 
 /**
  * Why a refresh lists a repo's Excel workbook as skipped, unread: decks in repos stay plain text, and a
- * refresh never parses a spreadsheet (Dan, phase 3 Q&A item 2). It says the two ways to a deck file.
+ * refresh never parses a spreadsheet (Dan, phase 3 Q&A item 2). It says the two ways to a deck file,
+ * the one that keeps the deck's settings first (ruling R12).
  */
 export const WORKBOOK_SKIPPED =
-  "An Excel workbook isn't read from a repo. Save it as CSV UTF-8 and commit that, though only its cards sheet is saved, so its settings (its key, speech and name) are lost; or open it on the Import / Export page, download its deck file for your repo, and commit that, which keeps them.";
+  "An Excel workbook isn't read from a repo. Open it on the Import / Export page, download its deck file for your repo, and commit that, which keeps its settings (its key, speech and name); or save it as CSV UTF-8 and commit that, though only its cards sheet is saved, so the settings are lost.";
 
 /** The same, for a spreadsheet Import can't read (.xls, .xlsm, .ods, .numbers): to .xlsx or CSV first (Task 8a's review, S-M3). */
 export const SPREADSHEET_SKIPPED =

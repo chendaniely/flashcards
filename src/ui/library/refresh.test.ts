@@ -73,7 +73,8 @@ describe('refreshRepo', () => {
     vi.mocked(readBytes).mockClear();
     const report = await refreshRepo({ owner: 'learner', repo: 'sheets', folder: 'hsk1' });
     expect(report.skipped).toEqual([{ path: 'hsk1/ch3.xlsx', reason: WORKBOOK_SKIPPED }]);
-    expect(WORKBOOK_SKIPPED).toMatch(/CSV UTF-8.*Import \/ Export page, download its deck file/);
+    // Import's route first, which keeps the settings; CSV UTF-8 second (ruling R12). S70's words, both routes, still match.
+    expect(WORKBOOK_SKIPPED).toMatch(/Import \/ Export page, download its deck file.*CSV UTF-8/);
     // Only the tree, and the one deck: no request, and no read helper, for a workbook's path.
     expect(fake.requests).toEqual(['/repos/learner/sheets', '/repos/learner/sheets/git/trees/main?recursive=1', '/repos/learner/sheets/contents/hsk1/ch2.txt?ref=main']);
     expect(vi.mocked(readText).mock.calls.map(([, path]) => path)).toEqual(['hsk1/ch2.txt']);
@@ -106,8 +107,8 @@ describe('refreshRepo', () => {
   });
 
   it("says what CSV loses: Excel saves only the active sheet, so the settings sheet's key, tts and name go, and the deck file from Import keeps them (Task 8a's review, S-I2)", () => {
-    expect(WORKBOOK_SKIPPED).toMatch(/only its cards sheet is saved.*settings.*key/);
-    expect(WORKBOOK_SKIPPED).toMatch(/download its deck file for your repo, and commit that, which keeps them/);
+    expect(WORKBOOK_SKIPPED).toMatch(/which keeps its settings \(its key, speech and name\).*only its cards sheet is saved, so the settings are lost/);
+    expect(WORKBOOK_SKIPPED).toMatch(/download its deck file for your repo, and commit that, which keeps its settings/);
   });
 
   it('goal F1: a text file whose first row names one side, a LICENSE.txt say, is skipped with that reason', async () => {
