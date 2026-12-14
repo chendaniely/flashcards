@@ -14,10 +14,12 @@ import { badName, exportedFrom, localDeck, numberedNote, studyHere, type RepoMat
 import { IssueList } from './IssueList';
 
 const PREVIEW_CARDS = 5;
-// Cut on characters (code points), so an emoji or a rare character is never split in half.
+// Cut on characters (code points), so an emoji or a rare character is never split in half. Only what can
+// be shown is spread: 80 code points are at most 160 code units, however long the value (the end council's
+// reliability 1).
 const short = (text: string) => {
-  const chars = [...text];
-  return chars.length > 80 ? `${chars.slice(0, 79).join('')}…` : text;
+  const chars = [...text.slice(0, 160)];
+  return chars.length > 80 || text.length > 160 ? `${chars.slice(0, 79).join('')}…` : text;
 };
 /** What "Download for your repo" offers: Export's builders for the deck files the Library reads. */
 const REPO_FORMATS = EXPORT_OPTIONS.filter((o) => ['table', 'blocks', 'csv', 'tsv'].includes(o.id));

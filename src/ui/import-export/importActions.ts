@@ -6,7 +6,7 @@
 // it showed them, and the write checks so in its own transaction (Task 7a's review, S-I2).
 import type { ImportedDeck } from '../../convert';
 import { fileBase } from '../../convert/paths';
-import { count, nameFromFile, type Deck, type Issue } from '../../format';
+import { clip, count, nameFromFile, type Deck, type Issue } from '../../format';
 import { isLocalName, localDeckId, MAX_LOCAL_NAME, repoName } from '../../github';
 import { detachedKeys, loadReviewLog } from '../../progress';
 import { localDeckUrl } from '../../render/deckMedia';
@@ -125,8 +125,8 @@ export const numberedNote = (deck: LoadedDeck) =>
 /** How many cards' keys, or decks, a sentence names before it counts the rest. */
 const NAMED = 10;
 
-/** Keys as a note names them: "你好", "谢谢" and 3 more. */
-const named = (keys: string[]) => `${keys.slice(0, NAMED).map((k) => `"${k}"`).join(', ')}${keys.length > NAMED ? ` and ${keys.length - NAMED} more` : ''}`;
+/** Keys as a note names them, each cut as an issue quotes it: "你好", "谢谢" and 3 more. */
+const named = (keys: string[]) => `${keys.slice(0, NAMED).map((k) => `"${clip(k)}"`).join(', ')}${keys.length > NAMED ? ` and ${keys.length - NAMED} more` : ''}`;
 
 /** Decks that tie, as a sentence lists them: "A (place) and B (place)", or "…, J (place) and 3 more". */
 function tiedList(tied: readonly LoadedDeck[]): string {

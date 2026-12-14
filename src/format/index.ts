@@ -4,7 +4,7 @@
 export type { Card, Deck, DeckFormat, DeckSettings, Direction, Issue, ParseResult, ReadResult, SettingName, SourceLines, TableLayout } from './types';
 export { checkRead, differences, formatOf, parseDeck, readDeck, readsBack, writeDeck } from './deck';
 export { deckFromRows, isHeaderLine, newTableLayout, readRows } from './table';
-export { cardKey, studySides, validateDeck } from './validate';
+export { cardKey, clip, studySides, validateDeck } from './validate';
 export { formatDirection, nameFromFile, separatorFromHeader } from './settings';
 export { classifyValue, mediaRefs, resolveUrl, valueBody, type ValueKind } from './values';
 export { count } from './words';

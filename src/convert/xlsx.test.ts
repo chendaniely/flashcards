@@ -404,6 +404,35 @@ describe('readXlsx on a huge or hostile workbook (the Phase 3 start council, rel
     expect(sheet).toContain('<row r="2"><c r="A2" t="inlineStr"><is><t>ester</t></is></c><c r="B2" t="inlineStr"><is><t>RCOOR</t></is></c></row>');
   });
 
+  /** A workbook of `rows` cards whose Meaning is one shared string of `size` characters. */
+  const shared = (rows: number, size: number) =>
+    zipped({
+      'xl/workbook.xml': `<workbook xmlns="${MAIN}" xmlns:r="${RELS}"><sheets><sheet name="cards" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+      'xl/_rels/workbook.xml.rels': `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${RELATIONSHIP}<Relationship Id="rId2" Type="${RELS}/sharedStrings" Target="sharedStrings.xml"/></Relationships>`,
+      'xl/sharedStrings.xml': `<sst xmlns="${MAIN}"><si><t>${'x'.repeat(size)}</t></si></sst>`,
+      'xl/worksheets/sheet1.xml': `<worksheet xmlns="${MAIN}"><sheetData><row r="1">${inline('A1', 'Term')}${inline('B1', 'Meaning')}</row>${Array.from({ length: rows }, (_, i) => `<row r="${i + 2}">${inline(`A${i + 2}`, `w${i}`)}<c r="B${i + 2}" t="s"><v>0</v></c></row>`).join('')}</sheetData></worksheet>`,
+    });
+  it('refuses, unread, a workbook whose cells hold more than 10,000,000 characters in all, one shared string counted in each cell (the end council, reliability 1)', async () => {
+    const bytes = shared(2_000, 100_000);
+    // About 20 KB: one 100,000-character string, named by 2,000 cells, was a 200,000,000-character deck.
+    expect(bytes.byteLength).toBeLessThan(25_000);
+    expect(await readXlsx(bytes, 'one-string.xlsx')).toEqual({
+      ok: false,
+      errors: [
+        {
+          line: 0,
+          message:
+            "one-string.xlsx's cells hold more than 10,000,000 characters of text in all, more than a deck's workbook may: a value shown in many cells counts in each. Shorten the long values, or split the cards into smaller decks, and import it again.",
+        },
+      ],
+    });
+    expect(libraryCalls()).toBe(0);
+    expect(library.pushes).toBe(0);
+    // Within the cap, the same string reads.
+    const within = await readXlsx(shared(50, 100_000), 'fifty.xlsx');
+    expect(within.ok && within.deck.cards.length).toBe(50);
+  });
+
   it('refuses, unzipping nothing, a workbook whose parts would unzip to over 50 MB', async () => {
     const bytes = new Uint8Array(oneSheet(`<row r="1">${inline('A1', 'Term')}</row>`));
     // Each part's size as the zip declares it, in its central directory entry: say the sheet is 60 MB.

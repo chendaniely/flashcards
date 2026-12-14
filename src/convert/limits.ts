@@ -10,3 +10,8 @@ export const MAX_XLSX_BYTES = 50_000_000;
 export const MAX_IMPORT_ROWS = 50_000;
 /** The most columns a sheet may use (A to BL), and the most sides a deck from a file may have. */
 export const MAX_IMPORT_COLUMNS = 64;
+/**
+ * The most characters of text a workbook's cells may hold in all, each cell counted, however many
+ * share one string: what a text file of MAX_IMPORT_BYTES could hold (the end council's reliability 1).
+ */
+export const MAX_IMPORT_CHARACTERS = 10_000_000;

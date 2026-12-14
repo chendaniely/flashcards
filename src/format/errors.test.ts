@@ -175,6 +175,13 @@ describe('the issues a file can produce grow with the file, never its square (Ph
     expect(length(read)).toBeLessThan(100 * 1_000);
   });
 
+  it('a repeated key quotes at most 40 characters of the key, card after card (the end council, reliability 1)', () => {
+    const long = 'K'.repeat(10_000);
+    const read = parseDeck(`#columns:a|b\n#key:a\n${`${long}|y\n`.repeat(1_000)}`, 'repeat.txt');
+    expect(read.ok && read.flagged[0]?.message).toBe(`Line 4: Card 2 repeats the key "${'K'.repeat(40)}…" of card 1.`);
+    expect(length(read)).toBeLessThan(100 * 1_000);
+  });
+
   it('a direction naming missing sides names each once, quoting at most 40 characters of the direction', () => {
     const missing = Array.from({ length: 2_000 }, (_, i) => `z${i % 1_000}`);
     const read = parseDeck(`#columns:a|b\n#directions:a>${missing.join(',')}\nx|y\n`, 'dir.txt');

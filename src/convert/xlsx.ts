@@ -16,7 +16,7 @@ import { strToU8, unzipSync, zipSync, type Unzipped } from 'fflate';
 import { readSheet } from 'read-excel-file/universal';
 import writeXlsxFile from 'write-excel-file/universal';
 import { checkRead, count, deckFromRows, differences, formatDirection, isHeaderLine, separatorFromHeader, type Deck, type Issue, type ParseResult } from '../format';
-import { MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS, MAX_XLSX_BYTES } from './limits';
+import { MAX_IMPORT_CHARACTERS, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS, MAX_XLSX_BYTES } from './limits';
 
 export const SETTINGS_SHEET = 'settings';
 const SETTING_NAMES = ['deck', 'key', 'tts', 'directions', 'tags'] as const;
@@ -62,6 +62,8 @@ interface SheetScan {
   lastColumn: number;
   formulas: string[];
   errors: string[];
+  /** The characters of text its cells hold, each cell counted: a shared string's in each cell that names it, or the cell's own. */
+  characters: number;
   /** The sheet as the library is handed it: each row and cell read, by its number or address, with its type, style and value, and nothing else. */
   xml: string;
 }
@@ -256,11 +258,11 @@ function cellXml(cell: Cell): string {
  * sheet is then written again from these tokens alone, each row under its number and each cell under
  * its address: a row with none takes its first cell's row, else the one after the last row's, and a
  * cell with none the next column, as the library places them; so the library reads only what the scan
- * read (the ruling at Task 1's head).
+ * read (the ruling at Task 1's head). `strings` are the shared strings, for counting each cell's text.
  */
-export function scanSheet(name: string, xml: string): ScanResult {
+export function scanSheet(name: string, xml: string, strings: readonly string[] = []): ScanResult {
   const work = { steps: 0 };
-  const scan: SheetScan = { name, rows: 0, lastColumn: -1, formulas: [], errors: [], xml: '' };
+  const scan: SheetScan = { name, rows: 0, lastColumn: -1, formulas: [], errors: [], characters: 0, xml: '' };
   const written: string[] = [];
   let rowsSeen = 0;
   let lastRow = 0;
@@ -282,6 +284,8 @@ export function scanSheet(name: string, xml: string): ScanResult {
     const cell = now.cell;
     if (!cell) return;
     now.row?.cells.push(cellXml(cell));
+    const text = cell.t === 's' ? (cell.v ? strings[Number(cell.v)] : undefined) : cell.t === 'inlineStr' ? cell.inline : cell.v;
+    scan.characters += text?.length ?? 0;
     if (cell.value) {
       scan.lastColumn = Math.max(scan.lastColumn, cell.column);
       const address = `${columnLetter(cell.column)}${cell.row}`;
@@ -597,25 +601,34 @@ function openWorkbook(bytes: ArrayBuffer, fileName: string): OpenedWorkbook | { 
   const settings = listed.sheets.findIndex((sheet) => isSettingsSheet(sheet.name));
   const cards = listed.sheets.findIndex((sheet) => !isSettingsSheet(sheet.name));
   if (cards < 0) return refuse(`${fileName} has no sheet of cards; the first sheet holds them.`);
+  const text = (path: string) => new TextDecoder().decode(parts[path] ?? new Uint8Array(0));
+  const work = { steps: 0 };
+  // The shared strings first: each cell that names one counts its characters.
+  const strings = scanStrings(text(listed.strings), work);
+  if (!strings) return unreadable(fileName, "its shared strings can't be checked: their markup is malformed");
   const scans: SheetScan[] = [];
+  let characters = 0;
   for (const place of [cards, settings]) {
     const sheet = listed.sheets[place];
     if (!sheet) continue;
     const xml = sheet.path === undefined ? undefined : parts[sheet.path];
     if (!xml) return unreadable(fileName, `the sheet "${sheet.name}" has no part in the file`);
-    const scanned = scanSheet(sheet.name, new TextDecoder().decode(xml));
+    const scanned = scanSheet(sheet.name, new TextDecoder().decode(xml), strings);
     if (!scanned.ok) return unreadable(fileName, `the sheet "${sheet.name}" can't be checked: ${scanned.reason}`);
     if (scanned.rows > MAX_IMPORT_ROWS || scanned.lastColumn >= MAX_IMPORT_COLUMNS) {
       return refuse(
         `The sheet "${sheet.name}" uses ${count(scanned.rows, 'row')} and ${count(scanned.lastColumn + 1, 'column')}; a deck's sheet can use ${MAX_IMPORT_ROWS.toLocaleString('en')} rows and ${MAX_IMPORT_COLUMNS} columns (A to ${columnLetter(MAX_IMPORT_COLUMNS - 1)}). Delete what lies past them, such as a stray value far down or to the right, and import it again.`,
       );
     }
+    // One shared string named by many cells is one string in the file but that many in the deck (the end council's reliability 1).
+    characters += scanned.characters;
+    if (characters > MAX_IMPORT_CHARACTERS) {
+      return refuse(
+        `${fileName}'s cells hold more than ${MAX_IMPORT_CHARACTERS.toLocaleString('en')} characters of text in all, more than a deck's workbook may: a value shown in many cells counts in each. Shorten the long values, or split the cards into smaller decks, and import it again.`,
+      );
+    }
     scans.push(scanned);
   }
-  const text = (path: string) => new TextDecoder().decode(parts[path] ?? new Uint8Array(0));
-  const work = { steps: 0 };
-  const strings = scanStrings(text(listed.strings), work);
-  if (!strings) return unreadable(fileName, "its shared strings can't be checked: their markup is malformed");
   const styles = scanStyles(text(listed.styles), work);
   if (!styles) return unreadable(fileName, "its styles can't be checked: their markup is malformed");
   const [scan] = scans;

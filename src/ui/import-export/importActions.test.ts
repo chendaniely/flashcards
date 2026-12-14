@@ -196,6 +196,18 @@ describe('studyHere', () => {
     ]);
   });
 
+  it('quotes at most 40 characters of each key it names (the end council, reliability 1)', async () => {
+    const long = structuredClone(sampleDeck());
+    const key = '字'.repeat(10_000);
+    long.cards = [{ values: { English: 'long', Hanzi: key, Pinyin: '', Example: '' }, tags: [] }];
+    await studyHere([imported([], 'hsk-1-first-words.txt', long)], NOW);
+    await reviewed('local:hsk-1-first-words.txt', key);
+    const outcome = await studyHere([imported()], NOW);
+    expect(outcome.kind === 'exists' && outcome.replacing.map((r) => r.notes)).toEqual([
+      [`the progress of 1 card ("${'字'.repeat(40)}…") matches no card or direction in the new file, and stays on this device unused`],
+    ]);
+  });
+
   it('replaces the repo deck a file was exported from, under its own id, so its progress stays (goal fit 7)', async () => {
     const repoDeck: LoadedDeck = {
       id: 'learner/chinese@main:hsk1/hsk-1-first-words.txt',

@@ -14,7 +14,7 @@ const QUOTE_CHARS = 40;
  * issues a file can produce grow with the file, never its square (Phase 3 Task 6's review, S-I5; as
  * src/progress/log.ts quotes a field).
  */
-function clip(text: string): string {
+export function clip(text: string): string {
   if (text.length <= QUOTE_CHARS) return text;
   return `${text.slice(0, QUOTE_CHARS).replace(/[\uD800-\uDBFF]$/, '')}…`;
 }
@@ -88,7 +88,7 @@ export function validateDeck(deck: Deck): Issue[] {
       const key = cardKey(deck, card);
       const first = firstCardWithKey.get(key);
       if (first !== undefined) {
-        issues.push({ line: 0, card: index, flag: true, message: `Card ${index + 1} repeats the key "${key}" of card ${first + 1}.` });
+        issues.push({ line: 0, card: index, flag: true, message: `Card ${index + 1} repeats the key "${clip(key)}" of card ${first + 1}.` });
       } else {
         firstCardWithKey.set(key, index);
       }
