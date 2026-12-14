@@ -28,7 +28,7 @@ flowchart LR
   PAGES["GitHub Pages<br/>chendaniely.github.io/flashcards<br/>(Phase 1: CI deploys main)"]
   API["api.github.com<br/>deck repos: decks, media,<br/>*.reviews.tsv logs"]
   MEDIA["any https host<br/>images and audio by URL"]
-  FILES["the learner's files: a deck's log,<br/>the progress file (Phase 2), decks out (Phase 3),<br/>committed by hand until Phase 7"]
+  FILES["the learner's files: a deck's log,<br/>the progress file (Phase 2), decks in and out (Phase 3),<br/>committed by hand until Phase 7"]
 
   PAGES -- "app files" --> SW
   MEDIA -- "images, once shown" --> SW
@@ -48,7 +48,8 @@ flowchart LR
   GH -- "list and read, no token" --> API
   GH -. "commit, sign-in (Phase 7):<br/>the token goes only here" .-> API
   UI -- "export and import progress" --> FILES
-  UI -- "export decks (Phase 3)" --> FILES
+  UI -- "decks out: Export, Download for your repo (Phase 3)" --> FILES
+  FILES -- "Import: a deck file, .xlsx or Anki text" --> UI
   REN -- "img: a full https address" --> SW
   REN -- "audio, online only" --> MEDIA
   REN -- "a deck's own media, first show" --> GH
