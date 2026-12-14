@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Phase start stopped: waiting on Dan (Q&A, item 2): how should `.apkg` export handle side names Anki's card templates can't hold (the start council's Critical, security 1)?
+**Now:** Phase start, step 4: the plan's fixes from the council and the listing run.
 
 ***
 
