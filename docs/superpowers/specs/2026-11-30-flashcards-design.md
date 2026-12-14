@@ -204,9 +204,9 @@ Which sides can be typed is chosen in the study settings, not the file (Q&A 8; a
 ### Spreadsheets
 
 CSV and TSV are the table format with a comma or a tab as the separator; the app writes a UTF-8
-byte-order mark so Excel shows Hanzi correctly. An `.xlsx` holds the cards on its first sheet, side
-names as the header row, and the settings on a second sheet named `settings`, one setting a row: its
-name, then its value. One table reader reads them all, and takes what spreadsheet programs write: a
+byte-order mark so Excel shows Hanzi correctly. An `.xlsx` holds the cards on its first sheet (the
+first not named `settings`), side names as the header row, and the settings on a sheet named
+`settings`, one setting a row: its name, then its value. One table reader reads them all, and takes what spreadsheet programs write: a
 `.csv` separated by `;`, `#` lines padded with trailing separators, and empty rows, which it skips
 (agent's ruling after the kickoff council, decided without Dan). Import reads at most a 10 MB file,
 a workbook whose parts unzip to 50 MB, a sheet using 50,000 rows and 64 columns, a text file of
@@ -216,7 +216,9 @@ security F7, decided without Dan). It never reads a review log (`*.reviews.tsv`)
 start council's goal fit 12).
 A deck kept from a file is named after the file, and Export names a file after its deck's own, so
 a deck exported, edited in a spreadsheet and imported again keeps its progress (agent's ruling at
-Phase 3's start, goal fit 6 and 7). A workbook is read only through Import: in a deck repo it is
+Phase 3's start, goal fit 6 and 7); an Anki text file of several decks, which one file name can't
+name, keeps each after its own Anki deck (agent's ruling R11 at Phase 3's end, decided without
+Dan). A workbook is read only through Import: in a deck repo it is
 listed as skipped, saying what to do, and decks in repos stay plain text (S70; Dan, phase 3 Q&A
 item 2).
 

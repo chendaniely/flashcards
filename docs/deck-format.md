@@ -2,8 +2,12 @@
 
 **Version 3** (2026-12-07). This page is the contract for deck files: what the flashcards app
 reads and writes, and what a script in R, Python or anything else should write. A later version
-only adds rules; a file that follows version 1 always reads the same way, except a key naming one
-side more than twice, which version 3 reads with the side once. Every example below
+only adds rules; a file that follows version 1 always reads the same way, with two exceptions, both
+from version 3: a key naming one side more than twice is read with the side once; and Import reads a
+file whose header lines are all ones Anki or this app's Anki export writes, in Anki's shape
+(`#separator:tab` spelled so, with an `#html:` line, or one of Anki's `… column:` lines; the whole
+rule is under *Importing a file*), as Anki's text, its fields as HTML when it says `#html:true`,
+where the Library reads it as a deck file. Every example below
 that names a file is read by a test (`src/format/spec-examples.test.ts`), and the review log's
 example is read and written back by another (`src/progress/log.test.ts`), so the examples and the
 app can't drift apart.
@@ -468,8 +472,10 @@ gives its readable lines, and the rest stay in the repo.
 ## CSV and TSV from the app
 
 The app writes a `.csv` or `.tsv` deck with a UTF-8 byte-order mark first, so Excel shows Hanzi
-correctly, and reads it with or without one. A file that isn't UTF-8 is refused: in Excel, save
-it as "CSV UTF-8 (Comma delimited)". A deck whose name its file's name wouldn't give back is
+correctly, and reads it with or without one. Import refuses a file that isn't UTF-8: in Excel, save
+it as "CSV UTF-8 (Comma delimited)". A deck repo's file that isn't UTF-8 is read anyway, with �
+(U+FFFD) for each character the Library can't decode, so save it as CSV UTF-8 before committing it.
+A deck whose name its file's name wouldn't give back is
 written with its header lines, so it keeps its name. To edit a deck in Excel, prefer `.xlsx`: a
 spreadsheet may read a CSV cell that starts with `=`, `+`, `-`, `@` or `"` (after any white space) as a
 formula, a deck name, side name or tag included, and the app warns when an export has one.
@@ -480,7 +486,7 @@ A workbook holds one deck. The app reads and writes it like this:
 
 | Sheet | Holds |
 |---|---|
-| the first sheet (the app names it `cards`) | the side names in its first row, then one card per row |
+| the first sheet not named `settings` (the app names it `cards`) | the side names in its first row, then one card per row |
 | a sheet named `settings`, in any case | one setting a row: its name in column A, its value in column B; a first row reading `setting`, `value` is a heading |
 
 The settings take the table format's names and text: `deck`, `key` (one side, or several joined
@@ -514,7 +520,7 @@ later), and writes one that Anki imports with **File › Import**.
 | `#notetype:`, `#notetype column:N` | the note type: two note types in one Anki deck become two decks, `Deck · Note type`; Anki's stock types name their sides (`Front`, `Back`; `Text`, `Back Extra`), others are `Field 1`, `Field 2`, … |
 | `#tags column:N`, `#tags:` | each card's tags, in a side named `Tags` |
 | `#guid column:N` | each note's Anki ID, used only when no field can be the key |
-| `#key:`, `#tts:`, `#directions:` | the app's settings, when the file holds one deck |
+| `#key:`, `#tts:`, `#directions:` | the app's settings: `#tts:` for every deck in the file; `#key:` and `#directions:` when it holds one deck |
 
 The key is the app's `#key:` when there is one. Otherwise it is the first field, if every note
 fills it in differently, else the first field that does, else a new side, `Anki ID`, holding
@@ -529,7 +535,9 @@ with tags, `#tags column:N`; then the app's `#key:`, `#tts:` (when the deck has 
 language) and `#directions:`, which Anki's import skips. Each card is one note, and each side is a
 field holding that side's Markdown as HTML (`$…$` → `\(…\)`, a line break → `<br>`, `<`, `>` and
 `&` escaped, raw HTML shown as text, only `https:` links and media-file paths kept: relative, read
-percent-decoded, with no leading `/`, no `..`, `?`, `#` or `_anki`), or a `tts:` value as Anki's
+percent-decoded, not starting with `/`, `\`, `?` or `#`, with no `\` or control character anywhere,
+no `.` or `..` folder, and not under `_anki/`; a path with a bare `%`, such as `100%.png`, doesn't
+decode, so it is dropped), or a `tts:` value as Anki's
 speech tag, written only when the deck's `tts` is a language tag such as `zh-CN`; otherwise the
 setting is left out, with a warning, and the values stay text. The deck's name and the tags are
 escaped the same way, since Anki shows them as HTML. A field that starts with `#` is quoted, so
@@ -558,8 +566,10 @@ whose parts would unzip to over 50 MB; a sheet that uses more than 50,000 rows o
 BL), a stray value far down or to the right included; a text file of more than 50,000 lines; and a
 deck of more than 64 sides. A review log (`*.reviews.tsv`) is never read as a deck: it goes back in through its deck's
 Import in the Library, or a progress file through Settings. A deck kept from a file is named
-after the file (`ch3.xlsx` is kept as `ch3.txt`), so a deck exported, edited and imported again
-is the same deck, with its progress.
+after the file (`ch3.xlsx` is kept as `ch3.txt`, and Export's `ch3.anki.txt` as `ch3.txt` too),
+so a deck exported, edited and imported again is the same deck, with its progress. The one
+exception is an Anki text file of several decks: one file name can't name them all, so each is
+kept named after its own Anki deck (`#deck:` or `#deck column:`), as under *Anki plain text*.
 
 ## Versions
 
@@ -568,4 +578,4 @@ is the same deck, with its progress.
 - **2** (2026-12-02): review logs, `<deck>.reviews.tsv`, beside each deck; a progress
   file of every deck's log, each after a #deck line.
 - **3** (2026-12-07): Excel workbooks and Anki plain text, read and written; what Import reads; a
-  key counts each side once.
+  key naming one side more than twice counts it once (named twice, it still reads as written).
