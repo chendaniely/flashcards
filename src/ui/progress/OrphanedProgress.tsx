@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { deckPathOf } from '../../github';
 import { exportLog, MAX_LEFT_BEHIND, orphanedProgress } from '../../progress';
 import { useAppData } from '../AppData';
-import { downloadBlob } from '../download';
+import { downloadBlob, textBlob } from '../download';
 import { reasonOf } from '../reason';
 import { progressFileName } from './DeckProgress';
 import { reviews } from './words';
@@ -29,7 +29,7 @@ export function OrphanedProgress() {
   const exportIt = async (deckId: string) => {
     try {
       const { text, warning } = await exportLog(deckId);
-      downloadBlob(progressFileName(deckPathOf(deckId)), new Blob([text], { type: 'text/tab-separated-values;charset=utf-8' }));
+      downloadBlob(progressFileName(deckPathOf(deckId)), textBlob(text, 'text/tab-separated-values'));
       setNote(warning); // a ticked repo's log this device hasn't read lately (R20)
     } catch (error) {
       setNote(reasonOf(error));

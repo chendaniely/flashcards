@@ -82,6 +82,46 @@ jobs:
           persist-credentials: false
       - run: shellcheck .githooks/pre-commit .githooks/commit-msg .githooks/pre-push .githooks/pre-merge-commit
 
+  # The 14-day rule for every lockfile change, Dependabot's included (the phase 3 start council's
+  # security F4): make add runs build/supply-check.ts before anything is installed, and a pull request
+  # that changes package-lock.json any other way meets the same check here, against its base. The
+  # base's copy of the checker runs (fix round 1, A1), from outside the checkout, so no .npmrc a pull
+  # request adds can point npm's date lookups elsewhere (re-review N1). A pull request can still edit
+  # this workflow; the merge, by a person, is the last gate.
+  supply:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: the supply check over the lockfile's changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git diff --quiet "$BASE" HEAD -- package-lock.json; then
+            echo "supply check: package-lock.json is unchanged"
+          else
+            git show "$BASE:package-lock.json" > "$RUNNER_TEMP/before.json"
+            if git cat-file -e "$BASE:build/supply-check.ts"; then
+              git show "$BASE:build/supply-check.ts" > "$RUNNER_TEMP/supply-check.ts"
+              checker="$RUNNER_TEMP/supply-check.ts"
+              if ! git diff --quiet "$BASE" HEAD -- build/supply-check.ts; then
+                echo "supply check: this pull request changes the checker; the base's copy judged it"
+              fi
+            else
+              echo "supply check: the base has no checker, so this pull request's own runs"
+              checker="$GITHUB_WORKSPACE/build/supply-check.ts"
+            fi
+            cd "$RUNNER_TEMP" && node "$checker" "$RUNNER_TEMP/before.json" "$GITHUB_WORKSPACE/package-lock.json"
+          fi
+
   # Runs the browser tests against a build, then builds the site for Pages; on main, that dist/
   # becomes the artifact the pages job deploys.
   build:

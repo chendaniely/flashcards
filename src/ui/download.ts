@@ -15,3 +15,8 @@ export function downloadBlob(name: string, blob: Blob): void {
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), REVOKE_AFTER_MS);
 }
+
+/** Text as a file's Blob, in UTF-8, its type naming the charset: what every text download saves. */
+export function textBlob(text: string, type: string): Blob {
+  return new Blob([text], { type: `${type};charset=utf-8` });
+}

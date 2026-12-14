@@ -1,13 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseDeck, validateDeck } from '../../format';
-import { RateLimitError, RequestTimeoutError } from '../../github';
+import { RateLimitError, readBytes, readText, RequestTimeoutError } from '../../github';
 import { writeLog } from '../../progress';
 import { getDeck, getMedia, getSkipped, listDecks, mediaKey, putDeck, putMedia, resetDb } from '../../store';
 import { FakeGitHub, type FakeFile } from '../../test/fake-github';
 import { builtinDecks } from './builtin';
 import { covers, deckLocation } from './location';
 import { errorMessage } from './messages';
-import { forgetRepo, isDeckCandidate, MAX_DECK_BYTES, refreshRepo } from './refresh';
+import { forgetRepo, isDeckCandidate, MAX_DECK_BYTES, refreshRepo, SPREADSHEET_SKIPPED, WORKBOOK_SKIPPED } from './refresh';
+
+// The read helpers are watched, running as they are, so a test can say which paths a refresh asked for.
+vi.mock('../../github', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../github')>();
+  return { ...actual, readText: vi.fn(actual.readText), readBytes: vi.fn(actual.readBytes) };
+});
 
 vi.mock('../../format', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../format')>();
@@ -55,6 +61,54 @@ describe('refreshRepo', () => {
     expect(stored?.url).toBe('https://raw.githubusercontent.com/learner/chinese/main/hsk1/chapter-1.txt');
     expect(stored?.media).toEqual({ 'hsk1/media/cat.svg': fake.sha('learner', 'chinese', 'hsk1/media/cat.svg') });
     expect(await getMedia(`learner/chinese@main:hsk1/media/cat.svg#${stored?.media?.['hsk1/media/cat.svg']}`)).toBeUndefined();
+  });
+
+  it("lists a repo's Excel workbook as skipped, saying what to do, and never reads it (Dan, phase 3 Q&A item 2)", async () => {
+    const fake = github('sheets', [
+      { path: 'hsk1/ch3.xlsx', bytes: Buffer.from('PK') },
+      { path: 'hsk1/ch2.txt', text: '#columns:English|Hanzi\ntea|茶\n' },
+      { path: 'other/ch9.xlsx', bytes: Buffer.from('PK') },
+    ]);
+    vi.mocked(readText).mockClear();
+    vi.mocked(readBytes).mockClear();
+    const report = await refreshRepo({ owner: 'learner', repo: 'sheets', folder: 'hsk1' });
+    expect(report.skipped).toEqual([{ path: 'hsk1/ch3.xlsx', reason: WORKBOOK_SKIPPED }]);
+    // Import's route first, which keeps the settings; CSV UTF-8 second (ruling R12). S70's words, both routes, still match.
+    expect(WORKBOOK_SKIPPED).toMatch(/Import \/ Export page, download its deck file.*CSV UTF-8/);
+    // Only the tree, and the one deck: no request, and no read helper, for a workbook's path.
+    expect(fake.requests).toEqual(['/repos/learner/sheets', '/repos/learner/sheets/git/trees/main?recursive=1', '/repos/learner/sheets/contents/hsk1/ch2.txt?ref=main']);
+    expect(vi.mocked(readText).mock.calls.map(([, path]) => path)).toEqual(['hsk1/ch2.txt']);
+    expect(vi.mocked(readBytes)).not.toHaveBeenCalled();
+    expect((await listDecks()).map((loaded) => loaded.path)).toEqual(['hsk1/ch2.txt']);
+  });
+
+  it('lists a workbook in capitals, and the other spreadsheet types, as skipped with a reason that fits them, and never reads them (Task 8a\'s review, S-M3)', async () => {
+    const fake = github('sheets', [
+      { path: 'hsk1/CH4.XLSX', bytes: Buffer.from('PK') },
+      { path: 'hsk1/old.xls', bytes: Buffer.from('PK') },
+      { path: 'hsk1/macro.xlsm', bytes: Buffer.from('PK') },
+      { path: 'hsk1/sheet.ods', bytes: Buffer.from('PK') },
+      { path: 'hsk1/notes.numbers', bytes: Buffer.from('PK') },
+      { path: 'hsk1/ch2.txt', text: '#columns:English|Hanzi\ntea|茶\n' },
+    ]);
+    const report = await refreshRepo({ owner: 'learner', repo: 'sheets', folder: 'hsk1' });
+    const byPath = (a: { path: string }, b: { path: string }) => a.path.localeCompare(b.path);
+    expect([...report.skipped].sort(byPath)).toEqual(
+      [
+        { path: 'hsk1/CH4.XLSX', reason: WORKBOOK_SKIPPED },
+        { path: 'hsk1/macro.xlsm', reason: SPREADSHEET_SKIPPED },
+        { path: 'hsk1/notes.numbers', reason: SPREADSHEET_SKIPPED },
+        { path: 'hsk1/old.xls', reason: SPREADSHEET_SKIPPED },
+        { path: 'hsk1/sheet.ods', reason: SPREADSHEET_SKIPPED },
+      ].sort(byPath),
+    );
+    expect(SPREADSHEET_SKIPPED).toMatch(/Save it as \.xlsx or CSV UTF-8, then open it on the Import \/ Export page/);
+    expect(fake.requests.filter((request) => /xls|ods|numbers/i.test(request))).toEqual([]);
+  });
+
+  it("says what CSV loses: Excel saves only the active sheet, so the settings sheet's key, tts and name go, and the deck file from Import keeps them (Task 8a's review, S-I2)", () => {
+    expect(WORKBOOK_SKIPPED).toMatch(/which keeps its settings \(its key, speech and name\).*only its cards sheet is saved, so the settings are lost/);
+    expect(WORKBOOK_SKIPPED).toMatch(/download its deck file for your repo, and commit that, which keeps its settings/);
   });
 
   it('goal F1: a text file whose first row names one side, a LICENSE.txt say, is skipped with that reason', async () => {
@@ -457,6 +511,16 @@ describe('a refresh bounded, and pruned (end council reliability 6, 7; start cou
       status: 200,
       body: { truncated: false, tree: paths.map((path) => ({ path, type: 'blob', sha: fake.sha('learner', repo, path), size })) },
     });
+
+  it("lists a workbook as skipped in the refresh that asks for a folder first, though it reads no deck (Task 8a's review, P-M1)", async () => {
+    const files = [...Array.from({ length: 7 }, (_, i) => ({ path: `data/f${i}.csv`, text: 'a,b\n1,2\n' })), { path: 'data/ch9.xlsx', bytes: Buffer.from('PK') }];
+    const fake = github('course', files);
+    sized(fake, 'course', files.map((file) => file.path), 1_500_000);
+    const report = await refreshRepo({ owner: 'learner', repo: 'course' });
+    expect(report.large).toEqual({ files: 7, bytes: 10_500_000 });
+    expect(report.skipped).toEqual([{ path: 'data/ch9.xlsx', reason: WORKBOOK_SKIPPED }]);
+    expect(fake.requests.some((request) => request.includes('/contents/'))).toBe(false);
+  });
 
   it('reliability 7: a whole repo with more than 10 MB of deck files asks for a folder before reading any; many small ones do not', async () => {
     const files = Array.from({ length: 7 }, (_, i) => ({ path: `data/f${i}.csv`, text: 'a,b\n1,2\n' }));

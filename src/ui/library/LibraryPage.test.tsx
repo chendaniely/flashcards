@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseDeck } from '../../format';
+import { localDeckUrl } from '../../render';
 import { getDeck, listDecks, listRemovals, listRepos, openDb, putDeck, resetDb, saveRepos, type LoadedDeck } from '../../store';
 import { FakeGitHub } from '../../test/fake-github';
 import { App } from '../App';
@@ -171,7 +172,9 @@ describe('Remove', () => {
     release();
     await waitFor(() => expect(screen.queryByRole('article', { name: 'learner/race decks' })).toBeNull());
     await waitFor(async () => expect(await listRepos()).toEqual([]));
-    await settle();
+    // Remove's last write clears its mark, after its refresh stopped and its decks went: wait for that
+    // work, not for a time, which a loaded machine overran (the Phase 3 listing run).
+    await waitFor(async () => expect(await listRemovals()).toEqual([]));
     expect(await listDecks()).toEqual([]);
   });
 
@@ -460,9 +463,52 @@ describe('Paste a deck', () => {
     expect(confirm).not.toHaveBeenCalled();
   });
 
+  it("writes over nothing: a deck another tab keeps at the paste's name after the paste found it free stays, and the paste says to try again (Task 7a's re-review)", async () => {
+    const read = parseDeck('#columns:English|Hanzi\nmilk|奶\n', 'pasted-1.txt');
+    if (!read.ok) throw new Error(JSON.stringify(read.errors));
+    const other: LoadedDeck = { id: 'local:pasted-1.txt', repo: null, path: 'pasted-1.txt', url: localDeckUrl('local:pasted-1.txt', 'pasted-1.txt'), sha: null, deck: read.deck, flagged: [], fetchedAt: '2026-12-01T09:00:00.000Z' };
+    const proto = IDBObjectStore.prototype;
+    const get = Object.getOwnPropertyDescriptor(proto, 'get')?.value as IDBObjectStore['get'];
+    let raced = false;
+    proto.get = function (this: IDBObjectStore, query: IDBValidKey | IDBKeyRange) {
+      const request = get.call(this, query);
+      if (!raced && this.name === 'decks' && query === 'local:pasted-1.txt') {
+        raced = true;
+        // Once the paste has found the name free, and before it writes, another tab keeps a deck there.
+        request.addEventListener('success', () => this.transaction.db.transaction('decks', 'readwrite').objectStore('decks').put(other));
+      }
+      return request;
+    };
+    try {
+      render(<App />);
+      const box = await screen.findByRole('form', { name: 'Paste a deck' });
+      await userEvent.click(box.querySelector('textarea') as HTMLTextAreaElement);
+      await userEvent.paste('#columns:English|Hanzi\ntea|茶\n');
+      await userEvent.click(within(box).getByRole('button', { name: 'Study this deck' }));
+      expect((await within(box).findByRole('alert')).textContent).toBe(
+        'Nothing was kept on this device: its decks changed after this paste looked at them. Study this deck again to keep it under a name no deck has.',
+      );
+    } finally {
+      proto.get = get;
+    }
+    expect(raced).toBe(true);
+    expect(await listDecks()).toEqual([other]);
+    expect(window.location.hash).toBe('#/library');
+  });
+
+  it("names a pasted deck's file as Import does, composed, so a name typed on a Mac makes the same file (the Phase 3 start council's goal fit 8)", async () => {
+    render(<App />);
+    const box = await screen.findByRole('form', { name: 'Paste a deck' });
+    await userEvent.click(box.querySelector('textarea') as HTMLTextAreaElement);
+    // "Pínyìn" as a Mac may type it: each accent its own code point (NFD).
+    await userEvent.paste(`#deck:${'Pínyìn'.normalize('NFD')}\n#columns:English|Hanzi\ntea|茶\n`);
+    await userEvent.click(within(box).getByRole('button', { name: 'Study this deck' }));
+    await waitFor(async () => expect((await listDecks()).map((loaded) => loaded.id)).toEqual(['local:pínyìn.txt'.normalize('NFC')]));
+  });
+
   it("refuses a typed file name the app wouldn't keep a deck's progress under, saying why, and keeps nothing (the Phase 2 end council's security F1)", async () => {
     render(<App />);
-    for (const fileName of ['notes/../words.txt', 'a//b.txt', `${'x'.repeat(1_000)}.txt`, '‮txt.exe.txt', 'a\u0085b.txt']) {
+    for (const fileName of ['notes/../words.txt', 'a//b.txt', `${'x'.repeat(1_000)}.txt`, '\u202Etxt.exe.txt', 'a\u0085b.txt']) {
       const box = await screen.findByRole('form', { name: 'Paste a deck' });
       const name = within(box).getByRole('textbox', { name: /File name/ });
       await userEvent.clear(name);

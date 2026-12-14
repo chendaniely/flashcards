@@ -149,12 +149,35 @@ export function GuidePage() {
         </article>
       ))}
 
+      <h3>Make a deck in a spreadsheet</h3>
+      <p>
+        A deck can start in Excel or Numbers. On <a href={href('/import-export')}>Import / Export</a>, export a recipe deck as an
+        Excel workbook (.xlsx) and use it as a template: the cards on the first sheet, under a first row naming the sides, and the
+        settings on a sheet named <code>settings</code>, one a row, its name then its value. A key of two sides, such as{' '}
+        <code>Hanzi,Pinyin</code>, keeps 行 xíng and 行 háng two cards. Keep it as .xlsx. CSV UTF-8 keeps Hanzi, where a plain CSV
+        may not, but Excel saves only the active sheet as CSV, so the settings sheet (the key, the speech, the deck's name) is
+        lost; "Download for your repo" keeps them. In Numbers, use File › Export To › Excel. A template made from a recipe imports
+        as a new deck of your own, beside the recipe, never in its place: give each deck made from it its own name in the{' '}
+        <code>settings</code> sheet, so Import never takes one for a copy of another.
+      </p>
+      <p>
+        Open the file on Import / Export, on the laptop; on a phone, try opening it from Files or Drive. "Study on this device"
+        keeps it on that device only, where a phone may clear it after days unused. For every device, press "Download for your
+        repo", commit that deck file to your deck repo,
+        and refresh the repo in the Library: a workbook committed as it is shows there as skipped, since decks in repos are text.
+        A deck studied here first stays on this device as a second copy once the repo's is read: export the copy's progress,
+        commit it beside the deck, and remove the copy in the Library. The Library reads a deck file of up to 2 MB.
+        A deck from a repo comes back the same way: export it, edit it, import it, and Replace keeps its progress, card by card.
+        Replace has the Library read the deck from its repo again at its next refresh, so commit the edited file there first, or
+        the repo's version comes back.
+      </p>
       <h3>From a photo to a deck</h3>
       <p>
         Take a photo of a vocabulary sheet. Paste this prompt, with the photo, into an AI chat. Paste its answer into the
         Library's "Paste a deck" box to study it on this device: a sentence before or after its code block is fine, as the
-        deck is read from the block. Or save the block's text as a .txt file in your deck repo and refresh the Library. The
-        app itself never sends anything to an AI.
+        deck is read from the block. Or save the block's text as a <code>.txt</code> file and open it in{' '}
+        <a href={href('/import-export')}>Import / Export</a> to study it on this device, or commit it to your deck repo
+        yourself and refresh the Library. The app itself never sends anything to an AI.
       </p>
       <pre className="prompt-text">{PHOTO_PROMPT}</pre>
       <CopyButton text={PHOTO_PROMPT} />

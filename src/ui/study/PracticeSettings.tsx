@@ -1,6 +1,6 @@
 // The study settings beside the card (folded above it on phones): decks, start side, sides in play,
 // order, how much each tap shows, and which sides to type.
-import { studySides } from '../../format';
+import { count, studySides } from '../../format';
 import type { LoadedDeck, PracticeChoices } from '../../store';
 import { decksMissingSide } from '../../study';
 
@@ -32,7 +32,7 @@ export function PracticeSettings({ mode = 'practice', decks, choices, onChange, 
     <details className="settings" open={typeof window !== 'undefined' && window.matchMedia?.('(min-width: 860px)').matches}>
       <summary>
         <span>Study settings</span>
-        <span className="sum">{`${ticked.length} ${ticked.length === 1 ? 'deck' : 'decks'} · ${mode === 'review' ? 'due cards, then new' : `${startLabel} · ${choices.order === 'shuffle' ? 'shuffled' : 'in order'}`}`}</span>
+        <span className="sum">{`${count(ticked.length, 'deck')} · ${mode === 'review' ? 'due cards, then new' : `${startLabel} · ${choices.order === 'shuffle' ? 'shuffled' : 'in order'}`}`}</span>
       </summary>
       <div className="set-body">
         <fieldset>
@@ -42,7 +42,7 @@ export function PracticeSettings({ mode = 'practice', decks, choices, onChange, 
               <input type="checkbox" checked={choices.deckIds.includes(loaded.id)} onChange={(event) => onChange({ ...choices, deckIds: toggle(choices.deckIds, loaded.id, event.target.checked) })} />
               <span>
                 {loaded.deck.settings.deck}
-                <small>{`${loaded.deck.cards.length} cards · ${studySides(loaded.deck).join(', ')}`}</small>
+                <small>{`${count(loaded.deck.cards.length, 'card')} · ${studySides(loaded.deck).join(', ')}`}</small>
               </span>
             </label>
           ))}

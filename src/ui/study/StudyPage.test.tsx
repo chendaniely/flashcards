@@ -46,6 +46,14 @@ async function openStudy() {
 const card = () => screen.getByRole('article');
 
 describe('Study: Practice', () => {
+  it("the deck list reads a card count, then ' · ', then the sides, through count", async () => {
+    await putDeck(loaded('one', 'one.txt', '#deck:Single\n#columns:English|Hanzi\n#key:Hanzi\ntea|茶\n'));
+    render(<App />);
+    await screen.findByText('Study settings');
+    expect(await screen.findByText(/^2 cards · \S/)).toBeTruthy();
+    expect(screen.getByText(/^1 card · English, Hanzi$/)).toBeTruthy();
+  });
+
   it('S08: starts each card from the named side, and says which deck lacks it', async () => {
     await openStudy();
     expect(screen.getByText('Named reactions has no Hanzi side, so its cards start from the first side.')).toBeTruthy();

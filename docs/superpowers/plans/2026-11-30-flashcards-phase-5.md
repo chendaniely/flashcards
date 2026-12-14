@@ -14,6 +14,8 @@
 
 ***
 
+> **Forward (Phase 3 end):** checked against Phase 3 as built (e8ef487, phase end step 5): Tasks 1, 3, 5, 6 and 10 changed, each saying how at its head (`convertDeck` for the save's text, `putImport`'s check and R13's matching for what the editor keeps on the device, `count`, `isBuiltin`, `pages.tsx`). No task adds a package, so `make add` and its supply check don't come in.
+
 > **Forward (Phase 2 end):** checked against `phase-2` at 45968cb (phase end step 5). What Phase 2's
 > end changed for this plan, beyond the task notes below:
 > - **The Tier 1 line** is AGENTS.md's current one (Global Constraints): `src/github/`, the
@@ -94,6 +96,8 @@ The inputs the spec implies but no scenario row names, most likely to bite first
 
 **Tier:** 2 · **Scenarios:** S39, S44, S56 (a renamed side carried through the settings)
 
+> **Forward (Phase 3 end):** the Consumes line gives `readsBack`'s `fileName` parameter and the repeated-key message's clipped key, as Phase 3 built them; the tests' keys are short, so no quoted message changes.
+
 > **Forward (Phase 1 end):** Phase 1's `src/format/roundtrip.test.ts` imports `parseDeck`, `readsBack` and `writeDeck` from `./deck` and `Deck` from `./types`, not from the barrel, so Step 1 adds only `setValue`, from `./edit`; importing the others again from `'.'` would declare them twice. `validateDeck`'s issues also carry `setting?` and `flag?: true` now; the tests here compare messages only, so none changes.
 
 Listing run: at Phase 5's start (consumes code from Phases 1–4).
@@ -105,7 +109,7 @@ Listing run: at Phase 5's start (consumes code from Phases 1–4).
 - Test: `src/format/edit.test.ts`, `src/format/validate.test.ts` (both new: Phase 1 tests its checks in `errors.test.ts`); `src/format/roundtrip.test.ts` (Phase 1's: two `describe` blocks added)
 
 **Interfaces:**
-- Consumes (Phase 1, `src/format`): `Card`, `Deck`, `DeckSettings`, `Direction` from `./types`; `studySides` from `./validate` (council R13: never from `./deck`); from the barrel, `validateDeck(deck: Deck): Issue[]`, `readDeck(text, fileName): ReadResult` (by extension, without checks), `parseDeck`, `writeDeck`, `readsBack(deck: Deck, format?: DeckFormat): Issue[]`. `DeckSettings.key` is `string[]` (council G1). `validateDeck`'s messages, which the tests quote: `Card ${n} has an empty key (${keySides.join(', ')}).`, `Card ${n} repeats the key "${key}" of card ${m}.`, `The direction ${label} names ${side}, which is not a side.`, `The deck has no name.`, `The side name "${side}" can't hold : > , ; | or a tab or line break, or start with #, " or \.` Tags: `Card.tags` is the only source, `card.values` never holds the tags side, and `settings.sides` still lists it.
+- Consumes (Phase 1, `src/format`): `Card`, `Deck`, `DeckSettings`, `Direction` from `./types`; `studySides` from `./validate` (council R13: never from `./deck`); from the barrel, `validateDeck(deck: Deck): Issue[]`, `readDeck(text, fileName): ReadResult` (by extension, without checks), `parseDeck`, `writeDeck`, `readsBack(deck: Deck, format?: DeckFormat, fileName?: string): Issue[]` (`fileName` the deck's own name with its format's extension by default, since Phase 3). `DeckSettings.key` is `string[]` (council G1). `validateDeck`'s messages, which the tests quote: `Card ${n} has an empty key (${keySides}).` (the key's sides joined by ", ", clipped to 40 characters with "…" since Phase 3's Task 6), `Card ${n} repeats the key "${key}" of card ${m}.` (`key` clipped the same way since Phase 3's end, 6916f18), `The direction ${label} names ${side}, which is not a side.` (`label` clipped to 40 characters, each missing side named once, since Phase 3's Task 6), `The deck has no name.`, `The side name "${side}" can't hold : > , ; | or a tab or line break, or start with #, " or \.` Tags: `Card.tags` is the only source, `card.values` never holds the tags side, and `settings.sides` still lists it.
 - Produces (`src/format`, through its barrel):
 
 ```ts
@@ -1030,6 +1034,10 @@ git log -1 --format='%(trailers)'
 
 ### Task 3: The editor's draft
 
+> **Forward (Phase 3 end):** `editMessage` counts with `src/format`'s `count`, Phase 3's one plural helper (its start council's simplicity 4), in place of a `plural` of its own; the words are unchanged. `hasChanges` also counts a settings change, since Task 5's save now writes through Phase 3's `convertDeck`, which gives a header-less table its header lines when its deck is renamed, a change `writeDeck`'s text alone doesn't show; one test more.
+
+> **Forward (Phase 3, Task 0c):** Step 3's `src/ui` line for `editor/` was 373 characters, and `src/architecture.test.ts` (Phase 3's Task 0c) holds each line of the page's *Module interfaces* to 160; it is now three `//` comment lines, the same words.
+
 > **Forward (Phase 2 end):** two rewrites.
 > - **`planNewDeck` holds a new deck's path and branch to the id rules** Phase 2 built after this
 >   listing was written: a repo deck id round-trips through Settings' progress file only when
@@ -1061,7 +1069,7 @@ Listing run: at Phase 5's start (consumes code from Phases 1–4).
 - Test: `src/ui/editor/draft.test.ts`
 
 **Interfaces:**
-- Consumes: Task 1's `addSide`, `moveSide`, `removeSide`, `renameSide`, `setTagsSide`, `setValue`, `valueOf`, `EditResult`; Phase 1's `cardKey` (several key sides joined with " · "), `studySides`, `validateDeck`, `writeDeck`, `parseDeck`, `newTableLayout(fileName): TableLayout` (council Y11: `'\t'` for `.tsv`, `','` for `.csv`, `'|'` otherwise) and the types (all from `src/format`); `RepoRef` (`src/github`); `LoadedDeck`, whose new `media?: Record<string, string>` maps a repo path to the blob sha the deck shows, and whose `flagged: Issue[]` Phase 2's Task 0 makes required (`src/store`); Task 2's `Rename`.
+- Consumes: Task 1's `addSide`, `moveSide`, `removeSide`, `renameSide`, `setTagsSide`, `setValue`, `valueOf`, `EditResult`; Phase 3's `count(n, noun)` ("1 card", "2 cards"); Phase 1's `cardKey` (several key sides joined with " · "), `studySides`, `validateDeck`, `writeDeck`, `parseDeck`, `newTableLayout(fileName): TableLayout` (council Y11: `'\t'` for `.tsv`, `','` for `.csv`, `'|'` otherwise) and the types (all from `src/format`); `RepoRef` (`src/github`); `LoadedDeck`, whose new `media?: Record<string, string>` maps a repo path to the blob sha the deck shows, and whose `flagged: Issue[]` Phase 2's Task 0 makes required (`src/store`); Task 2's `Rename`.
 - Produces (`src/ui/editor/draft.ts`; UI-internal, so `docs/architecture.md` gets one line, not these):
 
 ```ts
@@ -1210,6 +1218,24 @@ describe('editing cards (S38: both views send these same edits)', () => {
       { type: 'set-value', row: 'r0', side: 'English', value: 'hello' },
     );
     expect(hasChanges(draft)).toBe(false);
+  });
+
+  it("counts a new deck name as a change, though a table read without header lines doesn't write it", () => {
+    const plain = parseDeck('English,Hanzi\nhello,你好\n', 'plain.csv');
+    if (!plain.ok) throw new Error(plain.errors.map((e) => e.message).join('; '));
+    const draft = openDraft({
+      id: 'learner/decks@main:plain.csv',
+      repo: { owner: 'learner', repo: 'decks', branch: 'main' },
+      path: 'plain.csv',
+      url: 'https://raw.githubusercontent.com/learner/decks/main/plain.csv',
+      sha: 'b'.repeat(40),
+      deck: plain.deck,
+      flagged: plain.flagged,
+      fetchedAt: '2026-11-30T10:00:00.000Z',
+    });
+    const renamed = edited(draft, { type: 'set-settings', patch: { deck: 'Plain words' } });
+    expect(writeDeck(deckOf(renamed))).toBe(writeDeck(deckOf(draft)));
+    expect(hasChanges(renamed)).toBe(true);
   });
 
   it('refuses an edit to a card that is gone', () => {
@@ -1369,6 +1395,7 @@ describe('starting a new deck (S43)', () => {
 import {
   addSide,
   cardKey,
+  count,
   moveSide,
   newTableLayout,
   removeSide,
@@ -1752,12 +1779,10 @@ export function summarize(draft: Draft): DraftSummary {
   };
 }
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
 /** The commit message: `flashcards: edit hsk1/chapter-3 (1 added, 2 changed)`. */
 export function editMessage(draft: Draft): string {
   const name = draft.target.path.replace(/\.[^./]+$/, '');
-  if (draft.baseSha === null) return `flashcards: new deck ${name} (${plural(draft.rows.length, 'card')})`;
+  if (draft.baseSha === null) return `flashcards: new deck ${name} (${count(draft.rows.length, 'card')})`;
   const s = summarize(draft);
   const parts = [
     s.added > 0 ? `${s.added} added` : '',
@@ -1765,14 +1790,20 @@ export function editMessage(draft: Draft): string {
     s.deleted > 0 ? `${s.deleted} deleted` : '',
     s.reordered ? 'reordered' : '',
     s.settings ? 'settings changed' : '',
-    s.uploads > 0 ? `${plural(s.uploads, 'file')} uploaded` : '',
+    s.uploads > 0 ? `${count(s.uploads, 'file')} uploaded` : '',
   ].filter((part) => part !== '');
   return `flashcards: edit ${name} (${parts.length > 0 ? parts.join(', ') : 'layout tidied'})`;
 }
 
-/** Whether a save would commit anything. `written` is writeDeck(deckOf(draft)), if already made. */
+/**
+ * Whether a save would commit anything. `written` is the text Save writes, if already made, else
+ * writeDeck(deckOf(draft)). A settings change counts even where writeDeck's text doesn't show it: a
+ * table read without header lines doesn't write its deck's name, and Save's convertDeck gives it its
+ * header lines then (Phase 3's end), so a renamed deck is a change to keep and to ask about.
+ */
 export function hasChanges(draft: Draft, written: string = writeDeck(deckOf(draft))): boolean {
-  return draft.baseSha === null || written !== draft.baseWritten || linkedUploads(draft).length > 0;
+  const settingsChanged = draft.originalSettings !== null && !sameSettings(draft.settings, draft.originalSettings);
+  return draft.baseSha === null || settingsChanged || written !== draft.baseWritten || linkedUploads(draft).length > 0;
 }
 
 /** A card's key as the log writes it (cardKey), or null while any key side is empty. */
@@ -1800,7 +1831,9 @@ export function sideRenames(draft: Draft): Rename[] {
   `docs/architecture.md`: in the `ts` block under the `src/ui` heading, which gives each UI module a comment line (council Y7), add after the `pages.tsx` lines
 
 ```ts
-// editor/ (Phase 5): the Editor page at #/editor, loaded lazily (council Y4); its pure draft (draft.ts) and upload (media.ts) helpers, and open.ts and save.ts, which read decks through src/github only; until Phase 7 Save keeps the deck on the device, its renames as the deck's unsaved events, and downloads the file, and Phase 7's Task 11 commits it through commitWithLogs
+// editor/ (Phase 5): the Editor page at #/editor, loaded lazily (council Y4); its pure draft (draft.ts) and upload (media.ts) helpers,
+// and open.ts and save.ts, which read decks through src/github only; until Phase 7 Save keeps the deck on the device,
+// its renames as the deck's unsaved events, and downloads the file, and Phase 7's Task 11 commits it through commitWithLogs
 ```
 
 - [ ] **Step 4: Run the checks; they pass.** `make check` (the suite, the suite again under `TZ=UTC`, lint, the leak scan, the build and the browser tests). Expected: all green.
@@ -2124,6 +2157,8 @@ git log -1 --format='%(trailers)'
 
 ### Task 5: Opening and saving: one commit, refused if the deck changed
 
+> **Forward (Phase 3 end):** checked against Phase 3 as built (e8ef487): `saveDraft` writes and checks through `convertDeck` under the deck's own file name, which answers Phase 1 Task 8's Minor (the phase-end row; its Phase 1 end sentence, applied, is gone); the Consumes lines give `readsBack`'s file name, `convertDeck`, `putImport`, `textBlob` and `skippedInRepo`; the start council's device-save list gains `putImport`'s check, R13, and `sha: null` on a replaced repo deck.
+
 > **Forward (Phase 2 end):** checked against `src/progress`, `src/store` and `src/ui` at 45968cb.
 > The listing below is still the token design, which Phase 5's start council rewrites into the
 > device save (the Phase 2 start note); these are what Phase 2's end makes it keep or change.
@@ -2143,9 +2178,31 @@ git log -1 --format='%(trailers)'
 >     counted as the learner's (a ticked repo's cached log with the unsaved events; any other deck's
 >     unsaved events alone, S55). When `refreshLogs` names the deck in `unchecked`, the check ran on
 >     the copy last read: the save should say so rather than pass in silence.
->   - The download is the deck's file through `downloadBlob`, named exactly as the deck's path ends,
+>   - **The text is `convertDeck`'s** (Phase 3; the listing's `saveDraft` already writes through it,
+>     with the deck's own path as its file name), so the device copy, the download and Phase 7's
+>     commit are one text, checked one way; no second writer.
+>   - **The device write is `putImport`'s** (Phase 3): `putImport([saved], uploads, [held])`, `held`
+>     the record the editor opened from the device, as read (none for a new deck), and the uploads
+>     as `ImportedMedia` (`{ key, type, bytes }`, typed by `sniffMediaType`), so the deck and its
+>     uploads go in one transaction, written only over what the editor read. A refresh, another
+>     tab or an Import's Replace that changed the record since answers `'changed'`: nothing is
+>     written, the draft stays, and the save says so, as Import's "its decks changed" does. Never a
+>     bare `putDeck`.
+>   - **`sha: null` no longer means a new deck** (Phase 3 Q&A R3): a repo deck Import replaced on
+>     this device holds the file's cards with `sha: null` until the Library's next refresh reads the
+>     repo's file over it. The draft tells a new deck by `originalSettings === null`, never by its
+>     sha, and `editMessage`, `hasChanges` and the save's checks follow; the editor offers such a
+>     deck with the others (Task 6's filter is `isBuiltin`).
+>   - **R13's matching** (Phase 3 Q&A R13, `importActions.ts`' `matchOf`): Import finds the deck a
+>     file came from by its path, else by its folded file stem and its deck name, else by a copy's
+>     number; a deck name alone never matches, and decks that tie match none. A saved deck keeps
+>     its `path` and its deck name in step with the download, so a download edited elsewhere and
+>     imported again finds it and asks before Replace; a new deck is Task 10's.
+>   - The download is the deck's file through `downloadBlob(name, textBlob(text, type))`, named exactly as the deck's path ends,
 >     with a sentence to commit it under that name (a browser may save "chapter-3 (1).txt"; the
->     Phase 2 end council's goal fit 4). When the save wrote rename lines, the deck's log must be
+>     Phase 2 end council's goal fit 4), and, by `exportFormats.ts`' `skippedInRepo`, a note when the
+>     file is over the 2 MB the Library reads from a repo, as Export's and Import's downloads have
+>     (Phase 3, wave 4b's M3). When the save wrote rename lines, the deck's log must be
 >     committed beside it in the same commit, or another device replays the old keys: offer the
 >     log through `exportLog(deckId, { unchecked })` (its `LogFormatError` refusal and its R20
 >     warning shown as they are), or show the deck's `<DeckProgress>`, which already does both
@@ -2185,7 +2242,7 @@ git log -1 --format='%(trailers)'
 
 **Tier:** 1 · **Scenarios:** S39, S40, S41, S42, S43, S56
 
-> **Forward (Phase 1 end):** `openDraft` is given a `LoadedDeck`, whose `flagged` Phase 2's Task 0 makes required: `openDeck` and `reopen` pass `flagged: []`, since the editor reads without checking and the draft keeps no flags. Phase 2's Task 0 also narrows `mediaKey` to a repo deck's `mediaKey(repo, path, sha)`, which is how `saveDraft` already calls it. Phase 1's Task 8 Minor (a header-less table deck loses a new name on Save, unseen by `readsBack`) is on this plan's phase-end list, as this task's save is where it bites.
+> **Forward (Phase 1 end):** `openDraft` is given a `LoadedDeck`, whose `flagged` Phase 2's Task 0 makes required: `openDeck` and `reopen` pass `flagged: []`, since the editor reads without checking and the draft keeps no flags. Phase 2's Task 0 also narrows `mediaKey` to a repo deck's `mediaKey(repo, path, sha)`, which is how `saveDraft` already calls it.
 
 > **Forward (Phase 2, Task 0a):** the save test's media check named the key with
 > `mediaKey(saved?.repo ?? null, …)`, a nullable repo that `mediaKey(repo: RepoRef, …)` refuses at
@@ -2215,8 +2272,10 @@ Listing run: at Phase 5's start (consumes code from Phases 1–4).
 - Consumes:
   - `src/github` (Phases 1 and 2): `canWrite(ref: RepoRef): Promise<boolean>` (false with no token for `ref.owner`); `readText(ref: RepoRef, path: string): Promise<{ text: string; sha: string }>`; `listFiles(ref: RepoRef): Promise<RepoFile[]>` (repo-relative paths under `ref.folder`); `commitFiles` (`FileChange.expectedSha`: undefined, don't check; null, must not exist; a string, the current blob sha); `ConflictError` with `readonly path?: string` (the file whose sha didn't match; undefined when the branch moved, which is only a 422 "not a fast forward", council R11); `NotFoundError`; `signIn`, `signOut`.
   - `src/progress` (Phase 2): `commitWithLogs(plan: CommitPlan, opts?: RetryOptions): Promise<{ commitSha: string | null; shas: Record<string, string>; logs: Map<string, LogEvent[]> }>` with `CommitPlan { repo; logs: { deck: LoadedDeck; add: LogEvent[] }[]; extra?: (attempt: number) => FileChange[]; message }` and `RetryOptions { pause?: (ms: number) => Promise<void>; tries?: number }` (council Y9, R11: it reads, merges and writes each log, refuses a log with lines it can't read with `LogFormatError`, rethrows a conflict on a non-log path at once, and otherwise re-reads and retries three times, pausing 1000 + random·2000 ms; it caches each log it commits, through Phase 7 Task 8's one writer); `logIsMine(deck)`, `refreshLogs(decks): Promise<{ unchecked: string[]; changed: string[] }>` (never rejects; `unchecked`: the decks it couldn't check, whether or not the store kept their `'unreached'` mark; `changed`: the decks whose cached events or notes it rewrote), `loadReviewLogs(decks)` (the history counted as the learner's, S55), `logPath`, `parseLog`, `writeLog`, `replay`, `LogEvent`, `type ScheduleState`; Task 2's `renameEvents`, given the new cards' keys (`added`).
-  - `src/format` (Phase 1): `readDeck(text, fileName)` (by extension, before validation, with `warnings`), `validateDeck`, `readsBack`, `writeDeck`, `Issue`.
-  - `src/store` (Phases 1 and 2): `putDeck`, `getDeck`, `addUnsavedEvents(deckId, events)` (a deck's events kept in one transaction, in order: all or none), `getLog`, `mediaKey(repo: RepoRef, path, sha: string | null)` (a repo deck's file; Phase 2's Task 0), `putMedia(key, blob)`, `getMedia(key)`, `LoadedDeck` (with `media?`, and `flagged: Issue[]`, required); `resetDb()` from `src/store/db.ts`.
+  - `src/format` (Phase 1): `readDeck(text, fileName)` (by extension, before validation, with `warnings`), `validateDeck`, `readsBack(deck, format?, fileName?)` (the file's name the deck's own by default, Phase 3), `writeDeck`, `Issue`.
+  - `src/convert` (Phase 3), from `src/convert/convert.ts` and never the barrel (which brings the spreadsheet libraries; the Library takes `fileBase` from `paths.ts` the same way): `convertDeck(deck, to, { fileName? }): ConvertResult`, `{ ok: true; deck; text } | { ok: false; errors: Issue[] }`: the deck written in `to`'s format, checked by `readsBack` under `fileName`, a table written without header lines given them when `fileName` wouldn't give its deck's name back (Phase 3 start council, reliability 8).
+  - `src/store` (Phases 1 to 3): `putDeck`, `getDeck`, `addUnsavedEvents(deckId, events)` (a deck's events kept in one transaction, in order: all or none), `getLog`, `mediaKey(repo: RepoRef, path, sha: string | null)` (a repo deck's file; Phase 2's Task 0), `putMedia(key, blob)`, `getMedia(key)`, `LoadedDeck` (with `media?`, and `flagged: Issue[]`, required; a repo deck Import replaced has `sha: null` until the Library's next refresh, Phase 3 Q&A R3); Phase 3's `putImport(decks, media: ImportedMedia[], replacing?): Promise<'kept' | 'changed'>` (one transaction: each id must hold the record `replacing` gives, or nothing; else nothing is written, `'changed'`); `resetDb()` from `src/store/db.ts`.
+  - `src/ui` (Phases 2 and 3): `downloadBlob(name, blob)` and `textBlob(text, type)` (`src/ui/download.ts`); `skippedInRepo({ name, blob })` (`src/ui/import-export/exportFormats.ts`: a deck file over the Library's 2 MB, `MAX_DECK_BYTES`).
   - `src/ui/library/messages.ts` (Phases 1 and 2): `errorMessage(error: unknown): string`, a sentence for every error `src/github` and `src/progress` throw (council Y11: one place). `src/ui/library/location.ts` (Phase 1): `deckLocation(ref, path): Promise<{ id; url; branch }>`.
   - `src/test/fake-github.ts` (Phase 2): `FakeGitHub` (`new FakeGitHub({ repos, login, token })`; `fetch`, `commits`, `calls`, `file`, `sha`, `setFile`, `failNextPatch`), `fakeToken()`; repos the login owns answer `permissions.push: true`.
   - Task 3's draft functions; Task 4's `prepareUpload`.
@@ -2806,12 +2865,16 @@ export function reopen(
   `src/ui/editor/save.ts`:
 
 ```ts
-// Saving a draft: the checks first (validateDeck, then readsBack: the text as written must read back
-// as the same deck, council R6), then one commit through src/progress's commitWithLogs: the deck at the sha it was opened at,
+// Saving a draft: the checks first (validateDeck, then Phase 3's convertDeck: the text as written must
+// read back as the same deck under the file's own name, council R6, and a table read without header
+// lines gains them once the deck's name is no longer the file's, so a new name isn't lost), then one
+// commit through src/progress's commitWithLogs: the deck at the sha it was opened at,
 // its new uploads, and, when the review log is the user's, the log with the save's renames. A deck
 // changed or deleted on GitHub comes back to be shown beside the user's text, unsaved. A log or a
 // branch that moved is the helper's to re-read, merge and retry, pausing between tries.
-import { cardKey, readsBack, validateDeck, writeDeck } from '../../format';
+// convert.ts alone, never the src/convert barrel, which brings the spreadsheet libraries (as the Library imports paths.ts).
+import { convertDeck } from '../../convert/convert';
+import { cardKey, validateDeck } from '../../format';
 import { ConflictError, NotFoundError, listFiles, readText, type FileChange, type RepoRef } from '../../github';
 import { commitWithLogs, loadReviewLogs, logIsMine, refreshLogs, renameEvents, type LogEvent } from '../../progress';
 import { addUnsavedEvents, mediaKey, putDeck, putMedia, type LoadedDeck } from '../../store';
@@ -2876,11 +2939,13 @@ export async function saveDraft(draft: Draft, options: SaveOptions = {}): Promis
   const now = options.now ?? new Date();
   const deck = deckOf(draft);
   const { repo, path } = draft.target;
-  const problems = [...validateDeck(deck), ...readsBack(deck)].map((issue) => issue.message);
-  if (problems.length > 0) return { kind: 'refused', reasons: problems };
-  const text = writeDeck(deck);
+  const written = convertDeck(deck, deck.format, { fileName: path });
+  const problems = [...validateDeck(deck), ...(written.ok ? [] : written.errors)].map((issue) => issue.message);
+  if (problems.length > 0 || !written.ok) return { kind: 'refused', reasons: problems };
+  const { text } = written;
   if (!hasChanges(draft, text)) return { kind: 'nothing' };
-  const loaded = loadedOf(draft, now.toISOString());
+  // The deck as written: a table that gained its header lines keeps them.
+  const loaded: LoadedDeck = { ...loadedOf(draft, now.toISOString()), deck: written.deck };
   try {
     const mine = draft.baseSha !== null && (await logIsMine(loaded));
     const renames = await renamesFor(draft, loaded, mine, now);
@@ -2941,7 +3006,7 @@ sequenceDiagram
   participant S as src/store
   E->>G: canWrite(repo), readText(deck) → text, sha
   Note over E,S: edits in the grid or the card view, kept on the device (keepDraft),<br/>uploads wait in the draft, stored under a key without sha for the preview
-  E->>E: validateDeck, readsBack
+  E->>E: validateDeck, convertDeck (read back under the file's own name)
   E->>P: refreshLogs, loadReviewLogs → renameEvents (refused onto a name with history)
   E->>P: commitWithLogs(deck @ its sha + new uploads, log + renames)
   P->>G: commitFiles (log re-read, merged and retried, 1–3 s apart)
@@ -2966,8 +3031,10 @@ feat(editor): 🤖 open decks fresh and save them in one guarded commit
 
 openDeck opens a deck from a repo the token can write to, fresh from
 GitHub and before validation, with the reader's warnings (council R23).
-saveDraft refuses what validateDeck or readsBack finds (S39, council
-R6) and a rename onto a name with history (council R9), then commits
+saveDraft refuses what validateDeck or convertDeck's read-back under
+the file's own name finds (S39, council R6; a header-less table whose
+deck was renamed gains its header lines, so the name is kept) and a
+rename onto a name with history (council R9), then commits
 through commitWithLogs (council Y9): the deck at the sha it was opened
 at, its new uploads (S42) and, when the log is the user's, the log with
 the save's rename lines (S41, S56). A deck changed or deleted on GitHub
@@ -3025,13 +3092,14 @@ git log -1 --format='%(trailers)'
 
 ### Task 6: The Editor page and the grid view
 
+> **Forward (Phase 3 end):** `pages.tsx` gained Phase 3's Import / Export entry and import (the Phase 2 end note's "unchanged since Phase 1", no longer true, is gone): Step 3's entry goes after the Library's, before Import / Export, and the file's `react` import, type-only, becomes `import { lazy, type ComponentType } from 'react';`. "Your decks" leaves out bundled decks by `isBuiltin`, not by a null `sha`, which a repo deck Import replaced also has until the next refresh.
+
 > **Forward (Phase 2 end):** `useAppData()` is checked against `src/ui/AppData.tsx` at 45968cb:
 > `{ decks: LoadedDeck[]; settings; ready; reloadDecks; setSettings }`, with no `DeckSummary`. The
 > Phase 2 start note said so, but the listing still named a deck by `summary.name`, which
 > `LoadedDeck` hasn't (`tsc` refuses it): "Your decks" now names it by `deck.settings.deck`, or
-> its path when that is blank, and the Consumes line gives the shape as built. `pages.tsx` is
-> unchanged since Phase 1, so Step 3's entry still fits. The sign-in gate and its e2e helpers stay
-> as the Phase 2 start note says (Phase 7's).
+> its path when that is blank, and the Consumes line gives the shape as built. The sign-in gate and
+> its e2e helpers stay as the Phase 2 start note says (Phase 7's).
 
 > **Forward (Phase 2 start):** the page's sign-in gate (`signedIn`) and its e2e's `fakeToken` and
 > `signInAs` come with Phase 7: until then the page opens a deck the device keeps, with no sign-in.
@@ -3052,10 +3120,10 @@ Listing run: at Phase 5's start (consumes code from Phases 1–4).
 - Test: `e2e/editor.spec.ts`
 
 **Interfaces:**
-- Consumes: Phase 1's `PAGES` (`src/ui/pages.tsx`; `Page.Component` is a React `ComponentType`, and `App.tsx` wraps the page in `<Suspense>`), `href(path)` (`src/ui/router.ts`), `useAppData(): { decks: LoadedDeck[]; settings: Settings; ready: boolean; reloadDecks(): Promise<void>; setSettings(s: Settings): Promise<void> }` (`src/ui/AppData.tsx`; every deck whole, its name in `deck.settings.deck`; bundled decks, from memory, and pasted ones have `sha: null`); Phase 2's `signedIn(): string | null`, the `#/signin` page, and `e2e/fake-github.ts` (`fakeGitHub(page, repos, { login, token }): Promise<FakeGitHub>`, `signInAs(page, login, token)`) with `fakeToken()`; Tasks 3 and 5.
+- Consumes: Phase 1's `PAGES` (`src/ui/pages.tsx`; `Page.Component` is a React `ComponentType`, and `App.tsx` wraps the page in `<Suspense>`), `href(path)` (`src/ui/router.ts`), `useAppData(): { decks: LoadedDeck[]; settings: Settings; ready: boolean; reloadDecks(): Promise<void>; setSettings(s: Settings): Promise<void> }` (`src/ui/AppData.tsx`; every deck whole, its name in `deck.settings.deck`; bundled decks, from memory, pasted and imported ones, and a repo deck Import replaced until the Library's next refresh (Phase 3 Q&A R3) have `sha: null`); Phase 1's `isBuiltin(loaded)` (`src/ui/library/builtin.ts`: a deck bundled with the app); Phase 2's `signedIn(): string | null`, the `#/signin` page, and `e2e/fake-github.ts` (`fakeGitHub(page, repos, { login, token }): Promise<FakeGitHub>`, `signInAs(page, login, token)`) with `fakeToken()`; Tasks 3 and 5.
 - Produces: `export function EditorPage(): JSX.Element` (`src/ui/editor/EditorPage.tsx`); `export type Edit = (...actions: EditAction[]) => void` and `DeckEditor({ initial, initialNotice?, onClose })` (`src/ui/editor/DeckEditor.tsx`); `Notice`, `NoticeContent` (`src/ui/editor/Notice.tsx`); `SideInput` (`src/ui/editor/SideInput.tsx`). Tasks 7 to 10 edit these.
 
-**Ruling (planning, decided without Dan):** the start screen lists the decks the Library fetched from the signed-in login's own repos, and opens any other deck file by repo and path. Decks bundled with the app (`sha` null) are not listed: they change through this repo's phase PRs. Cost if wrong: one more step to open a bundled deck.
+**Ruling (planning, decided without Dan):** the start screen lists the decks the Library fetched from the signed-in login's own repos, and opens any other deck file by repo and path. Decks bundled with the app (`isBuiltin`) are not listed: they change through this repo's phase PRs. Cost if wrong: one more step to open a bundled deck.
 
 **Ruling (planning, decided without Dan):** Save is the only thing that commits. A save with nothing changed commits nothing ("Nothing to save"), so a hand-written deck is tidied only by its first save with an edit (S44). Cost if wrong: none found.
 
@@ -3370,6 +3438,7 @@ export function DeckEditor({
 import { useState, type FormEvent } from 'react';
 import { signedIn, type RepoRef } from '../../github';
 import { useAppData } from '../AppData';
+import { isBuiltin } from '../library/builtin';
 import { href } from '../router';
 import { DeckEditor } from './DeckEditor';
 import type { Draft } from './draft';
@@ -3436,8 +3505,9 @@ export function EditorPage() {
     }
     void open({ owner: repo[1], repo: repo[2], ...(branch ? { branch } : {}) }, path);
   };
-  // Decks the Library fetched from this login's own repos; decks bundled with the app (sha null) are edited in its repo.
-  const editable = decks.flatMap((d) => (d.repo !== null && d.sha !== null && d.repo.owner === login ? [{ summary: d, repo: d.repo }] : []));
+  // Decks the Library fetched from this login's own repos; decks bundled with the app are edited in its repo. Not
+  // by sha: a repo deck Import replaced here has sha null until the next refresh (Phase 3 Q&A R3).
+  const editable = decks.flatMap((d) => (d.repo !== null && !isBuiltin(d) && d.repo.owner === login ? [{ summary: d, repo: d.repo }] : []));
 
   return (
     <section className="editor-start">
@@ -3605,10 +3675,10 @@ function OpenProblem({ problem }: { problem: Problem }) {
 }
 ```
 
-  `src/ui/pages.tsx`: add `lazy` to the file's `react` import, and the entry to `PAGES` after the Library's (the spec's order: Study, Library, Editor, Import / Export, Guide, About, Settings). The page loads only when visited, so the study path never downloads the editor (council Y4):
+  `src/ui/pages.tsx`: its `react` import, `import type { ComponentType } from 'react';`, becomes the first line below, and the entry goes in `PAGES` after the Library's, before Phase 3's Import / Export (the spec's order: Study, Library, Editor, Import / Export, Guide, About, Settings). The page loads only when visited, so the study path never downloads the editor (council Y4; Phase 3's Import / Export page is imported directly and loads its panels lazily inside, which suits a page with a static shell; the editor has none):
 
 ```tsx
-import { lazy } from 'react';
+import { lazy, type ComponentType } from 'react';
 
   { path: '/editor', label: 'Editor', nav: true, Component: lazy(() => import('./editor/EditorPage').then((m) => ({ default: m.EditorPage }))) },
 ```
@@ -4155,6 +4225,8 @@ git log -1 --format='%(trailers)'
 
 ### Task 8: Unsaved edits: asked before leaving, kept on the device
 
+> **Forward (Phase 3, Task 0c):** Step 3's `useLeaveGuard` line was 217 characters, over the 160 that `src/architecture.test.ts` allows each line of the page's *Module interfaces*: its signature is now one line and its comment the next. The anchors hold on the trimmed page: the `src/store` block still has its `// Phase 7 (moved from Phase 2)` line, and `src/ui`'s `router.ts` lines are the comment and four one-line signatures, `navigate` last.
+
 > **Forward (Phase 2 end):** the `db.ts` meta lines the replacement quotes are byte for byte the
 > file at 45968cb (`'review'` now holds `ReviewChoices { leftOut, added }`, still under the same
 > type name), and `router.ts` is unchanged since Phase 1, so neither listing moves. One rewrite:
@@ -4577,7 +4649,8 @@ with
   `docs/architecture.md`: in the `ts` block under the `src/store` heading, just before its `// Phase 7 (moved from Phase 2)` line, add the `KeptDraft` block above (from `// Phase 5`); and in the `ts` block under the `src/ui` heading, after the `router.ts` line's signatures, add
 
 ```ts
-export function useLeaveGuard(when: boolean, message: string): void;  // router.ts (Phase 5): while `when`, a nav link, the back button, navigate() or closing the tab asks first; declining keeps the page (council R14)
+export function useLeaveGuard(when: boolean, message: string): void;
+// useLeaveGuard (router.ts, Phase 5): while `when`, a nav link, the back button, navigate() or closing the tab asks first; declining keeps the page (R14)
 ```
 
 - [ ] **Step 4: Run the checks; they pass.** `make check` (the suite, the suite again under `TZ=UTC`, lint, the leak scan, the build and the browser tests). Expected: all green.
@@ -5039,6 +5112,8 @@ git log -1 --format='%(trailers)'
 
 ### Task 10: Starting a new deck
 
+> **Forward (Phase 3 end):** the Phase 2 end note's list, which the start council's device design follows, gains two items from Phase 3 as built: the first save writes through `putImport`, only over nothing, and the form says when a new deck would tie with one on this device under R13's matching.
+
 > **Forward (Phase 2 end):** checked against `refresh.ts`, `settings.ts` and `ref.ts` at 45968cb:
 > the hard constraint below still describes the code (a refresh drops a stored deck its full tree
 > doesn't list and prunes SHA-keyed media; `forgetRepo` and `finishRemovals` delete by `inRepo`
@@ -5054,6 +5129,16 @@ git log -1 --format='%(trailers)'
 >   `owner/repo/<path>`, which `isLocalName` takes) keeps them apart; the start council chooses.
 >   Its uploads go under `localMediaKey(deckId, path)`, which no repo prune or `forgetMedia`
 >   reaches, and the deck's `url` is `localDeckUrl(id, path)`, as Phase 1's pasted decks.
+> - **Its first save to the device is `putImport`'s** (Phase 3): `putImport([deck], uploads, [])`,
+>   the deck and its uploads in one transaction, written only over nothing, as the Library's paste
+>   writes a pasted deck since Phase 3. `'changed'` (a deck another tab or an import kept at that
+>   id meanwhile) writes nothing, keeps the draft, and says so.
+> - **R13's matching** (Phase 3 Q&A R13): Import finds the deck a file came from by its path, else
+>   by its folded file stem (`fileBase(nameFromFile(path))`) and its deck name, and two decks that
+>   share both tie, so it keeps any later import of either's file new, with a sentence. When a new
+>   deck's folded stem and deck name are already another deck's on this device, the form says so
+>   before it starts, naming that deck, as Import's tie sentence does, so the learner can give it
+>   its own name.
 > - **Review deals the new deck unasked** (Dan, Phase 2 Q&A item 4): it isn't a recipe, so no
 >   `ReviewChoices` entry is needed; a test of this task may show it dealt.
 > - **The Library's "On this device" Remove asks nothing** and deletes a `local:` deck at once
@@ -5102,7 +5187,7 @@ Listing run: at Phase 5's start (consumes code from Phases 1–4).
 - Test: `src/ui/editor/library.test.ts` (new); `e2e/editor.spec.ts` (one test appended)
 
 **Interfaces:**
-- Consumes: Phase 1's `listRepos(): Promise<RepoRef[]>`, `saveRepos(repos: RepoRef[]): Promise<void>` (`src/store`), `resetDb()` (`src/store/db.ts`), `deckLocation` (`src/ui/library/location.ts`), `errorMessage` (`src/ui/library/messages.ts`); Phase 2's `canWrite`; Task 3's `planNewDeck`, `newDraft`; Task 8's `begin` in `EditorPage`, which restores a kept draft for the new deck's id too.
+- Consumes: Phase 1's `listRepos(): Promise<RepoRef[]>`, `saveRepos(repos: RepoRef[]): Promise<void>` (`src/store`), `resetDb()` (`src/store/db.ts`), `deckLocation` (`src/ui/library/location.ts`), `errorMessage` (`src/ui/library/messages.ts`); Phase 2's `canWrite`; Phase 3's `putImport(decks, media, replacing?)` (`src/store`) and `fileBase` (`src/convert/paths.ts`, never the barrel), for the device design above; Task 3's `planNewDeck`, `newDraft`; Task 8's `begin` in `EditorPage`, which restores a kept draft for the new deck's id too.
 - Produces: `ensureInLibrary(repo: RepoRef): Promise<boolean>` (`src/ui/editor/library.ts`) and `NewDeckForm({ onStart })` (UI-internal).
 
 **Ruling (planning, decided without Dan):** a new deck's first save adds its repo to the Library when the Library doesn't list it, so the deck shows up there for study. Cost if wrong: one Library entry to remove.
@@ -5614,5 +5699,5 @@ git log -1 --format='%(trailers)'
 
 | Source task | Severity | File | Status |
 |---|---|---|---|
-| Phase 1 Task 8 Spec Minor (attached at Phase 1's end; this phase's Task 5 saves through it) | Minor | src/format/deck.ts (`readsBack`), src/ui/editor/save.ts | open: a table deck read without header lines (a plain CSV) is written without them unless a setting other than the name needs one, so a deck name changed in the editor is lost on Save; `readsBack` names its file after the deck, so it can't see the loss. Read back under the deck's own file name, or write the header lines when the name differs from the file's |
+| Phase 1 Task 8 Spec Minor (attached at Phase 1's end; this phase's Task 5 saves through it) | Minor | src/format/deck.ts (`readsBack`), src/ui/editor/save.ts | open: a table deck read without header lines (a plain CSV) is written without them unless a setting other than the name needs one, so a deck name changed in the editor is lost on Save; `readsBack` names its file after the deck, so it can't see the loss. Read back under the deck's own file name, or write the header lines when the name differs from the file's. Phase 3 built both (`readsBack`'s `fileName`, `convertDeck`), and since Phase 3's end Task 5's `saveDraft` writes through `convertDeck` with the deck's own path: it closes with Task 5's build, given a test that a header-less CSV renamed in the editor keeps its new name |
 | Phase 2 Task 14 spec M5 (carried at Phase 2's end; this phase's Task 10 makes it bite) | Minor, Important once a deck lives only on the device | src/ui/library/LibraryPage.tsx (the "On this device" list's Remove) | open: Remove on "On this device" deletes a `local:` deck at once, without asking, though kickoff council R8 says Remove asks when a deck has reviews kept only here; its reviews stay under "Progress for decks no longer here", but the deck's text, which has no other copy, goes. Once the editor keeps a new or edited deck there until Phase 7, ask first, naming that the deck exists only on this device |

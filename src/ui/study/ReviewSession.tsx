@@ -2,6 +2,7 @@
 // direction scheduled on its own by FSRS. Above the card, what Review leaves out and why; below it,
 // where the progress is: kept on this device, or in the repo's log (start council goal 1).
 import { useState } from 'react';
+import { count } from '../../format';
 import type { DeckPlace, LogEvent } from '../../progress';
 import type { LoadedDeck, Settings } from '../../store';
 import { reviewable } from '../../study';
@@ -18,7 +19,7 @@ import { useReview, type KeptState } from './useReview';
 function ProgressBar({ kept }: { kept: KeptState }) {
   const status =
     kept.kept > 0
-      ? `${kept.kept} ${kept.kept === 1 ? 'review' : 'reviews'} kept on this device.`
+      ? `${count(kept.kept, 'review')} kept on this device.`
       : kept.inRepo
         ? "In the repo's log."
         : 'Nothing from these decks is kept on this device yet.';
@@ -90,7 +91,7 @@ export function ReviewSession({ decks, all, choices, settings, takeLogs, onOnlin
       done={
         <div className="card done">
           <h2>Review done</h2>
-          <p>{`${review.graded} ${review.graded === 1 ? 'review' : 'reviews'} this session.`}</p>
+          <p>{`${count(review.graded, 'review')} this session.`}</p>
         </div>
       }
       below={<ProgressBar kept={kept} />}

@@ -1,5 +1,6 @@
 // Study: Review, scheduled by FSRS from the review log (Phase 2), and Practice, the spike's free mode.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { count } from '../../format';
 import { loadReviewLogs, logRewrites, type LogEvent } from '../../progress';
 import { useAppData } from '../AppData';
 import { href, useRoute } from '../router';
@@ -63,7 +64,7 @@ function PracticeSession({ decks, choices, autoplay, allowOnlineVoices, onOnline
       done={
         <div className="card done">
           <h2>Session done</h2>
-          <p>{`${state.firstTry} of ${state.cards} cards on the first try; ${state.agains} Again ${state.agains === 1 ? 'tap' : 'taps'}.`}</p>
+          <p>{`${state.firstTry} of ${count(state.cards, 'card')} on the first try; ${count(state.agains, 'Again tap')}.`}</p>
           <div className="row">
             <button type="button" className="btn primary" onClick={restart}>Study these again</button>
           </div>

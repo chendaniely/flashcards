@@ -1,8 +1,13 @@
 # The deck format
 
-**Version 2** (2026-12-02). This page is the contract for deck files: what the flashcards app
+**Version 3** (2026-12-07). This page is the contract for deck files: what the flashcards app
 reads and writes, and what a script in R, Python or anything else should write. A later version
-only adds rules; a file that follows version 1 always reads the same way. Every example below
+only adds rules; a file that follows version 1 always reads the same way, with two exceptions, both
+from version 3: a key naming one side more than twice is read with the side once; and Import reads a
+file whose header lines are all ones Anki or this app's Anki export writes, in Anki's shape
+(`#separator:tab` spelled so, with an `#html:` line, or one of Anki's `… column:` lines; the whole
+rule is under *Importing a file*), as Anki's text, its fields as HTML when it says `#html:true`,
+where the Library reads it as a deck file. Every example below
 that names a file is read by a test (`src/format/spec-examples.test.ts`), and the review log's
 example is read and written back by another (`src/progress/log.test.ts`), so the examples and the
 app can't drift apart.
@@ -20,6 +25,11 @@ Pinyin, …), any number of them. The file's extension picks the format:
 Both formats hold the same settings and the same cards, and the app converts one to the other
 without losing anything.
 
+The Library reads a deck file from a repo up to 2 MB; a larger one is listed as skipped. Import
+reads files up to 10 MB, so a deck kept from one can pass 2 MB: a deck whose file would pass 2 MB
+has to be split into smaller decks before its file goes in a repo, and Export and "Download for
+your repo" say so.
+
 ## Settings
 
 | Setting | Meaning | Default |
@@ -32,7 +42,9 @@ without losing anything.
 | `tags` | the side that holds each card's tags, space-separated; it is never studied or shown | none |
 
 A **key** of several sides joins their values with ` · `, so two cards may share a Hanzi as long
-as their Pinyin differs: 行 · xíng and 行 · háng are two cards.
+as their Pinyin differs: 行 · xíng and 行 · háng are two cards. A key that names a side twice reads
+as written (`#key:Hanzi,Hanzi` keys 行 · 行), so a card keeps the key its progress is under; one that
+names a side more than twice counts each side once, with a warning naming it (version 3).
 
 A **direction** is written `Prompt>Side,Side`: `Hanzi>English,Pinyin` shows the Hanzi and reveals
 the English and the Pinyin. Review (spaced repetition) schedules each direction of a card on its
@@ -132,7 +144,7 @@ The háng card speaks `tts:一行字`, because a voice reads 行 alone as xíng.
 | Header | From | Meaning |
 |---|---|---|
 | `#separator:` | Anki | `Pipe`, `Tab`, `Comma`, `Semicolon`, `Colon` or `Space` (any case), or the character itself |
-| `#html:` | Anki | `true` or `false`; kept as written, values are read as Markdown either way |
+| `#html:` | Anki | `true` or `false`; kept as written, values are read as Markdown either way (Import reads `#html:true` with `#separator:tab` as Anki's text: *Importing a file*) |
 | `#deck:` | Anki | the `deck` setting |
 | `#columns:` | Anki | the side names, split by the separator |
 | `#tags column:` | Anki | the `tags` setting, as the side's column number, counting from 1 |
@@ -462,9 +474,116 @@ gives its readable lines, and the rest stay in the repo.
 2026-12-02T08:00:00.000Z	\=SUM(A1)	review	Formula>Meaning	again
 ```
 
+## CSV and TSV from the app
+
+The app writes a `.csv` or `.tsv` deck with a UTF-8 byte-order mark first, so Excel shows Hanzi
+correctly, and reads it with or without one. Import refuses a file that isn't UTF-8: in Excel, save
+it as "CSV UTF-8 (Comma delimited)". A deck repo's file that isn't UTF-8 is read anyway, with �
+(U+FFFD) for each character the Library can't decode, so save it as CSV UTF-8 before committing it.
+A deck whose name its file's name wouldn't give back is
+written with its header lines, so it keeps its name. To edit a deck in Excel, prefer `.xlsx`: a
+spreadsheet may read a CSV cell that starts with `=`, `+`, `-`, `@` or `"` (after any white space) as a
+formula, a deck name, side name or tag included, and the app warns when an export has one.
+
+## Excel workbooks (`.xlsx`)
+
+A workbook holds one deck. The app reads and writes it like this:
+
+| Sheet | Holds |
+|---|---|
+| the first sheet not named `settings` (the app names it `cards`) | the side names in its first row, then one card per row |
+| a sheet named `settings`, in any case | one setting a row: its name in column A, its value in column B; a first row reading `setting`, `value` is a heading |
+
+The settings take the table format's names and text: `deck`, `key` (one side, or several joined
+with commas, `Hanzi,Pinyin`), `tts`, `directions` (`Hanzi>English,Pinyin; English>Hanzi`) and
+`tags` (the name of the side holding each card's tags). A workbook without a `settings` sheet is
+a deck named after the file, keyed on its first side. The app's own CSV or TSV, opened in a
+spreadsheet and saved as a workbook, reads too: its header lines are the first sheet's first rows.
+Every cell reads as text: a number by its stored value, not as the cell shows it (`3`, `4.5`; a cell
+showing `50%` reads `0.5`), a date as `YYYY-MM-DD`, with the time when the cell has one, `TRUE` and
+`FALSE`, a formula as the value it last showed, and an empty cell, or an error such as `#N/A`, as
+an empty value. Blank rows, and columns with neither a side name nor a value, are skipped. A
+column with values but no side name is refused. A repeated or empty key is flagged with its row,
+as in the table format. Other sheets, and the cards sheet's formulas and errors, are named in a
+warning. The app writes each value it writes as a text cell in the text format, so a spreadsheet keeps
+a value that starts with `=` as typed; a cell left empty, or a row added below, takes the spreadsheet's
+own format. What Import reads at most is under *Importing a file*.
+
+An Excel workbook (`.xlsx`) in a repo isn't read as a deck: the app lists it as skipped and says what to do. Open it on the Import / Export page and download its deck file to commit, which keeps its settings; or save it as CSV UTF-8, though Excel saves only the active sheet as CSV, so the `settings` sheet (the key, `tts`, the deck's name) is lost that way. A `.xls`, `.xlsm`, `.ods` or `.numbers` file is listed as skipped the same way, saying to save it as `.xlsx` or CSV UTF-8 first.
+
+## Anki plain text
+
+The app reads the file Anki writes with **File › Export › Notes in Plain Text** (Anki 2.1.55 or
+later), and writes one that Anki imports with **File › Import**.
+
+| Header line | Read as |
+|---|---|
+| `#separator:` | the separator: `tab`, `comma`, `semicolon`, `space`, `pipe`, `colon`, or one character |
+| `#html:true` | fields are HTML, turned into Markdown: `<b>` → `**`, `<br>` → a line break, `\(…\)` → `$…$`, `\[…\]` → `$$…$$`, a whole-field `[anki:tts lang=zh_CN]…[/anki:tts]` → `tts:…`; `[sound:…]` kept |
+| `#columns:` | the side names, in order |
+| `#deck:`, `#deck column:N` | the deck: each Anki deck in the file becomes a deck of its own, two whose names make one file name numbered (`-2`) |
+| `#notetype:`, `#notetype column:N` | the note type: two note types in one Anki deck become two decks, `Deck · Note type`; Anki's stock types name their sides (`Front`, `Back`; `Text`, `Back Extra`), others are `Field 1`, `Field 2`, … |
+| `#tags column:N`, `#tags:` | each card's tags, in a side named `Tags` |
+| `#guid column:N` | each note's Anki ID, used only when no field can be the key |
+| `#key:`, `#tts:`, `#directions:` | the app's settings: `#tts:` for every deck in the file; `#key:` and `#directions:` when it holds one deck |
+
+The key is the app's `#key:` when there is one. Otherwise it is the first field, if every note
+fills it in differently, else the first field that does, else a new side, `Anki ID`, holding
+each note's Anki ID. Homographs (行 xíng, 行 háng) still import. A row that starts with `#` after
+the header lines is a comment, as it is to Anki. Images and sounds that name files in Anki's
+media folder are kept as written, with a warning, but don't show: a text export doesn't include
+the files. Subscripts and superscripts (`<sub>`, `<sup>`) keep only their text, `H<sub>2</sub>O` reading
+as `H2O`, with a warning naming the fields. A backslash that Markdown would need only to keep a character as text is left out, so
+`a_b`, `C:\Users`, `x * y` and a leading `=` read as written.
+
+Writing: `#separator:tab`, `#html:true`, `#deck:`, `#columns:` (the side names) and, for a deck
+with tags, `#tags column:N`; then the app's `#key:`, `#tts:` (when the deck has a valid speech
+language) and `#directions:`, which Anki's import skips. Each card is one note, and each side is a
+field holding that side's Markdown as HTML (`$…$` → `\(…\)`, a line break → `<br>`, `<`, `>` and
+`&` escaped, raw HTML shown as text, only `https:` links and media-file paths kept: relative, read
+percent-decoded, not starting with `/`, `\`, `?` or `#`, with no `\` or control character anywhere,
+no `.` or `..` folder, and not under `_anki/`; a path with a bare `%`, such as `100%.png`, doesn't
+decode, so it is dropped), or a `tts:` value as Anki's
+speech tag, written only when the deck's `tts` is a language tag such as `zh-CN`; otherwise the
+setting is left out, with a warning, and the values stay text. The deck's name and the tags are
+escaped the same way, since Anki shows them as HTML. A field that starts with `#` is quoted, so
+Anki doesn't read its row as a comment. The app reads the file back before it gives it out, and
+names the first value that wouldn't come back the same, such as `__bold__`, which comes back as
+`**bold**`. It also names each card whose first field, the deck's first side that isn't the tags,
+is empty: Anki skips such a note without a word. Directions don't become Anki card types in a text
+file: pick a note type with a field for each side in Anki's import dialog, and set Tags to
+"Nothing" for a deck without tags.
+
+## Importing a file
+
+The Import / Export page reads a deck file (`.txt`, `.md`, `.csv`, `.tsv`), an Excel workbook
+(`.xlsx`) or Anki's plain text, and shows a preview first. A text file is read as Anki's text
+when every `#` line at its top is a header Anki writes (`#separator:`, `#html:`, `#tags:`,
+`#columns:`, `#deck:`, `#notetype:` and the `… column:` lines) or one of this app's (`#key:`,
+`#tts:`, `#directions:`), and it has Anki's shape: with `#columns:`, `#separator:tab` spelled so
+and `#html:true`, as this app's Anki export writes them; without `#columns:`, `#separator:tab` and
+an `#html:` line, as Anki's own export writes them, or one of Anki's `#guid column:`,
+`#notetype column:`, `#deck column:` or `#tags column:` lines. Its fields are read as HTML when it
+says `#html:true`. Any other file is a deck file (the app's deck files spell a tab
+`#separator:Tab`): one that says `#html:true` has its values read as Markdown, and the preview says
+so. So that a phone can hold what it
+reads, it refuses a file over 10 MB before reading it, and, before it builds any card: a workbook
+whose parts would unzip to over 50 MB; a sheet that uses more than 50,000 rows or 64 columns (A to
+BL), a stray value far down or to the right included; a text file of more than 50,000 lines; a
+deck of more than 64 sides; a deck name or side name of more than 200 characters; and a workbook whose cells hold more than 10,000,000 characters of text in
+all, a value shown in many cells counted in each. A review log (`*.reviews.tsv`) is never read as a deck: it goes back in through its deck's
+Import in the Library, or a progress file through Settings. A deck kept from a file is named
+after the file (`ch3.xlsx` is kept as `ch3.txt`, and Export's `ch3.anki.txt` as `ch3.txt` too),
+so a deck exported, edited and imported again is the same deck, with its progress. The one
+exception is an Anki text file of several decks: one file name can't name them all, so each is
+kept named after its own Anki deck (`#deck:` or `#deck column:`), as under *Anki plain text*.
+
 ## Versions
 
 - **1** (2026-11-30): the table and block formats, the six settings (a key of one or more
   sides), the four drawn kinds of value, and backslash escapes in the block format.
 - **2** (2026-12-02): review logs, `<deck>.reviews.tsv`, beside each deck; a progress
   file of every deck's log, each after a #deck line.
+- **3** (2026-12-07): Excel workbooks and Anki plain text, read and written; what Import reads; a
+  key naming any side more than twice counts each side once (one naming no side more than twice
+  reads as written).

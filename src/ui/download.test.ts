@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { downloadBlob } from './download';
+import { downloadBlob, textBlob } from './download';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -24,5 +24,13 @@ describe('downloadBlob', () => {
     expect(URL.revokeObjectURL).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:progress');
+  });
+});
+
+describe('textBlob', () => {
+  it('holds the text in UTF-8, its type naming the charset, a byte-order mark kept', async () => {
+    const blob = textBlob('\uFEFF你好', 'text/csv');
+    expect(blob.type).toBe('text/csv;charset=utf-8');
+    expect([...new Uint8Array(await blob.arrayBuffer())]).toEqual([0xef, 0xbb, 0xbf, 0xe4, 0xbd, 0xa0, 0xe5, 0xa5, 0xbd]);
   });
 });

@@ -158,8 +158,8 @@ describe('S03: any deck written, then read back', () => {
     expect(readsBack(badTags)).toEqual([{ line: 0, card: 0, message: "Card 1 (one): its T side doesn't read back the same." }]);
     const withEmpty = parse(table, 'a.txt');
     withEmpty.cards.push({ values: { A: '', B: '' }, tags: [] });
-    expect(readsBack(withEmpty)).toEqual([{ line: 0, message: 'The deck reads back with 1 cards, not 2.' }]);
-    expect(readsBack(withEmpty, 'blocks')).toEqual([{ line: 0, message: 'The deck reads back with 1 cards, not 2.' }]);
+    expect(readsBack(withEmpty)).toEqual([{ line: 0, message: 'The deck reads back with 1 card, not 2.' }]);
+    expect(readsBack(withEmpty, 'blocks')).toEqual([{ line: 0, message: 'The deck reads back with 1 card, not 2.' }]);
   });
 
   it("a hand-written deck may be tidied once; the writer's own output never changes", () => {

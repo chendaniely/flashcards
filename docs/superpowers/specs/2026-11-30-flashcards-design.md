@@ -1,7 +1,7 @@
 # flashcards: design spec
 
-**Status:** spec approved 2026-11-30 · Phase 1 merged c49a840 2026-12-01 · Phase 2 PR open (#8) ·
-Phase 3 planned · Phase 4 planned · Phase 5 planned · Phase 6 planned · Phase 7 planned
+**Status:** spec approved 2026-11-30 · Phase 1 merged c49a840 2026-12-01 · Phase 2 merged 975a5f7 2026-12-04 ·
+Phase 3 PR open (#11) · Phase 4 planned · Phase 5 planned · Phase 6 planned · Phase 7 planned
 
 Every decision below is Dan's unless it says "agent's call". Each one links to the kickoff Q&A
 page, [`2026-11-30-flashcards-qa.md`](2026-11-30-flashcards-qa.md), where his words are recorded.
@@ -77,7 +77,7 @@ computing outside the browser (D6).
   card, beside the app's (wave 4a's re-review, N1); and a picture in a deck can still look like
   anything. KaTeX's output goes in after the cleaning (agent's ruling after the
   kickoff council, decided without Dan). Two more allowances,
-  each a planning call: `worker-src blob:` for the spreadsheet code's workers (Phase 3), and
+  each a planning call: `worker-src blob:` for the spreadsheet code's workers (built in Phase 3, Task 9), and
   `'wasm-unsafe-eval'` so `sql.js` can compile, never `'unsafe-eval'` (Phase 4).
 - **All computing in the browser** (D6). Anything plain JavaScript can't do uses a WebAssembly
   build (`sql.js` for SQLite), never a server, in every phase including Android.
@@ -190,7 +190,10 @@ Reaction: smiles:CC(=O)O.OCC>>CC(=O)OCC.O
 
 Keys must be non-empty and unique within a deck. A key may name several sides
 (`#key:Hanzi,Pinyin`), joined into one key, so homographs such as 行 xíng and 行 háng are two
-cards; the HSK recipe and the photo prompt key this way. No two directions may share both a prompt
+cards; the HSK recipe and the photo prompt key this way. A key that names a side twice reads as
+written, so a card keeps its progress; one that names a side more than twice is read with it once,
+and a warning says so (agent's ruling in Phase 3's Task 6, from its review's S-I5 and re-review's
+N1, decided without Dan). No two directions may share both a prompt
 side and a first revealed side. A deck that breaks either rule is flagged, with the line, but still
 studied in Practice; Review leaves out only the cards with an empty or repeated key, or the clashing
 directions, and says which (agent's ruling after the kickoff council, decided without Dan).
@@ -201,11 +204,26 @@ Which sides can be typed is chosen in the study settings, not the file (Q&A 8; a
 ### Spreadsheets
 
 CSV and TSV are the table format with a comma or a tab as the separator; the app writes a UTF-8
-byte-order mark so Excel shows Hanzi correctly. An `.xlsx` holds the cards on its first sheet, side
-names as the header row, and the settings on a second sheet named `settings`. One table reader
-reads them all, and takes what spreadsheet programs write: a `.csv` separated by `;`, `#` lines
-padded with trailing separators, and empty rows, which it skips (agent's ruling after the kickoff
-council, decided without Dan).
+byte-order mark so Excel shows Hanzi correctly. An `.xlsx` holds the cards on its first sheet (the
+first not named `settings`), side names as the header row, and the settings on a sheet named
+`settings`, one setting a row: its name, then its value. One table reader reads them all, and takes what spreadsheet programs write: a
+`.csv` separated by `;`, `#` lines padded with trailing separators, and empty rows, which it skips
+(agent's ruling after the kickoff council, decided without Dan). Import reads at most a 10 MB file,
+a workbook whose parts unzip to 50 MB, a sheet using 50,000 rows and 64 columns, a text file of
+50,000 lines, a deck of 64 sides, a deck or side name of 200 characters, and a workbook whose cells hold 10 million characters of text in all
+(one string shown in many cells counted in each), each checked before any card is built, so a phone holds what
+it reads (S71; agent's rulings at Phase 3's start, from its start council's reliability 1–3 and
+security F7, and R14 at its end, decided without Dan). The total of side names times cards isn't capped
+yet: carried to Phase 4's start. It never reads a review log (`*.reviews.tsv`) as a deck (the
+start council's goal fit 12).
+A deck kept from a file is named after the file, and Export names a file after its deck's own, so
+a deck exported, edited in a spreadsheet and imported again keeps its progress (agent's ruling at
+Phase 3's start, goal fit 6 and 7); an Anki text file of several decks, which one file name can't
+name, keeps each after its own Anki deck (agent's ruling R11 at Phase 3's end, decided without
+Dan). A workbook is read only through Import: in a deck repo it is listed as skipped, saying what
+to do, and decks in repos stay plain text (S70; Dan, phase 3 Q&A item 2); a `.xls`, `.xlsm`, `.ods`
+or `.numbers` file there is skipped the same way, saying to save it as `.xlsx` or CSV UTF-8 first
+(agent's call in Phase 3's Task 8a).
 
 ### The spec
 
@@ -218,7 +236,12 @@ which it also writes back.
 
 - **The Library** lists deck repos, each `owner/repo` with an optional branch and folder, as many
   as wanted. This repo's `decks/` folder is always listed. Every file that parses as a deck is a
-  deck; other files (a `README.md`) are skipped, and the skip is shown with its reason. From
+  deck; other files (a `README.md`) are skipped, and the skip is shown with its reason. An Excel
+  workbook (`.xlsx`) is listed as skipped, unread, saying to save it as CSV UTF-8, or to download its
+  deck file from Import / Export and commit that: decks in repos stay plain text, and a refresh
+  never parses a spreadsheet (S70; Dan, [phase 3 Q&A](../plans/2026-11-30-flashcards-phase-3-qa.md)
+  item 2). A `.xls`, `.xlsm`, `.ods` or `.numbers` file is listed as skipped the same way, saying to
+  save it as `.xlsx` or CSV UTF-8 first (agent's call in Phase 3's Task 8a). From
   Phase 1, "Paste a deck to study on this device" takes a deck's text, such as the photo prompt's
   answer, checks it as it would a file, and keeps it on the device (agent's ruling after the kickoff
   council, decided without Dan), each paste under its own name: the deck's, else `pasted-N`, so a
@@ -247,7 +270,24 @@ which it also writes back.
   repo's deck can't fill another repo's media.
 - **Import** opens a file from the device (a spreadsheet, an `.apkg`, a deck file): study it on
   this device only, or save it to a deck repo, which commits it (from Phase 7, which brings the
-  token; until then it is studied on this device).
+  token; until then it is studied on this device, or downloaded as a deck file, "Download for your
+  repo", to commit by hand). Replacing the deck a file was exported from, on the device or from a
+  repo, waits for the learner's Replace, keeps the deck's progress card by card on its key, and says
+  first what won't match; one import is kept whole or not at all (agent's ruling at Phase 3's start,
+  from its start council's reliability 4–6 and goal fit 7, decided without Dan). That deck is, in
+  order: the deck kept on this device under the path the import would be kept under; else the one
+  deck, on the device or from a repo, whose file has the import's folded stem and whose deck has its
+  name; else the one with its deck name whose folded stem is the import's without a copy's number
+  (`lesson-01-2`, `lesson-01 (1)`). So a blocks deck back as `.txt`, a typed paste name back folded,
+  and a file numbered by Export or a browser each find theirs, while a deck name alone never matches,
+  so decks made from one template stay apart under their own file names. A deck found at the third step
+  may be another deck made from the same template, so the question and the download's note say how it
+  was found, and that a different deck needs its own deck name. When two or more decks match at a step, none is chosen,
+  the import is kept new, and a sentence names them and says what tells them apart (only the others'
+  deck names can), as "Download for your repo" does. An import with media of its own matches only at
+  its path, and two imported decks bound for one deck are refused (agent's ruling R13 at Phase 3's
+  end, from its final review's P-I3, its end council's goal fit 1 and reliability 4, and the fix
+  wave's review, decided without Dan; [phase 3 Q&A](../plans/2026-11-30-flashcards-phase-3-qa.md)).
 - **Until Phase 7** (Dan, [phase 2 Q&A](../plans/2026-11-30-flashcards-phase-2-qa.md) item 3: build
   the app now, and the token work at the very end): the app has no sign-in and holds
   no token. It reads public repos only, as Phase 1 does; Dan makes his deck repos public, or waits
@@ -278,7 +318,14 @@ which it also writes back.
   and a label's `for`), and its `<details>` folds show as plain blocks (*Constraints*; agent's
   ruling after the kickoff council, decided without Dan; the Phase 2 end council's security F4; the
   wave 4a reviews; Phase 2 Q&A R26). Dependabot
-  watches the libraries. The token, request and sanitising code, with the URL rule the sanitiser
+  watches the libraries, waiting 14 days before it proposes a new version; every package its pull
+  requests bring in, those versions' own dependencies included, meets CI's check. `make add` lists
+  every package a new one brings in, and refuses the change if one was published less than 14 days
+  before, has no publish date, comes from anywhere but the npm registry's own tarball for that
+  version, or has no integrity hash; CI runs the same check, the base's copy of it, on every pull
+  request that changes the lockfile (Phase 3's Task 0; the Phase 2 end council's security F5, the
+  Phase 3 start council's F4 and F8; agent's ruling at Phase 3's start, decided without Dan, Phase 3
+  Q&A R6). The token, request and sanitising code, with the URL rule the sanitiser
   applies (`resolveUrl` in `src/format/values.ts`; Phase 2 Q&A R22), is reviewed at Tier 1.
 
 ## Studying and progress (D4)
@@ -462,7 +509,13 @@ which it also writes back.
   `media` map) and the newer compressed one (`collection.anki21b`, zstd, a protobuf media map). From
   an `.apkg`: each Anki deck and note type becomes one deck file; fields become sides; card types
   become `directions`; HTML becomes Markdown (`\(…\)` maths becomes `$…$`); media goes into a
-  `media/` folder beside the deck; tags are kept. A preview comes first.
+  `media/` folder beside the deck; tags are kept. A preview comes first. A text file is read as
+  Anki's text only when its `#` lines are all headers Anki or the app's Anki export writes, in
+  Anki's shape: `#separator:tab` (spelled so) with `#html:true` and `#columns`, as the app's Anki
+  export writes; or no `#columns`, with `#separator:tab` and an `#html:` line, as Anki's own export
+  writes, or with one of Anki's column headers. Any other is a deck file, and one that says
+  `#html:true` is read as Markdown, with a warning saying so (agent's rulings in Phase 3's Task 6,
+  from Task 5a's review and Task 6's, decided without Dan).
 - **Export:** any deck, or several, to table `.txt`, CSV, TSV, `.xlsx`, `.md`, Anki text, or
   `.apkg`: one note type with every side as a field, a card type per direction (front: the prompt
   side; back: the sides chosen), CSS for the Hanzi grid, the media and the tags. Each note's Anki ID
@@ -478,7 +531,8 @@ which it also writes back.
 and until Phase 7 both ways to keep progress, Settings' one progress file moved between devices and
 imported there, and a deck's Export committed by hand beside the deck under exactly its log's name,
 saying that writing to GitHub needs the token Phase 7 brings (Dan, phase 2 Q&A item 6); the
-four recipes each with "Study this", the photo-to-table prompt, a link to the spec), About (what it
+four recipes each with "Study this", "Make a deck in a spreadsheet" (agent's ruling R2 at Phase 3's
+start, decided without Dan), the photo-to-table prompt, a link to the spec), About (what it
 is; what leaves the device: the app's own requests go only to GitHub, media a deck names by a full
 URL loads from that address, and online voices are used only once allowed; what works offline; that
 progress in a public repo is public), Settings (new cards a day, target retention, autoplay, allow
@@ -513,7 +567,7 @@ site.
 |---|---|---|
 | 1 | Study app live | Both formats read (CSV and TSV included), and their writer built, used from Phase 3; every kind of side drawn; Practice with typing; a Library of public repos, with "Paste a deck to study on this device" (agent's ruling after the kickoff council, decided without Dan); offline install; the Guide with four recipes and the photo prompt; About; `docs/deck-format.md`; CI and the Pages deploy; live at the Pages URL |
 | 2 | Spaced repetition | Review with FSRS, with no token; the review log read beside decks in public repos the learner marks as theirs, and cached on the device; progress kept on the device; each deck's progress, and all of it in one progress file, exported and imported (Dan, phase 2 Q&A item 3) |
-| 3 | Spreadsheets and Anki text | `.xlsx` in and out; table ⇄ blocks; Anki text in and out; Import's "study here" (its "save to a repo" is Phase 7's) |
+| 3 | Spreadsheets and Anki text | `.xlsx` in and out; table ⇄ blocks; Anki text in and out; Import's "study here", and its "Download for your repo", a deck file to commit by hand (its "save to a repo" is Phase 7's); a repo's `.xlsx` listed as skipped, saying what to do (Dan, phase 3 Q&A item 2); what an import may cost, checked before any card is built |
 | 4 | Anki packages | `.apkg` import in both layouts; `.apkg` export with directions, media and tags |
 | 5 | Deck editor | Grid and card views; uploads; checks; saved on the device and downloaded; renames carried into the log (committing, with save-if-unchanged, is Phase 7's) |
 | 6 | Android app | A Capacitor build of the same site, installed directly, with "cards due" reminders on the phone |
@@ -533,7 +587,7 @@ site.
 | S08 | Practice across two decks, starting from a side only one deck has | that deck's cards start from the named side, the other's from its first side, and the settings say so | Phase 1, Tasks 17, 19 | `src/study/practice.test.ts` | built (Tasks 17 and 19) |
 | S09 | Practice with random start side, Pinyin out of play, reveal one at a time, an Again | sides drawn only from those in play; the Again card returns three cards later | Phase 1, Tasks 17, 19 | `src/study/practice.test.ts` | built (Tasks 17 and 19) |
 | S10 | Typing `cha2` for 茶's Pinyin, then `cha4`, then `tea` | `chá` shown; suggestions Good, Hard, Again (in Practice, Got it for the first two, the close answer included, and Again for `tea`); Dan's grade wins | Phase 1, Tasks 16, 19; widened by Phase 2, Task 12a (goal F6) | `src/study/typing.test.ts`, `src/ui/study/StudyPage.test.tsx` | built (Tasks 16 and 19; widened in Task 12a) |
-| S11 | Adding a public `owner/repo` with a folder | its decks are listed; non-deck files show as skipped; this repo's `decks/` is always there | Phase 1, Tasks 13, 22, 23 | `e2e/library.spec.ts` | built (reading, Task 13; refresh and the bundled decks, Task 22; the Library page, Task 23) |
+| S11 | Adding a public `owner/repo` with a folder | its decks are listed; non-deck files show as skipped; this repo's `decks/` is always there | Phase 1, Tasks 13, 22, 23 | `e2e/library.spec.ts`; `src/ui/library/refresh.test.ts` (a repo's workbooks, Phase 3 Task 8a) | built (reading, Task 13; refresh and the bundled decks, Task 22; the Library page, Task 23) |
 | S12 | The app loaded once and a deck's cards shown, then the network cut | it opens and studies the cached decks; relative media and full-URL images already shown appear; media not yet shown, and audio at a full URL, are missing until the network is back | Phase 1, Tasks 14, 15, 22, 25 | `e2e/offline.spec.ts` ("S12: loaded once, then offline …", "F4: the cross-site image cache …"); `src/render/render.test.tsx` ("S12: media the device keeps is shown from it …", "S12: a kept [sound:] file …") | built (proven in a browser: relative media shown and not shown offline, and a recipe deck offline; the full-URL image kept offline is not proven in a browser, only its cache settings ("F4: …"); Phase 2 adds that browser test) |
 | S13 | Opening the site on an Android phone and an iPhone | it offers to install, and runs from the home screen | Phase 1, Task 25 and phase end | manual check, recorded at phase end | planned (installable build done; Dan's phone check comes after the merge, at phase end step 9, with his own deck studied offline in the installed app) |
 | S14 | The Guide page | four recipes, each with "Study this"; the photo prompt with a copy button; a link to the spec | Phase 1, Tasks 20, 21, 24 | `e2e/guide.spec.ts` | built |
@@ -562,11 +616,13 @@ site.
 | S65 | Practice opened with no deck in the address, after choosing two decks, a start side and typed Pinyin last time | the same choices, kept on the device; a deck no longer there is left out quietly (every deck if none is left); a start side no ticked deck has becomes each deck's first side; a visit whose address names a deck opens that deck alone and keeps the saved choices as they were | Phase 1, phase end step 4 (the end council's goal F2; decided without Dan) | `src/ui/study/StudyPage.test.tsx` ("goal F2: Practice keeps its last choices", "standards M2: …") | built |
 | S66 | Two decks pasted one after the other, the second with no deck name | both kept on the device, the first under its deck name, the second as `pasted-1`; neither replaces the other | Phase 1, phase end step 4 (the end council's goal F8; decided without Dan) | `src/ui/library/LibraryPage.test.tsx` ("goal F8: a second paste never replaces the first …") | built |
 | S69 | Dan studies a recipe deck first and grades a card, then adds his Chinese repo; later he unticks one chapter for Review, and a new chapter file appears in the repo | Review deals the repo's decks and leaves the recipes out, shown unticked; the unticked chapter stays out at every visit; the new chapter joins unasked; the daily new-card limit still caps the load | Phase 2, phase end step 4 (Dan, phase 2 Q&A item 4) | `src/study/review.test.ts` ("Review's decks (Dan, phase 2 Q&A item 4)"); `src/ui/study/Review.test.tsx` ("the end council's scenario: a recipe graded first, then a repo added: …", "an untick stays at the next visit, and a deck added later joins on its own"); `src/store/store.test.ts` (a choice kept in the shape before Phase 2's end) | built |
-| S28 | An `.xlsx` with cards on sheet 1 and settings on sheet 2 | the same deck as its table form | Phase 3, Tasks 1, 9 | `src/convert/xlsx.test.ts` | planned |
-| S29 | A deck exported to `.xlsx`, CSV and TSV, then imported | the same deck; the CSV and TSV start with the UTF-8 mark | Phase 3, Tasks 1, 3, 8, 9 | `src/convert/xlsx.test.ts`, `src/convert/csv.test.ts` | planned |
-| S30 | A deck converted table → blocks → table | the same deck | Phase 3, Tasks 2, 8 | `src/convert/convert.test.ts` | planned |
-| S31 | Anki's plain-text export imported; a deck exported as Anki text | the deck read correctly; Anki imports the export (the app's own headers kept or left out, per what Anki accepts) | Phase 3, Tasks 4, 5, 8 | `src/convert/anki-text.test.ts`; `make anki-check` (Anki's own import) | planned |
-| S32 | Importing a file | a preview; then study on this device only, or save to a repo, which commits it | Phase 3, Tasks 6, 7 (the preview and study on this device); Phase 7, Task 11 (save to a repo, which needs the token; Dan's phase 2 Q&A item 3) | `e2e/import.spec.ts` | planned |
+| S28 | An `.xlsx` with cards on sheet 1 and settings on sheet 2 | the same deck as its table form | Phase 3, Tasks 1, 9 | `src/convert/xlsx.test.ts`, `e2e/large-spreadsheet.spec.ts` | built (on workbooks the app and LibreOffice wrote; one Excel or Numbers saved waits on Dan's laptop check, phase 3 Q&A *Waiting on Dan*) |
+| S29 | A deck exported to `.xlsx`, CSV and TSV, then imported | the same deck; the CSV and TSV start with the UTF-8 mark | Phase 3, Tasks 1, 3, 8, 9 | `src/convert/xlsx.test.ts`, `src/convert/csv.test.ts`, `src/ui/import-export/exportFormats.test.ts`, `e2e/export.spec.ts`, `e2e/large-spreadsheet.spec.ts` | built |
+| S30 | A deck converted table → blocks → table | the same deck | Phase 3, Tasks 2, 8 | `src/convert/convert.test.ts`, `src/ui/import-export/exportFormats.test.ts` | built |
+| S31 | Anki's plain-text export imported; a deck exported as Anki text | the deck read correctly; Anki imports the export (the app's own headers kept or left out, per what Anki accepts) | Phase 3, Tasks 4, 5a, 5b, 8 | `src/convert/anki-text.test.ts`; `make anki-check` (Anki's own import); `src/ui/import-export/exportFormats.test.ts`, `e2e/export.spec.ts` | verified |
+| S32 | Importing a file | a preview; then study on this device only, or save to a repo, which commits it | Phase 3, Tasks 6, 7a, 7b (the preview and study on this device), 8a (until Phase 7, the deck file downloaded to commit by hand); Phase 7, Task 11 (save to a repo, which needs the token; Dan's phase 2 Q&A item 3) | `e2e/import.spec.ts`, `src/ui/import-export/importActions.test.ts`, `e2e/repo-download.spec.ts` | partly built (the preview and study on this device, Tasks 6, 7a, 7b; the deck file for a repo, Task 8a; save to a repo, Phase 7, planned) |
+| S70 | A deck repo holding `hsk1/ch3.xlsx`, refreshed in the Library | the workbook is listed as skipped, unread, saying to save it as CSV UTF-8, or to open it on the Import / Export page and download its deck file to commit; decks in repos stay plain text (Dan, phase 3 Q&A item 2) | Phase 3, Task 8a | `src/ui/library/refresh.test.ts` | built |
+| S71 | A hostile or huge file picked for Import: a zip bomb, one stray cell at XFD1 or A1048576, a file of 150,000 rows | refused with a sentence before anything is parsed; a file within the limits (10 MB; 50 MB unzipped; 50,000 rows or lines; 64 sides; names of 200 characters; 10 million characters in a workbook's cells) is read (agent's rulings R1 and R14, decided without Dan) | Phase 3, Tasks 1, 5a, 6 | `src/convert/xlsx.test.ts`, `src/convert/anki-text.test.ts`, `src/convert/import.test.ts` | partly built (each limit named, refused before any card is built, Tasks 1, 5a, 6 and the phase end; the total of side names times cards, carried to Phase 4's start) |
 | S33 | An `.apkg` in the older layout with two decks, two note types, media and tags | one deck file per deck and note type; fields → sides; card types → directions; HTML → Markdown; media in `media/`; tags kept | Phase 4, Tasks 2, 3, 5, 8 | `src/convert/apkg-read.test.ts` | planned |
 | S34 | The same content in the newer compressed layout | the same result | Phase 4, Tasks 1, 2, 3, 5, 8 | `src/convert/apkg-read.test.ts` | planned |
 | S35 | A deck exported to `.apkg`, then imported into Anki, then exported again and imported again | one note per card with every side; a card type per direction; media and tags present; the second import updates instead of duplicating | Phase 4, Tasks 6, 9, and the phase end | `src/convert/apkg-write.test.ts`; manual check in Anki | planned |
@@ -600,15 +656,16 @@ site.
 
 ## Open items and risks
 
-- **Anki and unknown header lines:** the Anki manual doesn't say what its text import does with
-  `#key`, `#tts` or `#directions`. Phase 3 tests it in Anki; if Anki refuses them, Anki-text export
-  leaves them out (S31).
+- **Anki and unknown header lines** (answered in Phase 3, Task 5b): Anki 26.9.4's text import
+  skips `#key`, `#tts` and `#directions`, so Anki-text export keeps them, and `make anki-check`
+  checks it with Anki's own code whenever it runs (S31; ruling R7).
 - **Decks that came from Anki** get new Anki IDs here, since decks carry no IDs (Q&A 7). Sent back
   to the same Anki collection, they duplicate once; later exports update them (D5).
 - **The newer `.apkg` layout** (zstd, protobuf media map) is checked against a real export from
   current Anki at Phase 4's start.
 - **Phones clearing web storage:** iOS may clear a site's storage after days without use. Committed
-  progress is safe; unsaved reviews are at risk, so the app shows the unsaved count and saves often.
+  progress is safe; unsaved reviews are at risk, so the app shows the unsaved count and saves often,
+  and so are decks kept on the device from Import, which come back only from their file.
   Until Phase 7 nothing is committed by the app: every screen that counts progress says it is kept
   on this device only, and Settings' "Export progress" saves it all in one file.
 - **Cross-site media:** images and audio from other sites display without special headers. Images
@@ -678,3 +735,11 @@ site.
   on the device, and keeps the decks unticked as left out, so a deck added later joins (phase 2 Q&A
   item 4); new cards stay dealt deck by deck (item 5); Phase 7 stays last, and until then the Guide
   explains both ways to keep progress (item 6).
+- 2026-12-06: a repo's `.xlsx` is listed as skipped, saying what to do, and decks in repos stay
+  plain text (phase 3 Q&A item 2; `6e98db5`).
+- 2026-12-06: the Phase 3 start council's rulings, decided without Dan (`6f29392`): Import's
+  "save to a repo" stays Phase 7's (Dan's phase 2 Q&A item 3), with "Download for your repo" until
+  then; what an
+  import may cost; a deck kept from a file named after it, and Replace keeping its progress; the
+  supply-chain check in CI. They, and the rulings made since, are on the phase 3 Q&A page's
+  *Decided without Dan*.

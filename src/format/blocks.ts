@@ -1,8 +1,21 @@
 // The block format: YAML front matter, then cards of "Side: value" lines, each card ended by a
 // line of --- (docs/deck-format.md, "The block format").
 import { Document, parse as parseYaml, YAMLParseError } from 'yaml';
-import { defaultDirections, formatDirection, hasDefaultDirections, nameFromFile, normalValue, parseDirections, parseKey } from './settings';
-import type { Card, Deck, Issue, ReadResult, SettingName } from './types';
+import {
+  defaultDirections,
+  formatDirection,
+  hasDefaultDirections,
+  nameFromFile,
+  normalValue,
+  parseDirections,
+  parseKey,
+  repeatedKeyWarning,
+  longName,
+  sideNames,
+  tooManySides,
+} from './settings';
+import type { Card, Deck, Issue, ReadLimits, ReadResult, SettingName } from './types';
+import { readWork } from './work';
 
 const KNOWN_SETTINGS = new Set(['deck', 'sides', 'key', 'tts', 'directions', 'tags']);
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
@@ -34,8 +47,8 @@ function fenceAfter(line: string, fence: string | null): string | null {
   return match[1][0] === fence[0] && match[1].length >= fence.length ? null : fence;
 }
 
-/** Reads a block deck (.md) into a Deck, before validateDeck. */
-export function readBlocks(input: string, fileName: string): ReadResult {
+/** Reads a block deck (.md) into a Deck, before validateDeck; `limits` are Import's, checked before any card is built. */
+export function readBlocks(input: string, fileName: string, limits: ReadLimits = {}): ReadResult {
   const text = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const lines = text.split('\n');
   const fail = (line: number, message: string): ReadResult => ({ ok: false, errors: [{ line, message }] });
@@ -78,15 +91,22 @@ export function readBlocks(input: string, fileName: string): ReadResult {
   if (sides.length === 0) {
     return fail(lineOf('sides'), 'No side names: add sides: [Side, Side] to the front matter.');
   }
+  // Import's side cap, before any card is built: filling and checking cards costs cards × sides.
+  const tooWide = tooManySides(asText(front.deck) || nameFromFile(fileName), sides.length, limits);
+  if (tooWide) return { ok: false, errors: [tooWide] };
+  // Import's name cap too: every card keeps its side names.
+  const tooLong = longName([{ what: "The deck's name", name: asText(front.deck) }, ...sideNames(sides)], limits.maxNameChars);
+  if (tooLong) return { ok: false, errors: [tooLong] };
   settingLines.sides = lineOf('sides');
 
   const tags = asText(front.tags);
   if (tags !== undefined) settingLines.tags = lineOf('tags');
   const studied = sides.filter((side) => side !== tags);
   const keyInput = Array.isArray(front.key) ? front.key.map((side) => asText(side) ?? '') : asText(front.key);
-  const parsedKey = keyInput === undefined ? [] : parseKey(keyInput);
-  const key = parsedKey.length > 0 ? parsedKey : studied.length > 0 ? [studied[0]] : [];
+  const parsedKey = keyInput === undefined ? { key: [], repeated: [] } : parseKey(keyInput);
+  const key = parsedKey.key.length > 0 ? parsedKey.key : studied.length > 0 ? [studied[0]] : [];
   if (front.key !== undefined) settingLines.key = lineOf('key');
+  if (parsedKey.repeated.length > 0) warnings.push(repeatedKeyWarning(parsedKey.repeated, lineOf('key')));
   if (front.deck !== undefined) settingLines.deck = lineOf('deck');
 
   let directions = defaultDirections({ sides, tags });
@@ -124,6 +144,7 @@ export function readBlocks(input: string, fileName: string): ReadResult {
         else values[name] = value;
       }
       cards.push({ values, tags: cardTags });
+      readWork.cards += 1;
       cardLines.push(current.line);
     }
     current = null;

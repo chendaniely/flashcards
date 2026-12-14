@@ -53,6 +53,24 @@ export function isDeckCandidate(path: string): boolean {
 }
 
 /**
+ * Why a refresh lists a repo's Excel workbook as skipped, unread: decks in repos stay plain text, and a
+ * refresh never parses a spreadsheet (Dan, phase 3 Q&A item 2). It says the two ways to a deck file,
+ * the one that keeps the deck's settings first (ruling R12).
+ */
+export const WORKBOOK_SKIPPED =
+  "An Excel workbook isn't read from a repo. Open it on the Import / Export page, download its deck file for your repo, and commit that, which keeps its settings (its key, speech and name); or save it as CSV UTF-8 and commit that, though only its cards sheet is saved, so the settings are lost.";
+
+/** The same, for a spreadsheet Import can't read (.xls, .xlsm, .ods, .numbers): to .xlsx or CSV first (Task 8a's review, S-M3). */
+export const SPREADSHEET_SKIPPED =
+  "A spreadsheet in this format isn't read from a repo, and Import reads only .xlsx and CSV. Save it as .xlsx or CSV UTF-8, then open it on the Import / Export page, download its deck file for your repo, and commit that.";
+
+/** Why a repo file is listed as skipped without being read, when it is a spreadsheet; undefined for any other file. */
+function spreadsheetReason(path: string): string | undefined {
+  if (/\.xlsx$/i.test(path)) return WORKBOOK_SKIPPED;
+  return /\.(xls|xlsm|ods|numbers)$/i.test(path) ? SPREADSHEET_SKIPPED : undefined;
+}
+
+/**
  * Why a file that didn't read as a deck was skipped, when it is a review log saved under another name:
  * `words.reviews (1).tsv`, as a browser names a second download, or `words.reviews-2.tsv`, is one
  * with a readable event, and the name it needs is `words.reviews.tsv` beside it (the Phase 2 end
@@ -119,6 +137,12 @@ export async function refreshRepo(ref: RepoRef, signal?: AbortSignal, opts: Refr
   // over MAX_DECK_BYTES or remembered at its SHA as no deck (standards I1).
   const fresh = candidates.filter((file) => file.size <= MAX_DECK_BYTES && !stored.has(deckId(ref, branch, file.path)) && memos[file.path]?.sha !== file.sha);
   const bytes = fresh.reduce((sum, file) => sum + file.size, 0);
+  // A spreadsheet is listed, never read, so a learner sees why it isn't a deck here (Dan, phase 3 Q&A item 2),
+  // in the refresh that asks for a folder first too.
+  for (const file of files) {
+    const reason = inFolder(ref, file.path) ? spreadsheetReason(file.path) : undefined;
+    if (reason) report.skipped.push({ path: file.path, reason });
+  }
   if (!opts.all && !ref.folder && bytes > LARGE_REPO_BYTES) {
     return { ...report, large: { files: fresh.length, bytes } };
   }

@@ -33,6 +33,31 @@ describe('the Content Security Policy', () => {
     expect(csp.get('font-src')).toEqual([SITE, 'data:']);
   });
 
+  it("lets workers start from the site and from blob: URLs, as the spreadsheet export's zip code does (Phase 3), never scripts", () => {
+    expect(csp.get('worker-src')).toEqual([SITE, 'blob:']);
+    expect(csp.get('script-src')).not.toContain('blob:');
+    expect(csp.get('manifest-src')).toEqual([SITE]);
+  });
+
+  it('has exactly these directives, so adding or dropping one is a decision a test shows', () => {
+    expect([...csp.keys()]).toEqual([
+      'default-src',
+      'script-src',
+      'style-src-elem',
+      'style-src-attr',
+      'img-src',
+      'media-src',
+      'font-src',
+      'connect-src',
+      'worker-src',
+      'manifest-src',
+      'frame-src',
+      'object-src',
+      'base-uri',
+      'form-action',
+    ]);
+  });
+
   it('S22: allows no frames, plugins, base element or form posts, and no wildcard host', () => {
     expect(csp.get('frame-src')).toEqual(["'none'"]);
     expect(csp.get('object-src')).toEqual(["'none'"]);

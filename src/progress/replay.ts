@@ -284,6 +284,27 @@ export function unmatchedHistory(deck: Deck, events: LogEvent[]): number {
   return unmatchedCards(found, keys, directions);
 }
 
+/** Whether a history, by its key and direction, has a card of the deck on a direction the deck has. */
+function matcher(deck: Deck): (g: Pick<Group, 'key' | 'prompt' | 'first'>) => boolean {
+  const keys = new Set(deck.cards.map((card) => cardKey(deck, card)));
+  const directions = new Set(deck.settings.directions.map(directionId));
+  return (g) => keys.has(g.key) && directions.has(`${g.prompt}>${g.first}`);
+}
+
+/**
+ * The keys, in `from`'s card order, whose history matches a card and direction of `from` and none of
+ * `to`: the cards whose progress a change from one to the other would detach (Replace's question;
+ * Task 7a's review, I1). A history `from` had already left unmatched is never counted, so an orphan
+ * that matches again hides no loss, as a difference of two unmatchedHistory counts would.
+ */
+export function detachedKeys(from: Deck, to: Deck, events: LogEvent[]): Set<string> {
+  const before = matcher(from);
+  const after = matcher(to);
+  const detached = new Set<string>();
+  for (const g of histories(events, LAST_DAY.toISOString()).groups.values()) if (before(g) && !after(g)) detached.add(g.key);
+  return new Set(from.cards.map((card) => cardKey(from, card)).filter((key) => detached.has(key)));
+}
+
 /**
  * The keys a log holds history for, every rename applied, and the old keys a rename still sends to
  * another (a review or a card under one joins that history): the editor refuses a rename, or a new

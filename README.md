@@ -11,10 +11,10 @@ for long sides.
 Everything runs in your browser: there is no server and no account. The app installs on Android
 and iOS and studies offline.
 
-**Status:** the study app and spaced repetition (Phases 1 and 2) are live at
-<https://chendaniely.github.io/flashcards/>: Review, progress kept on the device, exported and
-imported, with no token. Spreadsheets and Anki come next; sign-in, private repos and saving to
-GitHub come last, in Phase 7.
+**Status:** the study app, spaced repetition, and spreadsheets and Anki text (Phases 1 to 3) are
+live at <https://chendaniely.github.io/flashcards/>: Review, progress kept on the device, and the
+Import / Export page for `.xlsx`, CSV, TSV and Anki text, with no token. Anki packages (`.apkg`) come
+next; sign-in, private repos and saving to GitHub come last, in Phase 7.
 
 ## Phase 1: the study app
 
@@ -27,11 +27,21 @@ GitHub come last, in Phase 7.
   a deck and study it on this device;
 - a Guide with four recipe decks (in [`decks/`](decks/)) and a photo-to-deck prompt.
 
+## Phase 2: spaced repetition
+
+- FSRS-scheduled Review, with progress kept on the device as a plain-text review log, exported and
+  imported, and read back from a repo you mark as yours.
+
+## Phase 3: spreadsheets and Anki text
+
+- the Import / Export page: import a deck file, CSV, TSV, an Excel workbook (`.xlsx`) or Anki's
+  plain text, see it first, then study it on this device or download a deck file to commit to your
+  deck repo; export any deck as a table, blocks, CSV, TSV, `.xlsx` or Anki plain text
+  ([the deck format](docs/deck-format.md) says what each keeps).
+
 ## Planned
 
-- spaced repetition (Phase 2): FSRS-scheduled Review, with progress kept on the device as a
-  plain-text review log, exported and imported, and read back from a repo you mark as yours;
-- import and export: `.xlsx`, Anki plain text and Anki `.apkg`;
+- Anki packages (`.apkg`), in and out (Phase 4);
 - a deck editor, saving on the device and downloading the file;
 - an Android app;
 - last (Phase 7): private deck repos, and saving progress and decks to GitHub, through a GitHub
@@ -50,7 +60,8 @@ then:
 | `make lint` | type-check, then ESLint |
 | `make e2e` | build, then the browser tests (Playwright, Chromium) |
 | `make check` | everything a change needs before review |
-| `make add PKGS="name@1.2.3"` | add a package, pinned exactly, with no install scripts (`DEV=1` for a dev dependency) |
+| `make anki-check` | import this app's Anki text files with Anki's own code (the `anki` Python package, locked by hash, run by `uv` with only `PATH` and `HOME` passed, not sandboxed); needs `uv` and, the first time, the network to fetch the packages; `make check` doesn't run it |
+| `make add PKGS="name@1.2.3"` | add a package, pinned exactly, with no install scripts, after a check that lists every package it brings in and refuses one published less than 14 days before, with no publish date, from anywhere but the npm registry's own tarball for that version, or with no integrity hash; CI runs the same check, the base's copy of it, on every pull request that changes the lockfile (`DEV=1` for a dev dependency) |
 
 CI runs Node 24, the version in `.node-version`. Your machine may run a newer one (`package.json`
 asks for 24 or later), but CI's Node 24 run is the one that counts. `make` installs the npm packages

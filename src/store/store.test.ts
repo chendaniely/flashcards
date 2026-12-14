@@ -21,6 +21,7 @@ import {
   onDbTrouble,
   openDb,
   putDeck,
+  putImport,
   putMedia,
   removeDeck,
   resetDb,
@@ -57,6 +58,62 @@ beforeEach(async () => {
 });
 
 describe('decks', () => {
+  it("putImport keeps an import's decks and media in one write, or none of them (the Phase 3 start council's reliability 5)", async () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const file = { key: localMediaKey('local:a.txt', 'media/a.png'), type: 'image/png' as const, bytes: png };
+    await putImport([loaded('a.txt'), loaded('b.txt')], [file]);
+    expect((await listDecks()).map((d) => d.path)).toEqual(['a.txt', 'b.txt']);
+    expect((await getMedia(file.key))?.type).toBe('image/png');
+    await resetDb();
+    // A record the store can't keep (a function can't be stored) after a good one: neither is kept.
+    const unkeepable = { ...loaded('d.txt'), fetchedAt: (() => '') as unknown as string };
+    await expect(putImport([loaded('c.txt'), unkeepable], [file])).rejects.toThrow();
+    expect(await listDecks()).toEqual([]);
+    expect(await getMedia(file.key)).toBeUndefined();
+  });
+
+  it("putImport keeps none of an import when the device refuses a later write as it runs, not only one thrown at its put (Task 7a's review, S-M9)", async () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const file = { key: localMediaKey('local:a.txt', 'media/a.png'), type: 'image/png' as const, bytes: png };
+    // IndexedDB's own put, wrapped: b.txt's write lands after the media's and a.txt's, then its
+    // transaction aborts, as a full quota aborts it.
+    const proto = IDBObjectStore.prototype;
+    const put = Object.getOwnPropertyDescriptor(proto, 'put')?.value as IDBObjectStore['put'];
+    proto.put = function (this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
+      const request = put.call(this, value, key);
+      if (typeof value === 'object' && value !== null && 'id' in value && value.id === loaded('b.txt').id) request.addEventListener('success', () => request.transaction?.abort());
+      return request;
+    };
+    try {
+      await expect(putImport([loaded('a.txt'), loaded('b.txt'), loaded('c.txt')], [file])).rejects.toThrow();
+    } finally {
+      proto.put = put;
+    }
+    expect(await listDecks()).toEqual([]);
+    expect(await getMedia(file.key)).toBeUndefined();
+  });
+
+  it("putImport writes over only what it was shown: a deck that appeared, or one shown that changed since, keeps the whole import out (Task 7a's review, S-I2)", async () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const file = { key: localMediaKey('local:b.txt', 'media/b.png'), type: 'image/png' as const, bytes: png };
+    const edited = { ...loaded('a.txt'), sha: null, fetchedAt: '2026-12-01T09:30:00.000Z' };
+    await putDeck(loaded('a.txt'));
+    // a.txt was absent when the import read it, and is there now: nothing is written.
+    expect(await putImport([loaded('b.txt'), edited], [file])).toBe('changed');
+    expect(await listDecks()).toEqual([loaded('a.txt')]);
+    expect(await getMedia(file.key)).toBeUndefined();
+    // a.txt was shown, then another write changed it: nothing is written.
+    const shown = await getDeck(loaded('a.txt').id);
+    const changed = { ...loaded('a.txt'), sha: 'b2' };
+    await putDeck(changed);
+    expect(await putImport([loaded('b.txt'), edited], [file], shown ? [shown] : [])).toBe('changed');
+    expect(await listDecks()).toEqual([changed]);
+    // Still as shown: replaced, with the rest of the import.
+    expect(await putImport([loaded('b.txt'), edited], [file], [changed])).toBe('kept');
+    expect(await listDecks()).toEqual([edited, loaded('b.txt')]);
+    expect((await getMedia(file.key))?.type).toBe('image/png');
+  });
+
   it('keeps a deck and gives it back as it was', async () => {
     await putDeck(loaded('hsk1.txt'));
     expect(await getDeck('learner/decks@main:hsk1.txt')).toEqual(loaded('hsk1.txt'));

@@ -3,7 +3,7 @@ import { FSRS7Model } from 'ts-fsrs/models/fsrs-7';
 import { describe, expect, it } from 'vitest';
 import type { Grade } from '../study/types';
 import type { Deck } from '../format';
-import { applyReview, directionId, directionIdOf, keysWithHistory, replay, schedulerFor, stateKey, unmatchedCards, unmatchedHistory, type ScheduleState } from './replay';
+import { applyReview, detachedKeys, directionId, directionIdOf, keysWithHistory, replay, schedulerFor, stateKey, unmatchedCards, unmatchedHistory, type ScheduleState } from './replay';
 import { mergeLogs } from './log';
 import type { LogEvent } from './types';
 
@@ -300,6 +300,20 @@ describe('history that no longer matches the deck', () => {
     expect(unmatchedHistory(deck, [...log, { time: at(1), key: '', event: 'rename-side', from: 'English', to: 'Meaning' }])).toBe(1);
     const states = replay(log, later, 0.9);
     expect(unmatchedCards(states, new Set(['茶', '你好', '再见']), new Set(['English>Hanzi', 'Meaning>Hanzi']))).toBe(0);
+  });
+
+  it("names the keys whose history matches the old deck and no card or direction of the new one, never an orphan already unmatched (Task 7a's review, I1)", () => {
+    const settings = { deck: 'd', sides: ['Meaning', 'Hanzi'], key: ['Hanzi'], directions: [{ prompt: 'Meaning', reveal: ['Hanzi'] }] };
+    const old: Deck = { format: 'table', settings, cards: [{ values: { Meaning: 'hello', Hanzi: '你好' }, tags: [] }, { values: { Meaning: 'thanks', Hanzi: '谢谢' }, tags: [] }] };
+    const next: Deck = { format: 'table', settings, cards: [{ values: { Meaning: 'thanks', Hanzi: '谢谢' }, tags: [] }, { values: { Meaning: 'tea', Hanzi: '茶' }, tags: [] }] };
+    // 你好's history matches the old deck only; 茶's matched no card of the old deck, and matches one of the new.
+    const log = [review(at(0), '你好', 'Meaning>Hanzi', 'good'), review(at(0), '茶', 'Meaning>Hanzi', 'good'), review(at(0), '谢谢', 'Meaning>Hanzi', 'good')];
+    expect(unmatchedHistory(next, log) - unmatchedHistory(old, log)).toBe(0);
+    expect(detachedKeys(old, next, log)).toEqual(new Set(['你好']));
+    // A direction the new deck drops detaches the history on it, card by card.
+    const turned: Deck = { ...old, settings: { ...settings, directions: [{ prompt: 'Hanzi', reveal: ['Meaning'] }] } };
+    expect(detachedKeys(old, turned, log)).toEqual(new Set(['你好', '谢谢']));
+    expect(detachedKeys(old, old, log)).toEqual(new Set());
   });
 
   it('names a direction by its prompt and first revealed side, as written or as logged', () => {
