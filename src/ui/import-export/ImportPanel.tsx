@@ -231,7 +231,7 @@ export function ImportPanel() {
                 {studied.replacing.map((r, i) => (
                   <li key={`${i}:${r.from}:${r.name}`}>
                     {r.name} ({r.from}){r.notes.length > 0 ? `: ${r.notes.join('; ')}.` : '.'}
-                    {r.from !== 'this device' && ' The Library reads it from its repo again at its next refresh: commit the edited file there first.'}
+                    {r.held.repo && ' The Library reads it from its repo again at its next refresh: commit the edited file there first.'}
                   </li>
                 ))}
               </ul>

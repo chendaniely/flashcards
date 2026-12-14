@@ -115,6 +115,28 @@ describe('ImportPanel', () => {
   });
 });
 
+describe("Replace's note on where a deck comes from (the final review's S-M1)", () => {
+  const fromRepo = /The Library reads it from its repo again at its next refresh: commit the edited file there first\./;
+  const study = async (input: HTMLInputElement, file: File) => {
+    await userEvent.upload(input, file);
+    await userEvent.click(await screen.findByRole('button', { name: 'Study on this device' }));
+  };
+
+  it("leaves the repo sentence off a deck kept on this device, whatever the list calls where it's from", async () => {
+    const input = await picker();
+    await study(input, new File([CSV], 'tiny.csv', { type: 'text/csv' }));
+    await screen.findByText(/On this device now/);
+    await study(input, new File([CSV], 'tiny.csv', { type: 'text/csv' }));
+    expect((await screen.findByRole('list', { name: 'Replacing' })).textContent).not.toMatch(fromRepo);
+  });
+
+  it('says a repo deck is read from its repo again at the next refresh', async () => {
+    await repoDeck('hsk1/ch3.txt', 'Ch3');
+    await study(await picker(), csvFile('ch3.csv', 'Ch3'));
+    expect((await screen.findByRole('list', { name: 'Replacing' })).textContent).toMatch(fromRepo);
+  });
+});
+
 describe('Download for your repo', () => {
   const download = () => userEvent.click(screen.getByRole('button', { name: 'Download for your repo' }));
   const choose = async (file: File) => {
