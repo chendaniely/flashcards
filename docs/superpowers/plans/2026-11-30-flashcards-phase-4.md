@@ -88,7 +88,7 @@ Every task's requirements include these. Quotes are the spec's words; "council" 
 - **No raw deck HTML:** "Values are never inserted as raw HTML: Markdown is rendered, then cleaned (D3)." Anki HTML becomes Markdown before it is stored; Markdown sent to Anki goes through Phase 3's `markdownToHtml`, which escapes raw HTML and keeps a link or image target only if `exportTarget` takes it: an `https:` address, or a media path (relative, read percent-decoded, with no leading `/`, `\`, `?` or `#`, no `\` anywhere, no `.` or `..` segment, not under `_anki`; Phase 3's ruling R8).
 - **One network module:** "`src/github/` is the only module that makes requests." `src/convert/` makes none; `sql.js` loads from a bundled chunk, never a CDN ("every library is bundled at a pinned version, with no runtime CDN"). The chunk is left out of the service worker's precache (council Y4), so the first `.apkg` on a device needs the network once, and the app says so.
 - **The token** lives in memory only: never in a fixture, a test, a log or an error message.
-- **Tier 1** covers Task 1 (its new runtime dependencies, `sql.js` and `fzstd`) and Task 7 (the Content Security Policy). AGENTS.md's line: "**Tier 1** covers any change to `src/github/`, the sanitising in `src/render/` and the URL rule it applies (`src/format/values.ts`'s `resolveUrl`), the Content Security Policy, any change that stores, merges or deletes a learner's data on the device, and any new runtime dependency." Task 8 sends a package's decks and media through Phase 3's `studyHere` and `putImport` without changing either, so it stays Tier 2; Phase 3's retro (its step 6) may retune any of these.
+- **Tier 1** covers Task 1 (its new runtime dependencies, `sql.js` and `fzstd`), Task 4 (it changes how Anki's HTML is escaped and how a card's key is chosen for a note type) and Task 6 (`writeApkg` writes HTML and card templates Anki renders, and `ankiGuid` decides a note's identity), each by Phase 3's retro (R15), and Task 7 (the Content Security Policy). AGENTS.md's line: "**Tier 1** covers any change to `src/github/`, the sanitising in `src/render/` and the URL rule it applies (`src/format/values.ts`'s `resolveUrl`), the Content Security Policy, any change that stores, merges or deletes a learner's data on the device, any change to how a card's key or a direction's id is decided (`src/format`'s key rules, `parseKey` and `cardKey`; `src/convert/anki-key.ts`'s `chooseAnkiKey`; `src/progress`'s `directionId`), any change to the escaping or the URL rule of HTML the app writes for another program to render (`src/convert/html.ts`, the Anki writers and the card templates they write), and any new runtime dependency." Task 8 sends a package's decks and media through Phase 3's `studyHere` and `putImport` without changing either, so it stays Tier 2 (its start council may weigh it); Task 5 uses `chooseAnkiKey` without changing it, and stays Tier 2.
 - **Pinned versions** (published on or before 2026-11-16): `sql.js` 1.16.0, `fflate` 0.8.3, `fzstd` 0.1.1, `@types/sql.js` 1.4.11 (dev), `@hpcc-js/wasm-zstd` 1.17.0 (dev); Python `anki` 26.9.4 in the script's PEP 723 block (Phase 3's). Phase 1 pins `marked` 18.2.1, Vite 8.3.8, Vitest 5.1.0; Phase 3 pins `turndown` and its xlsx libraries, which resolve `fflate` to the same single 0.8.3 (council R20).
 - **fflate's sync API** (`unzipSync`, `zipSync`): an `.apkg` is read and written in one pass over bytes already in memory, so workers gain nothing; the sync `unzipSync` also takes the size filter above.
 - **Commands** go through `make`. `make test ARGS=<file>` runs one test file. Phase 4 adds no target: it extends Phase 3's `make anki-check`.
@@ -1941,7 +1941,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ### Task 4: Convert Anki fields and card types
 
-**Tier:** 2 · **Scenarios:** S33, S36, S37
+**Tier:** 1 (it changes how Anki's HTML is escaped and how a note type's key is chosen; Phase 3's retro, R15) · **Scenarios:** S33, S36, S37
 
 > **Forward (Phase 3 end):** this task now makes the ruling on sub- and superscripts that the Phase 3 end council's reliability 5 left to it (below), in Phase 3's `html.ts` and `anki-text.ts`; its Consumes line quotes `html.ts` as built, and the review weighs a warning for an `.apkg` export's `tts` setting that isn't a language tag.
 
@@ -2405,7 +2405,7 @@ git log -1 --format='%(trailers)'
 Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Task 4`.
 
 - [ ] **Step 6: Review, look forward, close.**
-  - **Review (Tier 2):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task, S33, S36, S37, the ruling above and the spec (its D3 rule: values never inserted as raw HTML); fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. The review also decides whether `valueToField` should warn, as Phase 3's Anki-text writer does (ruling R7), when a deck's `tts` isn't a language tag and its `tts:` values go to Anki as text.
+  - **Review (Tier 1, with the security checklist: secrets, permissions, network exposure, failing closed, injection, logging, one line each under `Rounds:`):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task, S33, S36, S37, the ruling above and the spec (its D3 rule: values never inserted as raw HTML); fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding. The review also decides whether `valueToField` should warn, as Phase 3's Anki-text writer does (ruling R7), when a deck's `tts` isn't a language tag and its `tts:` values go to Anki as text.
   - **Forward:** Task 5 consumes `fieldToValue`, `templateSides`, `lostScripts` and `lostScriptsNote`; Task 6 `valueToField` and `stripHtml`.
   - **Docs:** `docs/deck-format.md` (Step 3); grep the docs for "H2O" and "subscripts" and fix what the ruling made untrue.
   - **Close:** the plan with this task's boxes ticked and **Now** set to `Task 5: readApkg: a deck per Anki deck and note type, open.`; the ruling on the Phase 4 Q&A page as the next R, decided without Dan. Message:
@@ -3133,7 +3133,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ### Task 6: writeApkg and ankiGuid, checked by Anki's own import
 
-**Tier:** 2 · **Scenarios:** S35, S37
+**Tier:** 1 (it writes HTML and card templates Anki renders, and decides a note's identity; Phase 3's retro, R15) · **Scenarios:** S35, S37
 
 > **Forward (Phase 3 end):** checked against the code, no listing changes: the recipe is `make anki-check` as Phase 3 built it (`env -i` with `PATH` and `HOME`, `--locked` and `--no-build` on every `uv run`, its four Anki-text files) with Task 1's steps and this task's two; `import` adds no Python package, so the lock stands; the workflow's action pins and `npm ci --ignore-scripts` match `ci.yml`'s. Its older notes are applied and gone.
 
@@ -3952,7 +3952,7 @@ git log -1 --format='%(trailers)'
 Expected: the trailers show `Plan: docs/superpowers/plans/2026-11-30-flashcards-phase-4.md Task 6`.
 
 - [ ] **Step 7: Review, look forward, close.**
-  - **Review (Tier 2):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task, S35, S37, the spec's *Export* line and council G9 and R15; the workflow gets the security checklist's permissions and supply-chain lines (read-only token, actions pinned by SHA, no secrets, `--ignore-scripts`). Fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding.
+  - **Review (Tier 1, with the security checklist: secrets, permissions, network exposure, failing closed, injection, logging, one line each under `Rounds:`):** Matt Pocock's `code-review` from `$(cat "$(git rev-parse --git-dir)/TASK_BASE")`, Standards and Spec in two subagents, given this task, S35, S37, the spec's *Export* line and council G9 and R15; the workflow gets the security checklist's permissions and supply-chain lines (read-only token, actions pinned by SHA, no secrets, `--ignore-scripts`). Fix Critical and Important; at most one re-review, only if a fix changed behaviour beyond its finding.
   - **Forward:** Task 9 consumes `writeApkg` and `cardTypeName`; the phase end runs `make anki-check`.
   - **Docs:** the spec's S35 proof (Step 3).
   - **Close:** the plan with this task's boxes ticked and **Now** set to `Task 7: Let the policy compile WebAssembly, open.`; the spec's S37 row `built`, S35 stays `planned` until Task 9. Message:

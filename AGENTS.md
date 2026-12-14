@@ -24,7 +24,11 @@ contract is `docs/deck-format.md` (Phase 1 writes it). Rules that hold in every 
 - **Deck text is never inserted as raw HTML:** Markdown is rendered, then cleaned.
 - **Tier 1** covers any change to `src/github/`, the sanitising in `src/render/` and the URL rule it
   applies (`src/format/values.ts`'s `resolveUrl`), the Content Security Policy, any change that stores,
-  merges or deletes a learner's data on the device, and any new runtime dependency.
+  merges or deletes a learner's data on the device, any change to how a card's key or a direction's id
+  is decided (`src/format`'s key rules, `parseKey` and `cardKey`; `src/convert/anki-key.ts`'s
+  `chooseAnkiKey`; `src/progress`'s `directionId`), any change to the escaping or the URL rule of HTML
+  the app writes for another program to render (`src/convert/html.ts`, the Anki writers and the card
+  templates they write), and any new runtime dependency.
 
 ## Commands
 
@@ -238,6 +242,8 @@ its list; diagrams never wait. Keep this table true, and extend it as files appe
 | a name, flag, command or interface | every doc and later listing that names it (grep), the README included |
 | a part or a path: a service, port, account or link | the Architecture diagrams |
 | a deck-format rule (a setting, a value kind, the layout of either format) | `docs/deck-format.md` and its examples (a test parses each), the Guide's recipes, the spec's *Deck files* |
+| the supply check's rules (`build/supply-check.ts`: `MIN_AGE_DAYS` and what it refuses) | its header comment and `build/supply-check.test.ts`, the Makefile's `add` comment, the README's `make add` row, `ci.yml`'s `supply` comment, `dependabot.yml`'s comment and its npm cooldown, and the spec's *Hostile decks* bullet; only a tightening goes ahead without Dan (*Stops*) |
+| an import cap (`src/convert/limits.ts`, or a cap a reader keeps, such as `anki-text.ts`'s copies budget) | its comment, `docs/deck-format.md`'s *Importing a file*, `docs/architecture.md`'s `limits.ts` lines, the spec's *Spreadsheets* sentence and S71's row, and a ruling on the phase's Q&A page for a new or changed cap |
 | the review log's layout | the spec's *Studying and progress* and `docs/deck-format.md` |
 | a task's state | the plan's boxes and Now; the spec's status line and scenario statuses |
 

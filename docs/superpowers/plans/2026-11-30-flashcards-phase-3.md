@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Phase end, step 6: The retro.
+**Now:** Phase end, step 7: The CHANGELOG entry and the status lines.
 
 ***
 
@@ -5863,7 +5863,7 @@ Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it
   - Phase 5's editor may reuse `convertDeck`, and keeps a deck on the device by Task 7a's rules.
   - Phase 6's Capacitor packages go in through `make add` and its check.
   - Phase 7's Task 11 holds Import's save, from the rules its Forward note names, not from code.
-- [ ] **6. The retro,** `docs/superpowers/plans/2026-11-30-flashcards-phase-3-retro.md`: departures, items carried forward, metrics per tier, and starting over. Then apply the retuning rules to Phase 4's tiers.
+- [x] **6. The retro,** `docs/superpowers/plans/2026-11-30-flashcards-phase-3-retro.md`: departures, items carried forward, metrics per tier, and starting over. Then apply the retuning rules to Phase 4's tiers.
 - [ ] **7. A dated `CHANGELOG.md` entry** ("Phase 3: spreadsheets and Anki text"), and the spec's status line for Phase 3 set to `PR open (#N)`.
 - [ ] **8. The PR,** by `references/phase-end.md` › *The PR*. The title is `chore(repo): 🤖 merge Phase 3: Spreadsheets and Anki text`. The body lists every file the leak check couldn't scan; there should be none, since every listing, the LibreOffice fixture and the Python lock included, is text. Fully vibed: merge once CI is green, the `supply` job included, and steps 1–7 are done.
 - [ ] **9. After the merge:** the Pages URL serves the new site, and `#/import-export` opens on it. The status line's `merged` entry comes with Phase 4's start.
@@ -5929,7 +5929,7 @@ Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it
 | Task 6 review S-M3 to S-M6 | Minor | `src/convert/csv.ts`, `src/convert/import.ts`, `src/convert/import.test.ts`, `src/format/deck.ts` | open: a stale comment in csv.ts; "before" tests that count no work; uneven refusal messages; one list of formats kept in three places; Tasks 8 and 8a added more copies (`REPO_FORMATS`, `FORMAT_OF_EXTENSION`, a local `extensionOf` without the dot, `spreadsheetReason`'s regexes, `readAny`'s `/\.xlsx$/i`), and format ids are untyped strings (final review S-M6); Phase 4's `.apkg` touches them all |
 | Phase 1 (seen in Task 6's fix round) | Minor | `src/format/table.test.ts:55` | fixed in wave 4b (f54d626) for the two test files; `src/github/ref.ts:54` and `ref.test.ts:80` also hold literal direction marks (Tier 1 code; its own row) |
 | Task 7a re-review M-A | Minor | `src/ui/import-export/importActions.ts` | open: a review logged in another tab between the question and Replace can detach progress the question never named; nothing is deleted (it stays as orphaned progress) |
-| Task 7a re-review, out of scope | Minor | `src/ui/library/LibraryPage.tsx` (about :84 then :464) | open: the Library's paste reads, then writes, with the same gap Replace had: a deck written by another tab between them is overwritten; give the paste `putImport`'s check |
+| Task 7a re-review, out of scope | Minor | `src/ui/library/LibraryPage.tsx` (about :84 then :464) | fixed in wave 4a (e70417e): the paste writes with `putImport`'s check |
 | Task 7a review S-M1, P-M4 | Minor | `src/ui/import-export/importActions.ts` | open: two decks in one import can land on one stored id, the outcome saying both were kept; not reachable through `readImport` or Task 7b (Phase 4's `.apkg` could) |
 | Task 7a review S-M2, S-M3 | Minor | `src/store/decks.ts` (`putImport`) | open: a media path from the file goes into a store key unchecked, and the media type its caller gives is trusted; both latent until Phase 4's media |
 | Task 7a review S-M5, P-M5; final review P-I3 | Important (raised by the final review) | `src/ui/import-export/importActions.ts` | fixed in wave 4a (5977e65, e70417e, b6e042b, 3edf226, c9820bc): a re-imported deck matches by exact id, then folded stem with deck name, then a copy's numbered stem with deck name; a tie chooses none and says what tells the decks apart (R13); the paste writes only over what it read |
@@ -5946,7 +5946,7 @@ Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it
 | Final review P-M7 | Minor | `docs/deck-format.md`, `src/format/spec-examples.test.ts` | open: the four new sections (CSV and TSV from the app, Excel workbooks, Anki plain text, Importing a file) carry no example; an Anki-text example as `writeAnkiText` writes it, parsed by the test, would pin R9's routing |
 | Final review P-M8 | Minor | `README.md` | fixed in wave 4b (9d417d6) |
 | Final review S-M5 | Minor | `src/convert/index.ts` | open: ten barrel exports no module outside `src/convert` uses and no later plan names (`ANKI_ID_SIDE`, `isAnkiText`, `readAnkiText`, `ConvertOptions`, `decodeUtf8`, three caps, `SETTINGS_SHEET`, `readXlsx`); drop them, or step 5 names a consumer for each |
-| Final review S-M10 | Minor | `AGENTS.md` (*Docs and security*'s table) | open: no row for the supply check's rules (restated in six files) or the import caps (in `deck-format.md`, the spec's *Spreadsheets* and S71) |
+| Final review S-M10 | Minor | `AGENTS.md` (*Docs and security*'s table) | fixed in step 6 (R15): AGENTS.md's table gains rows for the supply check's rules and the import caps; the deck-format row's rewrite is for Phase 4's start council |
 | Final review S-M8, S-M9 | Minor | `src/format/work.ts`, `src/convert/html.ts`; `src/ui/import-export/ImportPanel.tsx` | Later: two module-level work counters for tests beside `xlsx.ts`'s returned `steps` (one style); `ImportPanel` holds seven pieces of state and four jobs (split "Download for your repo" out when Phase 4 adds `.apkg`) |
 | Final review S-M13 | Minor | Task 6's close (4061506) | for step 3's council: Task 6 changed Phase 1's `parseKey`, which decides card keys, at Tier 2; the security reviewer's tier check and the retro weigh it |
 | End council reliability 1 | Important | `src/convert/xlsx.ts`, `src/format/validate.ts` | fixed in wave 4b (6916f18, 844380e) but for the total of names times cards (its own row, carried): a 10 million character cap on a workbook's cells, names of at most 200 characters, the key clipped in warnings (R14) |
