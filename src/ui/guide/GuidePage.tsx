@@ -162,7 +162,8 @@ export function GuidePage() {
       </p>
       <p>
         Open the file on Import / Export, on the laptop; on a phone, try opening it from Files or Drive. "Study on this device"
-        keeps it on that device only. For every device, press "Download for your repo", commit that deck file to your deck repo,
+        keeps it on that device only, where a phone may clear it after days unused. For every device, press "Download for your
+        repo", commit that deck file to your deck repo,
         and refresh the repo in the Library: a workbook committed as it is shows there as skipped, since decks in repos are text.
         A deck studied here first stays on this device as a second copy once the repo's is read: export the copy's progress,
         commit it beside the deck, and remove the copy in the Library. The Library reads a deck file of up to 2 MB.
