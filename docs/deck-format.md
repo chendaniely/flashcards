@@ -531,7 +531,8 @@ fills it in differently, else the first field that does, else a new side, `Anki 
 each note's Anki ID. Homographs (行 xíng, 行 háng) still import. A row that starts with `#` after
 the header lines is a comment, as it is to Anki. Images and sounds that name files in Anki's
 media folder are kept as written, with a warning, but don't show: a text export doesn't include
-the files. A backslash that Markdown would need only to keep a character as text is left out, so
+the files. Subscripts and superscripts (`<sub>`, `<sup>`) keep only their text, `H<sub>2</sub>O` reading
+as `H2O`, with a warning naming the fields. A backslash that Markdown would need only to keep a character as text is left out, so
 `a_b`, `C:\Users`, `x * y` and a leading `=` read as written.
 
 Writing: `#separator:tab`, `#html:true`, `#deck:`, `#columns:` (the side names) and, for a deck

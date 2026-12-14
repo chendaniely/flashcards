@@ -110,6 +110,22 @@ describe('readAnkiText', () => {
   });
 });
 
+describe('readAnkiText and what Markdown cannot hold', () => {
+  it('names the fields whose subscripts or superscripts read as plain text (the end council, reliability 5)', () => {
+    const file = (html: boolean) =>
+      ['#separator:tab', `#html:${html}`, '#columns:Formula\tName\tNotes', 'H<sub>2</sub>SO<sub>4</sub>\tsulfuric acid\tstrong', 'Fe<sup>3+</sup>\tiron(III)\tx<SUP class="a">2</SUP>', 'NaCl\tsalt\tplain', ''].join('\n');
+    const read = readAnkiText(file(true), 'acids.txt');
+    expect(read.ok && read.decks[0]?.deck.cards.map((c) => c.values.Formula)).toEqual(['H2SO4', 'Fe3+', 'NaCl']);
+    expect(read.ok && read.decks[0]?.warnings).toContainEqual({
+      line: 0,
+      message: '3 values in Formula and Notes held subscripts or superscripts, kept as plain text: H<sub>2</sub>O reads as H2O.',
+    });
+    // In a file that isn't HTML, the tags are the value's own text, kept as written.
+    const plain = readAnkiText(file(false), 'acids.txt');
+    expect(plain.ok && plain.decks[0]?.warnings.map((w) => w.message)).not.toContainEqual(expect.stringMatching(/subscripts/));
+  });
+});
+
 describe('readAnkiText caps', () => {
   it('refuses a #columns: line naming more than 64 fields before any cell is made (S-I1)', () => {
     vi.mocked(html.htmlToMarkdown).mockClear();

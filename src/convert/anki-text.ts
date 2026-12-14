@@ -3,7 +3,7 @@
 // #tags column:N". Anki's text import reads every leading "#" line as a header and ignores keys it
 // doesn't know, and skips any later row starting with "#" as a comment; `make anki-check` imports
 // this module's output with Anki's own code (scripts/anki_check.py) to prove it.
-import { cardKey, checkRead, classifyValue, deckFromRows, differences, formatDirection, nameFromFile, readRows, separatorFromHeader, type Deck, type Issue } from '../format';
+import { cardKey, checkRead, classifyValue, clip, count as counted, deckFromRows, differences, formatDirection, nameFromFile, readRows, separatorFromHeader, type Deck, type Issue } from '../format';
 import { chooseAnkiKey } from './anki-key';
 import { decodeEntities, htmlToMarkdown, LANGUAGE_TAG, markdownToHtml, ttsFromAnki, ttsToAnki } from './html';
 import { MAX_IMPORT_BYTES, MAX_IMPORT_COLUMNS } from './limits';
@@ -152,6 +152,8 @@ function rowsOf(body: string, separator: string, offset: number): { cells: strin
 // Each scan stops at the next "<" or "[", so a cell of unclosed openings is read once, not once per
 // opening (the Task 5a standards review, I4).
 export const MEDIA_FILE = /<img\b[^<>]*?\ssrc=["']?(?!https?:)[^"'\s<>]+|\[sound:(?!https?:)[^[\]\n]+\]/gi;
+/** An HTML field's sub- or superscript tag, which Markdown has no form for. Not global: test() keeps no state. */
+const SCRIPT = /<su[bp][\s>]/i;
 
 interface Note {
   cells: string[];
@@ -301,6 +303,17 @@ export function readAnkiText(text: string, fileName: string): ImportResult {
       continue;
     }
     warnings.push(...checked.warnings, ...checked.flagged);
+    // Markdown has no sub- or superscript, and htmlToMarkdown keeps only their text: say which fields
+    // lost them (the end council's reliability 5; how Markdown could hold them is Phase 4's Task 4).
+    if (header.html) {
+      const lost = columns.map((col) => group.notes.filter((n) => SCRIPT.test(n.cells[col] ?? '')).length);
+      const named = fields.filter((_, k) => (lost[k] ?? 0) > 0).map(clip);
+      const cells = lost.reduce((sum, n) => sum + n, 0);
+      if (cells > 0) {
+        const list = named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${named.at(-1) ?? ''}` : (named[0] ?? '');
+        warnings.push({ line: 0, message: `${counted(cells, 'value')} in ${list} held subscripts or superscripts, kept as plain text: H<sub>2</sub>O reads as H2O.` });
+      }
+    }
     if (media > 0) {
       warnings.push({ line: 0, message: `Images and sounds that name files in Anki's media folder won't show: a text export doesn't include the files (${media} found).` });
     }
