@@ -19,7 +19,7 @@ flowchart LR
     REN["src/render: Markdown, KaTeX, code,<br/>SMILES, Hanzi grid, speech (Phase 1)"]
     STU["src/study: practice, typed answers (Phase 1),<br/>Review's FSRS queue (Phase 2)"]
     PRO["src/progress: the review log, replay,<br/>whose log counts, export, import (Phase 2),<br/>committing it (Phase 7)"]
-    CON["src/convert: xlsx, table ⇄ blocks, CSV (Phase 3),<br/>Anki text (Phase 3),<br/>.apkg via sql.js WASM (Phase 4)"]
+    CON["src/convert: table ⇄ blocks, CSV, TSV, xlsx,<br/>Anki text (Phase 3); .apkg (Phase 4)"]
     GH["src/github: the only network code<br/>public reads, ids and paths (Phases 1–2),<br/>the token and commits (Phase 7)"]
     ST[("src/store: IndexedDB<br/>decks, media, settings (Phase 1),<br/>reviews kept here, cached logs (Phase 2)")]
     SW["service worker: offline shell (Phase 1)<br/>app files, and images once shown,<br/>never an API response"]
@@ -134,7 +134,7 @@ comments, the spec and `docs/deck-format.md` hold the rest; `src/architecture.te
 page so. A phase may add to a module; it changes an existing signature only with a forward rewrite
 of every later plan that uses it (AGENTS.md, *Each task's loop*, step 4).
 
-### `src/format` (Phase 1)
+### `src/format` (Phases 1 to 3)
 
 ```ts
 export type DeckFormat = 'table' | 'blocks';
@@ -290,7 +290,7 @@ export function commitFiles(ref: RepoRef, changes: FileChange[], message: string
 export function canWrite(ref: RepoRef): Promise<boolean>;
 ```
 
-### `src/store` (Phases 1 and 2; Phase 7 deletes what it commits)
+### `src/store` (Phases 1 to 3; Phase 7 deletes what it commits)
 
 ```ts
 export interface LoadedDeck {
@@ -384,7 +384,7 @@ export function getRepoChoice(ref: RepoRef): Promise<'commit' | 'device' | undef
 export function setRepoChoice(ref: RepoRef, choice: 'commit' | 'device'): Promise<void>;
 ```
 
-### `src/ui/library` (Phases 1 and 2)
+### `src/ui/library` (Phases 1 to 3)
 
 UI modules get a line each; the names listed are the ones a later phase uses.
 
@@ -444,7 +444,7 @@ export function reviewDeckIds(decks: DeckPlace[], choices: ReviewChoices | null)
 export function reviewChoicesFor(ids: string[], present: DeckPlace[]): ReviewChoices;  // what to keep when Review's ticks change
 ```
 
-### `src/ui` (Phases 1 and 2)
+### `src/ui` (Phases 1 to 3)
 
 UI modules get a line each; the names listed are the ones a later phase uses.
 
@@ -468,6 +468,10 @@ export function SettingsPage(): JSX.Element;   // #/settings: each change saved 
 export function AboutPage(): JSX.Element;      // #/about: what leaves the device and what stays
 export function GuidePage(): JSX.Element;      // #/guide: how decks work, Review, both ways to keep progress until Phase 7, the recipes
 export function ImportExportPage(): JSX.Element;  // #/import-export: its panels load when it opens, precached; importActions.ts keeps imports on the device
+// import-export/importActions.ts (Phase 3): what Import keeps on this device, all or none, asking first; Phase 4's .apkg import uses it
+export function studyHere(decks: ImportedDeck[], now: Date, replace?: readonly Replacing[]): Promise<StudyOutcome>;  // replace: the question's list
+export type StudyOutcome = { kind: 'studied'; decks; warnings } | { kind: 'exists'; replacing } | { kind: 'refused'; errors } | { kind: 'failed'; message };
+export interface Replacing { held: LoadedDeck; name: string; from: string; notes: string[]; numbered?: true }  // a deck Replace would write over
 // import-export/exportFormats.ts: the export formats, which Phase 4 extends; Task 8a's download reuses them; a deck file past MAX_DECK_BYTES says so
 export const EXPORT_OPTIONS: ExportOption[];                    // table, blocks, csv, tsv, xlsx, anki-text: build(decks) makes one file per deck
 export interface ExportOption { id: string; label: string; hint?: string; build(decks: LoadedDeck[]): Promise<ExportFile[]> }

@@ -27,11 +27,21 @@ GitHub come last, in Phase 7.
   a deck and study it on this device;
 - a Guide with four recipe decks (in [`decks/`](decks/)) and a photo-to-deck prompt.
 
+## Phase 2: spaced repetition
+
+- FSRS-scheduled Review, with progress kept on the device as a plain-text review log, exported and
+  imported, and read back from a repo you mark as yours.
+
+## Phase 3: spreadsheets and Anki text
+
+- the Import / Export page: import a deck file, CSV, TSV, an Excel workbook (`.xlsx`) or Anki's
+  plain text, see it first, then study it on this device or download a deck file to commit to your
+  deck repo; export any deck as a table, blocks, CSV, TSV, `.xlsx` or Anki plain text
+  ([the deck format](docs/deck-format.md) says what each keeps).
+
 ## Planned
 
-- spaced repetition (Phase 2): FSRS-scheduled Review, with progress kept on the device as a
-  plain-text review log, exported and imported, and read back from a repo you mark as yours;
-- import and export: `.xlsx`, Anki plain text and Anki `.apkg`;
+- Anki packages (`.apkg`), in and out (Phase 4);
 - a deck editor, saving on the device and downloading the file;
 - an Android app;
 - last (Phase 7): private deck repos, and saving progress and decks to GitHub, through a GitHub
