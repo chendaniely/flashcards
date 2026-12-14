@@ -52,7 +52,7 @@ describe('readTable', () => {
   });
 
   it('S04: a CSV whose first row names the sides is a deck named after the file, keyed on the first side', () => {
-    const { deck, lines } = read('﻿Term,Meaning\r\nmean,"the sum, divided by the count"\r\nmedian,the middle value\r\n', 'stats/week-1.csv');
+    const { deck, lines } = read('\uFEFFTerm,Meaning\r\nmean,"the sum, divided by the count"\r\nmedian,the middle value\r\n', 'stats/week-1.csv');
     expect(deck.settings).toEqual({
       deck: 'week-1',
       sides: ['Term', 'Meaning'],

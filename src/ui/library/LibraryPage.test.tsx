@@ -508,7 +508,7 @@ describe('Paste a deck', () => {
 
   it("refuses a typed file name the app wouldn't keep a deck's progress under, saying why, and keeps nothing (the Phase 2 end council's security F1)", async () => {
     render(<App />);
-    for (const fileName of ['notes/../words.txt', 'a//b.txt', `${'x'.repeat(1_000)}.txt`, '‮txt.exe.txt', 'a\u0085b.txt']) {
+    for (const fileName of ['notes/../words.txt', 'a//b.txt', `${'x'.repeat(1_000)}.txt`, '\u202Etxt.exe.txt', 'a\u0085b.txt']) {
       const box = await screen.findByRole('form', { name: 'Paste a deck' });
       const name = within(box).getByRole('textbox', { name: /File name/ });
       await userEvent.clear(name);
