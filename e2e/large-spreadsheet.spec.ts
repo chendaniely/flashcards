@@ -10,6 +10,8 @@ const CARDS = 6000;
 test('a 6,000-card deck goes out to .xlsx and back in under the CSP', async ({ page }) => {
   test.setTimeout(120_000);
   const violations = cspViolations(page);
+  let workers = 0;
+  page.on('worker', () => (workers += 1));
   const rows = ['English,Hanzi,Pinyin', ...Array.from({ length: CARDS }, (_, i) => `word ${i},字${i},zì ${i}`)];
   await page.goto('#/import-export');
   await page.getByLabel('Choose a file').setInputFiles({ name: 'big.csv', mimeType: 'text/csv', buffer: Buffer.from(rows.join('\n')) });
@@ -19,7 +21,15 @@ test('a 6,000-card deck goes out to .xlsx and back in under the CSP', async ({ p
 
   await page.getByRole('checkbox', { name: /^big/ }).check();
   await page.getByLabel('Format').selectOption('xlsx');
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export' }).click()]);
+  // A refused worker is reported in the console at once: fail on it rather than at the timeout.
+  const refused = page.waitForEvent('console', { predicate: () => violations.length > 0, timeout: 0 }).then(() => {
+    throw new Error(`The policy refused something during the export: ${violations[0]}`);
+  });
+  refused.catch(() => undefined);
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export' }).click();
+  const download = await Promise.race([downloaded, refused]);
+  expect(workers, 'the export should have started at least one blob: worker').toBeGreaterThan(0);
   const bytes = await readFile(await download.path());
   expect(bytes.length).toBeGreaterThan(100_000);
 
