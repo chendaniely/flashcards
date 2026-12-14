@@ -58,4 +58,19 @@ describe("the Guide's spreadsheet recipe (the Phase 3 start council's goal fit 9
     expect(recipe).toMatch(/press "Download for your repo", commit that deck file to your deck repo/);
     expect(recipe).toMatch(/a workbook committed as it is shows there as skipped/);
   });
+
+  it("says what Replace does to a repo deck, promises no Replace for a recipe, and words the phone as what to try (the final review's P-M5)", () => {
+    render(<GuidePage />);
+    const heading = screen.getByRole('heading', { level: 3, name: 'Make a deck in a spreadsheet' });
+    const recipe = [heading.nextElementSibling, heading.nextElementSibling?.nextElementSibling].map((p) => p?.textContent ?? '').join(' ');
+    // Replace clears the deck's sha, so the next refresh reads the repo's file again (importActions.ts).
+    expect(recipe).toMatch(
+      /Replace keeps its progress, card by card\. Replace has the Library read the deck from its repo again at its next refresh, so commit the edited file there first, or the repo's version comes back\./,
+    );
+    // The recipes aren't kept on the device, so an import never finds one to replace.
+    expect(recipe).toMatch(/A template made from a recipe imports as a new deck of your own, beside the recipe, never in its place\./);
+    // Dan's phone check of Files and Drive is still to come (the Q&A page's Waiting on Dan).
+    expect(recipe).toMatch(/on a phone, try opening it from Files or Drive/);
+    expect(recipe).not.toMatch(/on a phone from Files or Drive/);
+  });
 });

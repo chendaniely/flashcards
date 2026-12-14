@@ -156,13 +156,16 @@ export function GuidePage() {
         settings on a sheet named <code>settings</code>, one a row, its name then its value. A key of two sides, such as{' '}
         <code>Hanzi,Pinyin</code>, keeps 行 xíng and 行 háng two cards. Keep it as .xlsx. CSV UTF-8 keeps Hanzi, where a plain CSV
         may not, but Excel saves only the active sheet as CSV, so the settings sheet (the key, the speech, the deck's name) is
-        lost; "Download for your repo" keeps them. In Numbers, use File › Export To › Excel.
+        lost; "Download for your repo" keeps them. In Numbers, use File › Export To › Excel. A template made from a recipe imports
+        as a new deck of your own, beside the recipe, never in its place.
       </p>
       <p>
-        Open the file on Import / Export, on the laptop, or on a phone from Files or Drive. "Study on this device" keeps it on that
-        device only. For every device, press "Download for your repo", commit that deck file to your deck repo, and refresh the
-        repo in the Library: a workbook committed as it is shows there as skipped, since decks in repos are text. A deck from a
-        repo comes back the same way: export it, edit it, import it, and Replace keeps its progress, card by card.
+        Open the file on Import / Export, on the laptop; on a phone, try opening it from Files or Drive. "Study on this device"
+        keeps it on that device only. For every device, press "Download for your repo", commit that deck file to your deck repo,
+        and refresh the repo in the Library: a workbook committed as it is shows there as skipped, since decks in repos are text.
+        A deck from a repo comes back the same way: export it, edit it, import it, and Replace keeps its progress, card by card.
+        Replace has the Library read the deck from its repo again at its next refresh, so commit the edited file there first, or
+        the repo's version comes back.
       </p>
       <h3>From a photo to a deck</h3>
       <p>
