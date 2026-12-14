@@ -54,6 +54,7 @@ describe("the Guide's spreadsheet recipe (the Phase 3 start council's goal fit 9
     expect(recipe).toMatch(/the cards on the first sheet, under a first row naming the sides, and the settings on a sheet named settings/);
     expect(recipe).toMatch(/Hanzi,Pinyin/);
     expect(recipe).toMatch(/CSV UTF-8/);
+    expect(recipe).toMatch(/Excel saves only the active sheet as CSV, so the settings sheet \(the key, the speech, the deck's name\) is lost; "Download for your repo" keeps them/);
     expect(recipe).toMatch(/press "Download for your repo", commit that deck file to your deck repo/);
     expect(recipe).toMatch(/a workbook committed as it is shows there as skipped/);
   });

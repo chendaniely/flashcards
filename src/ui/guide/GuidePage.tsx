@@ -154,8 +154,9 @@ export function GuidePage() {
         A deck can start in Excel or Numbers. On <a href={href('/import-export')}>Import / Export</a>, export a recipe deck as an
         Excel workbook (.xlsx) and use it as a template: the cards on the first sheet, under a first row naming the sides, and the
         settings on a sheet named <code>settings</code>, one a row, its name then its value. A key of two sides, such as{' '}
-        <code>Hanzi,Pinyin</code>, keeps 行 xíng and 行 háng two cards. Keep it as .xlsx, or save it as CSV UTF-8, which keeps
-        Hanzi; a plain CSV may not.
+        <code>Hanzi,Pinyin</code>, keeps 行 xíng and 行 háng two cards. Keep it as .xlsx. CSV UTF-8 keeps Hanzi, where a plain CSV
+        may not, but Excel saves only the active sheet as CSV, so the settings sheet (the key, the speech, the deck's name) is
+        lost; "Download for your repo" keeps them. In Numbers, use File › Export To › Excel.
       </p>
       <p>
         Open the file on Import / Export, on the laptop, or on a phone from Files or Drive. "Study on this device" keeps it on that

@@ -395,6 +395,7 @@ export function covers(ref: RepoRef, loaded: Pick<LoadedDeck, 'repo' | 'path'>):
 export function refreshRepo(ref: RepoRef, signal?: AbortSignal, opts?: RefreshOptions): Promise<RefreshReport>;  // the files skipped and why, how many read
 export interface RefreshOptions { all?: boolean }   // all: read a large repo whole (the Library's "Read them all")
 export const WORKBOOK_SKIPPED: string;   // refresh.ts: a repo's .xlsx is listed as skipped, unread, with what to do instead
+export const SPREADSHEET_SKIPPED: string;   // refresh.ts: the same for .xls, .xlsm, .ods and .numbers, which Import can't read
 export const LARGE_REPO_BYTES: number;              // 10_000_000: a whole repo with more new deck bytes than this to read reads none
 export function placesOf(ref: RepoRef): Promise<Pick<LoadedDeck, 'id' | 'repo' | 'path'>[]>;  // the stored decks an entry covers, from their ids
 export function forgetRepo(ref: RepoRef, remaining?: RepoRef[]): Promise<void>;  // the entry's decks no remaining entry covers, its media and memos
