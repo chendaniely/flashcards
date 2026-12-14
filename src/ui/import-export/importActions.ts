@@ -38,7 +38,7 @@ const join = (...parts: string[]) =>
 const dirname = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
 const skipped = (name: string): Issue => ({ line: 0, message: `${name} isn't a picture or sound this app keeps (PNG, JPEG, GIF, WebP, SVG, MP3, M4A, Ogg or WAV), so it was left out.` });
 /** Why a deck can't be kept on this device under its path: localDeckId's rule, as the Library's paste says it. */
-const badName = (imported: ImportedDeck): Issue => ({
+export const badName = (imported: ImportedDeck): Issue => ({
   line: 0,
   message: `${imported.deck.settings.deck}: its file name, made from its name, breaks the rule for a deck kept on this device: at most ${MAX_LOCAL_NAME.toLocaleString('en')} characters, with no \\, control character or mark that turns the text's direction, and no empty, "." or ".." folder. Shorten its name in the file, then import it again.`,
 });
@@ -74,12 +74,12 @@ const nameOf = (deck: Deck) => deck.settings.deck.normalize('NFC');
 
 /**
  * The repo deck an imported file was exported from: one whose file has the import's stem and whose
- * deck has its name, as Export and "Download for your repo" keep both (the Phase 3 start council's
- * goal fit 6 and 7). Both stems are folded as Import folds a file name, so a repo file's capitals,
+ * deck has its name, as Export keeps both, and "Download for your repo" keeps the file's own name
+ * and format when it finds this deck (the Phase 3 start council's goal fit 6 and 7; Task 8a's review, S-I1). Both stems are folded as Import folds a file name, so a repo file's capitals,
  * spaces, underscores or NFD don't hide it (Task 7a's review, P-I2). Only one such deck counts; a
  * deck with media of its own is kept apart.
  */
-async function exportedFrom(imported: ImportedDeck): Promise<LoadedDeck | undefined> {
+export async function exportedFrom(imported: ImportedDeck): Promise<LoadedDeck | undefined> {
   if (imported.media.size > 0) return undefined;
   const stem = stemOf(imported.suggestedPath);
   const found: LoadedDeck[] = [];

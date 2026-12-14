@@ -5,10 +5,12 @@ import { useState, type ChangeEvent } from 'react';
 import { IMPORT_EXTENSIONS, readImport, type ImportResult } from '../../convert';
 import { count, type Issue } from '../../format';
 import { useAppData } from '../AppData';
+import { isLocalName, repoName } from '../../github';
+import type { LoadedDeck } from '../../store';
 import { downloadBlob } from '../download';
 import { href } from '../router';
 import { EXPORT_OPTIONS, issuesOf } from './exportFormats';
-import { localDeck, studyHere, type Replacing, type StudyOutcome } from './importActions';
+import { badName, exportedFrom, localDeck, studyHere, type Replacing, type StudyOutcome } from './importActions';
 import { IssueList } from './IssueList';
 
 const PREVIEW_CARDS = 5;
@@ -19,6 +21,37 @@ const short = (text: string) => {
 };
 /** What "Download for your repo" offers: Export's builders for the deck files the Library reads. */
 const REPO_FORMATS = EXPORT_OPTIONS.filter((o) => ['table', 'blocks', 'csv', 'tsv'].includes(o.id));
+const FORMAT_OF_EXTENSION: Record<string, string> = { txt: 'table', md: 'blocks', csv: 'csv', tsv: 'tsv' };
+const extensionOf = (name: string) => /\.([^./]+)$/.exec(name)?.[1]?.toLowerCase() ?? '';
+const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
+/** The name a browser gives a second download of the same file. */
+const secondCopy = (name: string) => name.replace(/(\.[^.]+)$/, ' (1)$1');
+/** Where a repo deck is, as a line says it. */
+const placeOf = (deck: LoadedDeck) => (deck.repo ? `${deck.path} in ${repoName(deck.repo)}${deck.repo.branch ? ` (branch ${deck.repo.branch})` : ''}` : deck.path);
+
+/**
+ * What to commit, and where. A deck saved in the format of the repo file it came from, under that file's
+ * name, replaces it, progress and all; any other name or format is a new deck (Task 8a's review, S-I1).
+ * A browser that has the file already saves the next download as "name (1).ext", which the Library
+ * never reads as the deck, so the line says to commit the exact name.
+ */
+function commitLine(files: string[], matches: (LoadedDeck | undefined)[]): string {
+  const one = files.length === 1;
+  const replaced = (name: string, match: LoadedDeck | undefined) => match !== undefined && baseName(match.path) === name;
+  const first = matches[0];
+  let where: string;
+  if (one && first && replaced(files[0] ?? '', first)) where = `Commit it as ${placeOf(first)}, in place of the one there.`;
+  else if (one && first) where = `Commit it to your deck repo: it is not ${placeOf(first)}, so committed it is a new deck, its progress not carried.`;
+  else {
+    const places = files.flatMap((name, i) => {
+      const match = matches[i];
+      if (!match) return [];
+      return replaced(name, match) ? [`${name} goes in place of ${placeOf(match)}.`] : [`${name} is not ${placeOf(match)}, so committed it is a new deck, its progress not carried.`];
+    });
+    where = [`Commit ${one ? 'it' : 'each'} to your deck repo.`, ...places].join(' ');
+  }
+  return `${where} Use exactly ${one ? 'that name' : 'those names'}: a browser that downloaded ${one ? 'it' : 'one'} before may save it as ${files.map(secondCopy).join(', ')}; rename ${one ? 'it' : 'that one'} before committing.`;
+}
 
 export function ImportPanel() {
   const { reloadDecks } = useAppData();
@@ -27,7 +60,9 @@ export function ImportPanel() {
   const [busy, setBusy] = useState(false);
   const [studied, setStudied] = useState<StudyOutcome | null>(null);
   const [repoFormat, setRepoFormat] = useState(REPO_FORMATS[0]?.id ?? 'table');
-  const [downloaded, setDownloaded] = useState<{ names: string[]; notes: Issue[] } | { errors: Issue[] } | null>(null);
+  const [downloaded, setDownloaded] = useState<{ names: string[]; commit: string; notes: Issue[] } | { errors: Issue[] } | null>(null);
+  // The repo deck each imported deck is the edit of, if any (importActions' exportedFrom): what a download is named after.
+  const [matches, setMatches] = useState<(LoadedDeck | undefined)[]>([]);
 
   async function choose(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
@@ -40,32 +75,53 @@ export function ImportPanel() {
     setResult(null);
     setStudied(null);
     setDownloaded(null);
-    setResult(await readImport(file));
+    setMatches([]);
+    const read = await readImport(file);
+    // A store that can't be read finds no repo deck: the download is then named as the import would be kept.
+    const found = read.ok ? await Promise.all(read.decks.map((d) => exportedFrom(d).catch(() => undefined))) : [];
+    // The format of the file the first deck replaces, so the choice starts at the one that keeps its progress.
+    const own = FORMAT_OF_EXTENSION[extensionOf(found.find((m) => m)?.path ?? '')];
+    if (own && REPO_FORMATS.some((o) => o.id === own)) setRepoFormat(own);
+    setMatches(found);
+    setResult(read);
     setBusy(false);
   }
 
   async function download() {
     const option = REPO_FORMATS.find((o) => o.id === repoFormat);
     if (!result?.ok || !option) return;
+    // A name the device's rule refuses is said before anything is built, by the sentence Study uses.
+    const refused = result.decks.filter((d) => !isLocalName(d.suggestedPath));
+    if (refused.length > 0) {
+      setDownloaded({ errors: refused.map(badName) });
+      return;
+    }
     setBusy(true);
     try {
-      // Named as the import would be kept: "ch3.xlsx" downloads as "ch3.txt".
-      const files = await option.build(result.decks.map((d) => localDeck(d, new Date())));
-      for (const file of files) downloadBlob(file.name, file.blob);
-      setDownloaded({ names: files.map((f) => f.name), notes: files.flatMap((f) => (f.warnings ?? []).map((w) => ({ line: 0, message: `${f.name}: ${w.message}` }))) });
-    } catch (error) {
-      // localDeck throws a RangeError for a name the device's rule refuses (Task 7a's fix round): say it as
-      // a sentence, never in the code's words.
-      setDownloaded({
-        errors:
-          error instanceof RangeError
-            ? [{ line: 0, message: "This deck's name can't be kept on this device: its file name, made from its name, is too long or has a character the rule for a deck kept here refuses. Shorten its name in the file, then import it again." }]
-            : issuesOf(error),
+      // A deck found in a repo is named after that file ("Chapter 3.txt", "ch3.csv"), so committed in its
+      // place it is the same deck; any other as the import would be kept: "ch3.xlsx" downloads as "ch3.txt".
+      const decks = result.decks.map((d, i) => {
+        const kept = localDeck(d, new Date());
+        const match = matches[i];
+        return match ? { ...kept, path: baseName(match.path) } : kept;
       });
+      const files = await option.build(decks);
+      for (const file of files) downloadBlob(file.name, file.blob);
+      const names = files.map((f) => f.name);
+      setDownloaded({
+        names,
+        commit: commitLine(names, matches),
+        notes: files.flatMap((f) => (f.warnings ?? []).map((w) => ({ line: 0, message: `${f.name}: ${w.message}` }))),
+      });
+    } catch (error) {
+      setDownloaded({ errors: issuesOf(error) });
     } finally {
       setBusy(false);
     }
   }
+
+  // Why the choice of format matters, for each deck that came from a repo file in another format.
+  const mismatch = matches.flatMap((m) => (m && FORMAT_OF_EXTENSION[extensionOf(m.path)] !== repoFormat ? [m] : []));
 
   // Replace passes back the `replacing` list the question gave (`studied.replacing`), so studyHere writes over
   // only the decks the learner was shown, as shown; a plain study passes nothing.
@@ -99,8 +155,8 @@ export function ImportPanel() {
         )}
         {!busy && downloaded && 'names' in downloaded && (
           <p className="note">
-            Downloaded {downloaded.names.join(', ')}. Commit it to your deck repo, in place of the file it came from if it came
-            from one, then refresh the repo in the <a href={href('/library')}>Library</a>: every device that has the repo studies it.
+            Downloaded {downloaded.names.join(', ')}. {downloaded.commit} Then refresh the repo in the <a href={href('/library')}>Library</a>:
+            every device that has the repo studies it.
           </p>
         )}
       </div>
@@ -145,7 +201,7 @@ export function ImportPanel() {
             </button>
             <label>
               Deck file
-              <select value={repoFormat} onChange={(e) => setRepoFormat(e.target.value)}>
+              <select value={repoFormat} onChange={(e) => setRepoFormat(e.target.value)} aria-describedby="repo-format-hint">
                 {REPO_FORMATS.map((o) => (
                   <option key={o.id} value={o.id}>
                     {o.label}
@@ -157,6 +213,10 @@ export function ImportPanel() {
               Download for your repo
             </button>
           </div>
+          <p className="note" id="repo-format-hint">
+            The Library reads each of these. Choose the format of the file it replaces.
+            {mismatch.map((m) => ` ${m.path} is a .${extensionOf(m.path)} file: another format won't replace it: committed, it is a new deck, and its progress isn't carried over.`).join('')}
+          </p>
           {downloaded && 'names' in downloaded && <IssueList issues={downloaded.notes} label="Download notes" />}
           {downloaded && 'errors' in downloaded && (
             <>
