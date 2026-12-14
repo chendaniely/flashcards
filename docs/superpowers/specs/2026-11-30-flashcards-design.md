@@ -1,7 +1,7 @@
 # flashcards: design spec
 
 **Status:** spec approved 2026-11-30 · Phase 1 merged c49a840 2026-12-01 · Phase 2 merged 975a5f7 2026-12-04 ·
-Phase 3 PR open (#N) · Phase 4 planned · Phase 5 planned · Phase 6 planned · Phase 7 planned
+Phase 3 PR open (#11) · Phase 4 planned · Phase 5 planned · Phase 6 planned · Phase 7 planned
 
 Every decision below is Dan's unless it says "agent's call". Each one links to the kickoff Q&A
 page, [`2026-11-30-flashcards-qa.md`](2026-11-30-flashcards-qa.md), where his words are recorded.

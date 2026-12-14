@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Phase end, step 8: The PR.
+**Now:** Phase end, step 9: After the merge, the live site.
 
 ***
 
@@ -5865,7 +5865,7 @@ Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it
   - Phase 7's Task 11 holds Import's save, from the rules its Forward note names, not from code.
 - [x] **6. The retro,** `docs/superpowers/plans/2026-11-30-flashcards-phase-3-retro.md`: departures, items carried forward, metrics per tier, and starting over. Then apply the retuning rules to Phase 4's tiers.
 - [x] **7. A dated `CHANGELOG.md` entry** ("Phase 3: spreadsheets and Anki text"), and the spec's status line for Phase 3 set to `PR open (#N)`.
-- [ ] **8. The PR,** by `references/phase-end.md` › *The PR*. The title is `chore(repo): 🤖 merge Phase 3: Spreadsheets and Anki text`. The body lists every file the leak check couldn't scan; there should be none, since every listing, the LibreOffice fixture and the Python lock included, is text. Fully vibed: merge once CI is green, the `supply` job included, and steps 1–7 are done.
+- [x] **8. The PR,** by `references/phase-end.md` › *The PR*. The title is `chore(repo): 🤖 merge Phase 3: Spreadsheets and Anki text`. The body lists every file the leak check couldn't scan; there should be none, since every listing, the LibreOffice fixture and the Python lock included, is text. Fully vibed: merge once CI is green, the `supply` job included, and steps 1–7 are done.
 - [ ] **9. After the merge:** the Pages URL serves the new site, and `#/import-export` opens on it. The status line's `merged` entry comes with Phase 4's start.
 
 ***
