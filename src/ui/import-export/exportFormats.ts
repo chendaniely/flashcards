@@ -125,10 +125,15 @@ export const EXPORT_OPTIONS: ExportOption[] = [
   {
     id: 'csv',
     label: 'CSV (.csv)',
-    hint: 'For scripts and spreadsheets. To edit in Excel, choose .xlsx: Excel reads a CSV value that starts with = as a formula.',
+    hint: 'For scripts and spreadsheets. To edit in Excel, choose .xlsx: a spreadsheet may read a value that starts with =, +, -, @ or ", as a formula.',
     build: perDeck('csv', spreadsheet(',', 'text/csv')),
   },
-  { id: 'tsv', label: 'TSV (.tsv)', build: perDeck('tsv', spreadsheet('\t', 'text/tab-separated-values')) },
+  {
+    id: 'tsv',
+    label: 'TSV (.tsv)',
+    hint: 'Tab-separated, for scripts and for pasting into a spreadsheet. To edit in Excel, choose .xlsx: a spreadsheet may read a value that starts with =, +, -, @ or ", as a formula.',
+    build: perDeck('tsv', spreadsheet('\t', 'text/tab-separated-values')),
+  },
   {
     id: 'xlsx',
     label: 'Excel workbook (.xlsx)',

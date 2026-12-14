@@ -56,6 +56,13 @@ describe("a deck file the Library won't read from a repo (the end council, relia
 });
 
 describe('EXPORT_OPTIONS', () => {
+  it("gives CSV and TSV a hint naming all five signs a spreadsheet may read as a formula (Task 8's review, S-M5)", () => {
+    for (const id of ['csv', 'tsv']) {
+      expect(option(id).hint).toMatch(/starts with =, \+, -, @ or ", as a formula/);
+      expect(option(id).hint).toMatch(/choose \.xlsx/);
+    }
+  });
+
   it('offers table, blocks, CSV, TSV, .xlsx and Anki text, in that order', () => {
     expect(EXPORT_OPTIONS.map((o) => o.id)).toEqual(['table', 'blocks', 'csv', 'tsv', 'xlsx', 'anki-text']);
   });
