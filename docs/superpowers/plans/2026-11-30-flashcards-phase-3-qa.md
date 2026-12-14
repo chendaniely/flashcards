@@ -32,15 +32,23 @@ then. R6 and R7 change the spec in the tasks that build them.
 | R9 | Import sends a text file to the Anki reader only when its leading `#` lines are all headers Anki or the app's Anki writer writes, and it has `#columns` with `#separator:tab` and `#html:true`, or no `#columns` with `#separator:tab` and an `#html:` line, or one of Anki's `… column:` lines; any other file goes to the table reader, and a deck file saying `#html:true` is read as Markdown with a warning | a valid table deck carrying `#html:true` was read as Anki text and changed (`**R**COOR` → `**R\**COOR`); files starting with `#` and no `#columns` were read as junk decks (Task 5a's re-review O1, Task 6's review S-I6). Built from Anki 26.9.4's exporter over all 32 option sets; if wrong, a hand-made Anki file with a header Anki doesn't write gets the table reader's refusal, which says why | *The editor, import and export* › Import | 5d50b43, 0a2a0ec |
 | R10 | A key that names a side twice reads as written (`#key:Hanzi,Hanzi` keys 行 · 行); one that names a side more than twice is read with each side once, with a warning; `deck-format.md`'s version 1 promise names this one exception | a key naming one side 20,000 times made 20,000-part card keys and 1.6×10⁹ characters of warnings from 120 KB (S-I5); counting every repeat once changed a real deck's keys and detached its progress (re-review N1). If wrong, a deck that names a side three or more times on purpose gets new keys | *Deck files* (keys) | f1227a5, 0be9b88 |
 | R11 | An Anki-text file holding one deck is kept under its file's name, as every other format is (Q&A R3), its deck name staying its `#deck:` line; a file of several Anki decks keeps each deck's path from its own name. So Anki's own one-deck export `From Anki.txt` is kept as `from-anki.txt`, not after its deck | a deck exported as Anki text and imported again became a second copy, with no Replace and no progress carried (the phase end's final review, S-I1). If wrong, a one-deck Anki export is named after its file where a learner expected its deck's name (the deck's name is unchanged); and one imported again under another file name (`All Decks.txt`, or renamed) makes a second copy where matching by deck name offered Replace, as a renamed CSV already does | *Deck files* (the R11 exception), `docs/deck-format.md` | a4593a7 |
+| R12 | A repo's `.xlsx` is listed as skipped with both of Dan's routes (item 2), the one that keeps the deck's settings first: open it on the Import / Export page and download its deck file to commit; or save it as CSV UTF-8, which keeps only the cards | Excel saves only the active sheet as CSV, so leading with it drops the key, speech, directions and name (the end council's goal fit 4). Both routes, and S70's row, stay as Dan chose; only their order changes. If wrong, Dan preferred CSV first | none (S70 unchanged) | phase end step 4 |
 
 ## Waiting on Dan
 
 - From Phases 1 and 2 (their Q&A pages): the phone checks (S13, Review offline, Export, a hand
   commit, Import, opening an export in Excel), the by-ear check of 一行字, and the required status
   checks on `main`'s ruleset.
-- Six Dependabot PRs (#2–#7), which this run may not merge.
-- From Phase 3 (Task 8a), on the laptop: export a deck as `.xlsx`, edit and save it in Excel and in
-  Numbers, import it, and use "Download for your repo"; on the phone: import an `.xlsx` from Files or
-  Drive, and export two decks at once (the phase-end list's download row waits on this).
+- Dependabot's PRs, which this run may not merge: GitHub Actions bumps, and npm PRs #3–#7. The npm
+  ones predate the `supply` job, which exists only on `phase-3` until it merges; the end council's
+  verifier ran the supply check on all five, and they pass (the newest package 19 days old). Whether
+  to rebase them after the merge, so the job runs on each, and whether `main` requires checks, are
+  yours.
+- From Phase 3 (Task 8a and the end council), the whole loop from laptop to phone: export a deck as
+  `.xlsx`, edit and save it in Excel and in Numbers, import it, use "Download for your repo", commit the
+  file, refresh the Library on the phone and study it. Three traps to look at: Numbers adding a summary
+  sheet first, rows Excel adds below the cards, and the iPhone's file picker. On the phone, also import
+  an `.xlsx` from Files or Drive, export two decks at once (the phase-end list's download row waits on
+  this), and try a deck near the caps.
 - From Phase 3 (Task 5b), when convenient: whether `make anki-check` should run Anki's packages in a
   sandbox, since they run with the user's file access (the phase-end list's row; your threat model).

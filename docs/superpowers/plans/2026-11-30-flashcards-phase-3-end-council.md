@@ -831,4 +831,39 @@ Phases 4–7. Known rows are not counted again. Where a finding touches one, it 
 
 ## Decisions
 
-Pending: each claim is checked against the code and the docs first.
+Each claim was checked against the code and the docs, most with a probe in a scratch copy where the
+proposed fixes ran together with the existing suite passing (1,069 of 1,069), by a verifier on the most
+capable model (`.superpowers/sdd/2026-11-30-flashcards-phase-3/council-end-verify.md`, git-ignored).
+Rulings are on the Phase 3 Q&A page. "Step 4" is phase end step 4's two fix waves (Tier 1, then Tiers 2
+and 3), each with a review and one fix round.
+
+| Finding | Verdict | Severity | Decision | Lands in |
+|---|---|---|---|---|
+| Goal 1: a numbered file name (`lesson-01-2.xlsx`, `lesson-01 (1).xlsx`) loses its repo deck | holds | Important | `exportedFrom` falls back to the one repo deck with the import's deck name, so both get Replace; R11's cost cell changes with it | step 4, Tier 1, with P-I3 |
+| Goal 2: Download says nothing when an edit changes card keys | holds | Minor | the download's status names changed keys, as Replace does | phase-end list |
+| Goal 3: Anki note types arrive as "Field 1 … N" | holds | Minor | a hint on naming them | phase-end list |
+| Goal 4: the Library's `.xlsx` advice leads with CSV, which drops the settings | holds | Minor | ruling R12: the reason leads with Import's download, which keeps them; both routes stay, S70's row and Dan's item 2 unchanged | step 4 |
+| Goal 5: step 1's commit claimed three wordings it hadn't made | holds | Minor | made and the record corrected | fixed, 6fd9381 |
+| Goal 6: S28 rests on files the app and LibreOffice wrote | holds | Minor | S28's row says Excel- and Numbers-saved workbooks wait on Dan's check | step 4 |
+| Goal 7: Dan's pending check stops before the phone | holds | Minor | the Waiting on Dan entry runs the whole loop, laptop to phone, and names three traps (Numbers' summary sheet, rows Excel adds below, the iPhone file picker) | this commit |
+| Goal 8: a laptop Replace is undone by the next refresh | holds | Minor | with Reliability 3's status note | step 4 |
+| Reliability 1: one shared string makes a 20 KB `.xlsx` a 200 MB deck | holds | Important | a character cap in `readXlsx`; the key clipped in `validate.ts`'s repeated-key warning, `named()` and `short()` | step 4, Tier 2 |
+| Reliability 2: Import keeps 10 MB decks, the Library reads 2 MB | holds | Important | Download for your repo says when a file passes 2 MB that no device will read it from a repo; `docs/deck-format.md` states the 2 MB limit | step 4, Tiers 2 and 3 |
+| Reliability 3: Study here, then Download, commit and refresh leaves two decks | holds | Important | the download's status names the device copy and how to remove it; moving its progress on its own is Later (Tier 1) | step 4, Tier 2; Later |
+| Reliability 4: one file name in two folders breaks the round trip | holds | Important | Goal 1's fix covers a `#deck:` line; with none, a sentence saying the decks match | step 4, Tier 1, with P-I3 |
+| Reliability 5: Anki's `<sub>` and `<sup>` dropped silently | holds | Important | a warning naming the fields now; how Markdown holds them is a ruling for Phase 4's Task 4 (`.apkg` uses the same converter) | step 4, Tier 2; Phase 4 |
+| Reliability 6: one Anki file, any number of decks, one click each to remove | holds | Minor | phase-end list | phase-end list |
+| Reliability 7: a deck Import accepted can't come back through `.xlsx` (known row, worse) | holds | Minor | the row is raised to name it | phase-end list |
+| Reliability 8: the caps have never met a phone | holds | Minor | Dan's phone check covers a deck at the caps | Waiting on Dan |
+| Reliability 9: the spec's storage risk doesn't name imported decks | holds | Minor | one clause in the spec's risks | step 4 |
+| Security 1: `env -i` doesn't keep exported secrets from Anki's packages (`ps -E` reads an ancestor's environment) | holds | Important | the wording in the Makefile, `scripts/anki_check.py`, the help text, README, Phase 4's quote and the phase-end row says what `env -i` does and doesn't; the sandbox stays Dan's | step 4, Tier 3; Waiting on Dan |
+| Security 2: Dependabot's npm PRs never ran the `supply` job | partly holds | Minor | the job exists only on `phase-3` until it merges; the verifier ran the check on all five PRs and they pass (newest package 19 days old); the rebases and `main`'s required checks are Dan's | this commit (Waiting on Dan) |
+| Security 3: Tasks 4, 5b and 6 ran at Tier 2 | partly holds | Important (process) | by AGENTS.md's Tier 1 line as written they were Tier 2; by its general test Task 6 was Tier 1 and 5b arguably. Step 6 retunes the line, logged as a ruling | step 6 |
+| Security 4: a linked folder or a sha1-only hash passes the supply check (F8 e, worse) | holds | Minor | the F8 row is raised | phase-end list |
+| Security 5: the never-relaxed list doesn't name `make anki-check`'s isolation | holds | Minor | AGENTS.md's list gains `env -i`, `--locked`, `--no-build` and `exclude-newer`; tightening only | step 4 |
+| Security 6: a side named `__proto__` makes the readers throw (Phase 1) | holds | Minor | phase-end list, Tier 2 | phase-end list |
+| Simplicity 1: one rule written out in four to six places | holds | Minor | the retro proposes a Docs table row and the spec pointing to `deck-format.md`; with the final review's S-M10 | step 6 |
+| Simplicity 2: 113 stacked forward notes in Phases 4–7 | holds | Minor | step 5 writes its changes into Phase 4's listings and deletes the notes it applies | step 5 |
+| Simplicity 3: finish an own `.xlsx` writer, dropping write-excel-file and `worker-src blob:` | holds | Minor | Later, at Phase 4's start: only Dan's Excel and Numbers check can prove a new writer | Later |
+| Simplicity 4: three small rules kept twice in `src/convert` | holds | Minor | phase-end list | phase-end list |
+| Simplicity 5: the fix-wave re-review's three wordings on no list | holds | Minor | made | fixed, 6fd9381 |
