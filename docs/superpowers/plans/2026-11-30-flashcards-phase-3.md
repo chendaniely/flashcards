@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-flashcards-design.md`
 
-**Now:** Task 9: Large spreadsheets under the Content Security Policy, open.
+**Now:** Phase end, step 1: The final whole-branch review.
 
 ***
 
@@ -5663,6 +5663,17 @@ git log -1 --format='%(trailers)'
 
 **Tier:** 1 · **Scenarios:** S28, S29 (Review Focus 1)
 
+> **Built differently** (commit 2c0d173; fix round 1, 2255d03, cb212d2 and b10dbb7; the listings below
+> stay as planned):
+> - **`src/csp.test.ts`** pins more than the listing: `worker-src` exactly (`[SITE, 'blob:']`),
+>   `manifest-src` exactly, and the policy's 14 directive names in order. Widening any directive now
+>   fails a test; three such widenings were tried in a scratch copy.
+> - **`e2e/large-spreadsheet.spec.ts`** expects at least one worker to start, and races the download
+>   against the first policy violation. A build without `blob:` fails in about 2 s, not at the 120 s
+>   timeout.
+> - **`src/csp.ts`'s comments** say only Export starts workers: Import re-zips at level 0 and starts
+>   none. They also say safety rests on `script-src`.
+
 > **Forward (Phase 3 start):** Task 1's `readXlsx` now unzips a workbook's XML itself and hands
 > read-excel-file the parts uncompressed, so Import starts no worker; Export's zip still does, and that
 > is what the policy change lets finish. The test's comment says so, and its Expected lines take the
@@ -5691,9 +5702,9 @@ write-excel-file zips this way (`zipToArrayBuffer.js`), with no synchronous opti
   - Tasks 7–8's page.
 - Produces: `contentSecurityPolicy(site)` whose `worker-src` also allows `blob:`.
 
-- [ ] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
+- [x] **Step 0: Record the base:** `git rev-parse HEAD > "$(git rev-parse --git-dir)/TASK_BASE"`.
 
-- [ ] **Step 1: Write the failing tests.** Inside `src/csp.test.ts`'s `describe('the Content Security Policy', …)`, add the test below (council Y12: no second test file). If Phase 1's test pins `worker-src` exactly, change that expectation to include `blob:`.
+- [x] **Step 1: Write the failing tests.** Inside `src/csp.test.ts`'s `describe('the Content Security Policy', …)`, add the test below (council Y12: no second test file). If Phase 1's test pins `worker-src` exactly, change that expectation to include `blob:`.
 
 ```ts
   it("lets workers start from the site's own blob: URLs, as the spreadsheet libraries' zip code does (Phase 3)", () => {
@@ -5740,9 +5751,9 @@ test('a 6,000-card deck goes out to .xlsx and back in under the CSP', async ({ p
 });
 ```
 
-- [ ] **Step 2: Run them; watch them fail.** `make test ARGS=src/csp.test.ts`. Expected: the new test FAILs with `AssertionError: expected [ Array(1) ] to include 'blob:'`. Then `make e2e ARGS=e2e/large-spreadsheet.spec.ts`. Expected: FAIL with `page.waitForEvent: Test timeout of 120000ms exceeded … waiting for event "download"`. The Export button stays disabled, because fflate waits on a worker the policy blocked.
+- [x] **Step 2: Run them; watch them fail.** `make test ARGS=src/csp.test.ts`. Expected: the new test FAILs with `AssertionError: expected [ Array(1) ] to include 'blob:'`. Then `make e2e ARGS=e2e/large-spreadsheet.spec.ts`. Expected: FAIL with `page.waitForEvent: Test timeout of 120000ms exceeded … waiting for event "download"`. The Export button stays disabled, because fflate waits on a worker the policy blocked.
 
-- [ ] **Step 3: Write the code.** In `src/csp.ts`, `contentSecurityPolicy`'s `worker-src` entry, `` `worker-src ${site}` ``, becomes `` `worker-src ${site} blob:` ``, keeping the site. Add these lines to the comment at the top of the file, above `PAGES_SITE`:
+- [x] **Step 3: Write the code.** In `src/csp.ts`, `contentSecurityPolicy`'s `worker-src` entry, `` `worker-src ${site}` ``, becomes `` `worker-src ${site} blob:` ``, keeping the site. Add these lines to the comment at the top of the file, above `PAGES_SITE`:
 
 ```ts
 // worker-src also allows blob:, because read-excel-file and write-excel-file zip through fflate, which
@@ -5750,9 +5761,9 @@ test('a 6,000-card deck goes out to .xlsx and back in under the CSP', async ({ p
 // site's own bundle makes. Such a worker inherits this policy: scripts and requests stay as limited.
 ```
 
-- [ ] **Step 4: Run the checks; they pass.** `make check`.
+- [x] **Step 4: Run the checks; they pass.** `make check`.
 
-- [ ] **Step 5: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
+- [x] **Step 5: Commit.** Write the message to `$(git rev-parse --git-dir)/COMMIT_MSG`:
 
 ```text
 fix(csp): 🤖 let the spreadsheet export's zip workers start
@@ -5775,7 +5786,7 @@ git commit -F "$(git rev-parse --git-dir)/COMMIT_MSG"
 git log -1 --format='%(trailers)'
 ```
 
-- [ ] **Step 6: Review, look forward, close** (*Closing a task*). Tier 1; scenario rows S28, S29. The security checklist:
+- [x] **Step 6: Review, look forward, close** (*Closing a task*). Tier 1; scenario rows S28, S29. The security checklist:
   - **secrets:** no token, key or private address in the policy, the tests or the messages;
   - **permissions:** workers get only the site's path and `blob:`, and `script-src` is unchanged;
   - **network exposure:** `connect-src` is unchanged, and a `blob:` worker inherits it;
@@ -5837,7 +5848,7 @@ Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it
 | Start council goal fit 12 | Minor | `src/convert/import.ts` | open: a review log saved under another name (`ch3.reviews (1).tsv`), and Settings' progress file, still read as decks; `refresh.ts`'s `renamedLogReason` and a `#deck`-tab first line could refuse them |
 | Start council goal fit 14, reliability 9 | Important | `src/ui/import-export/ExportPanel.tsx` | waits on Dan's phone check: several decks' downloads at once may save only the first on iOS Safari; if so, one `.zip` (`fflate`) |
 | Start council goal fit 15 | Minor | `src/convert/import.ts` | open: a spreadsheet or table file naming relative media gets no warning that the files aren't on this device |
-| Start council reliability 13 | Minor | `e2e/large-spreadsheet.spec.ts` | open: the test doesn't count the workers it relies on, and a regression shows as a 120 s timeout, not the violation |
+| Start council reliability 13 | Minor | `e2e/large-spreadsheet.spec.ts` | fixed in Task 9's fix round (cb212d2): the test counts its workers and races the download against a violation |
 | Start council reliability 15 | Minor | `src/convert/import.ts` (`decodeUtf8`) | open: UTF-16 with no byte-order mark decodes as UTF-8 full of U+0000; refuse text holding U+0000 |
 | Start council security F1 (maths) | Minor | `src/convert/html.ts` | open, unverified: `$\href{javascript:…}{x}$` reaches Anki's MathJax as written; drop `\href`, `\url` and their kin from exported maths, or say so in the spec |
 | Start council security F8 (d, e) | Minor | `build/supply-check.ts` | open: a dev-only package turning runtime passes unlisted; install-script flags aren't printed; a link's line has no name. (c) was taken in Task 0's fix round |
@@ -5899,3 +5910,4 @@ Each step ends with its own commit, `docs(plan): 🤖 phase end step K: <what it
 | Task 8 review S-M1 | Minor | `src/ui/import-export/ExportPanel.tsx` | open: export runs synchronously on the main thread, so "Working…" never shows for the text formats; 12 MB of Anki text took 3.8 s with no yield |
 | Task 8 review S-M3, S-M5 | Minor | `src/ui/import-export/exportFormats.ts`, `ExportPanel.tsx` | open: the file's header comment describes a reuse that doesn't exist yet; the TSV option has no hint, and the CSV hint names only `=` |
 | Task 8 review, Spec M1 | Minor | `src/ui/import-export/ExportPanel.tsx` | open: no component test of its alert, lists, deck order or disabled button; only the browser tests' happy paths touch it |
+| Task 9 review M4, M5 | Minor | `e2e/large-spreadsheet.spec.ts`, `src/ui/import-export/ExportPanel.tsx` | open: `cspViolations` can't see a violation raised inside a worker; Export hangs with no message when a worker can't start (fflate sets no error handler), so a time limit and a sentence |
