@@ -256,9 +256,13 @@ function cellXml(cell: Cell): string {
  * library makes an array for each). A reference that isn't plainly a row number or a cell address (A1
  * to ZZZ…) refuses the sheet: where two readers might read it differently, the cap fails closed. The
  * sheet is then written again from these tokens alone, each row under its number and each cell under
- * its address: a row with none takes its first cell's row, else the one after the last row's, and a
- * cell with none the next column, as the library places them; so the library reads only what the scan
- * read (the ruling at Task 1's head). `strings` are the shared strings, for counting each cell's text.
+ * its address: a row with none takes its first cell's row, else the one after the last row's, as the
+ * library places it; a cell with none takes the next column, as a spreadsheet places it (the library
+ * itself can't read one). So the library reads only what the scan read (the ruling at Task 1's head).
+ * A cell with no value is left out, since the library reads it as empty whatever its type, so the
+ * written sheet is never larger than the file's (wave 4b's review, S-I1); and the scan stops as soon as
+ * its rows or a valued column pass the caps, writing nothing past them, with `xml` left empty: the
+ * caller refuses it. `strings` are the shared strings, for counting each cell's text.
  */
 export function scanSheet(name: string, xml: string, strings: readonly string[] = []): ScanResult {
   const work = { steps: 0 };
@@ -271,19 +275,19 @@ export function scanSheet(name: string, xml: string, strings: readonly string[] 
   const reach = (row: number) => {
     scan.rows = Math.max(scan.rows, row, rowsSeen);
   };
+  const pastCaps = () => scan.rows > MAX_IMPORT_ROWS || scan.lastColumn >= MAX_IMPORT_COLUMNS;
   const closeRow = () => {
     const row = now.row;
     if (!row) return;
     const number = row.number ?? lastRow + 1;
     reach(number);
-    written.push(`<row r="${number}">${row.cells.join('')}</row>`);
+    if (!pastCaps()) written.push(`<row r="${number}">${row.cells.join('')}</row>`);
     lastRow = number;
     now.row = null;
   };
   const closeCell = () => {
     const cell = now.cell;
     if (!cell) return;
-    now.row?.cells.push(cellXml(cell));
     const text = cell.t === 's' ? (cell.v ? strings[Number(cell.v)] : undefined) : cell.t === 'inlineStr' ? cell.inline : cell.v;
     scan.characters += text?.length ?? 0;
     if (cell.value) {
@@ -292,6 +296,7 @@ export function scanSheet(name: string, xml: string, strings: readonly string[] 
       if (cell.t === 'e') scan.errors.push(address);
       else if (cell.formula) scan.formulas.push(address);
     }
+    if (!pastCaps() && ((cell.v ?? '') !== '' || (cell.inline ?? '') !== '')) now.row?.cells.push(cellXml(cell));
     now.cell = null;
   };
   const outcome = readTags(
@@ -360,7 +365,7 @@ export function scanSheet(name: string, xml: string, strings: readonly string[] 
           cell.formula = true;
         }
       }
-      return problem === '';
+      return problem === '' && !pastCaps();
     },
     (start, end) => {
       const cell = now.cell;
@@ -375,6 +380,8 @@ export function scanSheet(name: string, xml: string, strings: readonly string[] 
   if (outcome === 'done' && (now.row || now.cell)) problem = 'it ends inside a row or a cell';
   if (outcome === 'malformed') problem = 'its markup is malformed';
   if (problem !== '') return { ok: false, reason: problem, steps: work.steps };
+  // Stopped at a cap: nothing is written, and the caller refuses the sheet by its rows and columns.
+  if (outcome === 'stopped') return { ok: true, ...scan, steps: work.steps };
   return { ok: true, ...scan, xml: `<worksheet xmlns="${MAIN}"><sheetData>${written.join('')}</sheetData></worksheet>`, steps: work.steps };
 }
 

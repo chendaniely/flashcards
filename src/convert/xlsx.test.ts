@@ -397,6 +397,27 @@ describe('readXlsx on a huge or hostile workbook (the Phase 3 start council, rel
     expect(library.pushes).toBeLessThan(FEW);
   });
 
+  it("writes no empty cell for the library, so what it is handed is no larger than the file (wave 4b's review, S-I1)", async () => {
+    // 48 MB of <c/> in one row, about 47 KB zipped: written with addresses, they were 210 MB for the library.
+    const bytes = oneSheet(`${HEADER}<row r="3">${'<c/>'.repeat(12_000_000)}</row>`);
+    expect(bytes.byteLength).toBeLessThan(100_000);
+    const read = await readXlsx(bytes, 'empty-cells.xlsx');
+    expect(read.ok && read.deck.cards.map((c) => c.values)).toEqual([{ Term: 'ester', Meaning: 'RCOOR' }]);
+    const handed = vi.mocked(readSheet).mock.calls.reduce((sum, [input]) => sum + (input as ArrayBuffer).byteLength, 0);
+    expect(handed).toBeGreaterThan(0);
+    expect(handed).toBeLessThan(bytes.byteLength);
+  });
+
+  it("stops reading a sheet as soon as a row or a valued column passes its cap, writing nothing past it (wave 4b's review, S-I1)", () => {
+    const rows = `<worksheet><sheetData>${'<row/>'.repeat(1_000_000)}</sheetData></worksheet>`;
+    const deep = scanSheet('cards', rows);
+    expect(deep.ok && [deep.rows, deep.xml]).toEqual([50_001, '']);
+    expect(deep.steps).toBeLessThan(10 * 50_001);
+    const wide = scanSheet('cards', `<worksheet><sheetData><row>${'<c><v>1</v></c>'.repeat(100_000)}</row></sheetData></worksheet>`);
+    expect(wide.ok && [wide.lastColumn, wide.xml]).toEqual([64, '']);
+    expect(wide.steps).toBeLessThan(20 * 65);
+  });
+
   it('writes a row or cell with no number or address where the library would put it', async () => {
     const read = await readXlsx(oneSheet(`<row>${inline('A1', 'Term')}${inline('B1', 'Meaning')}</row><row><c t="inlineStr"><is><t>ester</t></is></c><c t="inlineStr"><is><t>RCOOR</t></is></c></row>`), 'plain.xlsx');
     expect(read.ok && read.deck.cards.map((c) => c.values)).toEqual([{ Term: 'ester', Meaning: 'RCOOR' }]);
